@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 ### Fixed
+- Close idle PostgreSQL connections after auth and Item Intelligence operations so Railway Serverless can suspend the backend and database between visits.
 - Restored the `dataclasses.field` import required by active recipe domain models after unused-model cleanup; backend startup now completes again.
 - Removed unused auction workspace components, dead backend DTOs/helpers, stale workspace-layout fields, and the unused `authlib` dependency; preserved runtime data, user-authored scripts, and deployment artifacts for explicit review.
 - Fixed editing NBT recipe drafts from the Drafts workspace by initializing the item-panel raw lookup before title and recipe-grid resolution runs.

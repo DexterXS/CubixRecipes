@@ -6,12 +6,13 @@ from typing import Any
 try:
     from sqlalchemy import Boolean, DateTime, Integer, String, Text, UniqueConstraint, create_engine
     from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+    from sqlalchemy.pool import NullPool
 except Exception:  # pragma: no cover - lets local tools import the app before deps are installed.
     Boolean = DateTime = Integer = String = Text = UniqueConstraint = create_engine = None  # type: ignore[assignment]
     DeclarativeBase = object  # type: ignore[assignment,misc]
     Mapped = Any  # type: ignore[assignment]
     Session = Any  # type: ignore[assignment]
-    mapped_column = sessionmaker = None  # type: ignore[assignment]
+    mapped_column = sessionmaker = NullPool = None  # type: ignore[assignment]
 
 
 def utc_now() -> datetime:
@@ -78,9 +79,19 @@ else:
         pass
 
 
+def build_database_engine(database_url: str):
+    if create_engine is None:
+        raise RuntimeError('SQLAlchemy is not installed')
+    url = normalize_database_url(database_url)
+    if url.startswith(('postgresql:', 'postgresql+')):
+        # Close idle PostgreSQL connections so the service can sleep on Railway.
+        return create_engine(url, poolclass=NullPool)
+    return create_engine(url, pool_pre_ping=True)
+
+
 def build_session_factory(database_url: str):
     if create_engine is None or sessionmaker is None:
         raise RuntimeError('SQLAlchemy is not installed')
-    engine = create_engine(normalize_database_url(database_url), pool_pre_ping=True)
+    engine = build_database_engine(database_url)
     Base.metadata.create_all(engine)
     return sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)

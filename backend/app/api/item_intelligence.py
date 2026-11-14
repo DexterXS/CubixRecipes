@@ -7,10 +7,10 @@ from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
-from sqlalchemy import DateTime, Float, Integer, JSON, String, Text, UniqueConstraint, create_engine, func
+from sqlalchemy import DateTime, Float, Integer, JSON, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
-from app.auth.database import normalize_database_url
+from app.auth.database import build_database_engine
 
 
 router = APIRouter(prefix='/api/item-intelligence', tags=['item-intelligence'])
@@ -279,7 +279,7 @@ def _session():
             return None
 
         try:
-            engine = create_engine(normalize_database_url(database_url), pool_pre_ping=True)
+            engine = build_database_engine(database_url)
             IntelligenceBase.metadata.create_all(engine)
             _session_factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
             _configuration_error = None

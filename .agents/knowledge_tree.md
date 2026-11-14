@@ -91,7 +91,8 @@ Last full rebuild: 2026-06-29
 - `backend/app/auth/database.py`
   - SQLAlchemy models and session factory.
   - Tables/classes: `UserRecord` -> `users`, `CustomItemRecord` -> `custom_items`, `Base`.
-  - Functions: `utc_now`, `normalize_database_url`, `build_session_factory`.
+  - Functions: `utc_now`, `normalize_database_url`, `build_database_engine`, `build_session_factory`.
+  - Auth and Item Intelligence share an engine factory that closes PostgreSQL connections when sessions return them.
 - `backend/app/auth/service.py`
   - Google user upsert/list/role operations.
   - Classes: `PublicUser`, `AuthService`.

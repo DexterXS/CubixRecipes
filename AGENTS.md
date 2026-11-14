@@ -257,6 +257,8 @@ Build a maintainable modular monolith and remove major performance bottlenecks w
   - Progress on 2026-09-20: added an atomic per-server item catalog cache keyed by CSV/SNBT/OreDict/icon fingerprints; on the current 12,762-entry dataset, catalog startup fell from 17.458s cold to 0.329s warm (icon scan included: 18.489s to 0.913s).
   - Remaining Stage 2 work: move any remaining source generation behind queued background jobs and validate cold-start and warm-restart timings on Railway.
 
+- Railway idle memory on 2026-11-14 before the database connection change: backend ~163 MB, PostgreSQL ~62 MB, with traffic pauses of up to 15 seconds in the observed window. Close idle PostgreSQL sessions in both auth and Item Intelligence, then verify that the deployed services can sleep.
+
 ### Stage 3: Asset Index and Resolver
 - Status: next.
 - Add safe persistent AssetIndex cache or fingerprinting.
