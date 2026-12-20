@@ -85,7 +85,7 @@ def build_database_engine(database_url: str):
     url = normalize_database_url(database_url)
     if url.startswith(('postgresql:', 'postgresql+')):
         # Close idle PostgreSQL connections so the service can sleep on Railway.
-        return create_engine(url, poolclass=NullPool)
+        return create_engine(url, poolclass=NullPool, connect_args={"connect_timeout": 10})
     return create_engine(url, pool_pre_ping=True)
 
 

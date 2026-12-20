@@ -358,6 +358,7 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
 
     @router.get('/auth/me')
     def auth_me(request: Request):
+        auth_service.ensure_connected()
         session = _get_request_session(request)
         user_id = session.get('user_id')
         if not auth_service.is_configured or not user_id:
@@ -365,8 +366,7 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         try:
             user = auth_service.get_user(int(user_id))
         except Exception:
-            session.clear()
-            return {'authenticated': False, 'user': None, 'access_allowed': False, **access_control_store.as_dict(), **auth_service.public_config()}
+            return JSONResponse({'detail': 'Authentication temporarily unavailable'}, status_code=503)
         if user is None:
             session.clear()
             return {'authenticated': False, 'user': None, 'access_allowed': False, **access_control_store.as_dict(), **auth_service.public_config()}
@@ -1595,8 +1595,7 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         try:
             user = auth_service.get_user(int(user_id))
         except Exception:
-            session.clear()
-            return JSONResponse({'detail': 'Authentication required'}, status_code=401)
+            return JSONResponse({'detail': 'Authentication temporarily unavailable'}, status_code=503)
         if user is None:
             session.clear()
             return JSONResponse({'detail': 'Authentication required'}, status_code=401)

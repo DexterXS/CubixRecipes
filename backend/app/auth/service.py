@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import logging
 import os
+from threading import Lock
+from time import monotonic
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Callable
@@ -48,15 +51,27 @@ class AuthService:
         self.root_admin_email = normalize_email(root_admin_email)
         self._session_factory: Callable[[], Any] | None = None
         self.configuration_error: str | None = None
+        self._connection_lock = Lock()
+        self._retry_after = 0.0
         if not self.database_url:
             self.configuration_error = f'One of {", ".join(DATABASE_ENV_KEYS)} is required for authentication'
         elif self.database_url.startswith('${{'):
             self.configuration_error = f'{self.database_env_key} is not resolved by the platform'
         else:
+            self.ensure_connected()
+
+    def ensure_connected(self) -> None:
+        # Called from the synchronous account check, never on the event loop.
+        if self._session_factory is not None or self.configuration_error:
+            return
+        with self._connection_lock:
+            if self._session_factory is not None or monotonic() < self._retry_after:
+                return
             try:
                 self._session_factory = build_session_factory(self.database_url)
             except Exception as exc:
-                self.configuration_error = str(exc)
+                logging.getLogger(__name__).warning("Auth database unavailable (%s)", type(exc).__name__)
+                self._retry_after = monotonic() + 5
 
     def _resolve_database_url(self, database_url: str | None) -> tuple[str, str | None]:
         explicit = (database_url or '').strip()
@@ -82,6 +97,7 @@ class AuthService:
     def public_config(self) -> dict[str, Any]:
         return {
             'auth_configured': self.is_configured,
+            'auth_retryable': self._session_factory is None and not self.configuration_error,
             'root_admin_email': self.root_admin_email,
             'configuration_error': self.configuration_error,
             'database_env_key': self.database_env_key,

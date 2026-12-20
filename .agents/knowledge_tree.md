@@ -96,6 +96,7 @@ Last full rebuild: 2026-06-29
 - `backend/app/auth/service.py`
   - Google user upsert/list/role operations.
   - Classes: `PublicUser`, `AuthService`.
+  - Synchronous /auth/me retries failed database initialization with a five-second cooldown. AuthGate retries temporary failures with backoff.
   - Depends on `auth.database` and `auth.permissions`.
 - `backend/app/auth/permissions.py`
   - Role normalization and route permission mapping.

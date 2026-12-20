@@ -34,18 +34,23 @@ function persistAuth(auth: AuthMeResponse): void {
 
 export function AuthGate({ children }: AuthGateProps) {
   const [auth, setAuth] = useState<AuthMeResponse | null>(() => readCachedAuth());
-  const [error, setError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
   const [loading, setLoading] = useState(() => readCachedAuth() === null);
 
   async function refreshAuth() {
     setLoading((current) => current && auth === null);
-    setError(null);
+
     try {
       const nextAuth = await getCurrentUser();
+      if (nextAuth.auth_retryable) {
+        setRetry((count) => count + 1);
+        return;
+      }
+      setRetry(0);
       setAuth(nextAuth);
       persistAuth(nextAuth);
-    } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : String(nextError));
+    } catch {
+      setRetry((count) => count + 1);
     } finally {
       setLoading(false);
     }
@@ -64,6 +69,16 @@ export function AuthGate({ children }: AuthGateProps) {
   useEffect(() => {
     void refreshAuth();
   }, []);
+
+  useEffect(() => {
+    if (!retry) return;
+    const timer = window.setTimeout(() => void refreshAuth(), Math.min(30000, retry * 5000));
+    return () => window.clearTimeout(timer);
+  }, [retry]);
+
+  if (retry && !auth?.authenticated) {
+    return <main className="auth-shell"><div className="auth-panel"><strong>CubixRecipes</strong><span>Восстанавливаем соединение…</span></div></main>;
+  }
 
   if (loading) {
     return <main className="auth-shell"><div className="auth-panel"><strong>CubixRecipes</strong><span>Checking account...</span></div></main>;
@@ -97,11 +112,9 @@ export function AuthGate({ children }: AuthGateProps) {
         </div>
         {auth && !auth.auth_configured ? (
           <div className="inline-hint inline-hint-warning">
-            Auth is not configured. Check Railway env: DATABASE_URL, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, AUTH_SESSION_SECRET, APP_PUBLIC_URL, FRONTEND_PUBLIC_URL.
-            {auth.configuration_error ? <><br />{auth.configuration_error}</> : null}
+            Вход временно недоступен. Обратитесь к администратору.
           </div>
         ) : null}
-        {error ? <div className="inline-hint inline-hint-warning">{error}</div> : null}
         <button type="button" onClick={() => { window.location.href = getGoogleLoginUrl(); }}>Sign in with Google</button>
       </section>
     </main>

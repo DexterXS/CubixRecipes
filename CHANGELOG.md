@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 ### Fixed
+- Retry auth database initialization after cold starts and preserve sessions during temporary database outages.
 - Close idle PostgreSQL connections after auth and Item Intelligence operations so Railway Serverless can suspend the backend and database between visits.
 - Restored the `dataclasses.field` import required by active recipe domain models after unused-model cleanup; backend startup now completes again.
 - Removed unused auction workspace components, dead backend DTOs/helpers, stale workspace-layout fields, and the unused `authlib` dependency; preserved runtime data, user-authored scripts, and deployment artifacts for explicit review.

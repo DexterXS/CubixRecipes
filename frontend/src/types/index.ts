@@ -170,6 +170,7 @@ export interface AuthUser {
 export interface AuthMeResponse {
   authenticated: boolean;
   auth_configured: boolean;
+  auth_retryable?: boolean;
   root_admin_email: string;
   configuration_error?: string | null;
   access_allowed?: boolean;

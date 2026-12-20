@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 
 import { AuthGate } from './AuthGate';
@@ -48,4 +48,23 @@ test('renders the cached session while auth refresh is pending', async () => {
 
   resolveAuth(authenticatedResponse);
   await waitFor(() => expect(getCurrentUser).toHaveBeenCalledTimes(1));
+});
+
+test('recovers after a cold start without exposing database errors', async () => {
+  vi.useFakeTimers();
+  try {
+    vi.mocked(getCurrentUser).mockResolvedValueOnce({
+      ...authenticatedResponse, authenticated: false, user: null, auth_configured: false,
+      auth_retryable: true, configuration_error: 'private-host'
+    }).mockResolvedValueOnce(authenticatedResponse);
+    const view = render(<AuthGate>{(user) => <div>{user.email}</div>}</AuthGate>);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(screen.getByText('Восстанавливаем соединение…')).toBeTruthy();
+    expect(screen.queryByText(/private-host/)).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(screen.getByText('user@example.com')).toBeTruthy();
+    view.unmount();
+  } finally {
+    vi.useRealTimers();
+  }
 });
