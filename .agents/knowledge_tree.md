@@ -598,6 +598,8 @@ Last full rebuild: 2026-06-29
   - Scoped presentation for the graph workspace, draggable graph SVG, and run-price preview list.
 
 ### NEI and Favorites Features
+- `frontend/src/features/nei/useNeiGroups.ts` groups the visible catalog by namespace, keeps Minecraft first, and tracks separate expanded pages per mod. Search and server changes reset the groups.
+- `frontend/src/features/nei/NeiModGroups.tsx` and `NeiModGroups.css` render accessible mod headers and paging controls. The normal NEI item renderer handles both grouped and search results.
 - `frontend/src/features/nei/NeiIconItem.tsx`
   - Shared icon-cell component for NEI and favorite items.
   - Owns guarded touch behavior: scroll movement cancels pick, short tap picks, long press opens item inspection, and touch-generated context menus are suppressed so the tooltip action button remains the mobile path to item actions.

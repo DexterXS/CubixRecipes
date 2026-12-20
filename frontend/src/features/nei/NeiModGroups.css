@@ -1,0 +1,41 @@
+.nei-list .nei-mod-row {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  background: var(--field-bg);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+.nei-mod-row:has([aria-expanded=true]) { border-color: var(--accent); }
+.nei-mod-row button, .nei-panel .nei-collapse {
+  color: var(--text);
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  padding: 4px 7px;
+  min-height: 34px;
+  font-size: 13px;
+}
+.nei-mod-row button:hover, .nei-panel .nei-collapse:hover { background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.nei-mod-row .nei-mod-toggle {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  align-items: center;
+  grid-template-columns: 10px 22px minmax(0,1fr) auto;
+  gap: 6px;
+  text-align: left;
+}
+.nei-mod-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nei-mod-symbol { display: grid; place-items: center; width: 22px; height: 22px; font-size: 11px; color: var(--accent); background: var(--panel); border-radius: 4px; overflow: hidden; }
+.nei-mod-symbol img { width: 20px; height: 20px; image-rendering: pixelated; }
+.nei-mod-pager, .nei-mod-count { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+.nei-mod-pager { display: flex; align-items: center; }
+.nei-mod-pager button { font-size: 19px; min-width: 28px; }
+.nei-panel .nei-collapse { justify-self: end; color: var(--muted); min-height: 26px; }
+@media (pointer: coarse) {
+  .nei-mod-row button, .nei-panel .nei-collapse { min-height: 44px; }
+  .nei-mod-pager button { min-width: 36px; }
+}
+.nei-mod-symbol .nei-mod-atlas { width: 32px; height: 32px; margin: -5px; background-repeat: no-repeat; transform: scale(.625); image-rendering: pixelated; }

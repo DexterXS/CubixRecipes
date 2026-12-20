@@ -855,6 +855,7 @@ test('icon settings opens the mobile profile on phone viewport', async () => {
 
 test('right click clears a held item before opening context menus again', async () => {
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
+  fireEvent.click(await screen.findByTestId('nei-mod-minecraft'));
   const item = await screen.findByLabelText('nei-item-<minecraft:planks>');
 
   fireEvent.click(item);
@@ -870,6 +871,7 @@ test('right click clears a held item before opening context menus again', async 
 
 test('repeated NEI clicks keep the editor mounted', async () => {
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
+  fireEvent.click(await screen.findByTestId('nei-mod-minecraft'));
   const item = await screen.findByLabelText('nei-item-<minecraft:planks>');
 
   fireEvent.click(item);
@@ -882,6 +884,7 @@ test('repeated NEI clicks keep the editor mounted', async () => {
 
 test('touch held item bar tracks and clears a selected NEI item', async () => {
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
+  fireEvent.click(await screen.findByTestId('nei-mod-minecraft'));
   const item = await screen.findByLabelText('nei-item-<minecraft:planks>');
 
   fireEvent.click(item);
@@ -1152,6 +1155,7 @@ test('shows drafts for moderators but keeps debug/admin settings hidden from vie
 test('moderator can toggle NEI favorites with the configured hotkey', async () => {
   render(<App authUser={moderatorUser} onLogout={vi.fn()} />);
   expect(await screen.findByText('Избранное NEI')).toBeTruthy();
+  fireEvent.click(await screen.findByTestId('nei-mod-minecraft'));
   const item = await screen.findByLabelText('nei-item-<minecraft:stick>');
 
   fireEvent.mouseOver(item);
@@ -1202,6 +1206,7 @@ test('restores the full NEI catalog before the backend refresh completes', async
 
   try {
     render(<App authUser={moderatorUser} onLogout={vi.fn()} />);
+    fireEvent.click(await screen.findByTestId('nei-mod-examplemod'));
     expect(await screen.findByLabelText('nei-item-<examplemod:cached>')).toBeTruthy();
   } finally {
     global.fetch = originalFetch;
@@ -1253,6 +1258,7 @@ test('favorite tabs switch locally and expose name/icon editing from context men
 
 test('favorite items render as NEI icon cells', async () => {
   render(<App authUser={moderatorUser} onLogout={vi.fn()} />);
+  fireEvent.click(await screen.findByTestId('nei-mod-minecraft'));
   const item = await screen.findByLabelText('nei-item-<minecraft:stick>');
 
   fireEvent.mouseOver(item);
@@ -1266,6 +1272,7 @@ test('favorite items render as NEI icon cells', async () => {
 
 test('long press shows item information without taking the item', async () => {
   render(<App authUser={moderatorUser} onLogout={vi.fn()} />);
+  fireEvent.click(await screen.findByTestId('nei-mod-minecraft'));
   const item = await screen.findByLabelText('nei-item-<minecraft:planks>');
 
   fireEvent.pointerDown(item, { pointerType: 'touch', clientX: 120, clientY: 160 });
@@ -1279,6 +1286,7 @@ test('long press shows item information without taking the item', async () => {
 
 test('mobile item actions can open recipes and uses from the long press menu', async () => {
   render(<App authUser={moderatorUser} onLogout={vi.fn()} />);
+  fireEvent.click(await screen.findByTestId('nei-mod-minecraft'));
   const item = await screen.findByLabelText('nei-item-<minecraft:planks>');
 
   fireEvent.pointerDown(item, { pointerType: 'touch', clientX: 120, clientY: 160 });
@@ -1305,6 +1313,7 @@ test('mobile item actions can open recipes and uses from the long press menu', a
 
 test('moderator NEI hidden patterns remove matching item variants from the panel', async () => {
   render(<App authUser={moderatorUser} onLogout={vi.fn()} />);
+  fireEvent.click(await screen.findByTestId('nei-mod-examplemod'));
   expect(await screen.findByLabelText('nei-item-<examplemod:item>')).toBeTruthy();
 
   fireEvent.click(screen.getByRole('button', { name: 'Настройки' }));
@@ -1376,6 +1385,7 @@ test('admin can create compact expandable recipe task cards', async () => {
 
 test('admin can start a recipe task from the NEI context menu', async () => {
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
+  fireEvent.click(await screen.findByTestId('nei-mod-examplemod'));
   const item = await screen.findByLabelText('nei-item-<examplemod:item>');
 
   fireEvent.contextMenu(item, { clientX: 120, clientY: 80 });
@@ -1406,6 +1416,7 @@ test('admin can create a recipe task from the NEI default template without leavi
   fireEvent.click(taskPanel.getByRole('button', { name: 'Сохранить шаблон' }));
 
   fireEvent.click(screen.getByTestId('workspace-tab-editor'));
+  fireEvent.click(await screen.findByTestId('nei-mod-examplemod'));
   const item = await screen.findByLabelText('nei-item-<examplemod:item>');
   fireEvent.contextMenu(item, { clientX: 120, clientY: 80 });
   fireEvent.click(await screen.findByRole('button', { name: 'Добавить задачу по шаблону' }));
@@ -1684,6 +1695,7 @@ test('recipe files panel uploads uploaded file content to cloud instead of curre
 
   fireEvent.change(fileInput, { target: { files: [file] } });
   expect(await screen.findByText('uploaded_file.zs')).toBeTruthy();
+  fireEvent.click(await screen.findByTestId('nei-mod-minecraft'));
   fireEvent.doubleClick(await screen.findByLabelText('nei-item-<minecraft:planks>'));
 
   const createObjectUrlCalls = (URL.createObjectURL as unknown as ReturnType<typeof vi.fn>).mock.calls.length;
@@ -1784,6 +1796,7 @@ test('recipe builder supports 2x2, shapeless, and strict placement controls', as
 
 test('saved recipe draft templates can be browsed, previewed, opened, and removed', async () => {
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
+  fireEvent.click(await screen.findByTestId('nei-mod-minecraft'));
   await screen.findByLabelText('nei-item-<minecraft:planks>');
 
   fireEvent.doubleClick(screen.getByLabelText('nei-item-<minecraft:planks>'));
@@ -2106,6 +2119,7 @@ test('draft item list can be grouped by author without combinations and duplicat
 
 test('NEI context menu can save a local custom item with a comment', async () => {
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
+  fireEvent.click(await screen.findByTestId('nei-mod-minecraft'));
   const item = await screen.findByLabelText('nei-item-<minecraft:planks>');
 
   fireEvent.contextMenu(item, { clientX: 120, clientY: 80 });
@@ -2134,6 +2148,7 @@ test('NEI context menu can save a local custom item with a comment', async () =>
 
 test('NEI context menu can save a backend custom item', async () => {
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
+  fireEvent.click(await screen.findByTestId('nei-mod-minecraft'));
   const item = await screen.findByLabelText('nei-item-<minecraft:planks>');
 
   fireEvent.contextMenu(item, { clientX: 120, clientY: 80 });
@@ -2196,9 +2211,9 @@ test('R opens a hovered NEI recipe even when search input keeps focus', async ()
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
   enableHotkeyDebug();
   const search = screen.getByLabelText('nei-search') as HTMLInputElement;
-  const item = await screen.findByLabelText('nei-item-<minecraft:planks>');
-
   fireEvent.change(search, { target: { value: 'planks' } });
+
+  const item = await screen.findByLabelText('nei-item-<minecraft:planks>');
   search.focus();
   fireEvent.mouseEnter(item);
   fireEvent.keyDown(search, { key: 'к', code: 'KeyR' });
@@ -2212,6 +2227,7 @@ test('R opens a hovered NEI recipe even when search input keeps focus', async ()
 
 test('craft board menu copies and pastes the craft body without replacing output', async () => {
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
+  fireEvent.click(await screen.findByTestId('nei-mod-minecraft'));
   const planksItem = await screen.findByLabelText('nei-item-<minecraft:planks>');
   fireEvent.mouseEnter(planksItem);
   fireEvent.keyDown(window, { key: 'r', code: 'KeyR' });
@@ -2222,6 +2238,7 @@ test('craft board menu copies and pastes the craft body without replacing output
   fireEvent.click(screen.getByLabelText('craft-board-menu'));
   fireEvent.click(screen.getByLabelText('copy-craft-body'));
 
+  fireEvent.click(await screen.findByTestId('nei-mod-examplemod'));
   const exampleItem = await screen.findByLabelText('nei-item-<examplemod:item>');
   fireEvent.mouseEnter(exampleItem);
   fireEvent.keyDown(window, { key: 'r', code: 'KeyR' });
@@ -2253,8 +2270,8 @@ test('R falls back to a local uploaded draft when backend search has no match', 
   });
 
   const search = screen.getByLabelText('nei-search') as HTMLInputElement;
-  const item = await screen.findByLabelText('nei-item-<minecraft:stick>');
   fireEvent.change(search, { target: { value: 'stick' } });
+  const item = await screen.findByLabelText('nei-item-<minecraft:stick>');
   fireEvent.mouseEnter(item);
   fireEvent.keyDown(window, { key: 'r', code: 'KeyR' });
 
@@ -2306,8 +2323,8 @@ test('U includes local uploaded draft uses when backend search has no match', as
   });
 
   const search = screen.getByLabelText('nei-search') as HTMLInputElement;
-  const item = await screen.findByLabelText('nei-item-<minecraft:stick>');
   fireEvent.change(search, { target: { value: 'stick' } });
+  const item = await screen.findByLabelText('nei-item-<minecraft:stick>');
   fireEvent.mouseEnter(item);
   fireEvent.keyDown(window, { key: 'u', code: 'KeyU' });
 
@@ -2315,4 +2332,28 @@ test('U includes local uploaded draft uses when backend search has no match', as
   expect(dialog).toBeTruthy();
   expect(within(dialog).getByText('1/1')).toBeTruthy();
   expect(screen.getByText('uploaded draft uses parsed')).toBeTruthy();
+});
+
+test('NEI starts collapsed, searches all mods and collapses after clearing', async () => {
+  render(<App authUser={adminUser} onLogout={vi.fn()} />);
+  const minecraft = await screen.findByTestId('nei-mod-minecraft');
+  const example = await screen.findByTestId('nei-mod-examplemod');
+  expect(screen.queryByLabelText('nei-pagination')).toBeNull();
+  expect(screen.queryAllByLabelText(/^nei-item-/)).toHaveLength(0);
+  fireEvent.click(minecraft);
+  expect(screen.getByLabelText('nei-item-<minecraft:planks>')).toBeTruthy();
+  expect(screen.queryByLabelText('nei-item-<examplemod:item>')).toBeNull();
+  fireEvent.click(example);
+  expect(screen.getByLabelText('nei-item-<examplemod:item>')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Свернуть всё' }));
+  expect(screen.queryAllByLabelText(/^nei-item-/)).toHaveLength(0);
+  fireEvent.click(minecraft);
+  const search = screen.getByLabelText('nei-search');
+  fireEvent.change(search, { target: { value: 'examplemod:item' } });
+  expect(screen.getByLabelText('nei-pagination')).toBeTruthy();
+  expect(screen.queryByTestId('nei-mod-minecraft')).toBeNull();
+  expect(screen.getByLabelText('nei-item-<examplemod:item>')).toBeTruthy();
+  fireEvent.change(search, { target: { value: '  ' } });
+  expect(screen.getByTestId('nei-mod-minecraft').getAttribute('aria-expanded')).toBe('false');
+  expect(screen.queryAllByLabelText(/^nei-item-/)).toHaveLength(0);
 });

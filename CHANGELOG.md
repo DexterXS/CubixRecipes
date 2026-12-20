@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+- Browse the standard NEI catalog by collapsed mod groups with independent pages. Search still shows one flat grid and clearing the query collapses all groups.
+
 ### Fixed
 - Keep draft preview edits when opening the recipe editor, clear bulk selection, and block duplicate cloud submissions.
 - Reconnect mobile navigation to the item database, restore mobile editing actions, and paginate the CubixCraft catalog.

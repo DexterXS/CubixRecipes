@@ -10,6 +10,8 @@ import { ItemTooltipLayer } from '../components/ItemTooltipLayer';
 import { NbtTreeEditor, nbtScalarTypes, type NbtCompoundNode, type NbtNode, type NbtScalarNode, type NbtScalarType } from '../components/NbtTreeEditor';
 import { MobileAppMenu } from '../features/mobile-shell/MobileAppMenu';
 import { NeiFavoritesPanel } from '../features/nei-favorites/NeiFavoritesPanel';
+import { NeiModGroups } from '../features/nei/NeiModGroups';
+import { useNeiGroups } from '../features/nei/useNeiGroups';
 import { NeiIconItem } from '../features/nei/NeiIconItem';
 import { parseItemRaw, serializeEditorRecipe } from '../features/recipe-editor/serializeEditorRecipe';
 import { normalizeRecipeIngredientRaw } from '../features/recipe-editor/recipeIngredientRaw';
@@ -2605,7 +2607,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       list.removeEventListener('focusin', handleFocusIn);
       list.removeEventListener('focusout', handleFocusOut);
     };
-  }, []);
+  }, [workspaceTab, debugSection]);
 
   useEffect(() => {
     const element = neiListRef.current;
@@ -3856,14 +3858,22 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }, [neiSearchQuery, visibleNeiCatalogEntries]);
 
   const neiPageSize = clamp(Math.floor(Number(uiPreferences.nei_page_size) || neiColumnCount * NEI_VISIBLE_ROWS), 16, 512);
-  const neiPageCount = Math.max(1, Math.ceil(filteredNeiItems.length / neiPageSize));
+  const neiSearching = Boolean(neiSearchQuery.trim());
+  const modBrowser = useNeiGroups(visibleNeiCatalogEntries, neiSearchQuery, neiPageSize, activeServerId);
+  const neiPageCount = !neiSearching ? 1 : Math.max(1, Math.ceil(filteredNeiItems.length / neiPageSize));
   const neiItems = useMemo(() => {
+    if (!neiSearching) return modBrowser.groups.flatMap(group => group.items);
     const safePage = clamp(neiPage, 0, neiPageCount - 1);
     const start = safePage * neiPageSize;
     return filteredNeiItems.slice(start, start + neiPageSize);
-  }, [filteredNeiItems, neiPage, neiPageCount, neiPageSize]);
+  }, [filteredNeiItems, neiPage, neiPageCount, neiPageSize, neiSearching, modBrowser.groups]);
 
   const visibleNeiRawItems = useMemo(() => neiItems.map((entry) => itemPanelRaw(entry)), [neiItems]);
+  // The favorites icon picker still needs choices when the catalog starts collapsed.
+  const favoriteIconChoices = useMemo(() => {
+    if (neiSearching || visibleNeiRawItems.length) return visibleNeiRawItems;
+    return visibleNeiCatalogEntries.slice(0, neiPageSize).map(itemPanelRaw);
+  }, [neiSearching, visibleNeiRawItems, visibleNeiCatalogEntries, neiPageSize]);
   const activeFavoriteRawSet = useMemo(() => {
     const tab = activeNeiFavoriteTab(neiFavoritesRef.current);
     return new Set(tab.items.map((item) => item.raw));
@@ -4096,7 +4106,8 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
 
   useEffect(() => {
     setNeiPage(0);
-  }, [neiSearchQuery]);
+    if (neiListRef.current) neiListRef.current.scrollTop = 0;
+  }, [neiSearchQuery, activeServerId]);
 
   useEffect(() => {
     setDraftItemPage(0);
@@ -4157,7 +4168,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     };
     element.addEventListener('wheel', handleWheel, { passive: false });
     return () => element.removeEventListener('wheel', handleWheel);
-  }, [neiPageCount]);
+  }, [neiPageCount, workspaceTab, debugSection]);
 
   useEffect(() => {
     const suggestions = itemSearchSuggestions.slice(0, 8);
@@ -6279,7 +6290,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           newTabName={newFavoriteTabName}
           renderFavoriteItem={renderNeiFavoriteItem}
           renderFavoriteTabIcon={(raw) => renderCraftItemIcon(raw, undefined, false, undefined, resolveCellTitle(raw))}
-          availableFavoriteRaws={visibleNeiRawItems}
+          availableFavoriteRaws={favoriteIconChoices}
           onSelectTab={setActiveFavoriteTab}
           onRenameActiveTab={renameActiveFavoriteTab}
           onRenameTab={renameFavoriteTab}
@@ -6294,91 +6305,107 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     );
   }
 
+  function renderNeiEntry(entry: ItemPanelEntry) {
+    const raw = itemPanelRaw(entry);
+    let insertRaw = normalizeRecipeIngredientRaw(applyItemCaseAlias(raw));
+    const overrideGroup = oreDictOverrides[raw];
+    if (overrideGroup) {
+      insertRaw = `<${overrideGroup}>`;
+    }
+    const resolvedIcon = atlasLookup.resolve(raw, { surface: 'nei', preferredSize: 32, wildcardTick: wildcardCycleTick });
+    const atlasStyle = resolvedIcon?.style && resolvedIcon.candidate.source !== 'fallback' ? resolvedIcon.style : undefined;
+    const iconUrl = resolvedIcon?.candidate.source === 'fallback' ? resolvedIcon.candidate.imageUrl : itemSearchIcons[raw];
+    const availability = getRecipeAvailability(raw);
+    const nbtClass = itemPanelEntryHasNbtTag(entry) ? 'has-nbt' : 'no-nbt';
+    const customForRaw = customItems.find((item) => item.item_raw === raw);
+    const isFavorite = activeFavoriteRawSet.has(insertRaw) || activeFavoriteRawSet.has(raw);
+    return (
+      <NeiIconItem
+        key={itemPanelEntryIdentity(entry)}
+        raw={raw}
+        pickRaw={insertRaw}
+        ariaLabelPrefix="nei-item"
+        className={`nei-item recipe-${availability} ${nbtClass} ${entry.customItemId ? 'is-custom' : ''} ${isFavorite ? 'is-favorite' : ''} ${heldItemRaw === insertRaw ? 'is-held' : ''}`.trim()}
+        icon={(
+          <span className={`nei-icon ${atlasStyle || iconUrl ? 'has-icon' : 'is-loading'}`}>
+            {atlasStyle ? <span className="nei-atlas-icon" style={atlasStyle} /> : null}
+            {!atlasStyle && iconUrl ? (
+              <img
+                src={iconUrl}
+                alt=""
+                onError={() => {
+                  setItemSearchIcons((current) => ({ ...current, [raw]: null }));
+                }}
+              />
+            ) : null}
+          </span>
+        )}
+        tooltip={renderItemTooltip(raw, entry)}
+        onHover={(nextRaw) => updateHoveredItemRaw((current) => {
+          if (nextRaw) {
+            return nextRaw;
+          }
+          return current === raw ? null : current;
+        })}
+        onPick={handleNeiItemPick}
+        onOutputPick={(nextRaw) => handleRecipeItemDrop({ kind: 'output' }, nextRaw)}
+        onOpenActions={(nextRaw, x, y, event) => {
+          if (event?.ctrlKey) {
+            openCustomItemEditor(raw, 'user', 'local');
+            return;
+          }
+          openNeiItemActions(nextRaw, x, y);
+        }}
+        onInspect={(nextRaw, x, y) => inspectNeiItem(nextRaw, x, y, entry)}
+        onDragStart={(event, nextRaw) => {
+          event.dataTransfer.setData('text/plain', nextRaw);
+          event.dataTransfer.effectAllowed = 'copy';
+          setHeldItemRaw(nextRaw);
+        }}
+        onDragEnd={(nextRaw) => {
+          setHeldItemRaw((current) => (current === nextRaw ? null : current));
+        }}
+      >
+        <span className="nei-name" aria-hidden="true">{entry.displayRu || entry.displayEn || entry.key}</span>
+        <span className="nei-raw" aria-hidden="true">{raw}</span>
+        {customForRaw ? <span className="nei-custom-dot" aria-hidden="true" /> : null}
+        {overrideGroup ? <span className="nei-oredict-dot" aria-hidden="true">⊕</span> : null}
+        {isFavorite ? <span className="nei-favorite-dot" aria-hidden="true">A</span> : null}
+      </NeiIconItem>
+    );
+  }
+
   function renderNeiPanel() {
     return (
       <div className="workspace-panel-shell panel-nei">
         <Panel title="NEI предметы" subtitle="Поиск и перетаскивание в рецепт" className="nei-panel">
           <IconSurfaceSettingsHost surfaceId="nei" title="Настроить сетку NEI">
             <input aria-label="nei-search" type="search" value={neiSearchQuery} onChange={(event) => setNeiSearchQuery(event.target.value)} placeholder="Поиск предмета, mod:item или ID" />
-            <div className="nei-pager" aria-label="nei-pagination">
+            {neiSearching ? <div className="nei-pager" aria-label="nei-pagination">
               <button type="button" className="ghost-button icon-button" aria-label="nei-prev-page" disabled={neiPage <= 0} onClick={() => changeNeiPage(-1)}>‹</button>
               <strong>{neiPage + 1}/{neiPageCount}</strong>
               <button type="button" className="ghost-button icon-button" aria-label="nei-next-page" disabled={neiPage >= neiPageCount - 1} onClick={() => changeNeiPage(1)}>›</button>
-            </div>
+            </div> : modBrowser.groups.some(group => group.expanded) && (
+              <button type="button" className="nei-collapse" onClick={modBrowser.collapseAll}>
+                {uiPreferences.language === 'en' ? 'Collapse all' : 'Свернуть всё'}
+              </button>
+            )}
             <div
               ref={neiListRef}
               className="nei-list"
               aria-label="nei-items"
             >
-            {neiItems.map((entry) => {
-              const raw = itemPanelRaw(entry);
-              let insertRaw = normalizeRecipeIngredientRaw(applyItemCaseAlias(raw));
-              const overrideGroup = oreDictOverrides[raw];
-              if (overrideGroup) {
-                insertRaw = `<${overrideGroup}>`;
-              }
-              const resolvedIcon = atlasLookup.resolve(raw, { surface: 'nei', preferredSize: 32, wildcardTick: wildcardCycleTick });
-              const atlasStyle = resolvedIcon?.style && resolvedIcon.candidate.source !== 'fallback' ? resolvedIcon.style : undefined;
-              const iconUrl = resolvedIcon?.candidate.source === 'fallback' ? resolvedIcon.candidate.imageUrl : itemSearchIcons[raw];
-              const availability = getRecipeAvailability(raw);
-              const nbtClass = itemPanelEntryHasNbtTag(entry) ? 'has-nbt' : 'no-nbt';
-              const customForRaw = customItems.find((item) => item.item_raw === raw);
-              const isFavorite = activeFavoriteRawSet.has(insertRaw) || activeFavoriteRawSet.has(raw);
-              return (
-                <NeiIconItem
-                  key={itemPanelEntryIdentity(entry)}
-                  raw={raw}
-                  pickRaw={insertRaw}
-                  ariaLabelPrefix="nei-item"
-                  className={`nei-item recipe-${availability} ${nbtClass} ${entry.customItemId ? 'is-custom' : ''} ${isFavorite ? 'is-favorite' : ''} ${heldItemRaw === insertRaw ? 'is-held' : ''}`.trim()}
-                  icon={(
-                    <span className={`nei-icon ${atlasStyle || iconUrl ? 'has-icon' : 'is-loading'}`}>
-                      {atlasStyle ? <span className="nei-atlas-icon" style={atlasStyle} /> : null}
-                      {!atlasStyle && iconUrl ? (
-                        <img
-                          src={iconUrl}
-                          alt=""
-                          onError={() => {
-                            setItemSearchIcons((current) => ({ ...current, [raw]: null }));
-                          }}
-                        />
-                      ) : null}
-                    </span>
-                  )}
-                  tooltip={renderItemTooltip(raw, entry)}
-                  onHover={(nextRaw) => updateHoveredItemRaw((current) => {
-                    if (nextRaw) {
-                      return nextRaw;
+              {neiSearching ? neiItems.map(renderNeiEntry) : (
+                <NeiModGroups {...modBrowser} english={uiPreferences.language === 'en'} renderItem={renderNeiEntry}
+                  renderIcon={(entry) => {
+                    const icon = atlasLookup.resolve(itemPanelRaw(entry), { surface: 'nei', preferredSize: 32 });
+                    if (icon?.style && icon.candidate.source !== 'fallback') {
+                      return <span className="nei-mod-atlas" style={icon.style} />;
                     }
-                    return current === raw ? null : current;
-                  })}
-                  onPick={handleNeiItemPick}
-                  onOutputPick={(nextRaw) => handleRecipeItemDrop({ kind: 'output' }, nextRaw)}
-                  onOpenActions={(nextRaw, x, y, event) => {
-                    if (event?.ctrlKey) {
-                      openCustomItemEditor(raw, 'user', 'local');
-                      return;
-                    }
-                    openNeiItemActions(nextRaw, x, y);
-                  }}
-                  onInspect={(nextRaw, x, y) => inspectNeiItem(nextRaw, x, y, entry)}
-                  onDragStart={(event, nextRaw) => {
-                    event.dataTransfer.setData('text/plain', nextRaw);
-                    event.dataTransfer.effectAllowed = 'copy';
-                    setHeldItemRaw(nextRaw);
-                  }}
-                  onDragEnd={(nextRaw) => {
-                    setHeldItemRaw((current) => (current === nextRaw ? null : current));
-                  }}
-                >
-                  <span className="nei-name" aria-hidden="true">{entry.displayRu || entry.displayEn || entry.key}</span>
-                  <span className="nei-raw" aria-hidden="true">{raw}</span>
-                  {customForRaw ? <span className="nei-custom-dot" aria-hidden="true" /> : null}
-                  {overrideGroup ? <span className="nei-oredict-dot" aria-hidden="true">⊕</span> : null}
-                  {isFavorite ? <span className="nei-favorite-dot" aria-hidden="true">A</span> : null}
-                </NeiIconItem>
-              );
-            })}
+                    const url = icon?.candidate.source === 'fallback' ? icon.candidate.imageUrl : entry.iconUrl;
+                    return url ? <img loading="lazy" src={url} alt="" /> : null;
+                  }} />
+              )}
             </div>
           </IconSurfaceSettingsHost>
         </Panel>
