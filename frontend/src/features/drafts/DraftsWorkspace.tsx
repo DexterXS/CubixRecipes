@@ -4,6 +4,7 @@ import { Panel } from '../../components/Panel';
 import { RecipeGrid } from '../../components/RecipeGrid';
 import { IconSurfaceSettingsHost } from '../icon-settings/IconSurfaceSettingsHost';
 import type { DisplayMode, ItemPanelAtlas, RecipeDraftTemplate } from '../../types';
+import { cloneDraftPreviewMatrix, updateDraftPreviewCell, type DraftPreviewMatrix } from './draftPreview';
 import {
   DraftsWorkspaceStateProvider,
   useDraftsWorkspaceStateContext,
@@ -71,7 +72,7 @@ export interface DraftsWorkspaceProps {
   onChangeDraftGroup: (value: string) => void;
   onChangeDraftPage: (delta: number) => void;
   onToggleDraftGroup: (key: string) => void;
-  onOpenDraft: (draft: RecipeDraftTemplate) => void;
+  onOpenDraft: (draft: RecipeDraftTemplate, previewMatrix?: DraftPreviewMatrix) => void;
   onOpenDraftContextMenu: (draftId: string, x: number, y: number) => void;
   onExportDrafts: (selection: DraftCloudSelection) => void;
   onItemHover?: (raw: string | null) => void;
@@ -296,7 +297,7 @@ export function DraftsWorkspaceRecipesPanel({
 
   useEffect(() => {
     setPreviewMatrix(activeDraftPreview?.recipe.matrix ?? null);
-  }, [activeDraftPreview?.id]);
+  }, [activeDraftPreview?.id, activeDraftPreview?.recipe.matrix]);
 
   useEffect(() => {
     if (draftTemplatePage !== undefined) return;
@@ -308,12 +309,14 @@ export function DraftsWorkspaceRecipesPanel({
   }, [draftTemplatePage, selectedDraftItemRaw]);
 
   function updatePreviewCell(row: number, col: number, raw: string) {
-    setPreviewMatrix((current) => {
-      if (!current?.[row]?.[col]) return current;
-      return current.map((currentRow, rowIndex) => rowIndex === row
-        ? currentRow.map((cell, colIndex) => colIndex === col ? { ...cell, raw } : cell)
-        : currentRow);
-    });
+    setPreviewMatrix((current) => updateDraftPreviewCell(current, row, col, raw));
+  }
+
+  function openDraftFromPreview(draft: RecipeDraftTemplate) {
+    const matrix = draft.id === activeDraftPreview?.id
+      ? cloneDraftPreviewMatrix(previewMatrix ?? draft.recipe.matrix)
+      : undefined;
+    onOpenDraft(draft, matrix);
   }
 
   function openDraftContextMenu(event: React.MouseEvent, draft: RecipeDraftTemplate) {
@@ -357,11 +360,9 @@ export function DraftsWorkspaceRecipesPanel({
                   </div>
                   <div className="draft-preview-tools">
                     <div className="draft-grid-mode" aria-label="draft-grid-mode">
-                      <button type="button" aria-label="draft-grid-mode-3" aria-pressed={activeGridMode === '3'} disabled={activeGridMode === '9'}>3×3</button>
-                      <button type="button" aria-label="draft-grid-mode-9" aria-pressed={activeGridMode === '9'} disabled={activeGridMode !== '9'}>9×9</button>
+                      <span aria-label="draft-grid-mode-current">{activeGridMode}×{activeGridMode}</span>
                     </div>
-                    <span className="draft-fit-label">Вписать в область</span>
-                    <button type="button" className="secondary-button draft-template-edit" aria-label="edit-selected-draft-template" onClick={() => onOpenDraft(activeDraftPreview)}>Редактировать рецепт</button>
+                    <button type="button" className="secondary-button draft-template-edit" aria-label="edit-selected-draft-template" onClick={() => openDraftFromPreview(activeDraftPreview)}>Редактировать рецепт</button>
                   </div>
                 </div>
                 <IconSurfaceSettingsHost surfaceId={activeGridMode === '9' ? 'draftPreview9' : 'draftPreview'} title="Настроить превью черновика" placement="bottom-right">
@@ -427,7 +428,7 @@ export function DraftsWorkspaceRecipesPanel({
                             ) : (
                               <button type="button" className="draft-primary-button" aria-label={`draft-template-primary-${draft.id}`} title="Сделать главным" onClick={(event) => { event.stopPropagation(); setPrimaryTemplate(draft); }}>☆</button>
                             )}
-                            <button type="button" className="secondary-button draft-template-edit" aria-label={`edit-draft-template-${draft.id}`} onClick={(event) => { event.stopPropagation(); onOpenDraft(draft); }}>Редактировать</button>
+                            <button type="button" className="secondary-button draft-template-edit" aria-label={`edit-draft-template-${draft.id}`} onClick={(event) => { event.stopPropagation(); openDraftFromPreview(draft); }}>Редактировать</button>
                           </div>
                         </div>
                       </div>

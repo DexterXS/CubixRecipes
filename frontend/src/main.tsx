@@ -25,6 +25,7 @@ import { installCompactCubixAmounts } from './features/cubixcraft/compactAmountO
 import { installCubixVariantInteractionFix } from './features/cubixcraft/variantInteractionFix';
 import { installCubixCraftVariantDelete } from './features/cubixcraft/variantDeleteOverlay';
 import { installCubixCraftHeldCursorFix } from './features/cubixcraft/heldCursorFix';
+import { useSpecialWorkspace } from './app/specialWorkspace';
 import { AuthUser } from './types';
 
 installConsoleCapture();
@@ -53,41 +54,13 @@ interface ServerGateProps {
   onLogout: () => Promise<void>;
 }
 
-type SpecialWorkspace = 'cubixcraft' | 'itemdb' | null;
-
-function getSpecialWorkspace(): SpecialWorkspace {
-  const value = new URLSearchParams(window.location.search).get('workspace');
-  return value === 'cubixcraft' || value === 'itemdb' ? value : null;
-}
-
 function ServerGate({ authUser, onLogout }: ServerGateProps) {
   const [selectedServer, setSelectedServer] = useState<string | null>(() =>
     window.localStorage.getItem('active_server_id')
   );
-  const [specialWorkspace, setSpecialWorkspace] = useState<SpecialWorkspace>(getSpecialWorkspace);
+  const specialWorkspace = useSpecialWorkspace();
   const cubixCraftOpen = specialWorkspace === 'cubixcraft';
   const itemDatabaseOpen = specialWorkspace === 'itemdb';
-
-  useEffect(() => {
-    const sync = () => setSpecialWorkspace(getSpecialWorkspace());
-    const handleWorkspaceChange = (event: Event) => {
-      const detail = (event as CustomEvent<{ workspace?: SpecialWorkspace }>).detail;
-      setSpecialWorkspace(detail?.workspace ?? getSpecialWorkspace());
-    };
-    const handleLegacyCubixCraftChange = (event: Event) => {
-      const detail = (event as CustomEvent<{ active?: boolean }>).detail;
-      if (detail?.active) setSpecialWorkspace('cubixcraft');
-      else setSpecialWorkspace(getSpecialWorkspace());
-    };
-    window.addEventListener('popstate', sync);
-    window.addEventListener('app-workspace-change', handleWorkspaceChange as EventListener);
-    window.addEventListener('cubixcraft-workspace-change', handleLegacyCubixCraftChange as EventListener);
-    return () => {
-      window.removeEventListener('popstate', sync);
-      window.removeEventListener('app-workspace-change', handleWorkspaceChange as EventListener);
-      window.removeEventListener('cubixcraft-workspace-change', handleLegacyCubixCraftChange as EventListener);
-    };
-  }, []);
 
   useEffect(() => {
     document.body.classList.toggle('cubixcraft-integrated', cubixCraftOpen);
@@ -130,7 +103,7 @@ function ServerGate({ authUser, onLogout }: ServerGateProps) {
       ) : null}
       {itemDatabaseOpen ? (
         <div className="item-db-embedded">
-          <ItemDatabasePage />
+          <ItemDatabasePage activeServerId={selectedServer} />
         </div>
       ) : null}
     </>

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 ### Fixed
+- Keep draft preview edits when opening the recipe editor, clear bulk selection, and block duplicate cloud submissions.
+- Reconnect mobile navigation to the item database, restore mobile editing actions, and paginate the CubixCraft catalog.
+- Keep header controls, NEI, settings and mod replacement usable in constrained layouts. Restore keyboard access to file inputs and settings.
+- Match NEI metadata, synchronize favorite tabs, and avoid duplicate scans and stale item lookups.
+- Scope catalog operations and price imports to the selected server. Keep the prior production catalog available for reading.
 - Retry auth database initialization after cold starts and preserve sessions during temporary database outages.
 - Close idle PostgreSQL connections after auth and Item Intelligence operations so Railway Serverless can suspend the backend and database between visits.
 - Restored the `dataclasses.field` import required by active recipe domain models after unused-model cleanup; backend startup now completes again.

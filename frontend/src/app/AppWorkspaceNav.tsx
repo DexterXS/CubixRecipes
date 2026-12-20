@@ -1,4 +1,5 @@
 import type { WorkspaceNavigationItem, WorkspaceTab } from './workspaceNavigation';
+import { setSpecialWorkspace, useSpecialWorkspace } from './specialWorkspace';
 
 type AppWorkspaceNavProps = {
   tabs: WorkspaceNavigationItem[];
@@ -6,22 +7,8 @@ type AppWorkspaceNavProps = {
   onSelectTab: (tab: WorkspaceTab) => void;
 };
 
-function currentSpecialWorkspace(): 'cubixcraft' | 'itemdb' | null {
-  const value = new URLSearchParams(window.location.search).get('workspace');
-  return value === 'cubixcraft' || value === 'itemdb' ? value : null;
-}
-
-function setSpecialWorkspace(workspace: 'cubixcraft' | 'itemdb' | null) {
-  const url = new URL(window.location.href);
-  if (workspace) url.searchParams.set('workspace', workspace);
-  else url.searchParams.delete('workspace');
-  window.history.pushState({}, '', url.toString());
-  window.dispatchEvent(new CustomEvent('app-workspace-change', { detail: { workspace } }));
-  window.dispatchEvent(new CustomEvent('cubixcraft-workspace-change', { detail: { active: workspace === 'cubixcraft' } }));
-}
-
 export function AppWorkspaceNav({ tabs, activeTab, onSelectTab }: AppWorkspaceNavProps) {
-  const specialWorkspace = currentSpecialWorkspace();
+  const specialWorkspace = useSpecialWorkspace();
 
   const handleSelect = (tab: WorkspaceTab) => {
     if (tab === 'cubixcraft' || tab === 'itemdb') {

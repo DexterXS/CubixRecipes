@@ -1,5 +1,6 @@
 import type { DragEvent, ReactNode } from 'react';
 import { Panel } from '../../components/Panel';
+import './ModReplacementPanel.css';
 
 type ModReplacementLanguage = 'ru' | 'en';
 
@@ -55,8 +56,8 @@ export function ModReplacementPanel({
   const isRu = language === 'ru';
 
   return (
-    <div className="workspace-layout workspace-layout-admin" style={{ display: 'flex', gap: '16px', height: 'calc(100vh - 120px)' }}>
-      <div className="workspace-column workspace-left" style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%' }}>
+    <div className="workspace-layout workspace-layout-admin mod-replacement-layout">
+      <div className="workspace-column workspace-left mod-replacement-main">
         <Panel title={isRu ? 'Замена модификации' : 'Mod Replacement'} subtitle={isRu ? 'Позволяет массово заменить все предметы выбранного мода на новые аналоги в рецептах' : 'Allows bulk replacing all items of the selected mod with new counterparts in recipes'}>
           <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
             <div style={{ marginBottom: '16px' }}>
@@ -193,7 +194,7 @@ export function ModReplacementPanel({
           </div>
         </Panel>
       </div>
-      <div className="workspace-column workspace-right" style={{ width: '380px', display: 'flex', flexDirection: 'column', height: '100%' }}>
+      <div className="workspace-column workspace-right mod-replacement-nei">
         {neiPanel}
       </div>
     </div>

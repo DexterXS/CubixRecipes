@@ -8,7 +8,7 @@ import {
 } from '../../services/api';
 import './PriceImportDialog.css';
 
-type Props = { onClose: () => void; onImported: () => Promise<void> | void };
+type Props = { activeServerId: string; onClose: () => void; onImported: () => Promise<void> | void };
 
 type SourceRow = {
   registryData?: string;
@@ -20,7 +20,8 @@ type SourceRow = {
 
 const SALE_RESTRICTED_MARKER = 999999;
 
-export function PriceImportDialog({ onClose, onImported }: Props) {
+export function PriceImportDialog({ activeServerId, onClose, onImported }: Props) {
+  const serverId = activeServerId.trim() || 'default';
   const [fileName, setFileName] = useState('');
   const [rows, setRows] = useState<PriceImportItem[]>([]);
   const [error, setError] = useState('');
@@ -31,14 +32,14 @@ export function PriceImportDialog({ onClose, onImported }: Props) {
 
   const loadHistory = async () => {
     try {
-      const response = await getPriceImportHistory(6);
-      setHistory(response.imports || []);
+      const response = await getPriceImportHistory(50);
+      setHistory((response.imports || []).filter(entry => entry.server_id === serverId).slice(0, 6));
     } catch {
       setHistory([]);
     }
   };
 
-  useEffect(() => { void loadHistory(); }, []);
+  useEffect(() => { void loadHistory(); }, [serverId]);
 
   const stats = useMemo(() => {
     if (!rows.length) return null;
@@ -96,11 +97,11 @@ export function PriceImportDialog({ onClose, onImported }: Props) {
       let total: PriceImportResult = {
         processed: 0, matched_rows: 0, matched_items: 0, restricted_rows: 0, unmatched_count: 0,
         changed_items: 0, unchanged_items: 0,
-        unmatched: [], invalid: 0, server_id: 'production', source_name: fileName, import_id: importId
+        unmatched: [], invalid: 0, server_id: serverId, source_name: fileName, import_id: importId
       };
       for (let start = 0; start < rows.length; start += batchSize) {
         const batch = rows.slice(start, start + batchSize);
-        const response = await importItemPrices(batch, fileName || 'server-prices.json', 'production', 'server', {
+        const response = await importItemPrices(batch, fileName || 'server-prices.json', serverId, 'server', {
           importId,
           totalRows: rows.length,
           finalize: start + batch.length >= rows.length

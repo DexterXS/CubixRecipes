@@ -356,6 +356,17 @@ Last full rebuild: 2026-06-29
 - `frontend/src/app/workspaceNavigation.ts`
   - App-shell owner for top-level workspace tab IDs, product-oriented labels, section areas, descriptions, and permission-based visibility.
   - Exports shared `WorkspaceTab` so the page shell and navigation components do not redefine the workspace-tab contract.
+- `frontend/src/app/specialWorkspace.ts`
+  - Shares URL navigation and history events for the item database and CubixCraft between desktop tabs and the mobile menu.
+- `frontend/src/features/cubixcraft/cubixcraftItemPagination.ts`
+  - Splits filtered catalog results into bounded pages of 240 items.
+- `frontend/src/features/item-database/ItemDatabasePage.tsx`
+  - Coordinates server-scoped item selection, search, price import and enrichment. Sequence checks discard stale responses.
+  - Prior production records remain available in read-only archive mode. services/api/itemIntelligence.ts batches catalog seeds by 500 and records incomplete attempts per server for replay.
+- `frontend/src/features/recipe-editor/serializeEditorRecipe.ts`
+  - Serializes edited previews and the active grid through the same recipe ingredient normalizer.
+- `frontend/src/features/drafts/draftPreview.ts`
+  - Copies the draft matrix and clears stale item resolutions on cell changes.
 - `frontend/src/app/AppWorkspaceNav.tsx`
   - Desktop workspace navigation component for the global product sections currently backed by existing workspaces: recipes, drafts, tasks, files, and tech.
   - Preserves `workspace-tab-*` test IDs for existing workflow tests.
@@ -363,6 +374,7 @@ Last full rebuild: 2026-06-29
   - Global active-server chip in the app shell, including the quick change-server action.
   - Keeps server context visible outside recipe-specific UI.
 - `frontend/src/pages/App.tsx`
+  - Opens draft previews with the edited matrix and regenerated recipe text. Guards batch cloud append against duplicate submission and rejects outdated mod scans.
   - Central SPA workflow module and current biggest frontend file.
   - Owns editor state, NEI/itempanel loading, local draft caches, cloud `.zs` operations, admin technical panel, item/NBT editor state, recipe navigation, craft-board menu settings, task integration, debug panel wiring, mod icon/itempanel workflows, OreDict, aliases, favorites, user/admin settings, and thin integration for extracted app-shell navigation and icon-surface settings.
   - Integrates `CraftsWorkspace` for the five-zone editor screen and keeps `DraftsWorkspace` available as the transition-period standalone Черновики tab.
@@ -504,6 +516,7 @@ Last full rebuild: 2026-06-29
 
 ### Settings Feature
 - `frontend/src/features/settings/AppSettingsModal.tsx`
+  - Uses AppSettingsModal.css for bounded scrolling and keeps keyboard focus inside the modal until dismissal.
   - Owns the global settings modal presentation for UI scale, NEI page size, shared craft draft mode, hotkey debug filters, and NEI favorite/filter preferences.
   - Receives state and persistence callbacks from `pages/App.tsx`; persistence still belongs to the page shell until settings state is split further.
 

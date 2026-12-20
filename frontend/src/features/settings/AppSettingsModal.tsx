@@ -1,4 +1,6 @@
+import { useEffect, useRef } from 'react';
 import type { NeiFavoritesProfile, UiPreferences, UiScale } from '../../types';
+import './AppSettingsModal.css';
 
 type BooleanRecord = Record<string, boolean>;
 
@@ -51,17 +53,68 @@ export function AppSettingsModal({
   onFavoriteHotkeyChange,
   onHiddenPatternsChange
 }: AppSettingsModalProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (!open) return undefined;
+
+    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeButtonRef.current?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+      ));
+      if (!focusable.length) {
+        event.preventDefault();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || !dialog.contains(active))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (active === last || !dialog.contains(active))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      const previous = previousFocusRef.current;
+      if (previous?.isConnected) previous.focus();
+      previousFocusRef.current = null;
+    };
+  }, [open]);
+
   if (!open) {
     return null;
   }
 
   return (
     <div className="modal-backdrop" role="presentation" onClick={onClose}>
-      <div className="modal settings-modal" role="dialog" aria-modal="true" aria-label="Настройки" onClick={(event) => event.stopPropagation()}>
+      <div ref={dialogRef} className="modal settings-modal" role="dialog" aria-modal="true" aria-label="Настройки" onClick={(event) => event.stopPropagation()}>
         <div className="modal-header">
           <h2>Настройки</h2>
           <div className="inline-actions">
-            <button type="button" onClick={onClose}>Закрыть</button>
+            <button ref={closeButtonRef} type="button" onClick={onClose}>Закрыть</button>
           </div>
         </div>
         <div className="settings-modal-body">

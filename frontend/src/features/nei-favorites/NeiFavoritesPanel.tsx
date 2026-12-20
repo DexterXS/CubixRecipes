@@ -59,6 +59,10 @@ export function NeiFavoritesPanel({
   }, [activeTab.id, profile.tabs, selectedTabId]);
 
   useEffect(() => {
+    setSelectedTabId(activeTab.id);
+  }, [activeTab.id]);
+
+  useEffect(() => {
     if (!contextMenu) return undefined;
     const closeOnOutsidePointer = (event: PointerEvent) => {
       if (!contextMenuRef.current?.contains(event.target as Node)) {

@@ -402,7 +402,49 @@
   }
 
   .panel-recipe-builder .panel-header {
+    display: flex;
+    padding-top: 6px;
+  }
+
+  .panel-recipe-builder .panel-header-main {
     display: none;
+  }
+
+  .panel-recipe-builder .panel-actions,
+  .panel-recipe-builder .recipe-panel-actions {
+    width: 100%;
+  }
+
+  .panel-recipe-builder .recipe-panel-actions {
+    gap: 4px;
+  }
+
+  .panel-recipe-builder .history-nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .panel-recipe-builder .history-status {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    text-align: center;
+    font-size: 11px;
+  }
+
+  .panel-recipe-builder .history-button {
+    grid-row: 2;
+  }
+
+  .panel-recipe-builder .history-button:last-child {
+    grid-column: 2;
+  }
+
+  .panel-recipe-builder .history-button,
+  .panel-recipe-builder .recipe-actions-menu summary {
+    min-height: 36px;
+    padding: 6px 8px;
+    font-size: 12px;
   }
 
   .panel-recipe-builder .panel-body {

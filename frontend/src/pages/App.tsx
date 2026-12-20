@@ -11,6 +11,7 @@ import { NbtTreeEditor, nbtScalarTypes, type NbtCompoundNode, type NbtNode, type
 import { MobileAppMenu } from '../features/mobile-shell/MobileAppMenu';
 import { NeiFavoritesPanel } from '../features/nei-favorites/NeiFavoritesPanel';
 import { NeiIconItem } from '../features/nei/NeiIconItem';
+import { parseItemRaw, serializeEditorRecipe } from '../features/recipe-editor/serializeEditorRecipe';
 import { normalizeRecipeIngredientRaw } from '../features/recipe-editor/recipeIngredientRaw';
 import { AuctionBuilder } from '../features/auctions/AuctionBuilder';
 import type { AuctionItemOption } from '../features/auctions/auctionTypes';
@@ -28,7 +29,7 @@ import { ModReplacementPanel } from '../features/diagnostics/ModReplacementPanel
 import { RecipeTasksBoard, type RecipeTaskItemOption, type RecipeTaskPrefillItem } from '../features/tasks/RecipeTasksBoard';
 import { applyTaskTextTemplate, loadTaskDefaultTemplate, taskTemplateDateInputValue, taskTemplateEmails } from '../features/tasks/taskDefaults';
 import { CraftsWorkspace } from '../features/recipe-editor/CraftsWorkspace';
-import { cloneMatrix, craftModeFromRecipeType, matrixForRecipeSource, maxGridWidth, normalizeGridSize, recipeTypeFromCraftMode, resizeMatrix, toCellMatrix, type RecipeBindingMode, type RecipeCraftMode, type RecipeType } from '../features/recipe-editor/recipeMatrix';
+import { cloneMatrix, craftModeFromRecipeType, maxGridWidth, normalizeGridSize, recipeTypeFromCraftMode, resizeMatrix, toCellMatrix, type RecipeBindingMode, type RecipeCraftMode, type RecipeType } from '../features/recipe-editor/recipeMatrix';
 import { TechnicalPanelShell, type DiagnosticsSectionId, type TechnicalPanelSection } from '../features/diagnostics/TechnicalPanelShell';
 import { DiagnosticsAccessPanel } from '../features/diagnostics/DiagnosticsAccessPanel';
 import { ItemCaseAliasPanel } from '../features/diagnostics/ItemCaseAliasPanel';
@@ -955,23 +956,6 @@ function loadLocalDraftPayload(email: string, storageKey = localDraftStorageKey(
   }
 }
 
-function parseItemRaw(raw: string): { key: string; wildcardMeta: boolean; meta: number | null } | null {
-  const match = raw.trim().match(/^<([a-zA-Z0-9_.-]+:[a-zA-Z0-9_./-]+)(?::([0-9*]+))?>(?:\.withTag\(([\s\S]*)\))?$/);
-  if (!match) return null;
-  const rawMeta = (match[2] ?? '').toLowerCase();
-  if (rawMeta === '*') {
-    return { key: match[1].toLowerCase(), wildcardMeta: true, meta: null };
-  }
-  if (!rawMeta) {
-    return { key: match[1].toLowerCase(), wildcardMeta: false, meta: 0 };
-  }
-  const parsedMeta = Number.parseInt(rawMeta, 10);
-  if (Number.isNaN(parsedMeta)) {
-    return { key: match[1].toLowerCase(), wildcardMeta: false, meta: 0 };
-  }
-  return { key: match[1].toLowerCase(), wildcardMeta: false, meta: parsedMeta };
-}
-
 function buildItemRawValue(key: string, meta: number, nbtRaw?: string): string {
   const normalizedNbt = (nbtRaw ?? '').trim();
   const base = `<${key}${meta > 0 ? `:${meta}` : ''}>`;
@@ -1572,6 +1556,8 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   const [draftTemplateContextMenu, setDraftTemplateContextMenu] = useState<DraftTemplateContextMenuState | null>(null);
   const [draftBatchCloudTemplates, setDraftBatchCloudTemplates] = useState<RecipeDraftTemplate[] | null>(null);
   const [draftBatchCloudNameDraft, setDraftBatchCloudNameDraft] = useState('drafts_export.zs');
+  const draftUploadLock = useRef(false);
+  const [draftUploading, setDraftUploading] = useState(false);
   const [draftBatchCloudError, setDraftBatchCloudError] = useState('');
   const [recipeAvailability, setRecipeAvailability] = useState<Record<string, boolean>>({});
   const [recipeUsesModal, setRecipeUsesModal] = useState<RecipeUsesModalState | null>(null);
@@ -1589,6 +1575,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   const [debugFilters, setDebugFilters] = useState<DebugFilters>(() => loadBooleanRecord(DEBUG_FILTERS_STORAGE_KEY, defaultDebugFilters));
   const [debugLevelFilters, setDebugLevelFilters] = useState<DebugLevelFilters>(() => loadBooleanRecord(DEBUG_LEVEL_FILTERS_STORAGE_KEY, defaultDebugLevelFilters));
   const [debugSection, setDebugSection] = useState<DebugSection>('overview');
+  const replacementScanId = useRef(0);
   const [selectedReplacementMod, setSelectedReplacementMod] = useState<string>('');
   const [scannedReplacementItems, setScannedReplacementItems] = useState<Array<{ raw: string; display_name: string | null; icon_url: string | null; animated: boolean }>>([]);
   const [replacementMappings, setReplacementMappings] = useState<Record<string, string>>({});
@@ -2298,7 +2285,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     try {
       const payload = await renameZsCloudFile(path, newName);
       setCloudFiles(payload.files);
-      setCloudStatus(`Файл переименован: ${newName.endsWith('.zs') ? newName : `${newName}.zs`}`);
+      setCloudStatus(`Файл переименован: ${newName.toLowerCase().endsWith('.zs') ? newName : `${newName}.zs`}`);
       setCloudContextMenu(null);
     } catch (error) {
       setCloudStatus(error instanceof Error ? error.message : String(error));
@@ -2642,7 +2629,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     }
     window.addEventListener('resize', updateColumnCount);
     return () => window.removeEventListener('resize', updateColumnCount);
-  }, []);
+  }, [workspaceTab, debugSection]);
 
   useEffect(() => {
     if (heldItemRaw) {
@@ -2943,11 +2930,13 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
 
     async function loadFavorites() {
       let remoteApplied = false;
+      let expectedProfile = neiFavoritesRef.current;
       const hasLocalCachedProfile = Boolean(initialNeiFavoritesRef.current);
       setNeiFavoritesStatus(hasLocalCachedProfile ? 'Обновляю избранное...' : 'Загружаю избранное...');
       void hydrateCachedNeiFavorites(bootstrapCacheScope).then((cachedProfile) => {
-        if (cancelled || remoteApplied || !cachedProfile) return;
+        if (cancelled || remoteApplied || !cachedProfile || neiFavoritesRef.current !== expectedProfile) return;
         const normalizedCached = normalizeNeiFavoritesProfile(cachedProfile);
+        expectedProfile = normalizedCached;
         neiFavoritesRef.current = normalizedCached;
         setNeiFavorites(normalizedCached);
         setNeiHiddenPatternsDraft(normalizedCached.hiddenPatterns.join('\n'));
@@ -2956,7 +2945,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       try {
         const profile = normalizeNeiFavoritesProfile(await getNeiFavorites());
         remoteApplied = true;
-        if (cancelled) return;
+        if (cancelled || neiFavoritesRef.current !== expectedProfile) return;
         neiFavoritesRef.current = profile;
         setNeiFavorites(profile);
         setNeiHiddenPatternsDraft(profile.hiddenPatterns.join('\n'));
@@ -3451,12 +3440,10 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     persistUiPreferences({ ...latestUiPreferencesRef.current, panel_layout: normalizePanelLayout(nextLayout) });
   }
 
-  function persistNeiFavoritesProfile(nextProfile: NeiFavoritesProfile, options: { render?: boolean } = {}) {
+  function persistNeiFavoritesProfile(nextProfile: NeiFavoritesProfile) {
     const normalized = normalizeNeiFavoritesProfile(nextProfile);
     neiFavoritesRef.current = normalized;
-    if (options.render !== false) {
-      setNeiFavorites(normalized);
-    }
+    setNeiFavorites(normalized);
     if (!canUseNeiFavorites) {
       return;
     }
@@ -3466,8 +3453,9 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     }
     neiFavoritesSaveTimerRef.current = window.setTimeout(() => {
       neiFavoritesSaveTimerRef.current = null;
-      void saveNeiFavorites(neiFavoritesRef.current)
+      void saveNeiFavorites(normalized)
         .then((saved) => {
+          if (neiFavoritesRef.current !== normalized) return;
           const normalizedSaved = normalizeNeiFavoritesProfile(saved);
           neiFavoritesRef.current = normalizedSaved;
           setNeiFavorites(normalizedSaved);
@@ -3490,7 +3478,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   function setActiveFavoriteTab(tabId: string) {
-    persistNeiFavoritesProfile({ ...neiFavoritesRef.current, activeTabId: tabId }, { render: false });
+    persistNeiFavoritesProfile({ ...neiFavoritesRef.current, activeTabId: tabId });
   }
 
   function assignFavoriteTabIcon(tabId: string, raw: string | null) {
@@ -3513,6 +3501,10 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   function addFavoriteTab() {
+    if (neiFavoritesRef.current.tabs.length >= 32) {
+      setNeiFavoritesStatus(uiPreferences.language === 'ru' ? 'Максимум 32 вкладки' : 'Maximum of 32 tabs');
+      return;
+    }
     const name = newFavoriteTabName.trim().slice(0, 64) || `Вкладка ${neiFavoritesRef.current.tabs.length + 1}`;
     const tab = { id: nextFavoriteTabId(), name, iconRaw: null, items: [] };
     setNewFavoriteTabName('');
@@ -3853,7 +3845,9 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     const query = neiSearchQuery.trim().toLowerCase();
     return query
       ? visibleNeiCatalogEntries.filter((entry) => (
-        entry.key.includes(query)
+        entry.key.toLowerCase().includes(query)
+        || (query.includes(':') && (itemPanelRaw(entry).toLowerCase().includes(query)
+          || `${entry.key.toLowerCase()}:${entry.meta}`.includes(query)))
         || entry.displayRu.toLowerCase().includes(query)
         || entry.displayEn.toLowerCase().includes(query)
         || String(entry.legacyId ?? '').includes(query)
@@ -5090,49 +5084,8 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     setRemoveTemplateDraft('recipes.remove({output_wildcard});');
   }
 
-  function outputRawWithMeta(meta: string): string {
-    const scriptOutputRaw = normalizeRecipeIngredientRaw(outputRaw);
-    const parsed = parseItemRaw(scriptOutputRaw);
-    return parsed ? `<${parsed.key}:${meta}>` : scriptOutputRaw;
-  }
-
-  function renderSourceMatrix(): string {
-    const sourceMatrix = matrixForRecipeSource(matrix, recipe.recipe_type, recipeBindingMode);
-    const rows = sourceMatrix
-      .map((row, index) => `  [${row.map((cell) => normalizeRecipeIngredientRaw(cell) || 'null').join(', ')}]${index < sourceMatrix.length - 1 ? ',' : ''}`)
-      .join('\n');
-    return `[\n${rows}\n]`;
-  }
-
-  function renderRemoveTemplate(template: string | null | undefined): string {
-    const normalized = (template ?? '').trim();
-    if (!normalized || normalized === 'none') return '';
-    const matrixSource = renderSourceMatrix();
-    const ingredients = `[${matrix.flat().filter((cell): cell is string => Boolean(cell && cell !== 'null')).map((cell) => normalizeRecipeIngredientRaw(cell)).join(', ')}]`;
-    const rendered = normalized
-      .replaceAll('{output_wildcard}', outputRawWithMeta('*'))
-      .replaceAll('{output_meta0}', outputRawWithMeta('0'))
-      .replaceAll('{output}', normalizeRecipeIngredientRaw(outputRaw))
-      .replaceAll('{matrix}', matrixSource)
-      .replaceAll('{ingredients}', ingredients);
-    return rendered.endsWith(';') ? rendered : `${rendered};`;
-  }
-
-  function buildRecipeSource(): string {
-    const removeLine = renderRemoveTemplate(activeRemoveTemplate());
-    const scriptOutputRaw = normalizeRecipeIngredientRaw(outputRaw);
-    if (recipe.recipe_type === 'ct_shapeless') {
-      const ingredients = matrix.flat()
-        .filter((cell): cell is string => Boolean(cell && cell !== 'null'))
-        .map((cell) => normalizeRecipeIngredientRaw(cell));
-      const rendered = `recipes.addShapeless(${scriptOutputRaw}, [${ingredients.join(', ')}]);`;
-      return `${removeLine ? `${removeLine}\n` : ''}${rendered}\n`;
-    }
-    const call = recipe.recipe_type === 'avaritia_extreme_shaped'
-      ? 'mods.avaritia.ExtremeCrafting.addShaped'
-      : 'recipes.addShaped';
-    const rendered = `${call}(${scriptOutputRaw}, ${renderSourceMatrix()});`;
-    return `${removeLine ? `${removeLine}\n` : ''}${rendered}\n`;
+  function buildRecipeSource() {
+    return serializeEditorRecipe(recipe, matrix, outputRaw, recipeBindingMode, activeRemoveTemplate());
   }
 
   function getValidOutputRaw(): string | null {
@@ -5162,7 +5115,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
 
   function currentRecipeFilename(): string {
     const sourceName = recipe.source.path?.split(/[\\/]/).pop();
-    if (sourceName) return sourceName.endsWith('.zs') ? sourceName : `${sourceName}.zs`;
+    if (sourceName) return sourceName.toLowerCase().endsWith('.zs') ? sourceName : `${sourceName}.zs`;
     const rawName = outputRaw.replace(/[<>:"/\\|?*\s]+/g, '_').replace(/^_+|_+$/g, '');
     return `${rawName || 'recipe'}.zs`;
   }
@@ -5330,7 +5283,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   async function importRecipeFiles(files: FileList | File[]) {
-    const fileArray = Array.from(files).filter((file) => file.name.endsWith('.zs') || file.type.startsWith('text/') || !file.type);
+    const fileArray = Array.from(files).filter((file) => file.name.toLowerCase().endsWith('.zs') || file.type.startsWith('text/') || !file.type);
     if (!fileArray.length) {
       setStatus('Выберите .zs или текстовые файлы рецептов.');
       return;
@@ -5707,12 +5660,13 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   function closeDraftBatchCloudModal() {
+    if (draftUploadLock.current) return;
     setDraftBatchCloudTemplates(null);
     setDraftBatchCloudError('');
   }
 
   async function submitDraftBatchCloud() {
-    if (!draftBatchCloudTemplates?.length) return;
+    if (draftUploadLock.current || !draftBatchCloudTemplates?.length) return;
     const validation = validateCloudRecipeFilename(draftBatchCloudNameDraft);
     if (validation.error || !validation.filename) {
       setDraftBatchCloudError(validation.error ?? 'Введите корректное имя .zs файла.');
@@ -5728,22 +5682,33 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       return;
     }
 
+    draftUploadLock.current = true;
+    setDraftUploading(true);
     setStatus(`Добавляем рецепты в ${validation.filename}...`);
     try {
       const payload = await uploadZsCloudFile(validation.filename, sourceText, 'append');
       setCloudFiles(payload.files);
       const uploadedCount = draftBatchCloudTemplates.length;
-      closeDraftBatchCloudModal();
+      setDraftBatchCloudTemplates(null);
+      setDraftBatchCloudError('');
       setStatus(`В облако добавлено рецептов: ${uploadedCount} → ${validation.filename}`);
       void refreshCloudFiles();
     } catch (error) {
       setDraftBatchCloudError(error instanceof Error ? error.message : String(error));
       setStatus('Не удалось добавить рецепты в облако.');
+    } finally {
+      draftUploadLock.current = false;
+      setDraftUploading(false);
     }
   }
 
-  function openRecipeDraftTemplate(draft: RecipeDraftTemplate) {
-    applyRecipe(draft.recipe, draft.sourceText, { rememberCurrent: true });
+  function openRecipeDraftTemplate(draft: RecipeDraftTemplate, previewMatrix?: RecipeView['matrix']) {
+    const changed = previewMatrix?.some((row, r) => row.some((cell, c) => cell.raw !== draft.recipe.matrix[r]?.[c]?.raw));
+    const next = changed && previewMatrix ? { ...draft.recipe, matrix: previewMatrix } : draft.recipe;
+    const source = changed
+      ? serializeEditorRecipe(next, toCellMatrix(next), next.output.raw, next.binding_mode ?? 'soft', next.remove_template)
+      : draft.sourceText;
+    applyRecipe(next, source, { rememberCurrent: true });
     setIntegratedDraftsSuppressed(true);
     setWorkspaceTab('editor');
     setHeldItemRaw(null);
@@ -7480,7 +7445,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
               <h2>Добавить рецепты в облако</h2>
               <span className="modal-subtitle">Выбрано рецептов: {draftBatchCloudTemplates.length}. Добавление выполняется в конец .zs файла.</span>
             </div>
-            <button type="button" className="ghost-button" onClick={closeDraftBatchCloudModal}>Закрыть</button>
+            <button type="button" className="ghost-button" disabled={draftUploading} onClick={closeDraftBatchCloudModal}>Закрыть</button>
           </div>
           <div className="settings-modal-body">
             <label className="field-block">
@@ -7488,7 +7453,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
               <input
                 aria-label="draft-batch-cloud-filename"
                 autoFocus
-                value={draftBatchCloudNameDraft}
+                disabled={draftUploading} value={draftBatchCloudNameDraft}
                 onChange={(event) => {
                   setDraftBatchCloudNameDraft(event.target.value);
                   setDraftBatchCloudError('');
@@ -7502,8 +7467,8 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
             </div>
             {visibleError ? <div className="inline-hint inline-hint-warning">{visibleError}</div> : null}
             <div className="inline-actions cloud-save-actions">
-              <button type="button" className="ghost-button" onClick={closeDraftBatchCloudModal}>Отмена</button>
-              <button type="submit" disabled={Boolean(validation.error)}>Добавить в облако</button>
+              <button type="button" className="ghost-button" disabled={draftUploading} onClick={closeDraftBatchCloudModal}>Отмена</button>
+              <button type="submit" disabled={draftUploading || Boolean(validation.error)}>{draftUploading ? 'Добавляем…' : 'Добавить в облако'}</button>
             </div>
           </div>
         </form>
@@ -7876,15 +7841,19 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   async function handleScanReplacement(modid: string) {
+    const requestId = ++replacementScanId.current;
+    setScannedReplacementItems([]);
+    setReplacementMappings({});
     if (!modid) {
-      setScannedReplacementItems([]);
-      setReplacementMappings({});
+      setReplacementLoading(false);
+      setReplacementStatus('');
       return;
     }
     setReplacementLoading(true);
     setReplacementStatus(uiPreferences.language === 'ru' ? 'Сканирую крафты...' : 'Scanning recipes...');
     try {
       const response = await scanModReplacement(modid);
+      if (requestId !== replacementScanId.current) return;
       setScannedReplacementItems(response.items);
       const initial: Record<string, string> = {};
       response.items.forEach((item) => {
@@ -7897,9 +7866,9 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           : `Found items: ${response.items.length}`
       );
     } catch (error) {
-      setReplacementStatus(error instanceof Error ? error.message : String(error));
+      if (requestId === replacementScanId.current) setReplacementStatus(error instanceof Error ? error.message : String(error));
     } finally {
-      setReplacementLoading(false);
+      if (requestId === replacementScanId.current) setReplacementLoading(false);
     }
   }
 
@@ -7949,7 +7918,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         : `Successfully replaced ${response.count} items in ${response.files.length} files!`;
       setReplacementStatus(successMsg);
       alert(successMsg);
-      void handleScanReplacement(selectedReplacementMod);
+      await handleScanReplacement(selectedReplacementMod);
     } catch (error) {
       setReplacementStatus(error instanceof Error ? error.message : String(error));
       alert(error instanceof Error ? error.message : String(error));
@@ -7959,7 +7928,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   useEffect(() => {
-    if (workspaceTab === 'technical' && debugSection === 'modReplacement' && selectedReplacementMod) {
+    if (workspaceTab === 'technical' && debugSection === 'modReplacement') {
       void handleScanReplacement(selectedReplacementMod);
     }
   }, [selectedReplacementMod, workspaceTab, debugSection]);
@@ -7979,10 +7948,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         renderItemIcon={renderCraftItemIcon}
         resolveItemTitle={resolveCellTitle}
         getCachedItemIconUrl={getCachedItemIconUrl}
-        onSelectedModChange={(modid) => {
-          setSelectedReplacementMod(modid);
-          void handleScanReplacement(modid);
-        }}
+        onSelectedModChange={setSelectedReplacementMod}
         onMappingChange={(raw, mapped) => setReplacementMappings((current) => ({ ...current, [raw]: mapped }))}
         onHeldItemChange={setHeldItemRaw}
         onReplace={() => void handleReplaceModItems()}

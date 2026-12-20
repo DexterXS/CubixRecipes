@@ -1,0 +1,24 @@
+.mod-replacement-layout {
+  min-width: 0;
+  min-height: 0;
+  height: calc(100dvh - 120px);
+}
+
+.mod-replacement-main,
+.mod-replacement-nei {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+
+@media (max-width: 1280px) {
+  .workspace-layout.mod-replacement-layout {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+  }
+
+  .mod-replacement-main,
+  .mod-replacement-nei {
+    height: auto;
+  }
+}

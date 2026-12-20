@@ -107,6 +107,13 @@ export function useDraftsWorkspaceState({
   }, [selectedDraftItemRaw, selectedDraftTemplates]);
 
   useEffect(() => {
+    setSelectedItemRaws((current) => {
+      if (selectedDraftItemRaw && current.includes(selectedDraftItemRaw)) return current;
+      return selectedDraftItemRaw ? [selectedDraftItemRaw] : [];
+    });
+  }, [selectedDraftItemRaw]);
+
+  useEffect(() => {
     if (!previewDraftTemplateId || !selectedDraftTemplates.some((draft) => draft.id === previewDraftTemplateId)) {
       setPreviewDraftTemplateId(selectedDraftTemplates[0]?.id ?? null);
     }
@@ -120,7 +127,7 @@ export function useDraftsWorkspaceState({
   }
 
   function clearItemSelection() {
-    setSelectedItemRaws(selectedDraftItemRaw ? [selectedDraftItemRaw] : []);
+    setSelectedItemRaws([]);
   }
 
   function setTemplateSelected(templateId: string, selected: boolean) {

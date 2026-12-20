@@ -1,7 +1,15 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { expect, test, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { MobileAppMenu } from './MobileAppMenu';
+
+beforeEach(() => {
+  window.history.replaceState({}, '', '/');
+});
+
+afterEach(() => {
+  cleanup();
+});
 
 test('mobile app menu opens navigation and system actions', () => {
   const onSelectTab = vi.fn();
@@ -40,4 +48,39 @@ test('mobile app menu opens navigation and system actions', () => {
 
   fireEvent.click(screen.getByText('Облако'));
   expect(onSelectTab).toHaveBeenCalledWith('cloud');
+});
+
+test('mobile navigation enters item database and returns to the selected app workspace', async () => {
+  const onSelectTab = vi.fn();
+
+  render(
+    <MobileAppMenu
+      appName="CubixRecipes"
+      userEmail="user@example.com"
+      userRole="admin"
+      tabs={[{ id: 'editor', label: 'Крафты' }, { id: 'itemdb', label: 'База предметов' }]}
+      activeTab="editor"
+      onSelectTab={onSelectTab}
+      language="ru"
+      canManageSettings
+      canOpenSettings
+      onLanguageChange={vi.fn()}
+      onOpenSettings={vi.fn()}
+      onLogout={vi.fn()}
+    />
+  );
+
+  const menuButton = screen.getByLabelText('mobile-app-menu');
+  fireEvent.click(menuButton);
+  fireEvent.click(screen.getByText('База предметов'));
+
+  await waitFor(() => expect(window.location.search).toBe('?workspace=itemdb'));
+  expect(onSelectTab).not.toHaveBeenCalled();
+
+  fireEvent.click(menuButton);
+  await waitFor(() => expect(screen.getByText('База предметов').closest('button')?.className).toContain('active'));
+
+  fireEvent.click(screen.getByText('Крафты'));
+  await waitFor(() => expect(window.location.search).toBe(''));
+  expect(onSelectTab).toHaveBeenCalledWith('editor');
 });

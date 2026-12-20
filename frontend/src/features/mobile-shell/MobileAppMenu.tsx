@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from 'react';
+import { setSpecialWorkspace, useSpecialWorkspace } from '../../app/specialWorkspace';
 
 export interface MobileAppMenuTab {
   id: string;
@@ -23,14 +24,6 @@ interface MobileAppMenuProps {
   editorTools?: ReactNode;
 }
 
-function setCubixCraftWorkspace(active: boolean) {
-  const url = new URL(window.location.href);
-  if (active) url.searchParams.set('workspace', 'cubixcraft');
-  else url.searchParams.delete('workspace');
-  window.history.pushState({}, '', url.toString());
-  window.dispatchEvent(new CustomEvent('cubixcraft-workspace-change', { detail: { active } }));
-}
-
 export function MobileAppMenu({
   appName,
   userEmail,
@@ -49,15 +42,15 @@ export function MobileAppMenu({
   editorTools
 }: MobileAppMenuProps) {
   const [open, setOpen] = useState(false);
-  const cubixCraftActive = new URLSearchParams(window.location.search).get('workspace') === 'cubixcraft';
+  const specialWorkspace = useSpecialWorkspace();
 
   const handleSelectTab = (tabId: string) => {
-    if (tabId === 'cubixcraft') {
-      setCubixCraftWorkspace(true);
+    if (tabId === 'cubixcraft' || tabId === 'itemdb') {
+      setSpecialWorkspace(tabId);
       setOpen(false);
       return;
     }
-    if (cubixCraftActive) setCubixCraftWorkspace(false);
+    if (specialWorkspace) setSpecialWorkspace(null);
     onSelectTab(tabId);
     setOpen(false);
   };
@@ -95,7 +88,9 @@ export function MobileAppMenu({
             <span className="mobile-menu-section-title">Разделы</span>
             <div className="mobile-menu-items">
               {tabs.map((tab) => {
-                const active = tab.id === 'cubixcraft' ? cubixCraftActive : (!cubixCraftActive && activeTab === tab.id);
+                const active = tab.id === 'cubixcraft' || tab.id === 'itemdb'
+                  ? specialWorkspace === tab.id
+                  : (!specialWorkspace && activeTab === tab.id);
                 return (
                   <button
                     key={tab.id}

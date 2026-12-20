@@ -26,6 +26,7 @@ import {
 import { IconSurfaceSettingsHost } from '../icon-settings/IconSurfaceSettingsHost';
 import { IconSurfaceSettingsProvider, type IconSettingsProfile } from '../icon-settings/IconSurfaceSettingsContext';
 import { useIconSurfaceCssVars, useIconViewport } from '../icon-settings/useIconViewport';
+import { getCubixCraftItemPage } from './cubixcraftItemPagination';
 
 type CubixCell = {
   raw: string;
@@ -297,6 +298,7 @@ export function CubixCraftWorkspace() {
   const [mobileIconSettings, setMobileIconSettings] = useState<Partial<Record<string, Partial<IconSurfaceSettings>>> | null>(null);
   const [projectUiPreferences, setProjectUiPreferences] = useState<UiPreferences | null>(null);
   const [search, setSearch] = useState('');
+  const [itemPage, setItemPage] = useState(1);
   const [recipeSearch, setRecipeSearch] = useState('');
   const [heldRaw, setHeldRaw] = useState<string | null>(null);
   const [cursorPos, setCursorPos] = useState({ x: 0, y: 0 });
@@ -355,11 +357,25 @@ export function CubixCraftWorkspace() {
   const heldSurface = surfaces.touchHeld;
   const iconSurfaceStyle = useIconSurfaceCssVars(desktopIconSettings, mobileIconSettings);
 
-  const visibleItems = useMemo(() => {
+  const filteredItems = useMemo(() => {
     const query = search.trim().toLowerCase();
     const source = query ? catalog.filter((item) => `${item.raw} ${item.display_ru} ${item.display_en}`.toLowerCase().includes(query)) : catalog;
-    return source.slice(0, 240);
+    return source;
   }, [catalog, search]);
+
+  const itemPageView = useMemo(
+    () => getCubixCraftItemPage(filteredItems, itemPage),
+    [filteredItems, itemPage]
+  );
+  const visibleItems = itemPageView.items;
+
+  useEffect(() => {
+    setItemPage(1);
+  }, [search]);
+
+  useEffect(() => {
+    setItemPage((current) => Math.min(current, itemPageView.totalPages));
+  }, [itemPageView.totalPages]);
 
   const catalogByRaw = useMemo(() => new Map(catalog.map((item) => [item.raw, item])), [catalog]);
 
@@ -824,7 +840,7 @@ export function CubixCraftWorkspace() {
 
         <IconSurfaceSettingsHost surfaceId="nei" title="Настроить NEI CubixCraft">
         <aside className="panel" onClick={() => { if (heldRaw) setHeldRaw(null); }} style={{ padding: 10, position: 'sticky', top: 8, maxHeight: 'calc(100vh - 110px)', minWidth: 0 }}>
-          <input aria-label="cubixcraft-nei-search" placeholder="Поиск NEI" value={search} onChange={(event) => setSearch(event.target.value)} style={{ width: '100%', marginBottom: 8 }} />
+          <input aria-label="cubixcraft-nei-search" placeholder="Поиск NEI" value={search} onChange={(event) => { setSearch(event.target.value); setItemPage(1); }} style={{ width: '100%', marginBottom: 8 }} />
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8, minmax(34px, 1fr))', gap: 4, maxHeight: 'calc(100vh - 190px)', overflow: 'auto', paddingRight: 2 }}>
             {visibleItems.map((item) => {
               const resolvedIcon = atlasLookup.resolve(item.raw, { surface: 'nei', preferredSize: 32 });
@@ -852,7 +868,24 @@ export function CubixCraftWorkspace() {
               );
             })}
           </div>
-          <div style={{ marginTop: 6, opacity: 0.7, fontSize: 11 }}>Выбрано: {heldRaw ?? '—'} · найдено: {visibleItems.length}</div>
+          <div style={{ display: 'grid', gridTemplateColumns: '34px minmax(0, 1fr) 34px', gap: 6, alignItems: 'center', marginTop: 8 }} aria-label="cubixcraft-nei-pagination">
+            <button
+              type="button"
+              className="ghost-button"
+              aria-label="Предыдущая страница NEI"
+              disabled={itemPageView.page <= 1}
+              onClick={() => setItemPage((current) => Math.max(1, current - 1))}
+            >‹</button>
+            <strong style={{ textAlign: 'center', fontSize: 11, fontVariantNumeric: 'tabular-nums' }}>{itemPageView.page}/{itemPageView.totalPages}</strong>
+            <button
+              type="button"
+              className="ghost-button"
+              aria-label="Следующая страница NEI"
+              disabled={itemPageView.page >= itemPageView.totalPages}
+              onClick={() => setItemPage((current) => Math.min(itemPageView.totalPages, current + 1))}
+            >›</button>
+          </div>
+          <div style={{ marginTop: 6, opacity: 0.7, fontSize: 11 }}>Выбрано: {heldRaw ?? '—'} · найдено: {filteredItems.length}</div>
         </aside>
         </IconSurfaceSettingsHost>
       </div>

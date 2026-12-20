@@ -153,6 +153,12 @@ function todayInputValue(date = new Date()): string {
   return `${year}-${month}-${day}`;
 }
 
+function relativeInputValue(daysFromToday: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() + daysFromToday);
+  return todayInputValue(date);
+}
+
 function openRecipeActions() {
   fireEvent.click(screen.getByText('Действия'));
 }
@@ -192,6 +198,9 @@ beforeEach(() => {
 
   global.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
+    if (url.startsWith('/api/admin/mod-replacement/scan?')) {
+      return Promise.resolve({ ok: true, headers: new Headers({ 'content-type': 'application/json' }), json: async () => ({ ok: true, items: [] }) }) as Promise<Response>;
+    }
     if (url === '/api/itempanel/catalog') {
       return Promise.resolve({
         ok: true,
@@ -909,6 +918,18 @@ test('dropdown menus close after actions and outside clicks', async () => {
   await waitFor(() => expect(actionsMenu.open).toBe(false));
 });
 
+test('selecting a replacement mod triggers a single scan', async () => {
+  render(<App authUser={adminUser} onLogout={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Техраздел' }));
+  fireEvent.click(screen.getByLabelText('debug-section-modReplacement'));
+  const option = await screen.findByRole('option', { name: /^examplemod \(/ });
+  fireEvent.change(option.closest('select')!, { target: { value: 'examplemod' } });
+  await screen.findByText('Найдено предметов: 0');
+  expect(vi.mocked(globalThis.fetch).mock.calls.filter(
+    ([url]) => url === '/api/admin/mod-replacement/scan?modid=examplemod'
+  )).toHaveLength(1);
+});
+
 test('admin mod icons tab shows archive and atlas status', async () => {
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
 
@@ -975,7 +996,7 @@ test('NEI separates recipe fill color from NBT outline markers', async () => {
     expect(plainItem.className).toContain('no-nbt');
   });
 
-  fireEvent.change(screen.getByLabelText('nei-search'), { target: { value: 'metaonly' } });
+  fireEvent.change(screen.getByLabelText('nei-search'), { target: { value: 'examplemod:metaonly:1' } });
   await screen.findByLabelText('nei-item-<examplemod:metaonly:1>');
   await waitFor(() => {
     const metaOnlyItem = screen.getByLabelText('nei-item-<examplemod:metaonly:1>');
@@ -1320,7 +1341,7 @@ test('admin can create compact expandable recipe task cards', async () => {
   fireEvent.change(taskPanel.getByLabelText('Помощники'), { target: { value: 'viewer' } });
   const helperSuggestions = await taskPanel.findByLabelText('task-helper-suggestions');
   fireEvent.mouseDown(within(helperSuggestions).getByText(defaultUser.email).closest('button') as HTMLElement);
-  fireEvent.change(taskPanel.getByLabelText('Дедлайн'), { target: { value: '2026-07-30' } });
+  fireEvent.change(taskPanel.getByLabelText('Дедлайн'), { target: { value: relativeInputValue(30) } });
   fireEvent.click(taskPanel.getByRole('button', { name: 'Создать' }));
 
   const card = await screen.findByLabelText('task-card-task-1');
@@ -1841,7 +1862,13 @@ test('draft workspace supports primary recipes and multi-selection for batch exp
   fireEvent.click(screen.getByRole('button', { name: 'Добавить рецепты в облако' }));
   const dialog = await screen.findByRole('dialog', { name: 'draft-batch-cloud-save' });
   fireEvent.change(within(dialog).getByLabelText('draft-batch-cloud-filename'), { target: { value: 'draft_batch.zs' } });
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Добавить в облако' }));
+  const upload = within(dialog).getByRole('button', { name: 'Добавить в облако' }) as HTMLButtonElement;
+  fireEvent.click(upload);
+  expect(upload.disabled).toBe(true);
+  fireEvent.submit(upload.form!);
+  expect((globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.filter(
+    ([url]) => url === '/api/admin/zs-cloud/files/upload'
+  )).toHaveLength(1);
 
   await waitFor(() => {
     const uploadCall = (global.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.find(([url]) => url === '/api/admin/zs-cloud/files/upload');
@@ -1957,8 +1984,10 @@ test('draft titles resolve the exact NBT variant when catalog item casing differ
   expect(within(preview).getByText('Золотой Наземный Детектор #99')).toBeTruthy();
   expect(within(preview).queryByText('Железный Наземный Детектор #99')).toBeFalsy();
 
+  fireEvent.change(within(preview).getByLabelText('cell-0-0'), { target: { value: '<minecraft:stick>' } });
   fireEvent.click(within(preview).getByLabelText('edit-selected-draft-template'));
   expect(craftOutputRaw()).toBe(exactRaw);
+  expect((screen.getByLabelText('cell-0-0') as HTMLInputElement).value).toBe('<minecraft:stick>');
   expect(screen.queryByText('CubixRecipes: ошибка интерфейса')).toBeFalsy();
 });
 test('admin can browse recipe draft templates created by moderators', async () => {

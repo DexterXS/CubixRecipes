@@ -137,10 +137,32 @@ export async function updateItemIntelligence(id: number, payload: Record<string,
     method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
   });
 }
+const catalogPendingKey = (serverId: string) => `cubixrecipes:catalog-pending:${serverId}`;
+
+export function catalogBootstrapPending(serverId: string): boolean {
+  return window.localStorage.getItem(catalogPendingKey(serverId)) === '1';
+}
+
 export async function bootstrapItemIntelligence(items: ItemIntelligenceBootstrapItem[], serverId: string) {
-  return request<{ processed: number; created: number; updated: number; evidence_created: number; server_id: string }>(apiPath('/item-intelligence/bootstrap-catalog'), {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items, server_id: serverId })
-  });
+  const total = { processed: 0, created: 0, updated: 0, evidence_created: 0, server_id: serverId };
+  // Each server batch commits independently. Replay the idempotent upserts after an interrupted import.
+  window.localStorage.setItem(catalogPendingKey(serverId), '1');
+  for (let offset = 0; offset < items.length; offset += 500) {
+    const rows = items.slice(offset, offset + 500);
+    const batch = await request<typeof total>(apiPath('/item-intelligence/bootstrap-catalog'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items: rows, server_id: serverId })
+    });
+    if (batch.server_id !== serverId || batch.processed !== rows.length) {
+      throw new Error('Сервер не подтвердил загрузку всех записей каталога.');
+    }
+    total.processed += batch.processed;
+    total.created += batch.created;
+    total.updated += batch.updated;
+    total.evidence_created += batch.evidence_created;
+  }
+  window.localStorage.removeItem(catalogPendingKey(serverId));
+  return total;
 }
 export async function bootstrapItemIntelligenceFromProduction() {
   return request<{ processed: number; created: number; updated: number; evidence_created: number; server_id: string }>(apiPath('/item-intelligence/bootstrap-from-production'), { method: 'POST' });
