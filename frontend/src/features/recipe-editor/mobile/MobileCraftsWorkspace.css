@@ -575,6 +575,13 @@
   overflow: hidden;
 }
 
+.mobile-crafts-drafts-view[data-drafts-view='templates'] .panel-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+
 .mobile-crafts-sheet-panel-drafts .draft-item-list {
   flex: 1 1 auto;
   min-height: 0;
