@@ -1,0 +1,472 @@
+.mobile-crafts-workspace {
+  --mobile-nav-height: 60px;
+  --mobile-safe-bottom: env(safe-area-inset-bottom, 0px);
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) calc(var(--mobile-nav-height) + var(--mobile-safe-bottom));
+  width: 100%;
+  height: var(--mobile-crafts-available-height, 100%);
+  max-height: var(--mobile-crafts-available-height, var(--mobile-visual-viewport-height, 100%));
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: var(--bg);
+}
+
+.mobile-crafts-editor {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 4px 6px 6px;
+}
+
+.mobile-crafts-editor > .workspace-panel-shell,
+.mobile-crafts-editor > .workspace-panel-shell > .panel,
+.mobile-crafts-editor .panel-recipe-builder,
+.mobile-crafts-editor .recipe-builder-panel {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.mobile-crafts-editor .panel-recipe-builder .panel {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.mobile-crafts-editor .panel-recipe-builder .panel-header {
+  min-height: 42px;
+  padding: 4px 8px;
+  flex-direction: row;
+  align-items: center;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+}
+
+.mobile-crafts-editor .panel-recipe-builder .panel-header-main {
+  display: none;
+}
+
+.mobile-crafts-editor .panel-recipe-builder .panel-actions,
+.mobile-crafts-editor .panel-recipe-builder .recipe-panel-actions {
+  width: 100%;
+  min-width: 0;
+  flex: 1;
+}
+
+.mobile-crafts-editor .panel-recipe-builder .recipe-panel-actions {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.mobile-craft-grid-size {
+  display: none;
+}
+
+.mobile-crafts-editor .mobile-craft-grid-size {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 42px;
+  min-height: 34px;
+  padding: 5px 7px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--field-bg));
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.mobile-crafts-editor .panel-recipe-builder .history-nav {
+  width: auto;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) 38px;
+  gap: 4px;
+  align-items: center;
+}
+
+.mobile-crafts-editor .panel-recipe-builder .history-status {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+  font-size: 10px;
+}
+
+.mobile-crafts-editor .panel-recipe-builder .history-button {
+  width: 38px;
+  min-width: 38px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+  overflow: hidden;
+  font-size: 0;
+}
+
+.mobile-crafts-editor .panel-recipe-builder .history-button:first-child::after { content: '↶'; font-size: 20px; }
+.mobile-crafts-editor .panel-recipe-builder .history-button:last-child::after { content: '↷'; font-size: 20px; }
+
+.mobile-crafts-editor .panel-recipe-builder .recipe-actions-menu,
+.mobile-crafts-editor .panel-recipe-builder .recipe-actions-menu summary {
+  width: auto;
+  min-width: 72px;
+}
+
+.mobile-crafts-editor .panel-recipe-builder .recipe-actions-menu summary {
+  min-height: 34px;
+  padding: 6px 9px;
+  font-size: 12px;
+}
+
+.mobile-crafts-editor .panel-recipe-builder .panel-body {
+  min-height: 0;
+  overflow: hidden;
+  padding: 5px 6px 6px;
+  gap: 5px;
+}
+
+.mobile-crafts-editor .panel-recipe-builder .grid-meta,
+.mobile-crafts-editor .panel-recipe-builder .recipe-builder-controls {
+  display: none;
+}
+
+.mobile-crafts-editor .panel-recipe-builder .touch-held-item-bar {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 4px 6px;
+}
+
+.mobile-crafts-editor .panel-recipe-builder .recipe-builder-grid {
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 100%;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px;
+  place-items: center;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+.mobile-crafts-editor .panel-recipe-builder .recipe-craft-board {
+  margin: auto;
+}
+
+.mobile-crafts-sheet-stack {
+  position: absolute;
+  z-index: 20;
+  inset: 0 0 calc(var(--mobile-nav-height) + var(--mobile-safe-bottom));
+  min-width: 0;
+  min-height: 0;
+  pointer-events: none;
+}
+
+.mobile-crafts-sheet-layer {
+  position: absolute;
+  inset: 0;
+  display: none;
+  min-width: 0;
+  min-height: 0;
+  pointer-events: none;
+}
+
+.mobile-crafts-sheet-layer.is-active {
+  display: block;
+}
+
+.mobile-crafts-sheet {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  grid-template-rows: 12px auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 220px;
+  max-height: 100%;
+  overflow: hidden;
+  pointer-events: auto;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+  border-bottom: 0;
+  border-radius: 16px 16px 0 0;
+  background: var(--panel);
+  box-shadow: 0 -18px 48px rgba(0, 0, 0, .34);
+  transition: height 180ms ease;
+}
+
+.mobile-crafts-sheet[data-open='false'] {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.mobile-crafts-sheet-handle-area {
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  cursor: ns-resize;
+}
+
+.mobile-crafts-sheet-handle {
+  width: 42px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--muted);
+  opacity: .7;
+}
+
+.mobile-crafts-sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  min-height: 42px;
+  padding: 4px 8px 6px 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+}
+
+.mobile-crafts-sheet-header > strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+}
+
+.mobile-crafts-sheet-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.mobile-crafts-sheet-icon-button,
+.mobile-crafts-sheet-close {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+}
+
+.mobile-crafts-sheet-icon-button svg { width: 18px; height: 18px; }
+.mobile-crafts-sheet-icon-button.is-active,
+.mobile-crafts-sheet-icon-button:hover,
+.mobile-crafts-sheet-close:hover { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.mobile-crafts-sheet-close { color: var(--text); font-size: 22px; line-height: 1; }
+
+.mobile-crafts-sheet-content {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 6px;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.mobile-crafts-sheet-panel,
+.mobile-crafts-sheet-panel > .workspace-panel-shell,
+.mobile-crafts-sheet-panel > .workspace-panel-shell > .panel {
+  min-width: 0;
+  min-height: 0;
+}
+
+.mobile-crafts-sheet-panel-nei,
+.mobile-crafts-sheet-panel-favorites {
+  height: 100%;
+}
+
+.mobile-crafts-sheet-panel-nei > .workspace-panel-shell,
+.mobile-crafts-sheet-panel-favorites > .workspace-panel-shell {
+  height: 100%;
+}
+
+.mobile-crafts-sheet-panel-favorites > .icon-settings-surface {
+  height: 100%;
+  min-height: 0;
+}
+
+.mobile-crafts-sheet-panel-favorites > .icon-settings-surface > .workspace-panel-shell {
+  height: 100%;
+  min-height: 0;
+}
+
+.mobile-crafts-sheet-panel-favorites:has(.favorite-empty) > .icon-settings-surface,
+.mobile-crafts-sheet-panel-favorites:has(.favorite-empty) > .icon-settings-surface > .workspace-panel-shell,
+.mobile-crafts-sheet-panel-favorites:has(.favorite-empty) .panel-nei-favorites .panel {
+  height: auto;
+}
+
+.mobile-crafts-sheet .panel-header {
+  display: none;
+}
+
+.mobile-crafts-sheet .panel-body {
+  min-height: 0;
+  padding: 5px;
+  gap: 6px;
+}
+
+.mobile-crafts-sheet .panel-nei .panel,
+.mobile-crafts-sheet .panel-nei-favorites .panel {
+  height: 100%;
+  overflow: hidden;
+}
+
+.mobile-crafts-sheet .panel-nei .panel-body,
+.mobile-crafts-sheet .panel-nei-favorites .panel-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.mobile-crafts-sheet .panel-nei .panel-body > .icon-settings-surface[data-icon-surface='nei'] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px;
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  gap: 6px;
+}
+
+.mobile-crafts-sheet .panel-nei .icon-settings-surface[data-icon-surface='nei'] > .icon-settings-trigger {
+  position: static;
+  grid-column: 2;
+  grid-row: 1;
+  width: 40px;
+  height: 36px;
+  min-width: 40px;
+  min-height: 36px;
+  padding: 0;
+}
+
+.mobile-crafts-sheet .panel-nei .icon-settings-surface[data-icon-surface='nei'] > input[aria-label='nei-search'] {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  min-width: 0;
+}
+
+.mobile-crafts-sheet .panel-nei .icon-settings-surface[data-icon-surface='nei']:has(> .icon-settings-trigger) > input[aria-label='nei-search'] {
+  grid-column: 1;
+}
+
+.mobile-crafts-sheet .panel-nei .icon-settings-surface[data-icon-surface='nei'] > .nei-mod-filter {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+.mobile-crafts-sheet .panel-nei .icon-settings-surface[data-icon-surface='nei'] > .nei-pager,
+.mobile-crafts-sheet .panel-nei .icon-settings-surface[data-icon-surface='nei'] > .nei-collapse {
+  grid-column: 1 / -1;
+  grid-row: 3;
+}
+
+.mobile-crafts-sheet .panel-nei .nei-list,
+.mobile-crafts-sheet .panel-nei-favorites .favorite-items {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow: auto;
+}
+
+.mobile-crafts-sheet .panel-nei .nei-list {
+  grid-column: 1 / -1;
+  grid-row: 4;
+  grid-template-columns: repeat(auto-fill, minmax(var(--icon-nei-cell, 44px), var(--icon-nei-cell, 44px)));
+}
+
+.mobile-crafts-sheet .panel-nei-favorites .favorite-empty {
+  min-height: 58px;
+}
+
+.mobile-crafts-sheet .panel-nei-favorites .favorite-items:has(.favorite-empty) {
+  flex: 0 0 auto;
+  min-height: 58px;
+  max-height: 58px;
+}
+
+.mobile-crafts-sheet-panel-drafts {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+
+.mobile-crafts-sheet-panel-drafts > .workspace-panel-shell {
+  min-height: 280px;
+}
+
+.mobile-crafts-sheet-panel-drafts .draft-item-list,
+.mobile-crafts-sheet-panel-drafts .draft-template-list {
+  max-height: none;
+}
+
+.mobile-crafts-sheet-panel-more > .workspace-panel-shell {
+  min-height: 100%;
+}
+
+.mobile-crafts-navigation {
+  position: relative;
+  z-index: 40;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: stretch;
+  min-width: 0;
+  min-height: var(--mobile-nav-height);
+  padding: 3px 4px var(--mobile-safe-bottom);
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--panel-strong) 97%, #020617);
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, .2);
+}
+
+.mobile-crafts-navigation-item {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 2px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 2px 3px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.mobile-crafts-navigation-item svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.mobile-crafts-navigation-item.is-active { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.mobile-crafts-navigation-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+@media (min-width: 1025px) and (hover: hover) and (pointer: fine) {
+  .mobile-crafts-workspace { display: none; }
+}
+
+@media (max-height: 560px) {
+  .mobile-crafts-workspace { --mobile-nav-height: 54px; }
+  .mobile-crafts-editor { padding-top: 2px; }
+  .mobile-crafts-sheet-header { min-height: 36px; }
+  .mobile-crafts-sheet-icon-button,
+  .mobile-crafts-sheet-close { width: 32px; height: 32px; min-width: 32px; min-height: 32px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-crafts-sheet { transition: none; }
+}

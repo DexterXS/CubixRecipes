@@ -74,4 +74,17 @@ describe('NeiModFilter', () => {
     expect(screen.getByLabelText('selected-mods').textContent).toContain('minecraft');
     expect(screen.getByLabelText('selected-mods').textContent).toContain('avaritia');
   });
+
+  test('keeps the internal mod search after closing and reopening the menu', async () => {
+    window.localStorage.clear();
+    render(<FilterHarness />);
+    fireEvent.click(screen.getByRole('button', { name: /Фильтр по модам/ }));
+    const menu = screen.getByRole('dialog', { name: 'Фильтр по модам' });
+    fireEvent.change(within(menu).getByRole('searchbox', { name: 'Поиск модов' }), { target: { value: 'minecraft' } });
+    fireEvent.click(menu.querySelector('button.primary-button') as HTMLButtonElement);
+    await new Promise((resolve) => window.setTimeout(resolve, 150));
+
+    fireEvent.click(screen.getByRole('button', { name: /Фильтр по модам/ }));
+    expect((within(screen.getByRole('dialog', { name: 'Фильтр по модам' })).getByRole('searchbox', { name: 'Поиск модов' }) as HTMLInputElement).value).toBe('minecraft');
+  });
 });

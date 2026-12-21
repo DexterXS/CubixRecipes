@@ -1,8640 +1,3247 @@
-import { type CSSProperties, type DragEvent, type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { AppWorkspaceNav } from '../app/AppWorkspaceNav';
-import { ServerContextChip } from '../app/ServerContextChip';
-import { buildWorkspaceNavigation, type WorkspaceTab } from '../app/workspaceNavigation';
-import { Panel } from '../components/Panel';
-import { RecipeGrid } from '../components/RecipeGrid';
-import { StatusBar } from '../components/StatusBar';
-import { AnimatedIcon } from '../components/AnimatedIcon';
-import { ItemTooltipLayer } from '../components/ItemTooltipLayer';
-import { NbtTreeEditor, nbtScalarTypes, type NbtCompoundNode, type NbtNode, type NbtScalarNode, type NbtScalarType } from '../components/NbtTreeEditor';
-import { MobileAppMenu } from '../features/mobile-shell/MobileAppMenu';
-import { NeiFavoritesPanel } from '../features/nei-favorites/NeiFavoritesPanel';
-import { NeiModFilter } from '../features/nei/NeiModFilter';
-import { NeiModGroups } from '../features/nei/NeiModGroups';
-import { useNeiGroups } from '../features/nei/useNeiGroups';
-import { useNeiModFilter } from '../features/nei/useNeiModFilter';
-import { NeiIconItem } from '../features/nei/NeiIconItem';
-import { parseItemRaw, serializeEditorRecipe } from '../features/recipe-editor/serializeEditorRecipe';
-import { normalizeRecipeIngredientRaw } from '../features/recipe-editor/recipeIngredientRaw';
-import { AuctionBuilder } from '../features/auctions/AuctionBuilder';
-import type { AuctionItemOption } from '../features/auctions/auctionTypes';
-import { AppSettingsModal } from '../features/settings/AppSettingsModal';
-import { IconScaleLab } from '../features/icon-lab/IconScaleLab';
-import { IconSettingsPanel } from '../features/icon-settings/IconSettingsPanel';
-import { IconSurfaceSettingsHost } from '../features/icon-settings/IconSurfaceSettingsHost';
-import { IconSurfaceSettingsProvider } from '../features/icon-settings/IconSurfaceSettingsContext';
-import { defaultIconSurfaceSettings, defaultMobileIconSurfaceSettings, normalizeIconSurfaceSettings, patchIconSurfaceSettings, type IconSurfaceId, type IconSurfaceSettings } from '../features/icon-settings/iconSurfaces';
-import { useIconSurfaceCssVars } from '../features/icon-settings/useIconViewport';
-import { ItemTextureToolsPanel, type ItemPanelModSummary } from '../features/item-catalog/ItemTextureToolsPanel';
-import { DraftsWorkspace, DraftsWorkspaceStateProvider, type DraftCloudSelection } from '../features/drafts/DraftsWorkspace';
-import { FastItemPanel } from '../features/fast-crafts/FastItemPanel';
-import { ModReplacementPanel } from '../features/diagnostics/ModReplacementPanel';
-import { RecipeTasksBoard, type RecipeTaskItemOption, type RecipeTaskPrefillItem } from '../features/tasks/RecipeTasksBoard';
-import { applyTaskTextTemplate, loadTaskDefaultTemplate, taskTemplateDateInputValue, taskTemplateEmails } from '../features/tasks/taskDefaults';
-import { CraftsWorkspace } from '../features/recipe-editor/CraftsWorkspace';
-import { cloneMatrix, craftModeFromRecipeType, maxGridWidth, normalizeGridSize, recipeTypeFromCraftMode, resizeMatrix, toCellMatrix, type RecipeBindingMode, type RecipeCraftMode, type RecipeType } from '../features/recipe-editor/recipeMatrix';
-import { TechnicalPanelShell, type DiagnosticsSectionId, type TechnicalPanelSection } from '../features/diagnostics/TechnicalPanelShell';
-import { DiagnosticsAccessPanel } from '../features/diagnostics/DiagnosticsAccessPanel';
-import { ItemCaseAliasPanel } from '../features/diagnostics/ItemCaseAliasPanel';
-import { DiagnosticsLogsPanel } from '../features/diagnostics/DiagnosticsLogsPanel';
-import { DiagnosticsModIconsPanel } from '../features/diagnostics/DiagnosticsModIconsPanel';
-import { DiagnosticsOverviewPanel } from '../features/diagnostics/DiagnosticsOverviewPanel';
-import { DiagnosticsRecipePanel } from '../features/diagnostics/DiagnosticsRecipePanel';
-import { DiagnosticsRuntimePanel } from '../features/diagnostics/DiagnosticsRuntimePanel';
-import { type DebugEventCategory, type DebugEventDetails, type DebugEventItem, type DebugEventLevel } from '../features/diagnostics/DebugEventsList';
-import { apiPath, getBackendTargetHint, getItemPanelFallbackToFirstMetaEnabled } from '../config/runtime';
-import { createTranslator, getPanelLabel, getTabLabel } from '../i18n';
-import { ApiConflictError, cleanModIconArchive, createRecipeTask, createRecipeTemplate, deleteCustomItem, deleteModIconArchive, deleteRecipeDraftTemplate, deleteZsCloudFile, downloadZsCloudBackup, downloadZsCloudFile, generateItemCaseAliasReport, generateModIconAtlases, getAccessControlSettings, getAtlasV2Index, getItemCaseAliasReport, getItemCatalog, getItemCatalogVersion, getItemPanelAtlas, getItemPanelMergedCsvUrl, getModIconAdminStatus, getModIconArchiveDownloadUrl, getModIconAtlasManifest, getNeiFavorites, getProjectSettings, getOreDictGroups, getRecipeDraftPreferences, listCustomItems, listRecipeDraftTemplates, listRecipeTasks, listUsers, listZsCloudBackups, listZsCloudFiles, mergeItemPanelFiles, parseText, renameZsCloudFile, resolveItemRaw, saveCustomItem, saveManualItemCaseAlias, saveNeiFavorites, saveRecipeAs, saveRecipeDraftPreferences, saveRecipeDraftTemplate, searchRecipesByOutput, searchRecipesByOutputs, searchRecipesUsingItem, updateAccessControlSettings, updateProjectSettings, updateProjectUiPreferences, updateRecipe, updateUserRole, uploadItemCaseAliasFmlLog, uploadItemPanelCsv, uploadItemPanelJson, uploadModIconArchive, uploadOreDictFile, uploadZsCloudFile, scanModReplacement, replaceModItems, listServers, type RecipeTaskPayload, type RecipeDraftPreferences } from '../services/api';
-import { buildItemAssetCacheScope, readCachedItemPanelAtlas, releaseCachedItemPanelAtlas, writeCachedItemPanelAtlas } from '../services/itemAssetCache';
-import { buildBootstrapCacheScope, hydrateCachedItemPanelCatalog, hydrateCachedNeiFavorites, readCachedNeiFavorites, writeCachedItemPanelCatalog, writeCachedNeiFavorites } from '../services/bootstrapCache';
-import { clearCachedModIconAtlas, getModIconAtlasRevision, readCachedModIconAtlas, releaseCachedModIconAtlas, writeCachedModIconAtlas } from '../services/modIconAssetCache';
-import { logFrontendEvent } from '../services/debugLog';
-import { createAtlasLookup, hasBackendZipRegistry } from '../services/atlas/atlasLookup';
-import { resolveAtlasPageUrl } from '../services/atlas/atlasPageUrlResolver';
-import { buildModIconCandidates } from '../services/atlas/modIconMatching';
-import { can } from '../auth/permissions';
-import { AccessControlSettings, AppTab, AuthUser, CellValue, CustomItem, DensityMode, DisplayMode, EditorMode, ItemCaseAliasReport, ItemCatalogEntry, ItemPanelAtlas, ModIconAdminStatus, ModIconAtlasManifest, NeiFavoritesProfile, OreDictGroupsResponse, PanelId, PanelLayoutItem, ProjectSettings, RecipeDraftTemplate, RecipeView, ThemeMode, UiLanguage, UiPreferences, UiScale, UserRole, WorkspaceLayout, ZsCloudBackup, ZsCloudFile } from '../types';
-import type { AtlasV2Index } from '../services/atlas/types';
-import { formatFileSize } from '../utils/formatFileSize';
-
-const defaultMatrix: CellValue[][] = [
-  [null, null, null],
-  [null, null, null],
-  [null, null, null]
-];
-
-const defaultWorkspaceLayout: WorkspaceLayout = {
-  columns: 3,
-  compact_header: true,
-  extreme_grid_gap: 8
-};
-
-const defaultPanelLayout: PanelLayoutItem[] = [
-  { id: 'hero', zone: 'topLeft', order: 0, visible: true, height: 120, width_units: 3 },
-  { id: 'toolbar', zone: 'topLeft', order: 1, visible: true, height: 96, width_units: 3 },
-  { id: 'input', zone: 'topLeft', order: 2, visible: true, height: 320, width_units: 2 },
-  { id: 'output', zone: 'topRight', order: 3, visible: true, height: 320, width_units: 1 },
-  { id: 'grid', zone: 'bottom', order: 4, visible: true, height: 380, width_units: 3 },
-  { id: 'statusBar', zone: 'topRight', order: 5, visible: false, height: 72, width_units: 3 },
-  { id: 'settings', zone: 'bottom', order: 6, visible: false, height: 260, width_units: 1 },
-  { id: 'info', zone: 'sidebar', order: 7, visible: false, height: 260, width_units: 1 },
-  { id: 'debug', zone: 'sidebar', order: 8, visible: false, height: 260, width_units: 1 },
-  { id: 'diagnostics', zone: 'sidebar', order: 9, visible: false, height: 260, width_units: 1 },
-  { id: 'preview', zone: 'sidebar', order: 10, visible: false, height: 220, width_units: 1 },
-  { id: 'raw', zone: 'sidebar', order: 11, visible: false, height: 260, width_units: 1 }
-];
-
-const EMPTY_ITEM_CASE_ALIASES: Record<string, string> = {};
-const PERSISTENT_SCRIPTS_DIR = '/data/scripts';
-
-type ModalScaleKey = 'help' | 'layout' | 'craft' | 'nbtTree';
-type CraftBodyTemplate = {
-  schemaVersion: 1;
-  recipeType: string;
-  bindingMode: RecipeBindingMode;
-  matrix: CellValue[][];
-  copiedAt: number;
-};
-
-const CRAFT_BODY_TEMPLATE_STORAGE_KEY = 'cubixrecipes:craft-body-template:v1';
-
-const defaultUiPreferences: UiPreferences = {
-  display_mode: 'text',
-  animations_enabled: true,
-  density_mode: 'normal',
-  editor_mode: 'edit',
-  theme_mode: 'dark',
-  ui_scale: 1.15,
-  nei_page_size: 32,
-  language: 'ru',
-  active_view_tab: 'editor',
-  reset_layout_version: 4,
-  panel_layout: defaultPanelLayout,
-  workspace_layout: defaultWorkspaceLayout,
-  icon_surfaces: defaultIconSurfaceSettings,
-  mobile_icon_surfaces: defaultMobileIconSurfaceSettings
-};
-
-const defaultNeiFavoritesProfile: NeiFavoritesProfile = {
-  activeTabId: 'default',
-  favoriteHotkey: 'A',
-  hiddenPatterns: [],
-  tabs: [{ id: 'default', name: 'ÐžÑÐ½Ð¾Ð²Ð½Ð¾Ðµ', iconRaw: null, items: [] }]
-};
-
-const defaultRecipe: RecipeView = {
-  recipe_uid: 'new-recipe',
-  recipe_type: 'ct_shaped',
-  binding_mode: 'soft',
-  name: null,
-  output: { raw: '<minecraft:stone>' },
-  output_resolution: null,
-  grid_w: 3,
-  grid_h: 3,
-  matrix: defaultMatrix.map((row) => row.map((cell) => ({ raw: cell }))),
-  source: { kind: 'generated', path: null }
-};
-
-type ItemPanelEntry = {
-  key: string;
-  legacyId: number | null;
-  meta: number;
-  hasNbt: boolean;
-  displayRu: string;
-  displayEn: string;
-  nbtRaw?: string | null;
-  hasIcon?: boolean;
-  iconUrl?: string | null;
-  sources?: string[];
-  raw?: string;
-  customItemId?: number;
-  customScope?: 'global' | 'user';
-  customOwnerEmail?: string | null;
-  customStorage?: 'local' | 'backend';
-  customComment?: string;
-};
-
-type UploadedDraft = {
-  id: string;
-  name: string;
-  size: number;
-  text: string;
-  lastModified: number;
-};
-
-type RecipeBlockMatch = {
-  block: string;
-  start: number;
-  end: number;
-};
-
-type UploadedDraftRecipeMatch = {
-  sourceId: string;
-  sourceName: string;
-  block: string;
-  matchedRaw: string;
-  createdByEmail?: string;
-  templateId?: string;
-};
-
-type DraftItemSortMode = 'name' | 'drafts-desc' | 'drafts-asc' | 'date-desc' | 'date-asc';
-
-type DraftItemGroupMode = 'none' | 'mod' | 'author' | 'date' | 'grid-size';
-
-type DraftItemEntry = {
-  raw: string;
-  draftCount: number;
-  title: string;
-  hasNbt: boolean;
-  searchText: string;
-  modid: string;
-  maxUpdatedAt: number;
-  authors: Set<string>;
-  gridSizes: Set<string>;
-};
-
-type DraftGroup = {
-  /** Human-readable label shown in the group header */
-  name: string;
-  /** Stable unique key used for collapsing state, never empty */
-  key: string;
-  items: DraftItemEntry[];
-};
-
-type DraftTemplateContextMenuState = {
-  draftId: string;
-  x: number;
-  y: number;
-};
-
-type NeiContextMenuState = {
-  raw: string;
-  x: number;
-  y: number;
-  customPickerOpen?: boolean;
-};
-
-function isCachedItemPanelEntry(value: unknown): value is ItemPanelEntry {
-  if (!value || typeof value !== 'object') return false;
-  const entry = value as Partial<ItemPanelEntry>;
-  return typeof entry.key === 'string'
-    && (entry.legacyId === null || typeof entry.legacyId === 'number')
-    && typeof entry.meta === 'number'
-    && typeof entry.hasNbt === 'boolean'
-    && typeof entry.displayRu === 'string'
-    && typeof entry.displayEn === 'string';
-}
-
-type TouchItemInspectionState = {
-  raw: string;
-  x: number;
-  y: number;
-  entry?: ItemPanelEntry | null;
-};
-
-type CloudFileContextMenuState = {
-  path: string;
-  x: number;
-  y: number;
-};
-
-type RemoveTemplateOption = {
-  id: string;
-  label: string;
-  template: string;
-  builtin?: boolean;
-};
-
-type LocalSaveMode = 'download' | 'append-uploaded' | 'replace-uploaded';
-
-type CustomItemFormState = {
-  mode: 'craft' | 'nei';
-  target: CraftEditorTarget | null;
-  id: number | null;
-  scope: 'global' | 'user';
-  storage: 'local' | 'backend';
-  sourceRaw: string;
-  itemRaw: string;
-  displayName: string;
-  nbtRaw: string;
-  comment: string;
-};
-
-type ItemPanelTranslations = {
-  byKey: Map<string, string>;
-  byKeyMeta: Map<string, Map<number, ItemPanelEntry>>;
-  byDisplayRu: Map<string, ItemPanelEntry[]>;
-  byDisplayEn: Map<string, ItemPanelEntry[]>;
-  entries: ItemPanelEntry[];
-  fallbackToFirstMeta: boolean;
-};
-const ITEMPANEL_CACHE_KEY = 'cubixrecipes:itempanel-cache-v2';
-const ITEM_SEARCH_ICON_CACHE_KEY = 'cubixrecipes:item-search-icon-cache-v1';
-const SHARED_CRAFT_DRAFT_STORAGE_KEY = 'cubixrecipes:shared-craft-draft:v1';
-const NEI_VISIBLE_ROWS = 16;
-const NEI_FALLBACK_COLUMNS = 8;
-const LOCAL_DRAFT_SCHEMA_VERSION = 1;
-const LOCAL_DRAFT_STORAGE_PREFIX = 'cubixrecipes:local-draft:v1';
-const LOCAL_DRAFT_SAVE_DELAY_MS = 250;
-const LOCAL_DRAFT_MAX_HISTORY = 20;
-const LOCAL_DRAFT_MAX_UPLOADED_DRAFTS = 8;
-const LOCAL_DRAFT_MAX_UPLOADED_TEXT = 180_000;
-const NEI_FAVORITES_SAVE_DELAY_MS = 250;
-const HOTKEY_DEBUG_EVENTS_STORAGE_KEY = 'cubixrecipes_hotkey_debug_events';
-const HOTKEY_DEBUG_ENABLED_STORAGE_KEY = 'cubixrecipes_hotkey_debug_enabled';
-const OREDICT_OVERRIDES_STORAGE_KEY = 'cubixrecipes_oredict_overrides';
-const OREDICT_ICON_PRIORITY_STORAGE_KEY = 'cubixrecipes_oredict_icon_priority';
-const DEBUG_FILTERS_STORAGE_KEY = 'cubixrecipes:debug-filters:v1';
-const DEBUG_LEVEL_FILTERS_STORAGE_KEY = 'cubixrecipes:debug-level-filters:v1';
-const RECIPE_DRAFT_STORAGE_PREFIX = 'cubixrecipes:recipe-drafts:v1';
-const RECIPE_DRAFT_PREFERENCES_STORAGE_PREFIX = 'cubixrecipes:recipe-draft-preferences:v1';
-const CUSTOM_ITEMS_STORAGE_PREFIX = 'cubixrecipes:custom-items:v1';
-const REMOVE_TEMPLATE_STORAGE_KEY = 'cubixrecipes:remove-templates:v1';
-const REMOVE_TEMPLATE_SELECTION_STORAGE_KEY = 'cubixrecipes:remove-template-selection:v1';
-const RECIPE_DRAFT_MAX_TEMPLATES = 200;
-const DRAFT_ITEM_PAGE_SIZE = 240;
-const BUILTIN_REMOVE_TEMPLATES: RemoveTemplateOption[] = [
-  { id: 'output-wildcard', label: 'recipes.remove(<item:*>)', template: 'recipes.remove({output_wildcard});', builtin: true },
-  { id: 'output-exact', label: 'recipes.remove(<item>)', template: 'recipes.remove({output});', builtin: true },
-  { id: 'output-meta0', label: 'recipes.remove(<item:0>)', template: 'recipes.remove({output_meta0});', builtin: true },
-  { id: 'shaped-current', label: 'recipes.removeShaped(output, matrix)', template: 'recipes.removeShaped({output}, {matrix});', builtin: true },
-  { id: 'shapeless-current', label: 'recipes.removeShapeless(output, items)', template: 'recipes.removeShapeless({output}, {ingredients});', builtin: true }
-];
-const defaultDebugFilters: DebugFilters = { hotkeys: true, ui: true, recipe: true, api: true, storage: true };
-const defaultDebugLevelFilters: DebugLevelFilters = { info: true, success: true, warning: true, error: true };
-const debugCategoryLabels: Record<DebugCategory, string> = {
-  hotkeys: 'R/U Ð¸ ÐºÐ»Ð°Ð²Ð¸ÑˆÐ¸',
-  ui: 'UI ÑÐ¾ÑÑ‚Ð¾ÑÐ½Ð¸Ñ',
-  recipe: 'Ð ÐµÑ†ÐµÐ¿Ñ‚',
-  api: 'API',
-  storage: 'Ð—Ð°Ð³Ñ€ÑƒÐ·ÐºÐ¸/Ñ…Ñ€Ð°Ð½Ð¸Ð»Ð¸Ñ‰Ðµ'
-};
-const debugLevelLabels: Record<HotkeyDebugLevel, string> = {
-  info: 'info',
-  success: 'success',
-  warning: 'warning',
-  error: 'error'
-};
-
-type CraftEditorTarget =
-  | { kind: 'output' }
-  | { kind: 'cell'; row: number; col: number };
-
-type RecipeHistoryEntry = {
-  recipe: RecipeView;
-  input: string;
-};
-
-type RecipeUsesModalState = {
-  raw: string;
-  matches: RecipeView[];
-  page: number;
-  status: 'loading' | 'ready' | 'error';
-  error?: string;
-};
-
-type SimilarRecipeState = {
-  raw: string;
-  matches: RecipeView[];
-  index: number;
-};
-
-type CloudUploadConflictMode = 'overwrite' | 'append' | 'cancel';
-type CloudUploadConflictState = {
-  filename: string;
-  resolve: (mode: CloudUploadConflictMode) => void;
-};
-
-type HotkeyDebugLevel = DebugEventLevel;
-type HotkeyDebugDetails = DebugEventDetails;
-type DebugCategory = DebugEventCategory;
-type HotkeyDebugEvent = DebugEventItem;
-type DebugFilters = Record<DebugCategory, boolean>;
-type DebugLevelFilters = Record<HotkeyDebugLevel, boolean>;
-type DebugSection = DiagnosticsSectionId;
-type IconSettingsProfile = 'desktop' | 'mobile';
-
-function initialIconSettingsProfile(): IconSettingsProfile {
-  if (typeof window !== 'undefined' && window.innerWidth <= 760) {
-    return 'mobile';
-  }
-  return 'desktop';
-}
-
-type ActiveItemInspection = {
-  raw: string | null;
-  source: 'hover-ref' | 'hover-state' | 'dom' | 'held' | 'none';
-  hoveredRef: string | null;
-  hoveredState: string | null;
-  domRaw: string | null;
-  heldRaw: string | null;
-  pointElement: string;
-  itemElement: string;
-  cursor: string;
-};
-
-type LocalDraftState = {
-  input: string;
-  matrix: CellValue[][];
-  recipe: RecipeView;
-  outputRaw: string;
-  strictBinding: boolean;
-  metaMode: string;
-  workspaceTab: WorkspaceTab;
-  itemSearchQuery: string;
-  neiSearchQuery: string;
-  neiPage: number;
-  selectedTextureMods: Record<string, boolean>;
-  craftEditorTarget: CraftEditorTarget;
-  craftSourceDraft: string;
-  itemModDraft: string;
-  itemNameDraft: string;
-  itemMetaDraft: string;
-  nbtRootDraft: NbtCompoundNode;
-  collapsedNbtPaths: Record<string, boolean>;
-  uploadedDrafts: UploadedDraft[];
-  selectedDraftId: string | null;
-  recipeBackHistory: RecipeHistoryEntry[];
-  recipeForwardHistory: RecipeHistoryEntry[];
-  modalScales: Record<ModalScaleKey, number>;
-};
-
-type LocalDraftPayload = {
-  schemaVersion: typeof LOCAL_DRAFT_SCHEMA_VERSION;
-  userHash: string;
-  craftHash: string;
-  savedAt: number;
-  state: LocalDraftState;
-};
-
-interface AppProps {
-  authUser?: AuthUser;
-  onLogout?: () => Promise<void>;
-  onResetServer?: () => void;
-  activeServerId?: string;
-}
-
-const fallbackAuthUser: AuthUser = {
-  id: 0,
-  email: 'root.user76@gmail.com',
-  name: 'Local Admin',
-  avatar_url: null,
-  role: 'admin',
-  is_root_admin: true
-};
-
-function itemPanelEntryIdentity(entry: ItemPanelEntry): string {
-  if (entry.customItemId !== undefined) {
-    return `custom:${entry.customItemId}:${entry.raw ?? ''}`;
-  }
-  if (entry.raw && entry.nbtRaw) {
-    return `raw:${entry.raw}`;
-  }
-  return `${entry.key}:${entry.meta}`;
-}
-
-function dedupeItemPanelEntries(entries: ItemPanelEntry[]): ItemPanelEntry[] {
-  const unique = new Map<string, ItemPanelEntry>();
-  entries.forEach((entry) => {
-    const identity = itemPanelEntryIdentity(entry);
-    if (!unique.has(identity)) {
-      unique.set(identity, entry);
-    }
-  });
-  return [...unique.values()];
-}
-
-function buildItemPanelTranslationsFromEntries(entries: ItemPanelEntry[], fallbackToFirstMeta: boolean): ItemPanelTranslations {
-  const uniqueEntries = dedupeItemPanelEntries(entries);
-  const byKey = new Map<string, string>();
-  const byKeyMeta = new Map<string, Map<number, ItemPanelEntry>>();
-  const byDisplayRu = new Map<string, ItemPanelEntry[]>();
-  const byDisplayEn = new Map<string, ItemPanelEntry[]>();
-  const pushDisplayIndex = (index: Map<string, ItemPanelEntry[]>, label: string, entry: ItemPanelEntry) => {
-    const normalized = label.trim().toLowerCase();
-    if (!normalized) return;
-    const list = index.get(normalized) ?? [];
-    list.push(entry);
-    index.set(normalized, list);
-  };
-  uniqueEntries.forEach((entry) => {
-    pushDisplayIndex(byDisplayRu, entry.displayRu, entry);
-    pushDisplayIndex(byDisplayEn, entry.displayEn, entry);
-    let metaMap = byKeyMeta.get(entry.key);
-    if (!metaMap) {
-      metaMap = new Map<number, ItemPanelEntry>();
-      byKeyMeta.set(entry.key, metaMap);
-    }
-    if (!metaMap.has(entry.meta)) {
-      metaMap.set(entry.meta, entry);
-    }
-    if (!byKey.has(entry.key) || entry.meta === 0) {
-      byKey.set(entry.key, entry.displayRu);
-    }
-  });
-  return {
-    byKey,
-    byKeyMeta,
-    byDisplayRu,
-    byDisplayEn,
-    entries: uniqueEntries,
-    fallbackToFirstMeta
-  };
-}
-
-function buildStructuredItemRaw(modidDraft: string, itemDraft: string, metaDraft: string, nbtRoot: NbtCompoundNode): string {
-  const modid = modidDraft.trim();
-  const item = itemDraft.trim();
-  if (!modid || !item) return '';
-  const parsedMeta = Number.parseInt(metaDraft.trim() || '0', 10);
-  const safeMeta = Number.isNaN(parsedMeta) ? 0 : Math.max(0, parsedMeta);
-  const nbtRaw = buildNbtRawFromRoot(nbtRoot);
-  return buildItemRawValue(`${modid}:${item}`, safeMeta, nbtRaw);
-}
-
-function validateCloudRecipeFilename(value: string): { filename: string | null; error: string | null } {
-  const trimmed = value.trim();
-  if (!trimmed) return { filename: null, error: 'Ð’Ð²ÐµÐ´Ð¸Ñ‚Ðµ Ð¸Ð¼Ñ .zs Ñ„Ð°Ð¹Ð»Ð°.' };
-  if (/[\\/]/.test(trimmed) || trimmed.includes('..')) {
-    return { filename: null, error: 'Ð˜Ð¼Ñ Ñ„Ð°Ð¹Ð»Ð° Ð´Ð¾Ð»Ð¶Ð½Ð¾ Ð±Ñ‹Ñ‚ÑŒ Ð±ÐµÐ· Ð¿Ð°Ð¿Ð¾Ðº Ð¸ Ð¿ÐµÑ€ÐµÑ…Ð¾Ð´Ð¾Ð² ..' };
-  }
-  if (/[<>:"|?*\x00-\x1F]/.test(trimmed)) {
-    return { filename: null, error: 'Ð’ Ð¸Ð¼ÐµÐ½Ð¸ ÐµÑÑ‚ÑŒ Ð½ÐµÐ´Ð¾Ð¿ÑƒÑÑ‚Ð¸Ð¼Ñ‹Ðµ ÑÐ¸Ð¼Ð²Ð¾Ð»Ñ‹.' };
-  }
-  const filename = trimmed.toLowerCase().endsWith('.zs') ? trimmed : `${trimmed}.zs`;
-  if (filename.toLowerCase() === '.zs') return { filename: null, error: 'Ð’Ð²ÐµÐ´Ð¸Ñ‚Ðµ Ð¸Ð¼Ñ .zs Ñ„Ð°Ð¹Ð»Ð°.' };
-  return { filename, error: null };
-}
-
-function buildDefaultCloudRecipeFilename(sourcePath: string | null | undefined, outputRaw: string): string {
-  const sourceName = sourcePath?.split(/[\\/]/).pop();
-  if (sourceName && !validateCloudRecipeFilename(sourceName).error) {
-    return validateCloudRecipeFilename(sourceName).filename ?? sourceName;
-  }
-  const rawName = outputRaw.replace(/[<>:"/\\|?*\s]+/g, '_').replace(/^_+|_+$/g, '');
-  return `${rawName || 'new_recipe'}.zs`;
-}
-
-function stableHash(value: string): string {
-  let hash = 2166136261;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0).toString(16).padStart(8, '0');
-}
-
-function localDraftUserHash(email: string): string {
-  return stableHash(email.trim().toLowerCase() || 'local-user');
-}
-
-function localDraftStorageKey(email: string): string {
-  return `${LOCAL_DRAFT_STORAGE_PREFIX}:${localDraftUserHash(email)}`;
-}
-
-function serverLocalDraftStorageKey(email: string, serverId: string | undefined, sharedCraftDraft: boolean): string {
-  const baseKey = localDraftStorageKey(email);
-  return sharedCraftDraft || !serverId ? baseKey : `${baseKey}:server:${serverId}`;
-}
-
-function serverScopedStorageKey(baseKey: string, serverId: string | undefined): string {
-  return serverId ? `${baseKey}:server:${serverId}` : baseKey;
-}
-
-function loadSharedCraftDraftEnabled(): boolean {
-  try {
-    const raw = window.localStorage.getItem(SHARED_CRAFT_DRAFT_STORAGE_KEY);
-    return raw === null ? true : raw === 'true';
-  } catch {
-    return true;
-  }
-}
-
-function persistSharedCraftDraftEnabled(enabled: boolean): void {
-  try {
-    window.localStorage.setItem(SHARED_CRAFT_DRAFT_STORAGE_KEY, enabled ? 'true' : 'false');
-  } catch {
-    // Local craft draft storage mode is best-effort.
-  }
-}
-
-function recipeDraftStorageKey(email: string): string {
-  return `${RECIPE_DRAFT_STORAGE_PREFIX}:${localDraftUserHash(email)}`;
-}
-
-function recipeDraftPreferencesStorageKey(email: string): string {
-  return `${RECIPE_DRAFT_PREFERENCES_STORAGE_PREFIX}:${localDraftUserHash(email)}`;
-}
-
-function loadLocalRecipeDraftPreferences(email: string): RecipeDraftPreferences {
-  const defaults: RecipeDraftPreferences = { sortMode: 'date-desc', groupMode: 'none' };
-  try {
-    const raw = window.localStorage.getItem(recipeDraftPreferencesStorageKey(email));
-    const value = raw ? JSON.parse(raw) as Partial<RecipeDraftPreferences> : {};
-    const sortModes: RecipeDraftPreferences['sortMode'][] = ['date-desc', 'date-asc', 'drafts-desc', 'drafts-asc', 'name'];
-    const groupModes: RecipeDraftPreferences['groupMode'][] = ['none', 'mod', 'author', 'date', 'grid-size'];
-    return {
-      sortMode: sortModes.includes(value.sortMode as RecipeDraftPreferences['sortMode']) ? value.sortMode as RecipeDraftPreferences['sortMode'] : defaults.sortMode,
-      groupMode: groupModes.includes(value.groupMode as RecipeDraftPreferences['groupMode']) ? value.groupMode as RecipeDraftPreferences['groupMode'] : defaults.groupMode
-    };
-  } catch {
-    return defaults;
-  }
-}
-
-function persistLocalRecipeDraftPreferences(email: string, preferences: RecipeDraftPreferences): void {
-  try {
-    window.localStorage.setItem(recipeDraftPreferencesStorageKey(email), JSON.stringify(preferences));
-  } catch {
-    // Local preferences remain best-effort when storage is unavailable.
-  }
-}
-
-function customItemsStorageKey(email: string): string {
-  return `${CUSTOM_ITEMS_STORAGE_PREFIX}:${localDraftUserHash(email)}`;
-}
-
-function isObjectRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
-}
-
-function isCellMatrix(value: unknown): value is CellValue[][] {
-  return Array.isArray(value) && value.every((row) => (
-    Array.isArray(row) && row.every((cell) => cell === null || typeof cell === 'string')
-  ));
-}
-
-function normalizeCraftBodyTemplate(value: unknown): CraftBodyTemplate | null {
-  if (!isObjectRecord(value) || value.schemaVersion !== 1 || !isCellMatrix(value.matrix)) {
-    return null;
-  }
-  const size = normalizeGridSize(Math.max(value.matrix.length, maxGridWidth(value.matrix), 3));
-  const recipeType = typeof value.recipeType === 'string' ? value.recipeType : 'ct_shaped';
-  const bindingMode: RecipeBindingMode = value.bindingMode === 'strict' ? 'strict' : 'soft';
-  return {
-    schemaVersion: 1,
-    recipeType,
-    bindingMode,
-    matrix: resizeMatrix(value.matrix, size),
-    copiedAt: Number(value.copiedAt) || Date.now()
-  };
-}
-
-function loadCraftBodyTemplate(): CraftBodyTemplate | null {
-  try {
-    return normalizeCraftBodyTemplate(JSON.parse(window.localStorage.getItem(CRAFT_BODY_TEMPLATE_STORAGE_KEY) ?? 'null'));
-  } catch {
-    return null;
-  }
-}
-
-function saveCraftBodyTemplate(template: CraftBodyTemplate): CraftBodyTemplate {
-  const normalized = normalizeCraftBodyTemplate(template) ?? template;
-  window.localStorage.setItem(CRAFT_BODY_TEMPLATE_STORAGE_KEY, JSON.stringify(normalized));
-  return normalized;
-}
-
-function isRecipeView(value: unknown): value is RecipeView {
-  if (!isObjectRecord(value)) return false;
-  const output = value.output;
-  return (
-    typeof value.recipe_uid === 'string'
-    && typeof value.recipe_type === 'string'
-    && isObjectRecord(output)
-    && typeof output.raw === 'string'
-    && Array.isArray(value.matrix)
-    && isObjectRecord(value.source)
-  );
-}
-
-function isCraftEditorTarget(value: unknown): value is CraftEditorTarget {
-  if (!isObjectRecord(value)) return false;
-  if (value.kind === 'output') return true;
-  return value.kind === 'cell' && Number.isFinite(value.row) && Number.isFinite(value.col);
-}
-
-function isNbtCompoundNode(value: unknown): value is NbtCompoundNode {
-  return isObjectRecord(value) && value.kind === 'compound' && Array.isArray(value.entries);
-}
-
-function normalizeRecipeHistory(value: unknown): RecipeHistoryEntry[] {
-  if (!Array.isArray(value)) return [];
-  return value
-    .filter((entry): entry is RecipeHistoryEntry => (
-      isObjectRecord(entry)
-      && isRecipeView(entry.recipe)
-      && typeof entry.input === 'string'
-    ))
-    .slice(-LOCAL_DRAFT_MAX_HISTORY);
-}
-
-function normalizeUploadedDrafts(value: unknown): UploadedDraft[] {
-  if (!Array.isArray(value)) return [];
-  return value
-    .filter((draft): draft is UploadedDraft => (
-      isObjectRecord(draft)
-      && typeof draft.id === 'string'
-      && typeof draft.name === 'string'
-      && typeof draft.size === 'number'
-      && typeof draft.text === 'string'
-      && typeof draft.lastModified === 'number'
-    ))
-    .slice(0, LOCAL_DRAFT_MAX_UPLOADED_DRAFTS)
-    .map((draft) => ({
-      ...draft,
-      text: draft.text.slice(0, LOCAL_DRAFT_MAX_UPLOADED_TEXT)
-    }));
-}
-
-function normalizeRecipeDraftTemplates(value: unknown): RecipeDraftTemplate[] {
-  const rawTemplates = isObjectRecord(value) && Array.isArray(value.templates)
-    ? value.templates
-    : value;
-  if (!Array.isArray(rawTemplates)) return [];
-  return rawTemplates
-    .filter((draft): draft is RecipeDraftTemplate => (
-      isObjectRecord(draft)
-      && typeof draft.id === 'string'
-      && typeof draft.outputRaw === 'string'
-      && isRecipeView(draft.recipe)
-      && typeof draft.sourceText === 'string'
-      && typeof draft.createdByEmail === 'string'
-      && typeof draft.createdAt === 'number'
-      && typeof draft.updatedAt === 'number'
-      && typeof draft.name === 'string'
-    ))
-    .slice(0, RECIPE_DRAFT_MAX_TEMPLATES);
-}
-
-function loadRecipeDraftTemplates(email: string): RecipeDraftTemplate[] {
-  try {
-    const raw = window.localStorage.getItem(recipeDraftStorageKey(email));
-    if (!raw) return [];
-    return normalizeRecipeDraftTemplates(JSON.parse(raw) as unknown);
-  } catch {
-    return [];
-  }
-}
-
-function persistRecipeDraftTemplates(email: string, templates: RecipeDraftTemplate[]) {
-  try {
-    window.localStorage.setItem(recipeDraftStorageKey(email), JSON.stringify({
-      schemaVersion: 1,
-      userHash: localDraftUserHash(email),
-      savedAt: Date.now(),
-      templates: normalizeRecipeDraftTemplates(templates)
-    }));
-  } catch {
-    // Local recipe draft persistence is best-effort.
-  }
-}
-
-function localCustomItemId(email: string, itemRaw: string): number {
-  return -(Number.parseInt(stableHash(`${email.trim().toLowerCase()}:${itemRaw}`).slice(0, 7), 16) + 1);
-}
-
-function normalizeStoredCustomItems(value: unknown, email: string): CustomItem[] {
-  const rawItems = isObjectRecord(value) && Array.isArray(value.items) ? value.items : value;
-  if (!Array.isArray(rawItems)) return [];
-  const normalizedEmail = email.trim().toLowerCase();
-  return rawItems
-    .filter((item): item is Record<string, unknown> => (
-      isObjectRecord(item)
-      && typeof item.item_raw === 'string'
-      && typeof item.source_raw === 'string'
-      && typeof item.display_name === 'string'
-    ))
-    .map((item) => {
-      const itemRaw = String(item.item_raw);
-      return {
-        id: typeof item.id === 'number' ? item.id : localCustomItemId(normalizedEmail, itemRaw),
-        scope: 'user',
-        storage: 'local',
-        owner_email: normalizedEmail,
-        created_by_email: normalizedEmail,
-        source_raw: String(item.source_raw),
-        item_raw: itemRaw,
-        display_name: String(item.display_name),
-        nbt_raw: typeof item.nbt_raw === 'string' ? item.nbt_raw : null,
-        comment: typeof item.comment === 'string' ? item.comment : '',
-        created_at: typeof item.created_at === 'string' ? item.created_at : null,
-        updated_at: typeof item.updated_at === 'string' ? item.updated_at : null
-      } satisfies CustomItem;
-    })
-    .slice(0, 200);
-}
-
-function loadLocalCustomItems(email: string): CustomItem[] {
-  try {
-    const raw = window.localStorage.getItem(customItemsStorageKey(email));
-    return raw ? normalizeStoredCustomItems(JSON.parse(raw) as unknown, email) : [];
-  } catch {
-    return [];
-  }
-}
-
-function persistLocalCustomItems(email: string, items: CustomItem[]) {
-  try {
-    const localItems = items
-      .filter((item) => item.storage === 'local')
-      .map((item) => ({
-        id: item.id,
-        source_raw: item.source_raw,
-        item_raw: item.item_raw,
-        display_name: item.display_name,
-        nbt_raw: item.nbt_raw ?? null,
-        comment: item.comment ?? '',
-        created_at: item.created_at ?? null,
-        updated_at: item.updated_at ?? null
-      }));
-    window.localStorage.setItem(customItemsStorageKey(email), JSON.stringify({
-      schemaVersion: 1,
-      userHash: localDraftUserHash(email),
-      savedAt: Date.now(),
-      items: localItems
-    }));
-  } catch {
-    // Local custom items are best-effort and can disappear with browser storage.
-  }
-}
-
-function loadBooleanRecord<T extends string>(key: string, defaults: Record<T, boolean>): Record<T, boolean> {
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return { ...defaults };
-    const parsed = JSON.parse(raw) as unknown;
-    if (!isObjectRecord(parsed)) return { ...defaults };
-    return Object.fromEntries(
-      Object.entries(defaults).map(([name, value]) => [name, typeof parsed[name] === 'boolean' ? parsed[name] : value])
-    ) as Record<T, boolean>;
-  } catch {
-    return { ...defaults };
-  }
-}
-
-function persistBooleanRecord<T extends string>(key: string, value: Record<T, boolean>) {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Local debug preferences are best-effort only.
-  }
-}
-
-function normalizeCustomRemoveTemplates(value: unknown): RemoveTemplateOption[] {
-  const rawTemplates = isObjectRecord(value) && Array.isArray(value.templates) ? value.templates : value;
-  if (!Array.isArray(rawTemplates)) return [];
-  return rawTemplates
-    .filter((item): item is RemoveTemplateOption => (
-      isObjectRecord(item)
-      && typeof item.id === 'string'
-      && typeof item.label === 'string'
-      && typeof item.template === 'string'
-      && item.template.trim().startsWith('recipes.remove')
-    ))
-    .slice(0, 40)
-    .map((item) => ({ id: item.id, label: item.label, template: item.template, builtin: false }));
-}
-
-function loadCustomRemoveTemplates(): RemoveTemplateOption[] {
-  try {
-    const raw = window.localStorage.getItem(REMOVE_TEMPLATE_STORAGE_KEY);
-    return raw ? normalizeCustomRemoveTemplates(JSON.parse(raw) as unknown) : [];
-  } catch {
-    return [];
-  }
-}
-
-function persistCustomRemoveTemplates(templates: RemoveTemplateOption[]) {
-  try {
-    window.localStorage.setItem(REMOVE_TEMPLATE_STORAGE_KEY, JSON.stringify({ templates: normalizeCustomRemoveTemplates(templates) }));
-  } catch {
-    // Local remove template persistence is best-effort.
-  }
-}
-
-function loadRemoveTemplateSelection(): Record<string, string> {
-  try {
-    const raw = window.localStorage.getItem(REMOVE_TEMPLATE_SELECTION_STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) as unknown : {};
-    return isObjectRecord(parsed)
-      ? Object.fromEntries(Object.entries(parsed).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
-      : {};
-  } catch {
-    return {};
-  }
-}
-
-function persistRemoveTemplateSelection(value: Record<string, string>) {
-  try {
-    window.localStorage.setItem(REMOVE_TEMPLATE_SELECTION_STORAGE_KEY, JSON.stringify(value));
-  } catch {
-    // Local remove template selection is best-effort.
-  }
-}
-
-function normalizeLocalDraftState(value: unknown): LocalDraftState | null {
-  if (!isObjectRecord(value) || !isRecipeView(value.recipe) || !isCellMatrix(value.matrix)) {
-    return null;
-  }
-
-  const workspaceTab: WorkspaceTab = value.workspaceTab === 'fastEditor'
-    ? 'fastEditor'
-    : value.workspaceTab === 'recipe'
-      ? 'recipe'
-      : value.workspaceTab === 'tasks'
-        ? 'tasks'
-        : value.workspaceTab === 'cloud'
-          ? 'cloud'
-          : value.workspaceTab === 'auctions'
-            ? 'auctions'
-            : value.workspaceTab === 'technical' || value.workspaceTab === 'modIcons' || value.workspaceTab === 'debug'
-              ? 'technical'
-              : 'editor';
-  const craftEditorTarget = isCraftEditorTarget(value.craftEditorTarget) ? value.craftEditorTarget : { kind: 'output' };
-  const modalScales = isObjectRecord(value.modalScales) ? value.modalScales : {};
-  const uploadedDrafts = normalizeUploadedDrafts(value.uploadedDrafts);
-  const selectedDraftId = typeof value.selectedDraftId === 'string' && uploadedDrafts.some((draft) => draft.id === value.selectedDraftId)
-    ? value.selectedDraftId
-    : null;
-
-  return {
-    input: typeof value.input === 'string' ? value.input : '',
-    matrix: value.matrix,
-    recipe: value.recipe,
-    outputRaw: typeof value.outputRaw === 'string' ? value.outputRaw : value.recipe.output.raw,
-    strictBinding: value.strictBinding === true && value.recipe.binding_mode === 'strict',
-    metaMode: typeof value.metaMode === 'string' ? value.metaMode : 'strict',
-    workspaceTab,
-    itemSearchQuery: typeof value.itemSearchQuery === 'string' ? value.itemSearchQuery : '',
-    neiSearchQuery: typeof value.neiSearchQuery === 'string' ? value.neiSearchQuery : '',
-    neiPage: Math.max(0, Math.floor(Number(value.neiPage) || 0)),
-    selectedTextureMods: isObjectRecord(value.selectedTextureMods) ? value.selectedTextureMods as Record<string, boolean> : {},
-    craftEditorTarget,
-    craftSourceDraft: typeof value.craftSourceDraft === 'string' ? value.craftSourceDraft : '',
-    itemModDraft: typeof value.itemModDraft === 'string' ? value.itemModDraft : 'minecraft',
-    itemNameDraft: typeof value.itemNameDraft === 'string' ? value.itemNameDraft : 'stone',
-    itemMetaDraft: typeof value.itemMetaDraft === 'string' ? value.itemMetaDraft : '0',
-    nbtRootDraft: isNbtCompoundNode(value.nbtRootDraft) ? value.nbtRootDraft : { kind: 'compound', entries: [] },
-    collapsedNbtPaths: isObjectRecord(value.collapsedNbtPaths) ? value.collapsedNbtPaths as Record<string, boolean> : {},
-    uploadedDrafts,
-    selectedDraftId,
-    recipeBackHistory: normalizeRecipeHistory(value.recipeBackHistory),
-    recipeForwardHistory: normalizeRecipeHistory(value.recipeForwardHistory),
-    modalScales: {
-      help: clamp(Number(modalScales.help ?? 1), 0.8, 1.5),
-      layout: clamp(Number(modalScales.layout ?? 1), 0.8, 1.5),
-      craft: clamp(Number(modalScales.craft ?? 1), 0.8, 1.5),
-      nbtTree: clamp(Number(modalScales.nbtTree ?? 1.1), 0.8, 1.5)
-    }
-  };
-}
-
-function hashLocalDraftState(state: LocalDraftState): string {
-  return stableHash(JSON.stringify(state));
-}
-
-function loadLocalDraftPayload(email: string, storageKey = localDraftStorageKey(email)): LocalDraftPayload | null {
-  try {
-    const raw = window.localStorage.getItem(storageKey);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as unknown;
-    if (!isObjectRecord(parsed) || parsed.schemaVersion !== LOCAL_DRAFT_SCHEMA_VERSION || typeof parsed.craftHash !== 'string') {
-      return null;
-    }
-    const state = normalizeLocalDraftState(parsed.state);
-    if (!state) return null;
-    const craftHash = hashLocalDraftState(state);
-    if (parsed.craftHash !== craftHash) {
-      return null;
-    }
-    return {
-      schemaVersion: LOCAL_DRAFT_SCHEMA_VERSION,
-      userHash: typeof parsed.userHash === 'string' ? parsed.userHash : localDraftUserHash(email),
-      craftHash,
-      savedAt: Number(parsed.savedAt) || 0,
-      state
-    };
-  } catch {
-    return null;
-  }
-}
-
-function buildItemRawValue(key: string, meta: number, nbtRaw?: string): string {
-  const normalizedNbt = (nbtRaw ?? '').trim();
-  const base = `<${key}${meta > 0 ? `:${meta}` : ''}>`;
-  if (!normalizedNbt) {
-    return base;
-  }
-  return `${base}.withTag(${normalizedNbt})`;
-}
-
-function itemPanelRaw(entry: ItemPanelEntry): string {
-  return entry.raw ?? buildItemRawValue(entry.key, entry.meta);
-}
-
-function rawHasNbtTag(raw: string): boolean {
-  return /\.withTag\(\s*[\s\S]+?\s*\)\s*$/.test(raw.trim());
-}
-
-function itemRawLookupIdentity(raw: string): string {
-  const trimmed = raw.trim();
-  const match = trimmed.match(/^<([a-zA-Z0-9_.-]+:[a-zA-Z0-9_./-]+)(?::([0-9*]+))?>(?:\.withTag\(([\s\S]*)\))?$/);
-  if (!match) return trimmed;
-  const key = match[1].toLowerCase();
-  const metaToken = (match[2] ?? '').toLowerCase();
-  const meta = metaToken && metaToken !== '0' ? `:${metaToken}` : '';
-  const base = `<${key}${meta}>`;
-  if (match[3] === undefined) return base;
-  return `${base}.withTag(${match[3].trim()})`;
-}
-
-function itemPanelEntryHasNbtTag(entry: ItemPanelEntry): boolean {
-  return Boolean(entry.nbtRaw?.trim()) || rawHasNbtTag(itemPanelRaw(entry));
-}
-
-function itemCatalogEntryToPanelEntry(entry: ItemCatalogEntry): ItemPanelEntry {
-  return {
-    key: entry.key,
-    legacyId: entry.legacy_id,
-    meta: entry.meta,
-    hasNbt: entry.has_nbt,
-    displayRu: entry.display_ru,
-    displayEn: entry.display_en,
-    raw: entry.raw,
-    nbtRaw: entry.nbt_raw ?? null,
-    hasIcon: entry.has_icon,
-    iconUrl: entry.icon_url ?? null,
-    sources: entry.sources
-  };
-}
-
-function applyItemCaseAliasesToRaw(raw: string, aliases: Record<string, string>): string {
-  const trimmed = raw.trim();
-  const match = trimmed.match(/^<([a-zA-Z0-9_.-]+:[a-zA-Z0-9_./-]+)(?::([0-9*]+))?>([\s\S]*)$/);
-  if (!match) return trimmed;
-  const alias = aliases[match[1].toLowerCase()];
-  if (!alias) return trimmed;
-  const meta = match[2] ? `:${match[2]}` : '';
-  const suffix = match[3] ?? '';
-  return `<${alias}${meta}>${suffix}`;
-}
-
-function isVolatileScriptsDir(path: string): boolean {
-  const normalized = path.trim().replace(/\\/g, '/').replace(/\/+$/, '');
-  return normalized === 'scripts' || normalized === './scripts' || normalized.startsWith('/app/');
-}
-
-function recipeLookupKeysForRaw(raw: string): string[] {
-  const parsed = parseItemRaw(raw);
-  if (!parsed) return [raw];
-  const keys = new Set<string>([raw]);
-  keys.add(`<${parsed.key}>`);
-  if (parsed.meta !== null) {
-    keys.add(`<${parsed.key}:${parsed.meta}>`);
-  }
-  return [...keys];
-}
-
-function collectRecipeOutputRaws(source: string): string[] {
-  const outputRaws = new Set<string>();
-  const outputPattern = /(?:addShaped|addShapeless)\s*\(\s*(?:"[^"]+"\s*,\s*)?(<[^>]+>(?:\.withTag\([\s\S]*?\))?)/g;
-  let match: RegExpExecArray | null;
-  while ((match = outputPattern.exec(source)) !== null) {
-    outputRaws.add(match[1].trim());
-  }
-  return [...outputRaws];
-}
-
-function collectRecipeIngredientRaws(block: string): string[] {
-  const ingredientRaws = new Set<string>();
-  const outputRaws = new Set(collectRecipeOutputRaws(block));
-  const skippedOutputs = new Set<string>();
-  const itemPattern = /<[^>]+>(?:\.withTag\([\s\S]*?\))?/g;
-  let match: RegExpExecArray | null;
-  while ((match = itemPattern.exec(block)) !== null) {
-    const raw = match[0].trim();
-    if (outputRaws.has(raw) && !skippedOutputs.has(raw)) {
-      skippedOutputs.add(raw);
-      continue;
-    }
-    ingredientRaws.add(raw);
-  }
-  return [...ingredientRaws];
-}
-
-function collectRecipeBlockMatches(source: string): RecipeBlockMatch[] {
-  const blocks: RecipeBlockMatch[] = [];
-  const blockPattern = /(?:recipes\.remove\([\s\S]*?\);\s*)?(?:recipes\.addShaped|recipes\.addShapeless|mods\.avaritia\.ExtremeCrafting\.addShaped)\([\s\S]*?\);/g;
-  let match: RegExpExecArray | null;
-  while ((match = blockPattern.exec(source)) !== null) {
-    blocks.push({ block: match[0], start: match.index, end: match.index + match[0].length });
-  }
-  return blocks;
-}
-
-function collectRecipeBlocks(source: string): string[] {
-  return collectRecipeBlockMatches(source).map((match) => match.block);
-}
-
-function elapsedMs(startedAt: number): number {
-  return Math.round((performance.now() - startedAt) * 10) / 10;
-}
-
-function mergeRecipeMatches(...groups: RecipeView[][]): RecipeView[] {
-  const merged: RecipeView[] = [];
-  const seen = new Set<string>();
-  groups.flat().forEach((recipe) => {
-    const matrixKey = recipe.matrix.map((row) => row.map((cell) => cell.raw ?? '').join(',')).join(';');
-    const key = `${recipe.output.raw}:${matrixKey}`;
-    if (seen.has(key)) return;
-    seen.add(key);
-    merged.push(recipe);
-  });
-  return merged;
-}
-
-function customItemToEntry(item: CustomItem): ItemPanelEntry {
-  const parsed = parseItemRaw(item.item_raw);
-  return {
-    key: parsed?.key ?? item.item_raw.replace(/[<>]/g, '').toLowerCase(),
-    legacyId: null,
-    meta: parsed?.meta ?? 0,
-    hasNbt: Boolean(item.nbt_raw),
-    displayRu: item.display_name,
-    displayEn: item.display_name,
-    raw: item.item_raw,
-    customItemId: item.id,
-    customScope: item.scope,
-    customOwnerEmail: item.owner_email ?? null,
-    customStorage: item.storage ?? 'backend',
-    customComment: item.comment ?? ''
-  };
-}
-
-function normalizeAtlasImageUrl(imageUrl: string): string {
-  return resolveAtlasPageUrl(imageUrl);
-}
-
-function describeElement(element: Element | null): string {
-  if (!element) return 'none';
-  const className = element instanceof HTMLElement && typeof element.className === 'string'
-    ? element.className.split(/\s+/).filter(Boolean).slice(0, 4).map((item) => `.${item}`).join('')
-    : '';
-  const ariaLabel = element.getAttribute('aria-label')?.trim();
-  const title = element.getAttribute('title')?.trim();
-  const label = ariaLabel || title;
-  return `${element.tagName.toLowerCase()}${className}${label ? `[${label.slice(0, 64)}]` : ''}`;
-}
-
-function recipeHotkeyAction(event: KeyboardEvent): 'recipe' | 'uses' | null {
-  const key = event.key.toLowerCase();
-  if (event.code === 'KeyR' || key === 'r' || key === 'Ðº') {
-    return 'recipe';
-  }
-  if (event.code === 'KeyU' || key === 'u' || key === 'Ð³') {
-    return 'uses';
-  }
-  return null;
-}
-
-function formatHotkeyDebugValue(value: string | number | boolean | null | undefined): string {
-  if (value === null) return 'null';
-  if (value === undefined) return 'undefined';
-  return String(value);
-}
-
-function preloadImage(imageUrl: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => resolve();
-    image.onerror = () => reject(new Error(`Failed to load ${imageUrl}`));
-    image.src = imageUrl;
-  });
-}
-
-function splitTopLevel(source: string, delimiter: string): string[] {
-  const parts: string[] = [];
-  let depthCurly = 0;
-  let depthSquare = 0;
-  let inString = false;
-  let escape = false;
-  let start = 0;
-  for (let index = 0; index < source.length; index += 1) {
-    const char = source[index];
-    if (escape) {
-      escape = false;
-      continue;
-    }
-    if (char === '\\') {
-      escape = true;
-      continue;
-    }
-    if (char === '"') {
-      inString = !inString;
-      continue;
-    }
-    if (inString) {
-      continue;
-    }
-    if (char === '{') depthCurly += 1;
-    else if (char === '}') depthCurly -= 1;
-    else if (char === '[') depthSquare += 1;
-    else if (char === ']') depthSquare -= 1;
-    if (char === delimiter && depthCurly === 0 && depthSquare === 0) {
-      parts.push(source.slice(start, index));
-      start = index + 1;
-    }
-  }
-  parts.push(source.slice(start));
-  return parts.map((part) => part.trim()).filter((part) => part.length > 0);
-}
-
-function splitTopLevelKeyValue(source: string): { key: string; value: string } | null {
-  let depthCurly = 0;
-  let depthSquare = 0;
-  let inString = false;
-  let escape = false;
-  for (let index = 0; index < source.length; index += 1) {
-    const char = source[index];
-    if (escape) {
-      escape = false;
-      continue;
-    }
-    if (char === '\\') {
-      escape = true;
-      continue;
-    }
-    if (char === '"') {
-      inString = !inString;
-      continue;
-    }
-    if (inString) continue;
-    if (char === '{') depthCurly += 1;
-    else if (char === '}') depthCurly -= 1;
-    else if (char === '[') depthSquare += 1;
-    else if (char === ']') depthSquare -= 1;
-    if (char === ':' && depthCurly === 0 && depthSquare === 0) {
-      return { key: source.slice(0, index).trim(), value: source.slice(index + 1).trim() };
-    }
-  }
-  return null;
-}
-
-function parseNbtScalar(value: string): NbtScalarNode {
-  const trimmed = value.trim();
-  const typedMatch = trimmed.match(/^(.*?)(?:\s+as\s+([a-z_]+))$/i);
-  if (typedMatch) {
-    const scalarType = typedMatch[2].toLowerCase() as NbtScalarType;
-    if (nbtScalarTypes.includes(scalarType)) {
-      return { kind: 'scalar', value: typedMatch[1].trim(), scalarType };
-    }
-  }
-  if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
-    return { kind: 'scalar', value: trimmed.slice(1, -1), scalarType: 'string' };
-  }
-  return { kind: 'scalar', value: trimmed, scalarType: 'int' };
-}
-
-function parseNbtNode(raw: string): NbtNode {
-  const trimmed = raw.trim();
-  if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
-    const body = trimmed.slice(1, -1).trim();
-    if (!body) return { kind: 'compound', entries: [] };
-    const entries = splitTopLevel(body, ',').map((chunk) => splitTopLevelKeyValue(chunk)).filter((entry): entry is { key: string; value: string } => Boolean(entry))
-      .map((entry) => ({ key: entry.key.replace(/^"(.*)"$/, '$1').trim(), value: parseNbtNode(entry.value) }));
-    return { kind: 'compound', entries };
-  }
-  if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
-    const body = trimmed.slice(1, -1).trim();
-    if (!body) return { kind: 'list', items: [] };
-    return { kind: 'list', items: splitTopLevel(body, ',').map((chunk) => parseNbtNode(chunk)) };
-  }
-  return parseNbtScalar(trimmed);
-}
-
-function renderNbtNode(node: NbtNode): string {
-  if (node.kind === 'compound') {
-    return `{${node.entries.map((entry) => `${entry.key}: ${renderNbtNode(entry.value)}`).join(', ')}}`;
-  }
-  if (node.kind === 'list') {
-    return `[${node.items.map((item) => renderNbtNode(item)).join(', ')}]`;
-  }
-  const scalarValue = node.scalarType === 'string' ? `"${node.value}"` : node.value.trim();
-  return node.scalarType === 'int' ? scalarValue : `${scalarValue} as ${node.scalarType}`;
-}
-
-function parseRawForEditor(raw: string): { modid: string; item: string; meta: number; nbtRoot: NbtCompoundNode } {
-  const trimmed = raw.trim();
-  const match = trimmed.match(/^<([a-zA-Z0-9_.-]+):([a-zA-Z0-9_./-]+)(?::([0-9*]+))?>(?:\.withTag\(([\s\S]*)\))?$/);
-  if (!match) {
-    return { modid: 'minecraft', item: 'stone', meta: 0, nbtRoot: { kind: 'compound', entries: [] } };
-  }
-  const modid = match[1].toLowerCase();
-  const item = match[2].toLowerCase();
-  const meta = match[3] ? Number.parseInt(match[3], 10) || 0 : 0;
-  const nbtRaw = (match[4] ?? '').trim();
-  if (!nbtRaw || nbtRaw === '{}' || nbtRaw === '{ }') {
-    return { modid, item, meta, nbtRoot: { kind: 'compound', entries: [] } };
-  }
-  const parsedNode = parseNbtNode(nbtRaw);
-  if (parsedNode.kind !== 'compound') {
-    return { modid, item, meta, nbtRoot: { kind: 'compound', entries: [{ key: 'value', value: parsedNode }] } };
-  }
-  return { modid, item, meta, nbtRoot: parsedNode };
-}
-
-function buildNbtRawFromRoot(root: NbtCompoundNode): string {
-  const compacted: NbtCompoundNode = {
-    kind: 'compound',
-    entries: root.entries
-      .map((entry) => ({ key: entry.key.trim(), value: entry.value }))
-      .filter((entry) => entry.key.length > 0)
-  };
-  if (!compacted.entries.length) return '';
-  return renderNbtNode(compacted);
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(value, max));
-}
-
-function normalizePanelLayout(raw?: PanelLayoutItem[] | null): PanelLayoutItem[] {
-  const existingById = new Map((raw ?? []).map((item) => [item.id, item]));
-  return defaultPanelLayout.map((panel) => {
-    const existing = existingById.get(panel.id);
-    return {
-      ...panel,
-      visible: existing?.visible ?? panel.visible
-    };
-  });
-}
-
-function getVisiblePanels(layout: PanelLayoutItem[], panelIds: PanelId[]): PanelLayoutItem[] {
-  const normalized = normalizePanelLayout(layout);
-  return panelIds
-    .map((panelId) => normalized.find((panel) => panel.id === panelId))
-    .filter((panel): panel is PanelLayoutItem => Boolean(panel?.visible));
-}
-
-function normalizeWorkspaceLayout(raw?: WorkspaceLayout | null): WorkspaceLayout {
-  return {
-    columns: clamp(Number(raw?.columns ?? 3), 1, 3) as 1 | 2 | 3,
-    compact_header: Boolean(raw?.compact_header ?? true),
-    extreme_grid_gap: clamp(Number(raw?.extreme_grid_gap ?? defaultWorkspaceLayout.extreme_grid_gap ?? 8), 0, 24)
-  };
-}
-
-function normalizeUiPreferences(settings?: ProjectSettings | null): UiPreferences {
-  const source = settings?.ui_preferences;
-  const normalizedScale = clamp(Number(source?.ui_scale ?? 1.15), 1, 1.5);
-  return {
-    display_mode: (source?.display_mode ?? 'text') as DisplayMode,
-    animations_enabled: source?.animations_enabled !== false,
-    density_mode: (source?.density_mode ?? 'normal') as DensityMode,
-    editor_mode: (source?.editor_mode ?? 'edit') as EditorMode,
-    theme_mode: (source?.theme_mode ?? 'dark') as ThemeMode,
-    ui_scale: ([1, 1.15, 1.3, 1.5].includes(normalizedScale) ? normalizedScale : 1.15) as UiScale,
-    nei_page_size: clamp(Math.floor(Number(source?.nei_page_size ?? 32) || 32), 16, 512),
-    language: (source?.language ?? 'ru') as UiLanguage,
-    active_view_tab: (source?.active_view_tab ?? 'editor') as AppTab,
-    reset_layout_version: source?.reset_layout_version ?? 4,
-    panel_layout: normalizePanelLayout(source?.panel_layout),
-    workspace_layout: normalizeWorkspaceLayout(source?.workspace_layout),
-    icon_surfaces: normalizeIconSurfaceSettings(source?.icon_surfaces),
-    mobile_icon_surfaces: normalizeIconSurfaceSettings(source?.mobile_icon_surfaces, defaultMobileIconSurfaceSettings)
-  };
-}
-
-function normalizeNeiFavoritesProfile(profile?: Partial<NeiFavoritesProfile> | null): NeiFavoritesProfile {
-  const tabs = Array.isArray(profile?.tabs) ? profile.tabs : [];
-  const normalizedTabs = tabs
-    .map((tab, index) => ({
-      id: String(tab?.id || `tab-${index + 1}`).trim() || `tab-${index + 1}`,
-      name: String(tab?.name || `Ð’ÐºÐ»Ð°Ð´ÐºÐ° ${index + 1}`).trim().slice(0, 64) || `Ð’ÐºÐ»Ð°Ð´ÐºÐ° ${index + 1}`,
-      iconRaw: typeof tab?.iconRaw === 'string' ? tab.iconRaw.trim().slice(0, 4096) || null : null,
-      items: Array.isArray(tab?.items)
-        ? tab.items
-          .map((item) => ({
-            raw: String(item?.raw || '').trim(),
-            addedAt: Number(item?.addedAt) || 0
-          }))
-          .filter((item, itemIndex, allItems) => item.raw && allItems.findIndex((candidate) => candidate.raw === item.raw) === itemIndex)
-          .slice(0, 512)
-        : []
-    }))
-    .filter((tab, index, allTabs) => tab.id && allTabs.findIndex((candidate) => candidate.id === tab.id) === index)
-    .slice(0, 32);
-  const safeTabs = normalizedTabs.length ? normalizedTabs : defaultNeiFavoritesProfile.tabs;
-  const activeTabId = safeTabs.some((tab) => tab.id === profile?.activeTabId) ? String(profile?.activeTabId) : safeTabs[0].id;
-  return {
-    activeTabId,
-    favoriteHotkey: String(profile?.favoriteHotkey || defaultNeiFavoritesProfile.favoriteHotkey).trim().slice(0, 32) || defaultNeiFavoritesProfile.favoriteHotkey,
-    hiddenPatterns: normalizeNeiHiddenPatterns(profile?.hiddenPatterns ?? []),
-    tabs: safeTabs
-  };
-}
-
-function normalizeNeiHiddenPatterns(value: string[] | string): string[] {
-  const rawValues = Array.isArray(value) ? value : value.replace(/,/g, '\n').split(/\r?\n/);
-  const seen = new Set<string>();
-  const patterns: string[] = [];
-  rawValues.forEach((raw) => {
-    const pattern = String(raw || '').trim().slice(0, 256);
-    if (!pattern || seen.has(pattern)) return;
-    seen.add(pattern);
-    patterns.push(pattern);
-  });
-  return patterns.slice(0, 200);
-}
-
-function rawBaseWithoutNbt(raw: string): string {
-  return raw.replace(/\.withTag\([\s\S]*\)\s*$/, '').trim();
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function wildcardPatternMatches(pattern: string, value: string): boolean {
-  const normalizedPattern = pattern.trim().toLowerCase();
-  if (!normalizedPattern) return false;
-  const normalizedValue = value.trim().toLowerCase();
-  const expression = `^${normalizedPattern.split('*').map(escapeRegExp).join('[\\s\\S]*')}$`;
-  return new RegExp(expression).test(normalizedValue);
-}
-
-function entryMatchesHiddenPattern(entry: ItemPanelEntry, pattern: string): boolean {
-  const raw = itemPanelRaw(entry);
-  const rawBase = rawBaseWithoutNbt(raw);
-  return wildcardPatternMatches(pattern, raw)
-    || wildcardPatternMatches(pattern, rawBase)
-    || wildcardPatternMatches(pattern, `<${entry.key}${entry.meta > 0 ? `:${entry.meta}` : ''}>`)
-    || wildcardPatternMatches(pattern, entry.key)
-    || wildcardPatternMatches(pattern, entry.displayRu)
-    || wildcardPatternMatches(pattern, entry.displayEn);
-}
-
-type FavoriteHotkeySpec = {
-  code: string;
-  key: string;
-  ctrlKey: boolean;
-  altKey: boolean;
-  shiftKey: boolean;
-  metaKey: boolean;
-};
-
-function parseFavoriteHotkey(value: string): FavoriteHotkeySpec {
-  const tokens = String(value || defaultNeiFavoritesProfile.favoriteHotkey)
-    .split('+')
-    .map((token) => token.trim())
-    .filter(Boolean);
-  const keyToken = tokens[tokens.length - 1] || defaultNeiFavoritesProfile.favoriteHotkey;
-  const modifiers = new Set(tokens.slice(0, -1).map((token) => token.toLowerCase()));
-  const upperKey = keyToken.length === 1 ? keyToken.toUpperCase() : keyToken;
-  const code = /^Key[A-Z]$/.test(upperKey)
-    ? upperKey
-    : /^[A-Z]$/.test(upperKey)
-      ? `Key${upperKey}`
-      : /^Digit[0-9]$/.test(upperKey)
-        ? upperKey
-        : /^[0-9]$/.test(upperKey)
-          ? `Digit${upperKey}`
-          : upperKey;
-  return {
-    code,
-    key: keyToken.toLowerCase(),
-    ctrlKey: modifiers.has('ctrl') || modifiers.has('control'),
-    altKey: modifiers.has('alt'),
-    shiftKey: modifiers.has('shift'),
-    metaKey: modifiers.has('meta') || modifiers.has('cmd') || modifiers.has('win')
-  };
-}
-
-function favoriteHotkeyMatches(event: KeyboardEvent, hotkey: string): boolean {
-  const spec = parseFavoriteHotkey(hotkey);
-  if (event.ctrlKey !== spec.ctrlKey || event.altKey !== spec.altKey || event.shiftKey !== spec.shiftKey || event.metaKey !== spec.metaKey) {
-    return false;
-  }
-  return event.code === spec.code || event.key.toLowerCase() === spec.key;
-}
-
-function nextFavoriteTabId(): string {
-  return `tab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-}
-
-export default function App({ authUser = fallbackAuthUser, onLogout = async () => undefined, onResetServer, activeServerId }: AppProps) {
-  const [sharedCraftDraftEnabled, setSharedCraftDraftEnabled] = useState(() => loadSharedCraftDraftEnabled());
-  const localDraftStorageKeyCurrent = serverLocalDraftStorageKey(authUser.email, activeServerId, sharedCraftDraftEnabled);
-  const itemPanelCacheKey = serverScopedStorageKey(ITEMPANEL_CACHE_KEY, activeServerId);
-  const itemAssetCacheScope = buildItemAssetCacheScope(activeServerId, authUser.email);
-  const bootstrapCacheScope = buildBootstrapCacheScope(activeServerId, authUser.email);
-  const itemSearchIconCacheKey = serverScopedStorageKey(ITEM_SEARCH_ICON_CACHE_KEY, activeServerId);
-  const localDraftRef = useRef<LocalDraftPayload | null | undefined>(undefined);
-  if (localDraftRef.current === undefined) {
-    localDraftRef.current = loadLocalDraftPayload(authUser.email, localDraftStorageKeyCurrent);
-  }
-  const restoredDraft = localDraftRef.current?.state ?? null;
-  const initialNeiFavoritesRef = useRef<NeiFavoritesProfile | null | undefined>(undefined);
-  if (initialNeiFavoritesRef.current === undefined) {
-    initialNeiFavoritesRef.current = readCachedNeiFavorites(bootstrapCacheScope);
-  }
-  const initialNeiFavorites = initialNeiFavoritesRef.current ?? defaultNeiFavoritesProfile;
-
-  const [input, setInput] = useState(restoredDraft?.input ?? '');
-  const [matrix, setMatrix] = useState<CellValue[][]>(() => restoredDraft ? cloneMatrix(restoredDraft.matrix) : cloneMatrix(defaultMatrix));
-  const [serversList, setServersList] = useState<Array<{ id: string; name: string }>>([]);
-  
-  useEffect(() => {
-    listServers().then(res => setServersList(res.servers)).catch(() => {});
-  }, []);
-  const [status, setStatus] = useState('Ð“Ð¾Ñ‚Ð¾Ð²Ð¾');
-  const [strictBinding, setStrictBinding] = useState(restoredDraft?.strictBinding ?? defaultRecipe.binding_mode === 'strict');
-  const [metaMode, setMetaMode] = useState(restoredDraft?.metaMode ?? 'strict');
-  const [recipe, setRecipe] = useState<RecipeView>(restoredDraft?.recipe ?? defaultRecipe);
-  const [outputRaw, setOutputRaw] = useState(restoredDraft?.outputRaw ?? defaultRecipe.output.raw);
-  const [craftBodyTemplate, setCraftBodyTemplate] = useState<CraftBodyTemplate | null>(() => loadCraftBodyTemplate());
-  const [isLayoutSettingsOpen, setIsLayoutSettingsOpen] = useState(false);
-  const [isCraftEditorOpen, setIsCraftEditorOpen] = useState(false);
-  const [isNbtEditorOpen, setIsNbtEditorOpen] = useState(false);
-  const [isLocalSaveModalOpen, setIsLocalSaveModalOpen] = useState(false);
-  const [isCloudSaveModalOpen, setIsCloudSaveModalOpen] = useState(false);
-  const [isSaveConflictModalOpen, setIsSaveConflictModalOpen] = useState(false);
-  const [saveConflictMatches, setSaveConflictMatches] = useState<RecipeView[]>([]);
-  const [cloudUploadConflict, setCloudUploadConflict] = useState<CloudUploadConflictState | null>(null);
-  const [cloudSaveNameDraft, setCloudSaveNameDraft] = useState('');
-  const [cloudSaveError, setCloudSaveError] = useState('');
-  const [craftEditorTarget, setCraftEditorTarget] = useState<CraftEditorTarget>(restoredDraft?.craftEditorTarget ?? { kind: 'output' });
-  const [craftSourceDraft, setCraftSourceDraft] = useState(restoredDraft?.craftSourceDraft ?? '');
-  const [craftSourceMode, setCraftSourceMode] = useState<'structured' | 'raw'>('structured');
-  const [itemModDraft, setItemModDraft] = useState(restoredDraft?.itemModDraft ?? 'minecraft');
-  const [itemNameDraft, setItemNameDraft] = useState(restoredDraft?.itemNameDraft ?? 'stone');
-  const [itemMetaDraft, setItemMetaDraft] = useState(restoredDraft?.itemMetaDraft ?? '0');
-  const [nbtRootDraft, setNbtRootDraft] = useState<NbtCompoundNode>(restoredDraft?.nbtRootDraft ?? { kind: 'compound', entries: [] });
-  const [collapsedNbtPaths, setCollapsedNbtPaths] = useState<Record<string, boolean>>(restoredDraft?.collapsedNbtPaths ?? {});
-  const [saveStatus, setSaveStatus] = useState('ÐÐµ ÑÐ¾Ñ…Ñ€Ð°Ð½ÐµÐ½Ð¾');
-  const [lastApiStatus, setLastApiStatus] = useState('idle');
-  const [lastParseResult, setLastParseResult] = useState('Ð•Ñ‰Ñ‘ Ð½Ðµ Ð²Ñ‹Ð¿Ð¾Ð»Ð½ÑÐ»ÑÑ');
-  const [settings, setSettings] = useState<ProjectSettings | null>(null);
-  const [backendAvailable, setBackendAvailable] = useState(true);
-  const [uiPreferences, setUiPreferences] = useState<UiPreferences>(defaultUiPreferences);
-  const iconSurfaceStyle = useIconSurfaceCssVars(uiPreferences.icon_surfaces, uiPreferences.mobile_icon_surfaces);
-  const [iconSettingsProfile, setIconSettingsProfile] = useState<IconSettingsProfile>(() => initialIconSettingsProfile());
-  const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>(restoredDraft?.workspaceTab ?? 'editor');
-  const [itemPanelTranslations, setItemPanelTranslations] = useState<ItemPanelTranslations>({
-    byKey: new Map(),
-    byKeyMeta: new Map(),
-    byDisplayRu: new Map(),
-    byDisplayEn: new Map(),
-    entries: [],
-    fallbackToFirstMeta: getItemPanelFallbackToFirstMetaEnabled()
-  });
-  const [isTextureModsOpen, setIsTextureModsOpen] = useState(false);
-  const [selectedTextureMods, setSelectedTextureMods] = useState<Record<string, boolean>>(restoredDraft?.selectedTextureMods ?? {});
-  const [textureLoadState, setTextureLoadState] = useState<'idle' | 'running' | 'paused'>('idle');
-  const [textureLoadStatus, setTextureLoadStatus] = useState('');
-  const [itemSearchQuery, setItemSearchQuery] = useState(restoredDraft?.itemSearchQuery ?? '');
-  const [neiSearchQuery, setNeiSearchQuery] = useState(restoredDraft?.neiSearchQuery ?? '');
-  const [neiPage, setNeiPage] = useState(restoredDraft?.neiPage ?? 0);
-  const [neiColumnCount, setNeiColumnCount] = useState(NEI_FALLBACK_COLUMNS);
-  const [itemPanelAtlas, setItemPanelAtlas] = useState<ItemPanelAtlas | null | undefined>(undefined);
-  const [atlasV2Index, setAtlasV2Index] = useState<AtlasV2Index | null>(null);
-  const [modIconManifest, setModIconManifest] = useState<ModIconAtlasManifest | null>(null);
-  const [heldItemRaw, setHeldItemRaw] = useState<string | null>(null);
-  const [hoveredItemRaw, setHoveredItemRaw] = useState<string | null>(null);
-  const [uploadedDrafts, setUploadedDrafts] = useState<UploadedDraft[]>(restoredDraft?.uploadedDrafts ?? []);
-  const [selectedDraftId, setSelectedDraftId] = useState<string | null>(restoredDraft?.selectedDraftId ?? null);
-  const [selectedUploadedDraftIds, setSelectedUploadedDraftIds] = useState<Record<string, boolean>>({});
-  const [recipeDraftTemplates, setRecipeDraftTemplates] = useState<RecipeDraftTemplate[]>(() => loadRecipeDraftTemplates(authUser.email));
-  const [customRemoveTemplates, setCustomRemoveTemplates] = useState<RemoveTemplateOption[]>(() => loadCustomRemoveTemplates());
-  const [removeTemplateSelection, setRemoveTemplateSelection] = useState<Record<string, string>>(() => loadRemoveTemplateSelection());
-  const [removeTemplateDraft, setRemoveTemplateDraft] = useState('recipes.remove({output_wildcard});');
-  const [selectedDraftItemRaw, setSelectedDraftItemRaw] = useState<string | null>(null);
-  const [integratedDraftsSuppressed, setIntegratedDraftsSuppressed] = useState(false);
-  const [draftItemSearchQuery, setDraftItemSearchQuery] = useState('');
-  const [draftItemSortMode, setDraftItemSortMode] = useState<DraftItemSortMode>(() => loadLocalRecipeDraftPreferences(authUser.email).sortMode);
-  const [draftItemGroupMode, setDraftItemGroupMode] = useState<DraftItemGroupMode>(() => loadLocalRecipeDraftPreferences(authUser.email).groupMode);
-  const [draftPreferencesStatus, setDraftPreferencesStatus] = useState('');
-  const [collapsedDraftGroups, setCollapsedDraftGroups] = useState<Record<string, boolean>>({});
-  const [draftItemPage, setDraftItemPage] = useState(0);
-  const [draftTemplateContextMenu, setDraftTemplateContextMenu] = useState<DraftTemplateContextMenuState | null>(null);
-  const [draftBatchCloudTemplates, setDraftBatchCloudTemplates] = useState<RecipeDraftTemplate[] | null>(null);
-  const [draftBatchCloudNameDraft, setDraftBatchCloudNameDraft] = useState('drafts_export.zs');
-  const draftUploadLock = useRef(false);
-  const [draftUploading, setDraftUploading] = useState(false);
-  const [draftBatchCloudError, setDraftBatchCloudError] = useState('');
-  const [recipeAvailability, setRecipeAvailability] = useState<Record<string, boolean>>({});
-  const [recipeUsesModal, setRecipeUsesModal] = useState<RecipeUsesModalState | null>(null);
-  const [similarRecipes, setSimilarRecipes] = useState<SimilarRecipeState | null>(null);
-  const [recipeBackHistory, setRecipeBackHistory] = useState<RecipeHistoryEntry[]>(restoredDraft?.recipeBackHistory ?? []);
-  const [recipeForwardHistory, setRecipeForwardHistory] = useState<RecipeHistoryEntry[]>(restoredDraft?.recipeForwardHistory ?? []);
-  const [isHotkeyDebugEnabled, setIsHotkeyDebugEnabled] = useState(() => {
-    try {
-      return window.localStorage.getItem(HOTKEY_DEBUG_ENABLED_STORAGE_KEY) === 'true';
-    } catch {
-      return false;
-    }
-  });
-  const [hotkeyDebugEvents, setHotkeyDebugEvents] = useState<HotkeyDebugEvent[]>([]);
-  const [debugFilters, setDebugFilters] = useState<DebugFilters>(() => loadBooleanRecord(DEBUG_FILTERS_STORAGE_KEY, defaultDebugFilters));
-  const [debugLevelFilters, setDebugLevelFilters] = useState<DebugLevelFilters>(() => loadBooleanRecord(DEBUG_LEVEL_FILTERS_STORAGE_KEY, defaultDebugLevelFilters));
-  const [debugSection, setDebugSection] = useState<DebugSection>('overview');
-  const replacementScanId = useRef(0);
-  const [selectedReplacementMod, setSelectedReplacementMod] = useState<string>('');
-  const [scannedReplacementItems, setScannedReplacementItems] = useState<Array<{ raw: string; display_name: string | null; icon_url: string | null; animated: boolean }>>([]);
-  const [replacementMappings, setReplacementMappings] = useState<Record<string, string>>({});
-  const [replacementLoading, setReplacementLoading] = useState<boolean>(false);
-  const [replacementStatus, setReplacementStatus] = useState<string>('');
-  const [customItems, setCustomItems] = useState<CustomItem[]>(() => loadLocalCustomItems(authUser.email));
-  const [customItemsStatus, setCustomItemsStatus] = useState('');
-  const [neiContextMenu, setNeiContextMenu] = useState<NeiContextMenuState | null>(null);
-  const [touchItemInspection, setTouchItemInspection] = useState<TouchItemInspectionState | null>(null);
-  const [oreDictGroups, setOreDictGroups] = useState<Record<string, string[]>>({});
-  const [oreDictOverrides, setOreDictOverrides] = useState<Record<string, string | null>>(() => {
-    try {
-      const data = window.localStorage.getItem(OREDICT_OVERRIDES_STORAGE_KEY);
-      return data ? JSON.parse(data) : {};
-    } catch {
-      return {};
-    }
-  });
-  const [oreDictIconPriority, setOreDictIconPriority] = useState<Record<string, string>>(() => {
-    try {
-      const data = window.localStorage.getItem(OREDICT_ICON_PRIORITY_STORAGE_KEY);
-      return data ? JSON.parse(data) : {};
-    } catch {
-      return {};
-    }
-  });
-  const [neiFavorites, setNeiFavorites] = useState<NeiFavoritesProfile>(initialNeiFavorites);
-  const [neiFavoritesStatus, setNeiFavoritesStatus] = useState(initialNeiFavoritesRef.current ? 'ÐžÐ±Ð½Ð¾Ð²Ð»ÑÑŽ Ð¸Ð·Ð±Ñ€Ð°Ð½Ð½Ð¾Ðµ...' : '');
-  const [newFavoriteTabName, setNewFavoriteTabName] = useState('');
-  const [neiHiddenPatternsDraft, setNeiHiddenPatternsDraft] = useState('');
-  const [taskRawLookup, setTaskRawLookup] = useState<Set<string>>(() => new Set());
-  const [taskLookupStatus, setTaskLookupStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
-  const [taskPrefillItem, setTaskPrefillItem] = useState<RecipeTaskPrefillItem | null>(null);
-  const [customItemForm, setCustomItemForm] = useState<CustomItemFormState | null>(null);
-  const [customItemNbtRoot, setCustomItemNbtRoot] = useState<NbtCompoundNode>({ kind: 'compound', entries: [] });
-  const [wildcardCycleTick, setWildcardCycleTick] = useState(0);
-  const [adminUsers, setAdminUsers] = useState<AuthUser[]>([]);
-  const [adminUsersStatus, setAdminUsersStatus] = useState('');
-  const [accessControl, setAccessControl] = useState<AccessControlSettings>({ whitelist_enabled: false, whitelist_emails: [] });
-  const [accessWhitelistDraft, setAccessWhitelistDraft] = useState('');
-  const [accessStatus, setAccessStatus] = useState('');
-  const [modIconStatus, setModIconStatus] = useState<ModIconAdminStatus | null>(null);
-  const [modIconMessage, setModIconMessage] = useState('');
-  const [itemPanelCsvMessage, setItemPanelCsvMessage] = useState('');
-  const [itemPanelJsonMessage, setItemPanelJsonMessage] = useState('');
-  const [itemCatalogSummary, setItemCatalogSummary] = useState<Record<string, unknown> | null>(null);
-  const [oreDictUploading, setOreDictUploading] = useState(false);
-  const [oreDictMessage, setOreDictMessage] = useState('');
-  const [itemPanelCsvUploading, setItemPanelCsvUploading] = useState(false);
-  const [itemPanelJsonUploading, setItemPanelJsonUploading] = useState(false);
-  const [itemPanelMerging, setItemPanelMerging] = useState(false);
-  const [modIconUploading, setModIconUploading] = useState(false);
-  const [modIconGenerating, setModIconGenerating] = useState(false);
-  const [modIconArchiveAction, setModIconArchiveAction] = useState('');
-  const [isWipeUpdateOpen, setIsWipeUpdateOpen] = useState(false);
-  const [itemCaseAliasReport, setItemCaseAliasReport] = useState<ItemCaseAliasReport | null>(null);
-  const [itemCaseAliasStatus, setItemCaseAliasStatus] = useState('');
-  const [itemCaseAliasGenerating, setItemCaseAliasGenerating] = useState(false);
-  const [itemCaseAliasLogUploading, setItemCaseAliasLogUploading] = useState(false);
-  const [manualAliasKey, setManualAliasKey] = useState('');
-  const [manualAliasValue, setManualAliasValue] = useState('');
-  const [manualAliasSaving, setManualAliasSaving] = useState(false);
-  const [cloudFiles, setCloudFiles] = useState<ZsCloudFile[]>([]);
-  const [cloudStatus, setCloudStatus] = useState('');
-  const [cloudStorageUpdating, setCloudStorageUpdating] = useState(false);
-  const [cloudContextMenu, setCloudContextMenu] = useState<CloudFileContextMenuState | null>(null);
-  const [isRootBackupOpen, setIsRootBackupOpen] = useState(false);
-  const [cloudBackups, setCloudBackups] = useState<ZsCloudBackup[]>([]);
-  const [cloudBackupStatus, setCloudBackupStatus] = useState('');
-  const [itemSearchIcons, setItemSearchIcons] = useState<Record<string, string | null>>(() => {
-    try {
-      const raw = window.localStorage.getItem(itemSearchIconCacheKey);
-      if (!raw) return {};
-      const parsed = JSON.parse(raw) as Record<string, string | null>;
-      return parsed && typeof parsed === 'object' ? parsed : {};
-    } catch {
-      return {};
-    }
-  });
-  const [modalScales, setModalScales] = useState<Record<ModalScaleKey, number>>(restoredDraft?.modalScales ?? { help: 1, layout: 1, craft: 1, nbtTree: 1.1 });
-  const [activeScaleControl, setActiveScaleControl] = useState<ModalScaleKey | null>(null);
-
-  const persistTimerRef = useRef<number | null>(null);
-  const localDraftPersistTimerRef = useRef<number | null>(null);
-  const lastLocalDraftHashRef = useRef(localDraftRef.current?.craftHash ?? '');
-  const lastLocalDraftStorageKeyRef = useRef(localDraftStorageKeyCurrent);
-  const autoParseTimerRef = useRef<number | null>(null);
-  const settingsRetryTimerRef = useRef<number | null>(null);
-  const neiFavoritesSaveTimerRef = useRef<number | null>(null);
-  const neiFavoritesRef = useRef<NeiFavoritesProfile>(initialNeiFavorites);
-  const latestUiPreferencesRef = useRef<UiPreferences>(defaultUiPreferences);
-  const hasLocalUiChangesRef = useRef(false);
-  const lastRequestedParseRef = useRef('');
-  const texturePauseRef = useRef(false);
-  const textureCancelRef = useRef(false);
-  const iconRequestRef = useRef<Set<string>>(new Set());
-  const itemSearchIconCacheKeyRef = useRef(itemSearchIconCacheKey);
-  const neiListRef = useRef<HTMLDivElement | null>(null);
-  const fastPanelDragRawRef = useRef<string | null>(null);
-  const cursorPointRef = useRef({ x: 0, y: 0 });
-  const heldCursorRef = useRef<HTMLDivElement | null>(null);
-  const cursorFrameRef = useRef<number | null>(null);
-  const hoveredItemRawRef = useRef<string | null>(null);
-  const hotkeyDebugActiveRef = useRef(false);
-  const hotkeyDebugCounterRef = useRef(0);
-
-  const t = createTranslator(uiPreferences.language);
-  const areAnimationsEnabled = uiPreferences.animations_enabled;
-  const canEditRecipes = can(authUser, 'recipes:edit');
-  const canCreateTemplates = can(authUser, 'templates:create');
-  const canManageSettings = can(authUser, 'settings:manage');
-  const canManageRoles = can(authUser, 'roles:manage');
-  const canUseDebug = can(authUser, 'debug:manage');
-  const canManageModIcons = can(authUser, 'mod-icons:manage');
-  const canUseNeiFavorites = can(authUser, 'nei-favorites:manage');
-  const canManageCloudFiles = can(authUser, 'files:manage');
-  const canManageTasks = can(authUser, 'tasks:manage');
-  const canUseAuctions = canEditRecipes;
-  const canUseTechnicalPanel = canManageModIcons || canManageRoles || canUseDebug;
-  const canUseItemCaseAliases = canCreateTemplates || canEditRecipes || canManageModIcons;
-  const canOpenSettings = canManageSettings || canUseNeiFavorites;
-  const itemCaseAliases = itemCaseAliasReport?.itemAliases ?? EMPTY_ITEM_CASE_ALIASES;
-  const isHotkeyDebugActive = canManageSettings && isHotkeyDebugEnabled;
-  hotkeyDebugActiveRef.current = isHotkeyDebugActive;
-  const workspaceTabs = buildWorkspaceNavigation(uiPreferences.language, {
-    canCreateTemplates,
-    canEditRecipes,
-    canManageCloudFiles,
-    canManageTasks,
-    canUseTechnicalPanel
-  });
-
-  function logAppDebug(category: DebugCategory, message: string, details?: HotkeyDebugDetails, level: HotkeyDebugLevel = 'info') {
-    if (!hotkeyDebugActiveRef.current) {
-      return;
-    }
-    if (!debugFilters[category] || !debugLevelFilters[level]) {
-      return;
-    }
-    const entry: HotkeyDebugEvent = {
-      id: hotkeyDebugCounterRef.current + 1,
-      timestamp: new Date().toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-      level,
-      category,
-      message,
-      details
-    };
-    hotkeyDebugCounterRef.current = entry.id;
-    setHotkeyDebugEvents((current) => [entry, ...current].slice(0, 80));
-    console.info(`[CubixRecipes debug:${category}]`, message, details ?? {});
-  }
-
-  function logHotkeyDebug(message: string, details?: HotkeyDebugDetails, level: HotkeyDebugLevel = 'info') {
-    logAppDebug('hotkeys', message, details, level);
-  }
-
-  function setHotkeyDebugEnabledForAdmin(enabled: boolean) {
-    if (!canManageSettings) {
-      return;
-    }
-    hotkeyDebugActiveRef.current = enabled;
-    setIsHotkeyDebugEnabled(enabled);
-    if (!enabled) {
-      setHotkeyDebugEvents([]);
-    }
-    try {
-      window.localStorage.setItem(HOTKEY_DEBUG_ENABLED_STORAGE_KEY, enabled ? 'true' : 'false');
-    } catch {
-      // Local debug preferences are best-effort only.
-    }
-  }
-
-  function setSharedCraftDraftMode(enabled: boolean) {
-    persistSharedCraftDraftEnabled(enabled);
-    lastLocalDraftHashRef.current = '';
-    setSharedCraftDraftEnabled(enabled);
-    setSaveStatus(enabled ? 'ÐšÑ€Ð°Ñ„Ñ‚Ð¾Ð²Ñ‹Ð¹ ÑÑ‚Ð¾Ð» Ð¾Ð±Ñ‰Ð¸Ð¹ Ð´Ð»Ñ Ð²ÑÐµÑ… ÑÐµÑ€Ð²ÐµÑ€Ð¾Ð²' : 'ÐšÑ€Ð°Ñ„Ñ‚Ð¾Ð²Ñ‹Ð¹ ÑÑ‚Ð¾Ð» ÑÐ¾Ñ…Ñ€Ð°Ð½ÑÐµÑ‚ÑÑ Ð¾Ñ‚Ð´ÐµÐ»ÑŒÐ½Ð¾ Ð´Ð»Ñ ÑÐµÑ€Ð²ÐµÑ€Ð°');
-  }
-
-  function toggleDebugFilter(category: DebugCategory, enabled: boolean) {
-    if (!canManageSettings) return;
-    setDebugFilters((current) => {
-      const next = { ...current, [category]: enabled };
-      persistBooleanRecord(DEBUG_FILTERS_STORAGE_KEY, next);
-      return next;
-    });
-  }
-
-  function toggleDebugLevel(level: HotkeyDebugLevel, enabled: boolean) {
-    if (!canManageSettings) return;
-    setDebugLevelFilters((current) => {
-      const next = { ...current, [level]: enabled };
-      persistBooleanRecord(DEBUG_LEVEL_FILTERS_STORAGE_KEY, next);
-      return next;
-    });
-  }
-
-  function updateHoveredItemRaw(next: string | null | ((current: string | null) => string | null)) {
-    const previous = hoveredItemRawRef.current;
-    const value = typeof next === 'function' ? next(hoveredItemRawRef.current) : next;
-    if (value === previous) {
-      return;
-    }
-    hoveredItemRawRef.current = value;
-    setHoveredItemRaw(value);
-    if (value) {
-      logHotkeyDebug('hover set', { raw: value }, 'info');
-    } else if (previous) {
-      logHotkeyDebug('hover cleared', { previous }, 'info');
-    }
-  }
-
-  function updateHoveredItemRawFast(next: string | null | ((current: string | null) => string | null)) {
-    hoveredItemRawRef.current = typeof next === 'function' ? next(hoveredItemRawRef.current) : next;
-  }
-
-  function moveHeldCursor() {
-    const cursor = heldCursorRef.current;
-    if (!cursor) return;
-    const point = cursorPointRef.current;
-    cursor.style.transform = `translate3d(${point.x + 14}px, ${point.y + 14}px, 0)`;
-  }
-
-  async function refreshAdminUsers() {
-    if (!canManageRoles) return;
-    setAdminUsersStatus('Loading users...');
-    try {
-      const payload = await listUsers();
-      setAdminUsers(payload.users);
-      setAdminUsersStatus(`Users: ${payload.users.length}`);
-    } catch (error) {
-      setAdminUsersStatus(error instanceof Error ? error.message : String(error));
-    }
-  }
-
-  async function changeAdminUserRole(userId: number, role: UserRole) {
-    setAdminUsersStatus('Saving role...');
-    try {
-      const payload = await updateUserRole(userId, role);
-      setAdminUsers((current) => current.map((user) => user.id === payload.user.id ? payload.user : user));
-      setAdminUsersStatus('Role saved');
-    } catch (error) {
-      setAdminUsersStatus(error instanceof Error ? error.message : String(error));
-    }
-  }
-
-  async function refreshAccessControl() {
-    if (!canManageRoles) return;
-    setAccessStatus('Ð—Ð°Ð³Ñ€ÑƒÐ¶Ð°ÑŽ whitelist...');
-    try {
-      const payload = await getAccessControlSettings();
-      setAccessControl(payload);
-      setAccessWhitelistDraft(payload.whitelist_emails.join('\n'));
-      setAccessStatus(payload.whitelist_enabled ? 'Whitelist Ð²ÐºÐ»ÑŽÑ‡ÐµÐ½' : 'Whitelist Ð²Ñ‹ÐºÐ»ÑŽÑ‡ÐµÐ½');
-    } catch (error) {
-      setAccessStatus(error instanceof Error ? error.message : String(error));
-    }
-  }
-
-  async function saveAccessControl(nextEnabled = accessControl.whitelist_enabled) {
-    if (!canManageRoles) return;
-    const emails = accessWhitelistDraft.split(/[\n,]/).map((item) => item.trim()).filter(Boolean);
-    setAccessStatus('Ð¡Ð¾Ñ…Ñ€Ð°Ð½ÑÑŽ whitelist...');
-    try {
-      const payload = await updateAccessControlSettings({ whitelist_enabled: nextEnabled, whitelist_emails: emails });
-      setAccessControl(payload);
-      setAccessWhitelistDraft(payload.whitelist_emails.join('\n'));
-      setAccessStatus(payload.whitelist_enabled ? 'Whitelist Ð²ÐºÐ»ÑŽÑ‡ÐµÐ½' : 'Whitelist Ð²Ñ‹ÐºÐ»ÑŽÑ‡ÐµÐ½');
-    } catch (error) {
-      setAccessStatus(error instanceof Error ? error.message : String(error));
-    }
-  }
-
-  async function refreshTaskRawLookup() {
-    if (!canManageTasks) return new Set<string>();
-    setTaskLookupStatus('loading');
-    try {
-      const board = await listRecipeTasks();
-      const next = new Set<string>();
-      board.tasks.forEach((task) => {
-        if (task.itemRaw) next.add(task.itemRaw);
-      });
-      setTaskRawLookup(next);
-      setTaskLookupStatus('ready');
-      return next;
-    } catch (error) {
-      setTaskLookupStatus('error');
-      return taskRawLookup;
-    }
-  }
-
-  function rawHasTask(raw: string): boolean {
-    if (taskRawLookup.has(raw)) return true;
-    const targetKeys = new Set(recipeLookupKeysForRaw(raw));
-    for (const taskRaw of taskRawLookup) {
-      if (recipeLookupKeysForRaw(taskRaw).some((key) => targetKeys.has(key))) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  function buildTaskPayloadFromDefaultTemplate(raw: string): RecipeTaskPayload | null {
-    const template = loadTaskDefaultTemplate();
-    if (!template.enabled) return null;
-    const itemRaw = applyItemCaseAlias(raw);
-    const itemTitle = resolveCellTitle(itemRaw) || resolveCellTitle(raw) || itemRaw;
-    return {
-      itemRaw,
-      itemTitle,
-      title: applyTaskTextTemplate(template.titleTemplate, itemTitle, itemRaw) || itemTitle || itemRaw,
-      description: applyTaskTextTemplate(template.descriptionTemplate, itemTitle, itemRaw),
-      status: template.status,
-      priority: template.priority,
-      estimatedDays: template.deadlineDays,
-      deadlineDate: taskTemplateDateInputValue(template.deadlineDays),
-      assigneeEmail: template.assigneeEmail || authUser.email,
-      helperEmails: taskTemplateEmails(template.helperEmailsText)
-    };
-  }
-
-  async function handleNeiItemTemplateTask(raw: string) {
-    const payload = buildTaskPayloadFromDefaultTemplate(raw);
-    if (!payload) {
-      setStatus('Ð’ÐºÐ»ÑŽÑ‡Ð¸Ñ‚Ðµ ÑˆÐ°Ð±Ð»Ð¾Ð½ Ð·Ð°Ð´Ð°Ñ‡ Ð² Ð½Ð°ÑÑ‚Ñ€Ð¾Ð¹ÐºÐ°Ñ… Ð²ÐºÐ»Ð°Ð´ÐºÐ¸ "Ð—Ð°Ð´Ð°Ñ‡Ð¸".');
-      return;
-    }
-    try {
-      const result = await createRecipeTask(payload);
-      setTaskRawLookup((current) => new Set([...current, result.task.itemRaw]));
-      setTaskLookupStatus('ready');
-      setNeiContextMenu(null);
-      setStatus(`Ð—Ð°Ð´Ð°Ñ‡Ð° Ð¿Ð¾ ÑˆÐ°Ð±Ð»Ð¾Ð½Ñƒ ÑÐ¾Ð·Ð´Ð°Ð½Ð°: ${result.task.title}`);
-    } catch (error) {
-      setStatus(error instanceof Error ? error.message : String(error));
-    }
-  }
-
-  function applyItemPanelEntries(entries: ItemPanelEntry[], summary?: Record<string, unknown>) {
-    const fallbackToFirstMeta = getItemPanelFallbackToFirstMetaEnabled();
-    const uniqueEntries = dedupeItemPanelEntries(entries);
-    setItemPanelTranslations(buildItemPanelTranslationsFromEntries(uniqueEntries, fallbackToFirstMeta));
-    const iconUpdates: Record<string, string> = {};
-    uniqueEntries.forEach((entry) => {
-      if (!entry.iconUrl) return;
-      const raw = itemPanelRaw(entry);
-      iconUpdates[raw] = entry.iconUrl;
-      iconUpdates[buildItemRawValue(entry.key, entry.meta)] = entry.iconUrl;
-    });
-    if (Object.keys(iconUpdates).length > 0) {
-      setItemSearchIcons((current) => ({ ...current, ...iconUpdates }));
-    }
-    if (summary) {
-      setItemCatalogSummary(summary);
-    }
-    try {
-      window.localStorage.setItem(itemPanelCacheKey, JSON.stringify({ entries: uniqueEntries, summary: summary ?? null }));
-    } catch {
-      // Cache persistence is best-effort.
-    }
-    if (summary?.catalog_fingerprint || uniqueEntries.length >= 100) {
-      writeCachedItemPanelCatalog(bootstrapCacheScope, uniqueEntries, summary ?? null);
-    }
-  }
-
-  async function refreshItemCatalogTranslations(): Promise<Record<string, unknown>> {
-    const payload = await getItemCatalog();
-    const entries = payload.entries.map(itemCatalogEntryToPanelEntry);
-    applyItemPanelEntries(entries, payload.summary);
-    return payload.summary;
-  }
-
-  async function refreshModIconStatus() {
-    if (!canManageModIcons) return;
-    setModIconMessage('Ð—Ð°Ð³Ñ€ÑƒÐ¶Ð°ÑŽ ÑÑ‚Ð°Ñ‚ÑƒÑ Ð¸ÐºÐ¾Ð½Ð¾Ðº...');
-    try {
-      const payload = await getModIconAdminStatus();
-      setModIconStatus(payload);
-      setModIconManifest(payload.manifest);
-      setModIconMessage(`ÐÑ€Ñ…Ð¸Ð²Ð¾Ð²: ${payload.archives.length}. ÐÑ‚Ð»Ð°ÑÐ¾Ð²: ${payload.manifest?.atlases.length ?? 0}.`);
-    } catch (error) {
-      setModIconMessage(error instanceof Error ? error.message : String(error));
-    }
-  }
-
-  async function handleModIconArchiveFiles(files: FileList | File[]) {
-    if (!canManageModIcons) return;
-    const file = Array.from(files)[0];
-    if (!file) return;
-    if (!file.name.toLowerCase().endsWith('.zip')) {
-      setModIconMessage('ÐœÐ¾Ð¶Ð½Ð¾ Ð·Ð°Ð³Ñ€ÑƒÐ·Ð¸Ñ‚ÑŒ Ñ‚Ð¾Ð»ÑŒÐºÐ¾ .zip Ð°Ñ€Ñ…Ð¸Ð².');
-      return;
-    }
-    setModIconUploading(true);
-    setModIconMessage(`Ð—Ð°Ð³Ñ€ÑƒÐ¶Ð°ÑŽ ${file.name}...`);
-    try {
-      const payload = await uploadModIconArchive(file, false);
-      setModIconStatus(payload);
-      setModIconManifest(payload.manifest);
-      setModIconMessage(`ÐÑ€Ñ…Ð¸Ð² Ð·Ð°Ð³Ñ€ÑƒÐ¶ÐµÐ½: ${file.name}`);
-    } catch (error) {
-      if (error instanceof ApiConflictError) {
-        const replace = window.confirm(`ÐÑ€Ñ…Ð¸Ð² ${file.name} ÑƒÐ¶Ðµ ÐµÑÑ‚ÑŒ. Ð—Ð°Ð¼ÐµÐ½Ð¸Ñ‚ÑŒ ÐµÐ³Ð¾?`);
-        if (replace) {
-          try {
-            const payload = await uploadModIconArchive(file, true);
-            setModIconStatus(payload);
-            setModIconManifest(payload.manifest);
-            setModIconMessage(`ÐÑ€Ñ…Ð¸Ð² Ð·Ð°Ð¼ÐµÐ½Ñ‘Ð½: ${file.name}`);
-          } catch (replaceError) {
-            setModIconMessage(replaceError instanceof Error ? replaceError.message : String(replaceError));
-          }
-        } else {
-          setModIconMessage('Ð—Ð°Ð³Ñ€ÑƒÐ·ÐºÐ° Ð¾Ñ‚Ð¼ÐµÐ½ÐµÐ½Ð°: Ð°Ñ€Ñ…Ð¸Ð² ÑƒÐ¶Ðµ ÑÑƒÑ‰ÐµÑÑ‚Ð²ÑƒÐµÑ‚.');
-        }
-      } else {
-        setModIconMessage(error instanceof Error ? error.message : String(error));
-      }
-    } finally {
-      setModIconUploading(false);
-    }
-  }
-
-  function handleDownloadModIconArchive(filename: string) {
-    if (!canManageModIcons) return;
-    window.open(getModIconArchiveDownloadUrl(filename), '_blank', 'noopener,noreferrer');
-  }
-
-  async function handleCleanModIconArchive(filename: string) {
-    if (!canManageModIcons || modIconArchiveAction) return;
-    setModIconArchiveAction(`clean:${filename}`);
-    setModIconMessage(`ÐžÑ‡Ð¸Ñ‰Ð°ÑŽ ${filename}...`);
-    try {
-      const payload = await cleanModIconArchive(filename);
-      setModIconStatus(payload.status);
-      setModIconManifest(payload.status.manifest);
-      setModIconMessage(payload.cleanup.removed
-        ? `Ð˜Ð· ${filename} ÑƒÐ´Ð°Ð»ÐµÐ½Ð¾ Ð»Ð¸ÑˆÐ½Ð¸Ñ… Ñ„Ð°Ð¹Ð»Ð¾Ð²: ${payload.cleanup.removed}. ÐŸÐµÑ€ÐµÑÐ¾Ð±ÐµÑ€Ð¸Ñ‚Ðµ Ð°Ñ‚Ð»Ð°ÑÑ‹.`
-        : `${filename}: Ð»Ð¸ÑˆÐ½Ð¸Ñ… Ñ„Ð°Ð¹Ð»Ð¾Ð² Ð½Ðµ Ð½Ð°Ð¹Ð´ÐµÐ½Ð¾.`);
-    } catch (error) {
-      setModIconMessage(error instanceof Error ? error.message : String(error));
-    } finally {
-      setModIconArchiveAction('');
-    }
-  }
-
-  async function handleDeleteModIconArchive(filename: string) {
-    if (!canManageModIcons || modIconArchiveAction) return;
-    const confirmed = window.confirm(`Ð£Ð´Ð°Ð»Ð¸Ñ‚ÑŒ Ð°Ñ€Ñ…Ð¸Ð² ${filename}?`);
-    if (!confirmed) return;
-    setModIconArchiveAction(`delete:${filename}`);
-    setModIconMessage(`Ð£Ð´Ð°Ð»ÑÑŽ ${filename}...`);
-    try {
-      const payload = await deleteModIconArchive(filename);
-      setModIconStatus(payload);
-      setModIconManifest(payload.manifest);
-      setModIconMessage(`ÐÑ€Ñ…Ð¸Ð² ÑƒÐ´Ð°Ð»Ñ‘Ð½: ${filename}. ÐŸÐµÑ€ÐµÑÐ¾Ð±ÐµÑ€Ð¸Ñ‚Ðµ Ð°Ñ‚Ð»Ð°ÑÑ‹.`);
-    } catch (error) {
-      setModIconMessage(error instanceof Error ? error.message : String(error));
-    } finally {
-      setModIconArchiveAction('');
-    }
-  }
-
-  async function handleItemPanelCsvFiles(files: FileList | File[]) {
-    if (!canManageModIcons) return;
-    const file = Array.from(files)[0];
-    if (!file) return;
-    if (!file.name.toLowerCase().endsWith('.csv')) {
-      setItemPanelCsvMessage('ÐœÐ¾Ð¶Ð½Ð¾ Ð·Ð°Ð³Ñ€ÑƒÐ·Ð¸Ñ‚ÑŒ Ñ‚Ð¾Ð»ÑŒÐºÐ¾ itempanel.csv.');
-      return;
-    }
-    setItemPanelCsvUploading(true);
-    setItemPanelCsvMessage(`Ð—Ð°Ð³Ñ€ÑƒÐ¶Ð°ÑŽ ${file.name}...`);
-    try {
-      const payload = await uploadItemPanelCsv(file);
-      setItemPanelAtlas(payload.atlas);
-      const summary = await refreshItemCatalogTranslations();
-      setItemPanelCsvMessage(`CSV Ð·Ð°Ð³Ñ€ÑƒÐ¶ÐµÐ½. Ð¡Ñ‚Ñ€Ð¾Ðº: ${String(payload.scan.rows ?? 0)}, Ð½Ð°Ð¹Ð´ÐµÐ½Ð¾ Ð¸ÐºÐ¾Ð½Ð¾Ðº: ${String(payload.scan.matched ?? 0)}, ÐºÐ°Ñ‚Ð°Ð»Ð¾Ð³: ${String(summary.entries ?? 0)}.`);
-    } catch (error) {
-      setItemPanelCsvMessage(error instanceof Error ? error.message : String(error));
-    } finally {
-      setItemPanelCsvUploading(false);
-    }
-  }
-
-  async function handleItemPanelJsonFiles(files: FileList | File[]) {
-    if (!canManageModIcons) return;
-    const file = Array.from(files)[0];
-    if (!file) return;
-    if (!file.name.toLowerCase().endsWith('.json')) {
-      setItemPanelJsonMessage('ÐœÐ¾Ð¶Ð½Ð¾ Ð·Ð°Ð³Ñ€ÑƒÐ·Ð¸Ñ‚ÑŒ Ñ‚Ð¾Ð»ÑŒÐºÐ¾ itempanel.json.');
-      return;
-    }
-    setItemPanelJsonUploading(true);
-    setItemPanelJsonMessage(`Ð—Ð°Ð³Ñ€ÑƒÐ¶Ð°ÑŽ ${file.name}...`);
-    try {
-      const payload = await uploadItemPanelJson(file);
-      const summary = await refreshItemCatalogTranslations();
-      setItemPanelJsonMessage(`JSON Ð·Ð°Ð³Ñ€ÑƒÐ¶ÐµÐ½. SNBT ÑÑ‚Ñ€Ð¾Ðº: ${String(payload.summary.uploaded_snbt_rows ?? summary.snbt_rows ?? 0)}. Ð”Ð»Ñ Ð¿Ñ€Ð¸Ð¼ÐµÐ½ÐµÐ½Ð¸Ñ Ð½Ð°Ð¶Ð¼Ð¸Ñ‚Ðµ "ÐžÐ±ÑŠÐµÐ´Ð¸Ð½Ð¸Ñ‚ÑŒ Ñ„Ð°Ð¹Ð»Ñ‹".`);
-    } catch (error) {
-      setItemPanelJsonMessage(error instanceof Error ? error.message : String(error));
-    } finally {
-      setItemPanelJsonUploading(false);
-    }
-  }
-
-  async function handleOreDictFile(files: FileList | File[]) {
-    const file = Array.from(files)[0];
-    if (!file) return;
-    if (!file.name.toLowerCase().endsWith('.txt')) {
-      setOreDictMessage('Ð¢Ð¾Ð»ÑŒÐºÐ¾ oredict.txt Ð¿Ð¾Ð´Ð´ÐµÑ€Ð¶Ð¸Ð²Ð°ÐµÑ‚ÑÑ.');
-      return;
-    }
-    setOreDictUploading(true);
-    setOreDictMessage(`Ð—Ð°Ð³Ñ€ÑƒÐ¶Ð°ÑŽ ${file.name}...`);
-    try {
-      const text = await file.text();
-      const payload = await uploadOreDictFile(text);
-      setOreDictMessage(`Ð£ÑÐ¿ÐµÑ…: ${payload.groups} Ð³Ñ€ÑƒÐ¿Ð¿, ${payload.reverse_keys} Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚Ð¾Ð².`);
-      void getOreDictGroups().then(resp => {
-        if (resp.available) setOreDictGroups(resp.groups);
-      });
-    } catch (error) {
-      setOreDictMessage(error instanceof Error ? error.message : String(error));
-    } finally {
-      setOreDictUploading(false);
-    }
-  }
-
-  async function handleMergeItemPanelFiles() {
-    if (!canManageModIcons) return;
-    setItemPanelMerging(true);
-    setItemPanelJsonMessage('ÐžÐ±ÑŠÐµÐ´Ð¸Ð½ÑÑŽ itempanel.csv Ð¸ itempanel.json...');
-    try {
-      const payload = await mergeItemPanelFiles();
-      const catalogSummary = await refreshItemCatalogTranslations();
-      const summary = payload.summary;
-      const catalog = (summary.catalog && typeof summary.catalog === 'object') ? summary.catalog as Record<string, unknown> : catalogSummary;
-      setItemPanelJsonMessage(`Ð¤Ð°Ð¹Ð»Ñ‹ Ð¾Ð±ÑŠÐµÐ´Ð¸Ð½ÐµÐ½Ñ‹. Ð¡Ñ‚Ñ€Ð¾Ðº: ${String(summary.merged_rows ?? 0)}, Ñ NBT: ${String(summary.merged_nbt_rows ?? 0)}, ÐºÐ°Ñ‚Ð°Ð»Ð¾Ð³: ${String(catalog.entries ?? catalogSummary.entries ?? 0)}.`);
-    } catch (error) {
-      setItemPanelJsonMessage(error instanceof Error ? error.message : String(error));
-    } finally {
-      setItemPanelMerging(false);
-    }
-  }
-
-  async function handleGenerateModIconAtlases() {
-    if (!canManageModIcons) return;
-    setModIconGenerating(true);
-    setModIconMessage('Ð“ÐµÐ½ÐµÑ€Ð¸Ñ€ÑƒÑŽ Ð°Ñ‚Ð»Ð°ÑÑ‹...');
-    try {
-      const manifest = await generateModIconAtlases();
-      setModIconManifest(manifest);
-      void writeCachedModIconAtlas(itemAssetCacheScope, manifest, activeServerId);
-      setModIconStatus((current) => ({
-        archives: manifest.archives,
-        manifest,
-        rules: current?.rules ?? { acceptedArchive: '.zip', acceptedFiles: ['modid_x32.png', 'modid_x256.png'], maxAtlasSize: 4096 }
-      }));
-      setModIconMessage(`Ð“Ð¾Ñ‚Ð¾Ð²Ð¾: Ð¼Ð¾Ð´Ð¾Ð² ${manifest.totalMods}, Ð°Ñ‚Ð»Ð°ÑÐ¾Ð² ${manifest.atlases.length}.`);
-    } catch (error) {
-      setModIconMessage(error instanceof Error ? error.message : String(error));
-    } finally {
-      setModIconGenerating(false);
-    }
-  }
-
-  async function refreshItemCaseAliasReport(options?: { silent?: boolean }) {
-    if (!canUseItemCaseAliases) return;
-    if (!options?.silent) {
-      setItemCaseAliasStatus('Ð—Ð°Ð³Ñ€ÑƒÐ¶Ð°ÑŽ Ð¾Ñ‚Ñ‡ÐµÑ‚ ÑÐ»Ð¾Ð²Ð°Ñ€Ñ...');
-    }
-    try {
-      const report = await getItemCaseAliasReport();
-      setItemCaseAliasReport(report);
-      if (!options?.silent) {
-        setItemCaseAliasStatus(report ? `ÐžÑ‚Ñ‡ÐµÑ‚: ${report.summary.uniqueItemKeys} ÐºÐ»ÑŽÑ‡ÐµÐ¹, Ð½Ðµ Ð½Ð°Ð¹Ð´ÐµÐ½Ð¾ ${report.summary.missingItemKeys}.` : 'ÐžÑ‚Ñ‡ÐµÑ‚ ÐµÑ‰Ðµ Ð½Ðµ ÑÐ¾Ð·Ð´Ð°Ð½.');
-      }
-    } catch (error) {
-      if (!options?.silent) {
-        setItemCaseAliasStatus(error instanceof Error ? error.message : String(error));
-      }
-    }
-  }
-
-  async function handleGenerateItemCaseAliasReport() {
-    if (!canManageModIcons) return;
-    setItemCaseAliasGenerating(true);
-    setItemCaseAliasStatus('Ð¡Ñ‚Ñ€Ð¾ÑŽ ÑÐ»Ð¾Ð²Ð°Ñ€ÑŒ Ñ€ÐµÐ³Ð¸ÑÑ‚Ñ€Ð° Ð¸Ð· Ñ„Ð°Ð¹Ð»Ð¾Ð² ÐžÐ±Ð»Ð°ÐºÐ°...');
-    try {
-      const report = await generateItemCaseAliasReport();
-      setItemCaseAliasReport(report);
-      setItemCaseAliasStatus(`Ð“Ð¾Ñ‚Ð¾Ð²Ð¾: ÑÐ¾Ð²Ð¿Ð°Ð»Ð¾ ${report.summary.matchedItemKeys}, Ð½Ðµ Ð½Ð°Ð¹Ð´ÐµÐ½Ð¾ ${report.summary.missingItemKeys}, mixed-case ${report.summary.mixedCaseItemAliases}.`);
-    } catch (error) {
-      setItemCaseAliasStatus(error instanceof Error ? error.message : String(error));
-    } finally {
-      setItemCaseAliasGenerating(false);
-    }
-  }
-
-  async function handleItemCaseAliasLogFiles(files: FileList | File[]) {
-    if (!canManageModIcons) return;
-    const file = Array.from(files)[0];
-    if (!file) return;
-    if (!file.name.toLowerCase().endsWith('.log')) {
-      setItemCaseAliasStatus('ÐœÐ¾Ð¶Ð½Ð¾ Ð·Ð°Ð³Ñ€ÑƒÐ·Ð¸Ñ‚ÑŒ Ñ‚Ð¾Ð»ÑŒÐºÐ¾ fml-client-latest.log Ð¸Ð»Ð¸ Ð´Ñ€ÑƒÐ³Ð¾Ð¹ .log Ñ„Ð°Ð¹Ð».');
-      return;
-    }
-    setItemCaseAliasLogUploading(true);
-    setItemCaseAliasStatus(`Ð§Ð¸Ñ‚Ð°ÑŽ FML log: ${file.name}...`);
-    try {
-      const report = await uploadItemCaseAliasFmlLog(file);
-      setItemCaseAliasReport(report);
-      const logSummary = report.fmlLogSummary;
-      setItemCaseAliasStatus(logSummary
-        ? `FML log Ñ€Ð°Ð·Ð¾Ð±Ñ€Ð°Ð½: ÑÑ‚Ñ€Ð¾Ðº ${logSummary.totalMatches}, block ${logSummary.blockMatches}, item ${logSummary.itemMatches}, alias ${logSummary.aliases}.`
-        : 'FML log Ð·Ð°Ð³Ñ€ÑƒÐ¶ÐµÐ½, ÑÐ»Ð¾Ð²Ð°Ñ€ÑŒ Ð¾Ð±Ð½Ð¾Ð²Ð»ÐµÐ½.');
-    } catch (error) {
-      setItemCaseAliasStatus(error instanceof Error ? error.message : String(error));
-    } finally {
-      setItemCaseAliasLogUploading(false);
-    }
-  }
-
-  async function handleSaveManualItemCaseAlias() {
-    if (!canManageModIcons) return;
-    const lowerKey = manualAliasKey.trim();
-    const original = manualAliasValue.trim();
-    if (!lowerKey || !original) {
-      setItemCaseAliasStatus('Ð—Ð°Ð¿Ð¾Ð»Ð½Ð¸ ÐºÐ»ÑŽÑ‡ Ð¸ Ð·Ð½Ð°Ñ‡ÐµÐ½Ð¸Ðµ Ñ€ÑƒÑ‡Ð½Ð¾Ð³Ð¾ Ð°Ð»Ð¸Ð°ÑÐ°.');
-      return;
-    }
-    setManualAliasSaving(true);
-    setItemCaseAliasStatus('Ð¡Ð¾Ñ…Ñ€Ð°Ð½ÑÑŽ Ñ€ÑƒÑ‡Ð½Ð¾Ð¹ Ð°Ð»Ð¸Ð°Ñ...');
-    try {
-      const report = await saveManualItemCaseAlias(lowerKey, original);
-      setItemCaseAliasReport(report);
-      setManualAliasKey('');
-      setManualAliasValue('');
-      setItemCaseAliasStatus(`Ð ÑƒÑ‡Ð½Ð¾Ð¹ Ð°Ð»Ð¸Ð°Ñ ÑÐ¾Ñ…Ñ€Ð°Ð½ÐµÐ½. Ð’ÑÐµÐ³Ð¾ Ð² ÑÐ»Ð¾Ð²Ð°Ñ€Ðµ: ${Object.keys(report.itemAliases).length}.`);
-    } catch (error) {
-      setItemCaseAliasStatus(error instanceof Error ? error.message : String(error));
-    } finally {
-      setManualAliasSaving(false);
-    }
-  }
-
-  async function refreshCloudFiles() {
-    if (!canManageCloudFiles) return;
-    setCloudStatus('Ð—Ð°Ð³Ñ€ÑƒÐ¶Ð°ÑŽ ÑÐ¿Ð¸ÑÐ¾Ðº .zs...');
-    try {
-      const payload = await listZsCloudFiles();
-      setCloudFiles(payload.files);
-      setCloudStatus(`Ð¤Ð°Ð¹Ð»Ð¾Ð²: ${payload.files.length}`);
-    } catch (error) {
-      setCloudStatus(error instanceof Error ? error.message : String(error));
-    }
-  }
-
-  async function switchCloudStorageToPersistentPath() {
-    if (!canManageSettings || !settings) return;
-    setCloudStorageUpdating(true);
-    setCloudStatus(`ÐŸÐµÑ€ÐµÐºÐ»ÑŽÑ‡Ð°ÑŽ scripts_dir Ð½Ð° ${PERSISTENT_SCRIPTS_DIR}...`);
-    try {
-      const updated = await updateProjectSettings({ ...settings, scripts_dir: PERSISTENT_SCRIPTS_DIR });
-      setSettings(updated);
-      setCloudStatus(`scripts_dir ÑÐ¾Ñ…Ñ€Ð°Ð½ÐµÐ½: ${updated.scripts_dir}`);
-      await refreshCloudFiles();
-    } catch (error) {
-      setCloudStatus(error instanceof Error ? error.message : String(error));
-    } finally {
-      setCloudStorageUpdating(false);
-    }
-  }
-
-  function downloadBlobFile(filename: string, blob: Blob) {
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-  }
-
-  async function downloadCloudFile(path: string) {
-    setCloudContextMenu(null);
-    try {
-      const payload = await downloadZsCloudFile(path);
-      const expectedFilename = path.split(/[\\/]/).pop()?.trim() || 'recipe.zs';
-      const finalFilename = (payload.filename && payload.filename !== 'download.zs' ? payload.filename.trim() : expectedFilename) || 'recipe.zs';
-      downloadBlobFile(finalFilename, payload.blob);
-      setCloudStatus(`Ð¤Ð°Ð¹Ð» ÑÐºÐ°Ñ‡Ð°Ð½: ${finalFilename}`);
-    } catch (error) {
-      setCloudStatus(error instanceof Error ? error.message : String(error));
-    }
-  }
-
-  async function renameCloudFile(path: string) {
-    setCloudContextMenu(null);
-    const currentName = path.split(/[\\/]/).pop() ?? 'recipe.zs';
-    const newName = window.prompt('ÐÐ¾Ð²Ð¾Ðµ Ð¸Ð¼Ñ .zs Ñ„Ð°Ð¹Ð»Ð°', currentName);
-    if (!newName) return;
-    setCloudStatus('ÐŸÐµÑ€ÐµÐ¸Ð¼ÐµÐ½Ð¾Ð²Ñ‹Ð²Ð°ÑŽ Ñ„Ð°Ð¹Ð»...');
-    try {
-      const payload = await renameZsCloudFile(path, newName);
-      setCloudFiles(payload.files);
-      setCloudStatus(`Ð¤Ð°Ð¹Ð» Ð¿ÐµÑ€ÐµÐ¸Ð¼ÐµÐ½Ð¾Ð²Ð°Ð½: ${newName.toLowerCase().endsWith('.zs') ? newName : `${newName}.zs`}`);
-      setCloudContextMenu(null);
-    } catch (error) {
-      setCloudStatus(error instanceof Error ? error.message : String(error));
-    }
-  }
-
-  async function deleteCloudFile(path: string) {
-    setCloudContextMenu(null);
-    const name = path.split(/[\\/]/).pop() ?? path;
-    if (!window.confirm(`Ð£Ð´Ð°Ð»Ð¸Ñ‚ÑŒ ${name}? Ð¡ÐµÐºÑ€ÐµÑ‚Ð½Ñ‹Ð¹ backup, ÐµÑÐ»Ð¸ Ð¾Ð½ ÐµÑÑ‚ÑŒ, Ð¾ÑÑ‚Ð°Ð½ÐµÑ‚ÑÑ Ñ‚Ð¾Ð»ÑŒÐºÐ¾ Ñƒ ROOT.`)) return;
-    setCloudStatus('Ð£Ð´Ð°Ð»ÑÑŽ Ñ„Ð°Ð¹Ð»...');
-    try {
-      const payload = await deleteZsCloudFile(path);
-      setCloudFiles(payload.files);
-      setCloudStatus(`Ð¤Ð°Ð¹Ð» ÑƒÐ´Ð°Ð»Ñ‘Ð½: ${name}`);
-      setCloudContextMenu(null);
-    } catch (error) {
-      setCloudStatus(error instanceof Error ? error.message : String(error));
-    }
-  }
-
-  async function refreshRootBackups() {
-    if (!authUser.is_root_admin) return;
-    setCloudBackupStatus('ÐžÑ‚ÐºÑ€Ñ‹Ð²Ð°ÑŽ ÑÐµÐºÑ€ÐµÑ‚Ð½Ñ‹Ð¹ backup...');
-    try {
-      const payload = await listZsCloudBackups();
-      setCloudBackups(payload.backups);
-      setCloudBackupStatus(`Backup Ñ„Ð°Ð¹Ð»Ð¾Ð²: ${payload.backups.length}`);
-    } catch (error) {
-      setCloudBackupStatus(error instanceof Error ? error.message : String(error));
-    }
-  }
-
-  async function downloadRootBackup(backup: ZsCloudBackup) {
-    try {
-      const payload = await downloadZsCloudBackup(backup.id);
-      downloadBlobFile(payload.filename, payload.blob);
-      setCloudBackupStatus(`Backup ÑÐºÐ°Ñ‡Ð°Ð½: ${payload.filename}`);
-    } catch (error) {
-      setCloudBackupStatus(error instanceof Error ? error.message : String(error));
-    }
-  }
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = uiPreferences.theme_mode;
-  }, [uiPreferences.theme_mode]);
-
-  useEffect(() => {
-    if (!isHotkeyDebugActive && hotkeyDebugEvents.length) {
-      setHotkeyDebugEvents([]);
-    }
-  }, [isHotkeyDebugActive, hotkeyDebugEvents.length]);
-
-  useEffect(() => {
-    if (canManageRoles) {
-      void refreshAdminUsers();
-      void refreshAccessControl();
-    } else {
-      setAdminUsers([]);
-      setAdminUsersStatus('');
-      setAccessControl({ whitelist_enabled: false, whitelist_emails: [] });
-      setAccessWhitelistDraft('');
-      setAccessStatus('');
-    }
-  }, [canManageRoles]);
-
-  useEffect(() => {
-    if (workspaceTab === 'technical' && canManageModIcons) {
-      void refreshModIconStatus();
-      void refreshItemCaseAliasReport();
-    }
-  }, [workspaceTab, canManageModIcons]);
-
-  useEffect(() => {
-    if (canUseItemCaseAliases) {
-      void refreshItemCaseAliasReport({ silent: true });
-    }
-  }, [canUseItemCaseAliases]);
-
-  useEffect(() => {
-    if (workspaceTab === 'technical' && !canUseTechnicalPanel) {
-      setWorkspaceTab('editor');
-    }
-  }, [workspaceTab, canUseTechnicalPanel]);
-
-  useEffect(() => {
-    if (workspaceTab !== 'editor') {
-      setIntegratedDraftsSuppressed(false);
-    }
-  }, [workspaceTab]);
-
-  useEffect(() => {
-    if (workspaceTab !== 'fastEditor') fastPanelDragRawRef.current = null;
-  }, [workspaceTab]);
-
-  useEffect(() => {
-    if (workspaceTab === 'auctions' && !canUseAuctions) {
-      setWorkspaceTab('editor');
-    }
-  }, [workspaceTab, canUseAuctions]);
-
-  useEffect(() => {
-    if (workspaceTab === 'cloud' && canManageCloudFiles) {
-      void refreshCloudFiles();
-    } else {
-      setCloudContextMenu(null);
-      setIsRootBackupOpen(false);
-    }
-  }, [workspaceTab, canManageCloudFiles]);
-
-  useEffect(() => {
-    function handleRootBackupHotkey(event: KeyboardEvent) {
-      if (!authUser.is_root_admin || workspaceTab !== 'cloud' || !event.ctrlKey || event.code !== 'KeyB') {
-        return;
-      }
-      event.preventDefault();
-      setIsRootBackupOpen((current) => {
-        const next = !current;
-        if (next) {
-          void refreshRootBackups();
-        }
-        return next;
-      });
-    }
-    window.addEventListener('keydown', handleRootBackupHotkey);
-    return () => window.removeEventListener('keydown', handleRootBackupHotkey);
-  }, [authUser.is_root_admin, workspaceTab]);
-
-  useEffect(() => {
-    if (!canCreateTemplates && !canEditRecipes) {
-      setRecipeDraftTemplates([]);
-      return undefined;
-    }
-    let cancelled = false;
-    async function loadSharedRecipeDraftTemplates() {
-      try {
-        const payload = await listRecipeDraftTemplates();
-        if (!cancelled) {
-          setRecipeDraftTemplates(normalizeRecipeDraftTemplates(payload.templates));
-        }
-      } catch (error) {
-        logFrontendEvent({
-          level: 'WARN',
-          category: 'RECIPE_DRAFTS',
-          message: 'Shared recipe draft templates unavailable; using local fallback',
-          details: { error: error instanceof Error ? error.message : String(error) }
-        });
-        if (!cancelled) {
-          setRecipeDraftTemplates(loadRecipeDraftTemplates(authUser.email));
-        }
-      }
-    }
-    void loadSharedRecipeDraftTemplates();
-    return () => {
-      cancelled = true;
-    };
-  }, [authUser.email, canCreateTemplates, canEditRecipes]);
-
-  useEffect(() => {
-    persistRecipeDraftTemplates(authUser.email, recipeDraftTemplates);
-  }, [authUser.email, recipeDraftTemplates]);
-
-  useEffect(() => {
-    if (!canCreateTemplates && !canEditRecipes) {
-      return undefined;
-    }
-    let cancelled = false;
-    async function loadRecipeDraftPreferences() {
-      try {
-        const preferences = await getRecipeDraftPreferences();
-        if (!cancelled) {
-          setDraftItemSortMode(preferences.sortMode);
-          setDraftItemGroupMode(preferences.groupMode);
-          persistLocalRecipeDraftPreferences(authUser.email, preferences);
-        }
-      } catch (error) {
-        logFrontendEvent({
-          level: 'WARN',
-          category: 'RECIPE_DRAFTS',
-          message: 'Recipe draft preferences unavailable; using local preference',
-          details: { error: error instanceof Error ? error.message : String(error) }
-        });
-      }
-    }
-    void loadRecipeDraftPreferences();
-    return () => {
-      cancelled = true;
-    };
-  }, [authUser.email, canCreateTemplates, canEditRecipes]);
-
-  function updateRecipeDraftPreferences(next: Partial<RecipeDraftPreferences>) {
-    const preferences: RecipeDraftPreferences = {
-      sortMode: next.sortMode ?? draftItemSortMode,
-      groupMode: next.groupMode ?? draftItemGroupMode
-    };
-    setDraftItemSortMode(preferences.sortMode);
-    setDraftItemGroupMode(preferences.groupMode);
-    persistLocalRecipeDraftPreferences(authUser.email, preferences);
-    setDraftPreferencesStatus('Ð¡Ð¾Ñ…Ñ€Ð°Ð½ÑÑŽ Ð½Ð°ÑÑ‚Ñ€Ð¾Ð¹ÐºÐ¸â€¦');
-    void saveRecipeDraftPreferences(preferences)
-      .then(() => setDraftPreferencesStatus(''))
-      .catch(() => setDraftPreferencesStatus('Ð¡Ð¾Ñ…Ñ€Ð°Ð½ÐµÐ½Ð¾ Ð»Ð¾ÐºÐ°Ð»ÑŒÐ½Ð¾'));
-  }
-
-  useEffect(() => {
-    let cancelled = false;
-    async function loadCustomItems() {
-      try {
-        const payload = await listCustomItems();
-        if (!cancelled) {
-          const backendItems = payload.items.map((item) => ({ ...item, storage: 'backend' as const }));
-          setCustomItems((current) => {
-            const localItems = current.filter((item) => item.storage === 'local');
-            return [...localItems, ...backendItems];
-          });
-          setCustomItemsStatus(`ÐŸÑ€ÐµÐ´Ð¼ÐµÑ‚Ð¾Ð²: ${loadLocalCustomItems(authUser.email).length + backendItems.length}`);
-        }
-      } catch (error) {
-        if (!cancelled) {
-          setCustomItemsStatus(error instanceof Error ? error.message : String(error));
-        }
-      }
-    }
-    void loadCustomItems();
-    return () => {
-      cancelled = true;
-    };
-  }, [authUser.email]);
-
-  useEffect(() => {
-    if (canManageTasks) {
-      void refreshTaskRawLookup();
-    }
-  }, [canManageTasks]);
-
-  useEffect(() => {
-    if (canManageTasks && neiContextMenu?.raw) {
-      void refreshTaskRawLookup();
-    }
-  }, [canManageTasks, neiContextMenu?.raw]);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setWildcardCycleTick((current) => current + 1);
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  useEffect(() => {
-    if (!workspaceTabs.some((tab) => tab.id === workspaceTab)) {
-      setWorkspaceTab('editor');
-    }
-  }, [workspaceTab, canCreateTemplates, canEditRecipes, canManageModIcons, canManageCloudFiles, canManageTasks, canUseDebug]);
-
-  useEffect(() => {
-    const handlePointerMove = (event: PointerEvent) => {
-      cursorPointRef.current = { x: event.clientX, y: event.clientY };
-      if (!heldCursorRef.current || cursorFrameRef.current !== null) {
-        return;
-      }
-      cursorFrameRef.current = window.requestAnimationFrame(() => {
-        cursorFrameRef.current = null;
-        moveHeldCursor();
-      });
-    };
-    window.addEventListener('pointermove', handlePointerMove, { passive: true });
-    return () => {
-      window.removeEventListener('pointermove', handlePointerMove);
-      if (cursorFrameRef.current !== null) {
-        window.cancelAnimationFrame(cursorFrameRef.current);
-        cursorFrameRef.current = null;
-      }
-    };
-  }, []);
-
-  useEffect(() => {
-    const list = neiListRef.current;
-    if (!list) return;
-
-    const findItemElement = (target: EventTarget | null) => {
-      if (!(target instanceof Element)) return null;
-      return target.closest<HTMLElement>('[data-item-raw]');
-    };
-    const findItemRaw = (target: EventTarget | null) => {
-      return findItemElement(target)?.dataset.itemRaw ?? null;
-    };
-    const setFromTarget = (target: EventTarget | null) => {
-      updateHoveredItemRawFast(findItemRaw(target));
-    };
-    const clearFromTarget = (target: EventTarget | null, relatedTarget: EventTarget | null) => {
-      const item = findItemElement(target);
-      const raw = item?.dataset.itemRaw ?? null;
-      if (!raw) return;
-      if (relatedTarget instanceof Element && item?.contains(relatedTarget)) {
-        return;
-      }
-      updateHoveredItemRawFast((current) => (current === raw ? null : current));
-    };
-    const handlePointerOver = (event: PointerEvent) => setFromTarget(event.target);
-    const handlePointerOut = (event: PointerEvent) => clearFromTarget(event.target, event.relatedTarget);
-    const handleMouseOver = (event: MouseEvent) => setFromTarget(event.target);
-    const handleMouseOut = (event: MouseEvent) => clearFromTarget(event.target, event.relatedTarget);
-    const handleFocusIn = (event: FocusEvent) => setFromTarget(event.target);
-    const handleFocusOut = (event: FocusEvent) => clearFromTarget(event.target, event.relatedTarget);
-
-    list.addEventListener('pointerover', handlePointerOver, { passive: true });
-    list.addEventListener('pointerout', handlePointerOut, { passive: true });
-    list.addEventListener('mouseover', handleMouseOver, { passive: true });
-    list.addEventListener('mouseout', handleMouseOut, { passive: true });
-    list.addEventListener('focusin', handleFocusIn);
-    list.addEventListener('focusout', handleFocusOut);
-    return () => {
-      list.removeEventListener('pointerover', handlePointerOver);
-      list.removeEventListener('pointerout', handlePointerOut);
-      list.removeEventListener('mouseover', handleMouseOver);
-      list.removeEventListener('mouseout', handleMouseOut);
-      list.removeEventListener('focusin', handleFocusIn);
-      list.removeEventListener('focusout', handleFocusOut);
-    };
-  }, [workspaceTab, debugSection]);
-
-  useEffect(() => {
-    const element = neiListRef.current;
-    if (!element) return undefined;
-
-    const updateColumnCount = () => {
-      const columns = window.getComputedStyle(element).gridTemplateColumns
-        .split(' ')
-        .filter((part) => part && part !== 'none').length;
-      setNeiColumnCount((current) => {
-        const next = Math.max(1, columns || NEI_FALLBACK_COLUMNS);
-        return current === next ? current : next;
-      });
-    };
-
-    updateColumnCount();
-    if (typeof ResizeObserver !== 'undefined') {
-      const observer = new ResizeObserver(updateColumnCount);
-      observer.observe(element);
-      return () => observer.disconnect();
-    }
-    window.addEventListener('resize', updateColumnCount);
-    return () => window.removeEventListener('resize', updateColumnCount);
-  }, [workspaceTab, debugSection]);
-
-  useEffect(() => {
-    if (heldItemRaw) {
-      moveHeldCursor();
-    }
-  }, [heldItemRaw]);
-
-  useEffect(() => {
-    const closeDetailsOnOutsidePointer = (event: Event) => {
-      const target = event.target instanceof Element ? event.target : null;
-      document.querySelectorAll<HTMLDetailsElement>('details[data-close-on-select][open]').forEach((details) => {
-        if (!target || !details.contains(target)) {
-          details.open = false;
-        }
-      });
-    };
-    const closeDetailsAfterAction = (event: Event) => {
-      const target = event.target instanceof Element ? event.target : null;
-      const action = target?.closest('button, a, [role="menuitem"]');
-      if (!action || action.closest('[data-keep-menu-open]')) {
-        return;
-      }
-      const details = action.closest<HTMLDetailsElement>('details[data-close-on-select]');
-      if (!details) {
-        return;
-      }
-      window.setTimeout(() => {
-        details.open = false;
-      }, 0);
-    };
-
-    document.addEventListener('pointerdown', closeDetailsOnOutsidePointer);
-    document.addEventListener('click', closeDetailsAfterAction);
-    return () => {
-      document.removeEventListener('pointerdown', closeDetailsOnOutsidePointer);
-      document.removeEventListener('click', closeDetailsAfterAction);
-    };
-  }, []);
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setHeldItemRaw(null);
-        setTouchItemInspection(null);
-        setNeiContextMenu(null);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      const action = canUseNeiFavorites && favoriteHotkeyMatches(event, neiFavoritesRef.current.favoriteHotkey)
-        ? 'favorite'
-        : recipeHotkeyAction(event);
-      if (!action) {
-        return;
-      }
-      if (event.repeat) {
-        logHotkeyDebug('keydown ignored: repeat', { key: event.key, code: event.code }, 'warning');
-        return;
-      }
-      const target = event.target instanceof HTMLElement ? event.target : null;
-      const inspection = inspectActiveItemRaw();
-      const raw = action === 'favorite' && inspection.source === 'held' ? null : inspection.raw;
-      logHotkeyDebug('keydown captured', {
-        action,
-        key: event.key,
-        code: event.code,
-        raw,
-        source: inspection.source,
-        activeElement: describeElement(target),
-        pointElement: inspection.pointElement,
-        itemElement: inspection.itemElement,
-        hoveredRef: inspection.hoveredRef,
-        hoveredState: inspection.hoveredState,
-        domRaw: inspection.domRaw,
-        heldRaw: inspection.heldRaw,
-        cursor: inspection.cursor
-      });
-      if (!raw) {
-        logHotkeyDebug('keydown stopped: no active item raw', {
-          action,
-          key: event.key,
-          code: event.code,
-          activeElement: describeElement(target),
-          pointElement: inspection.pointElement,
-          cursor: inspection.cursor
-        }, 'warning');
-        return;
-      }
-      if (target?.closest('input, textarea, select, [contenteditable="true"]')) {
-        const pointTarget = typeof document.elementFromPoint === 'function'
-          ? document.elementFromPoint(cursorPointRef.current.x, cursorPointRef.current.y)
-          : null;
-        if (!pointTarget?.closest('[data-item-raw]') && !hoveredItemRawRef.current) {
-          logHotkeyDebug('keydown stopped: focus is editable and cursor is not over item', {
-            action,
-            key: event.key,
-            code: event.code,
-            raw,
-            activeElement: describeElement(target),
-            pointElement: describeElement(pointTarget)
-          }, 'warning');
-          return;
-        }
-        logHotkeyDebug('editable focus allowed because item is hovered', {
-          action,
-          raw,
-          pointElement: describeElement(pointTarget),
-          hoveredRef: hoveredItemRawRef.current
-        });
-      }
-      event.preventDefault();
-      logHotkeyDebug('hotkey accepted', { action, raw, source: inspection.source }, 'success');
-      if (action === 'favorite') {
-        toggleNeiFavorite(raw);
-      } else if (action === 'recipe') {
-        void openRecipeForItem(raw);
-      } else {
-        void openRecipeUsesForItem(raw);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [hoveredItemRaw, heldItemRaw, recipeAvailability, recipeDraftTemplates, uploadedDrafts, canUseNeiFavorites]);
-
-  const summary = useMemo(() => `${matrix.length}x${matrix[0]?.length ?? 0}`, [matrix]);
-  const recipeCraftMode = craftModeFromRecipeType(recipe.recipe_type);
-  const recipeBindingMode: RecipeBindingMode = strictBinding ? 'strict' : 'soft';
-  const structuredCraftRaw = useMemo(
-    () => applyItemCaseAliasesToRaw(buildStructuredItemRaw(itemModDraft, itemNameDraft, itemMetaDraft, nbtRootDraft), itemCaseAliases),
-    [itemModDraft, itemNameDraft, itemMetaDraft, nbtRootDraft, itemCaseAliases]
-  );
-  const outputDisplayNameFromResolver = recipe.output_resolution?.display_name;
-  const customItemEntries = useMemo(() => customItems.map(customItemToEntry), [customItems]);
-  const neiCatalogEntries = useMemo(() => [...itemPanelTranslations.entries, ...customItemEntries], [customItemEntries, itemPanelTranslations.entries]);
-  const itemPanelEntryByRaw = useMemo(() => {
-    const byRaw = new Map<string, ItemPanelEntry>();
-    neiCatalogEntries.forEach((entry) => {
-      const raw = itemPanelRaw(entry);
-      byRaw.set(raw, entry);
-      byRaw.set(itemRawLookupIdentity(raw), entry);
-    });
-    return byRaw;
-  }, [neiCatalogEntries]);
-  const filledCells = useMemo(() => matrix.flat().filter((cell) => cell && cell !== 'null').length, [matrix]);
-  const nullCells = useMemo(() => matrix.flat().filter((cell) => !cell || cell === 'null').length, [matrix]);
-  const unresolvedCells = useMemo(() => matrix.flat().filter((cell) => cell && !String(cell).startsWith('<')).length, [matrix]);
-  const iconsResolved = recipe.output_resolution?.icon_url ? 1 : 0;
-  const iconTotal = filledCells + (outputRaw ? 1 : 0);
-  const inputStatusTone = !backendAvailable || lastApiStatus === t('values.error') || status.includes('ÐžÑˆÐ¸Ð±ÐºÐ°') || status.includes('Backend unavailable') ? 'warning' : status === t('status.loaded') ? 'success' : 'default';
-
-  useEffect(() => {
-    if (isHotkeyDebugActive) {
-      logAppDebug('ui', 'debug enabled', {
-        categories: Object.entries(debugFilters).filter(([, enabled]) => enabled).map(([category]) => category).join(','),
-        levels: Object.entries(debugLevelFilters).filter(([, enabled]) => enabled).map(([level]) => level).join(',')
-      }, 'success');
-    }
-  }, [isHotkeyDebugActive]);
-
-  useEffect(() => {
-    logAppDebug('ui', 'workspace changed', { tab: workspaceTab }, 'info');
-  }, [workspaceTab]);
-
-  useEffect(() => {
-    logAppDebug('ui', 'held item changed', { raw: heldItemRaw ?? 'none' }, heldItemRaw ? 'info' : 'success');
-  }, [heldItemRaw]);
-
-  useEffect(() => {
-    logAppDebug('recipe', 'recipe state changed', {
-      output: outputRaw,
-      type: recipe.recipe_type,
-      size: summary,
-      filled: filledCells,
-      empty: nullCells
-    }, unresolvedCells ? 'warning' : 'info');
-  }, [filledCells, nullCells, outputRaw, recipe.recipe_type, summary, unresolvedCells]);
-
-  useEffect(() => {
-    logAppDebug('api', 'api status changed', { status: lastApiStatus, parse: lastParseResult, backend: backendAvailable }, backendAvailable ? 'info' : 'warning');
-  }, [backendAvailable, lastApiStatus, lastParseResult]);
-
-  useEffect(() => {
-    logAppDebug('storage', 'texture loader changed', { state: textureLoadState, status: textureLoadStatus || 'idle' }, textureLoadState === 'running' ? 'info' : 'success');
-  }, [textureLoadState, textureLoadStatus]);
-
-  useEffect(() => {
-    if (cloudStatus) {
-      logAppDebug('storage', 'cloud status changed', { status: cloudStatus }, cloudStatus.includes('ÐžÑˆÐ¸Ð±ÐºÐ°') || cloudStatus.toLowerCase().includes('error') ? 'error' : 'info');
-    }
-  }, [cloudStatus]);
-
-  const matrixWithResolution = useMemo(() => {
-    const resolutionByRaw = new Map<string, RecipeView['matrix'][number][number]['resolution']>();
-    recipe.matrix.forEach((row) => row.forEach((cell) => {
-      const raw = cell.raw;
-      if (!raw || resolutionByRaw.has(raw)) return;
-      if (cell.resolution?.icon_url) {
-        resolutionByRaw.set(raw, cell.resolution);
-      }
-    }));
-
-    return matrix.map((row, rowIndex) => row.map((cell, colIndex) => {
-      const parsedCell = recipe.matrix[rowIndex]?.[colIndex];
-      const directResolution = parsedCell?.raw === cell ? (parsedCell?.resolution ?? null) : null;
-      const cachedIconUrl = typeof cell === 'string' ? getCachedItemIconUrl(cell) : null;
-      const fallbackResolution = typeof cell === 'string' ? (resolutionByRaw.get(cell) ?? (cachedIconUrl ? { item_raw: cell, icon_url: cachedIconUrl, display_name: resolveCellTitle(cell), strategy: 'itempanel_cache' } : null)) : null;
-      return {
-        raw: cell,
-        resolution: directResolution ?? fallbackResolution
-      };
-    }));
-  }, [matrix, recipe.matrix, itemSearchIcons, itemPanelTranslations, customItems]);
-
-  useEffect(() => {
-    if (!isCraftEditorOpen || craftSourceMode !== 'structured') {
-      return;
-    }
-    setCraftSourceDraft(structuredCraftRaw);
-  }, [isCraftEditorOpen, craftSourceMode, structuredCraftRaw]);
-
-  function patchModalScale(key: ModalScaleKey, nextScale: number) {
-    setModalScales((current) => ({ ...current, [key]: clamp(nextScale, 0.8, 1.5) }));
-  }
-
-  function getModalScaleStyle(key: ModalScaleKey): CSSProperties {
-    return { '--modal-scale': modalScales[key] } as CSSProperties;
-  }
-
-  function getAppShellStyle(): CSSProperties {
-    return {
-      '--ui-scale': uiPreferences.ui_scale,
-      ...iconSurfaceStyle
-    } as CSSProperties;
-  }
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadProjectSettings() {
-      try {
-        const nextSettings = await getProjectSettings();
-        if (cancelled) {
-          return;
-        }
-        setSettings(nextSettings);
-        setBackendAvailable(true);
-        const normalized = normalizeUiPreferences(nextSettings);
-        if (!hasLocalUiChangesRef.current) {
-          latestUiPreferencesRef.current = normalized;
-          setUiPreferences(normalized);
-        }
-        setStatus((current) => current === 'ÐÐµ ÑƒÐ´Ð°Ð»Ð¾ÑÑŒ Ð·Ð°Ð³Ñ€ÑƒÐ·Ð¸Ñ‚ÑŒ UI-Ð½Ð°ÑÑ‚Ñ€Ð¾Ð¹ÐºÐ¸, Ð¸ÑÐ¿Ð¾Ð»ÑŒÐ·ÑƒÑŽÑ‚ÑÑ Ð·Ð½Ð°Ñ‡ÐµÐ½Ð¸Ñ Ð¿Ð¾ ÑƒÐ¼Ð¾Ð»Ñ‡Ð°Ð½Ð¸ÑŽ.' ? 'ÐŸÐ¾Ð´ÐºÐ»ÑŽÑ‡ÐµÐ½Ð¸Ðµ Ðº backend Ð²Ð¾ÑÑÑ‚Ð°Ð½Ð¾Ð²Ð»ÐµÐ½Ð¾, UI-Ð½Ð°ÑÑ‚Ñ€Ð¾Ð¹ÐºÐ¸ Ð·Ð°Ð³Ñ€ÑƒÐ¶ÐµÐ½Ñ‹.' : current);
-        if (settingsRetryTimerRef.current !== null) {
-          window.clearTimeout(settingsRetryTimerRef.current);
-          settingsRetryTimerRef.current = null;
-        }
-      } catch {
-        if (cancelled) {
-          return;
-        }
-        setBackendAvailable(false);
-        setStatus('ÐÐµ ÑƒÐ´Ð°Ð»Ð¾ÑÑŒ Ð·Ð°Ð³Ñ€ÑƒÐ·Ð¸Ñ‚ÑŒ UI-Ð½Ð°ÑÑ‚Ñ€Ð¾Ð¹ÐºÐ¸, Ð¸ÑÐ¿Ð¾Ð»ÑŒÐ·ÑƒÑŽÑ‚ÑÑ Ð·Ð½Ð°Ñ‡ÐµÐ½Ð¸Ñ Ð¿Ð¾ ÑƒÐ¼Ð¾Ð»Ñ‡Ð°Ð½Ð¸ÑŽ.');
-        if (settingsRetryTimerRef.current === null) {
-          settingsRetryTimerRef.current = window.setTimeout(() => {
-            settingsRetryTimerRef.current = null;
-            void loadProjectSettings();
-          }, 2000);
-        }
-      }
-    }
-
-    void loadProjectSettings();
-
-    return () => {
-      cancelled = true;
-      if (settingsRetryTimerRef.current !== null) {
-        window.clearTimeout(settingsRetryTimerRef.current);
-        settingsRetryTimerRef.current = null;
-      }
-    };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!canUseNeiFavorites) {
-      neiFavoritesRef.current = defaultNeiFavoritesProfile;
-      setNeiFavorites(defaultNeiFavoritesProfile);
-      setNeiHiddenPatternsDraft('');
-      setNeiFavoritesStatus('');
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    async function loadFavorites() {
-      let remoteApplied = false;
-      let expectedProfile = neiFavoritesRef.current;
-      const hasLocalCachedProfile = Boolean(initialNeiFavoritesRef.current);
-      setNeiFavoritesStatus(hasLocalCachedProfile ? 'ÐžÐ±Ð½Ð¾Ð²Ð»ÑÑŽ Ð¸Ð·Ð±Ñ€Ð°Ð½Ð½Ð¾Ðµ...' : 'Ð—Ð°Ð³Ñ€ÑƒÐ¶Ð°ÑŽ Ð¸Ð·Ð±Ñ€Ð°Ð½Ð½Ð¾Ðµ...');
-      void hydrateCachedNeiFavorites(bootstrapCacheScope).then((cachedProfile) => {
-        if (cancelled || remoteApplied || !cachedProfile || neiFavoritesRef.current !== expectedProfile) return;
-        const normalizedCached = normalizeNeiFavoritesProfile(cachedProfile);
-        expectedProfile = normalizedCached;
-        neiFavoritesRef.current = normalizedCached;
-        setNeiFavorites(normalizedCached);
-        setNeiHiddenPatternsDraft(normalizedCached.hiddenPatterns.join('\n'));
-        setNeiFavoritesStatus('ÐžÐ±Ð½Ð¾Ð²Ð»ÑÑŽ Ð¸Ð·Ð±Ñ€Ð°Ð½Ð½Ð¾Ðµ...');
-      });
-      try {
-        const profile = normalizeNeiFavoritesProfile(await getNeiFavorites());
-        remoteApplied = true;
-        if (cancelled || neiFavoritesRef.current !== expectedProfile) return;
-        neiFavoritesRef.current = profile;
-        setNeiFavorites(profile);
-        setNeiHiddenPatternsDraft(profile.hiddenPatterns.join('\n'));
-        writeCachedNeiFavorites(bootstrapCacheScope, profile);
-        setNeiFavoritesStatus('Ð˜Ð·Ð±Ñ€Ð°Ð½Ð½Ð¾Ðµ Ð·Ð°Ð³Ñ€ÑƒÐ¶ÐµÐ½Ð¾');
-      } catch (error) {
-        if (cancelled) return;
-        setNeiFavoritesStatus(hasLocalCachedProfile ? 'ÐÐµ ÑƒÐ´Ð°Ð»Ð¾ÑÑŒ Ð¾Ð±Ð½Ð¾Ð²Ð¸Ñ‚ÑŒ: Ð¸ÑÐ¿Ð¾Ð»ÑŒÐ·ÑƒÐµÑ‚ÑÑ ÐºÐµÑˆ' : error instanceof Error ? error.message : String(error));
-      }
-    }
-
-    void loadFavorites();
-    return () => {
-      cancelled = true;
-    };
-  }, [authUser.email, bootstrapCacheScope, canUseNeiFavorites]);
-
-  useEffect(() => () => {
-    if (persistTimerRef.current !== null) {
-      window.clearTimeout(persistTimerRef.current);
-    }
-    if (localDraftPersistTimerRef.current !== null) {
-      window.clearTimeout(localDraftPersistTimerRef.current);
-    }
-    if (autoParseTimerRef.current !== null) {
-      window.clearTimeout(autoParseTimerRef.current);
-    }
-    if (settingsRetryTimerRef.current !== null) {
-      window.clearTimeout(settingsRetryTimerRef.current);
-    }
-    if (neiFavoritesSaveTimerRef.current !== null) {
-      window.clearTimeout(neiFavoritesSaveTimerRef.current);
-    }
-  }, []);
-
-  useEffect(() => {
-    const draftState: LocalDraftState = {
-      input,
-      matrix,
-      recipe,
-      outputRaw,
-      strictBinding,
-      metaMode,
-      workspaceTab,
-      itemSearchQuery,
-      neiSearchQuery,
-      neiPage,
-      selectedTextureMods,
-      craftEditorTarget,
-      craftSourceDraft,
-      itemModDraft,
-      itemNameDraft,
-      itemMetaDraft,
-      nbtRootDraft,
-      collapsedNbtPaths,
-      uploadedDrafts: normalizeUploadedDrafts(uploadedDrafts),
-      selectedDraftId,
-      recipeBackHistory: recipeBackHistory.slice(-LOCAL_DRAFT_MAX_HISTORY),
-      recipeForwardHistory: recipeForwardHistory.slice(0, LOCAL_DRAFT_MAX_HISTORY),
-      modalScales
-    };
-    const craftHash = hashLocalDraftState(draftState);
-    if (craftHash === lastLocalDraftHashRef.current && localDraftStorageKeyCurrent === lastLocalDraftStorageKeyRef.current) {
-      return undefined;
-    }
-
-    if (localDraftPersistTimerRef.current !== null) {
-      window.clearTimeout(localDraftPersistTimerRef.current);
-    }
-    localDraftPersistTimerRef.current = window.setTimeout(() => {
-      const userHash = localDraftUserHash(authUser.email);
-      const payload: LocalDraftPayload = {
-        schemaVersion: LOCAL_DRAFT_SCHEMA_VERSION,
-        userHash,
-        craftHash,
-        savedAt: Date.now(),
-        state: draftState
-      };
-      try {
-        window.localStorage.setItem(localDraftStorageKeyCurrent, JSON.stringify(payload));
-        lastLocalDraftHashRef.current = craftHash;
-        lastLocalDraftStorageKeyRef.current = localDraftStorageKeyCurrent;
-      } catch (error) {
-        logFrontendEvent({
-          level: 'WARN',
-          category: 'LOCAL_DRAFT',
-          message: 'Local draft autosave failed',
-          details: { error: error instanceof Error ? error.message : String(error) }
-        });
-      }
-    }, LOCAL_DRAFT_SAVE_DELAY_MS);
-
-    return () => {
-      if (localDraftPersistTimerRef.current !== null) {
-        window.clearTimeout(localDraftPersistTimerRef.current);
-      }
-    };
-  }, [
-    authUser.email,
-    localDraftStorageKeyCurrent,
-    input,
-    matrix,
-    recipe,
-    outputRaw,
-    strictBinding,
-    metaMode,
-    workspaceTab,
-    itemSearchQuery,
-    neiSearchQuery,
-    neiPage,
-    selectedTextureMods,
-    craftEditorTarget,
-    craftSourceDraft,
-    itemModDraft,
-    itemNameDraft,
-    itemMetaDraft,
-    nbtRootDraft,
-    collapsedNbtPaths,
-    uploadedDrafts,
-    selectedDraftId,
-    recipeBackHistory,
-    recipeForwardHistory,
-    modalScales
-  ]);
-
-  useEffect(() => {
-    lastLocalDraftHashRef.current = '';
-  }, [localDraftStorageKeyCurrent]);
-
-  useEffect(() => {
-    persistCustomRemoveTemplates(customRemoveTemplates);
-  }, [customRemoveTemplates]);
-
-  useEffect(() => {
-    persistRemoveTemplateSelection(removeTemplateSelection);
-  }, [removeTemplateSelection]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(OREDICT_OVERRIDES_STORAGE_KEY, JSON.stringify(oreDictOverrides));
-    } catch {
-      // Ignored
-    }
-  }, [oreDictOverrides]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(OREDICT_ICON_PRIORITY_STORAGE_KEY, JSON.stringify(oreDictIconPriority));
-    } catch {
-      // Ignored
-    }
-  }, [oreDictIconPriority]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const loadAtlasV2Index = async () => {
-      try {
-        const index = await getAtlasV2Index(activeServerId);
-        if (!cancelled) setAtlasV2Index(index?.revision ? index : null);
-      } catch {
-        if (!cancelled) setAtlasV2Index(null);
-      }
-    };
-    setAtlasV2Index(null);
-    void loadAtlasV2Index();
-    const retryTimer = window.setTimeout(loadAtlasV2Index, 1000);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(retryTimer);
-    };
-  }, [activeServerId]);
-
-  useEffect(() => {
-    let cancelled = false;
-    async function loadItemPanelTranslations() {
-      const fallbackToFirstMeta = getItemPanelFallbackToFirstMetaEnabled();
-      let cachedEntriesLoaded = false;
-      let cachedEntryCount = 0;
-      let remoteCatalogApplied = false;
-      let cachedCatalogFingerprint: string | null = null;
-      try {
-        const cached = window.localStorage.getItem(itemPanelCacheKey);
-        if (cached) {
-          const parsed = JSON.parse(cached) as { entries?: ItemPanelEntry[]; summary?: Record<string, unknown> | null };
-          cachedCatalogFingerprint = typeof parsed.summary?.catalog_fingerprint === 'string'
-            ? parsed.summary.catalog_fingerprint
-            : null;
-          if (!cancelled && Array.isArray(parsed.entries) && parsed.entries.length) {
-            cachedEntriesLoaded = true;
-            cachedEntryCount = parsed.entries.length;
-            setItemPanelTranslations(buildItemPanelTranslationsFromEntries(parsed.entries, fallbackToFirstMeta));
-            setItemCatalogSummary(parsed.summary ?? null);
-          }
-        }
-      } catch {
-        // ignore corrupted cache
-      }
-
-      try {
-        const cachedCatalog = await hydrateCachedItemPanelCatalog(bootstrapCacheScope);
-        const cachedEntries = cachedCatalog?.entries.filter(isCachedItemPanelEntry) ?? [];
-        const cachedCatalogFingerprintFromIndexedDb = typeof cachedCatalog?.summary?.catalog_fingerprint === 'string'
-          ? cachedCatalog.summary.catalog_fingerprint
-          : null;
-        const shouldUseIndexedDbCatalog = !cachedEntriesLoaded
-          || cachedEntries.length > cachedEntryCount
-          || (!cachedCatalogFingerprint && Boolean(cachedCatalogFingerprintFromIndexedDb));
-        if (!cancelled && cachedEntries.length && shouldUseIndexedDbCatalog) {
-          cachedEntriesLoaded = true;
-          cachedEntryCount = cachedEntries.length;
-          cachedCatalogFingerprint = cachedCatalogFingerprintFromIndexedDb;
-          setItemPanelTranslations(buildItemPanelTranslationsFromEntries(cachedEntries, fallbackToFirstMeta));
-          setItemCatalogSummary(cachedCatalog?.summary ?? null);
-        }
-      } catch {
-        // IndexedDB is an optional acceleration layer; continue with the API and bundled fallback.
-      }
-
-      if (cachedEntriesLoaded && cachedCatalogFingerprint) {
-        try {
-          const version = await getItemCatalogVersion(activeServerId);
-          if (!cancelled && version.fingerprint === cachedCatalogFingerprint) {
-            return;
-          }
-        } catch {
-          // Keep the stale local catalog if the lightweight version check is unavailable.
-          return;
-        }
-      }
-
-      async function loadBundledItemPanelEntries(): Promise<ItemPanelEntry[]> {
-        const response = await fetch('/itempanel.csv');
-        if (!response.ok) return [];
-        const bytes = await response.arrayBuffer();
-        let text = '';
-        try {
-          text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-        } catch {
-          text = new TextDecoder('windows-1251').decode(bytes);
-        }
-        const lines = text.split(/\r?\n/).slice(1);
-        const entries: ItemPanelEntry[] = [];
-        lines.forEach((line) => {
-          if (!line.trim()) return;
-          const parts = line.split(',');
-          if (parts.length < 5) return;
-          const canonicalKey = parts[0]?.trim();
-          const key = canonicalKey?.toLowerCase();
-          const legacyIdRaw = parts[1]?.trim();
-          const metaRaw = parts[2]?.trim();
-          const hasNbtRaw = parts[3]?.trim().toLowerCase();
-          const displayRu = (parts[4] ?? '').replace(/\r/g, '').replace(/\\n/g, '').trim();
-          const displayEn = (parts[5] ?? '').replace(/\r/g, '').replace(/\\n/g, '').trim();
-          const primaryDisplay = displayRu || displayEn;
-          if (!canonicalKey || !key || !primaryDisplay || primaryDisplay === '-' || primaryDisplay === '- ') return;
-          const meta = Number.parseInt(metaRaw || '0', 10);
-          if (Number.isNaN(meta)) return;
-          const legacyId = legacyIdRaw ? Number.parseInt(legacyIdRaw, 10) : null;
-          const hasNbt = hasNbtRaw === 'true' || hasNbtRaw === '1' || hasNbtRaw === 'yes';
-          entries.push({
-            key,
-            legacyId: Number.isNaN(legacyId ?? Number.NaN) ? null : legacyId,
-            meta,
-            hasNbt,
-            displayRu: displayRu || primaryDisplay,
-            displayEn,
-            raw: buildItemRawValue(canonicalKey, meta)
-          });
-        });
-        return entries;
-      }
-
-      if (!cachedEntriesLoaded) {
-        void loadBundledItemPanelEntries().then((entries) => {
-          if (!cancelled && !remoteCatalogApplied && entries.length) {
-            applyItemPanelEntries(entries);
-          }
-        }).catch(() => {
-          // The bundled catalog is optional when the backend catalog is available.
-        });
-      }
-
-      try {
-        const payload = await getItemCatalog();
-        if (!cancelled && payload.entries.length) {
-          remoteCatalogApplied = true;
-          applyItemPanelEntries(payload.entries.map(itemCatalogEntryToPanelEntry), payload.summary);
-        }
-      } catch {
-        // The bundled catalog continues loading independently.
-      }
-    }
-    void loadItemPanelTranslations();
-    return () => {
-      cancelled = true;
-    };
-  }, [activeServerId, itemPanelCacheKey]);
-
-  useEffect(() => {
-    let cancelled = false;
-    let freshAtlasApplied = false;
-    let cachedAtlas: ItemPanelAtlas | null = null;
-    const cachedAtlasPromise = readCachedItemPanelAtlas(itemAssetCacheScope);
-    const freshAtlasPromise = getItemPanelAtlas(activeServerId);
-
-    void (async () => {
-      const cached = await cachedAtlasPromise;
-      if (cancelled || freshAtlasApplied || !cached?.entries) {
-        releaseCachedItemPanelAtlas(cached);
-        return;
-      }
-      cachedAtlas = cached;
-      if (Object.keys(cached.entries).length > 0) {
-        await preloadImage(normalizeAtlasImageUrl(cached.image_url));
-      }
-      if (!cancelled && !freshAtlasApplied) {
-        setItemPanelAtlas(cached);
-      }
-    })();
-
-    void (async () => {
-      try {
-        const atlas = await freshAtlasPromise;
-        freshAtlasApplied = true;
-        if (!cancelled && atlas.entries) {
-          if (Object.keys(atlas.entries).length > 0) {
-            await preloadImage(normalizeAtlasImageUrl(atlas.image_url));
-          }
-          if (!cancelled) {
-            setItemPanelAtlas(atlas);
-          }
-          if (!cancelled && cachedAtlas) {
-            releaseCachedItemPanelAtlas(cachedAtlas);
-            cachedAtlas = null;
-          }
-          void writeCachedItemPanelAtlas(itemAssetCacheScope, atlas, activeServerId);
-        }
-      } catch {
-        if (!cancelled && !cachedAtlas) {
-          setItemPanelAtlas(null);
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-      releaseCachedItemPanelAtlas(cachedAtlas);
-    };
-  }, [activeServerId, itemAssetCacheScope]);
-
-  useEffect(() => {
-    let cancelled = false;
-    let cachedAtlas: Awaited<ReturnType<typeof readCachedModIconAtlas>> = null;
-    let freshAtlas: ModIconAtlasManifest | null = null;
-    let freshApplied = false;
-    const cachedPromise = readCachedModIconAtlas(itemAssetCacheScope);
-    const freshPromise = getModIconAtlasManifest(activeServerId);
-
-    void (async () => {
-      const cached = await cachedPromise;
-      if (!cached) return;
-      if (cancelled || freshApplied) {
-        releaseCachedModIconAtlas(cached.manifest);
-        return;
-      }
-      cachedAtlas = cached;
-      setModIconManifest(cached.manifest);
-    })();
-
-    void (async () => {
-      try {
-        const manifest = await freshPromise;
-        if (!manifest) {
-          freshApplied = true;
-          if (cachedAtlas) {
-            releaseCachedModIconAtlas(cachedAtlas.manifest);
-            cachedAtlas = null;
-          }
-          await clearCachedModIconAtlas(itemAssetCacheScope);
-          if (!cancelled) setModIconManifest(null);
-          return;
-        }
-        const revision = getModIconAtlasRevision(manifest);
-        if (cachedAtlas && revision && revision === cachedAtlas.revision) {
-          freshApplied = true;
-          return;
-        }
-        const hydrated = await writeCachedModIconAtlas(itemAssetCacheScope, manifest, activeServerId);
-        freshApplied = true;
-        if (cancelled) {
-          if (hydrated) releaseCachedModIconAtlas(hydrated.manifest);
-          return;
-        }
-        freshAtlas = hydrated?.manifest ?? null;
-        setModIconManifest(freshAtlas ?? manifest);
-        if (cachedAtlas) {
-          releaseCachedModIconAtlas(cachedAtlas.manifest);
-          cachedAtlas = null;
-        }
-      } catch {
-        if (!cachedAtlas && !cancelled) setModIconManifest(null);
-      }
-    })();
-    return () => {
-      cancelled = true;
-      if (cachedAtlas) releaseCachedModIconAtlas(cachedAtlas.manifest);
-      if (freshAtlas) releaseCachedModIconAtlas(freshAtlas);
-    };
-  }, [activeServerId, itemAssetCacheScope]);
-
-  function persistUiPreferences(next: UiPreferences) {
-    hasLocalUiChangesRef.current = true;
-    latestUiPreferencesRef.current = next;
-    setUiPreferences(next);
-    if (persistTimerRef.current !== null) {
-      window.clearTimeout(persistTimerRef.current);
-    }
-    persistTimerRef.current = window.setTimeout(() => {
-      if (!backendAvailable) {
-        return;
-      }
-      void (async () => {
-        try {
-          const response = await updateProjectUiPreferences(latestUiPreferencesRef.current);
-          setBackendAvailable(true);
-          setSettings((current) => ({ ...(current ?? response), ...response }));
-          setSaveStatus(createTranslator(latestUiPreferencesRef.current.language)('fields.layoutSaved'));
-          logFrontendEvent({ level: 'INFO', category: 'LAYOUT', message: 'Workspace persisted', details: { columns: latestUiPreferencesRef.current.workspace_layout.columns, compact_header: latestUiPreferencesRef.current.workspace_layout.compact_header } });
-        } catch (error) {
-          const message = error instanceof Error ? error.message : 'Unknown error';
-          if (message.includes('Backend unavailable')) {
-            setBackendAvailable(false);
-            setStatus(message);
-            return;
-          }
-          setStatus(`${createTranslator(latestUiPreferencesRef.current.language)('status.saveError')}: ${message}`);
-        }
-      })();
-    }, 180);
-  }
-
-  function patchUiPreferences(patch: Partial<UiPreferences>) {
-    persistUiPreferences({ ...latestUiPreferencesRef.current, ...patch });
-  }
-
-  function applyIconSurfaceLive(profile: IconSettingsProfile, surfaces: Record<string, IconSurfaceSettings>) {
-    const next: UiPreferences = profile === 'mobile'
-      ? { ...latestUiPreferencesRef.current, mobile_icon_surfaces: surfaces }
-      : { ...latestUiPreferencesRef.current, icon_surfaces: surfaces };
-    latestUiPreferencesRef.current = next;
-    setUiPreferences(next);
-  }
-
-  async function saveIconSurfaceProfile(profile: IconSettingsProfile, surfaces: Record<string, IconSurfaceSettings>) {
-    if (persistTimerRef.current !== null) {
-      window.clearTimeout(persistTimerRef.current);
-      persistTimerRef.current = null;
-    }
-    const next: UiPreferences = profile === 'mobile'
-      ? { ...latestUiPreferencesRef.current, mobile_icon_surfaces: surfaces }
-      : { ...latestUiPreferencesRef.current, icon_surfaces: surfaces };
-    latestUiPreferencesRef.current = next;
-    setUiPreferences(next);
-    const response = await updateProjectUiPreferences(next);
-    const normalized = normalizeUiPreferences(response);
-    latestUiPreferencesRef.current = normalized;
-    setUiPreferences(normalized);
-    setSettings((current) => ({ ...(current ?? response), ...response }));
-    setBackendAvailable(true);
-    setSaveStatus('ÐÐ°ÑÑ‚Ñ€Ð¾Ð¹ÐºÐ¸ Ð¸ÐºÐ¾Ð½Ð¾Ðº ÑÐ¾Ñ…Ñ€Ð°Ð½ÐµÐ½Ñ‹');
-    setStatus('ÐÐ°ÑÑ‚Ñ€Ð¾Ð¹ÐºÐ¸ Ð¸ÐºÐ¾Ð½Ð¾Ðº ÑÐ¾Ñ…Ñ€Ð°Ð½ÐµÐ½Ñ‹ Ð³Ð»Ð¾Ð±Ð°Ð»ÑŒÐ½Ð¾');
-  }
-
-  function patchIconSurface(surfaceId: IconSurfaceId, next: IconSurfaceSettings) {
-    if (iconSettingsProfile === 'mobile') {
-      patchUiPreferences({
-        mobile_icon_surfaces: patchIconSurfaceSettings(latestUiPreferencesRef.current.mobile_icon_surfaces, surfaceId, next, defaultMobileIconSurfaceSettings)
-      });
-      return;
-    }
-    patchUiPreferences({
-      icon_surfaces: patchIconSurfaceSettings(latestUiPreferencesRef.current.icon_surfaces, surfaceId, next)
-    });
-  }
-
-  function resetIconSurfaces() {
-    patchUiPreferences(iconSettingsProfile === 'mobile'
-      ? { mobile_icon_surfaces: defaultMobileIconSurfaceSettings }
-      : { icon_surfaces: defaultIconSurfaceSettings });
-  }
-
-  function patchPanelLayout(nextLayout: PanelLayoutItem[]) {
-    persistUiPreferences({ ...latestUiPreferencesRef.current, panel_layout: normalizePanelLayout(nextLayout) });
-  }
-
-  function persistNeiFavoritesProfile(nextProfile: NeiFavoritesProfile) {
-    const normalized = normalizeNeiFavoritesProfile(nextProfile);
-    neiFavoritesRef.current = normalized;
-    setNeiFavorites(normalized);
-    if (!canUseNeiFavorites) {
-      return;
-    }
-    writeCachedNeiFavorites(bootstrapCacheScope, normalized);
-    if (neiFavoritesSaveTimerRef.current !== null) {
-      window.clearTimeout(neiFavoritesSaveTimerRef.current);
-    }
-    neiFavoritesSaveTimerRef.current = window.setTimeout(() => {
-      neiFavoritesSaveTimerRef.current = null;
-      void saveNeiFavorites(normalized)
-        .then((saved) => {
-          if (neiFavoritesRef.current !== normalized) return;
-          const normalizedSaved = normalizeNeiFavoritesProfile(saved);
-          neiFavoritesRef.current = normalizedSaved;
-          setNeiFavorites(normalizedSaved);
-          setNeiHiddenPatternsDraft(normalizedSaved.hiddenPatterns.join('\n'));
-          writeCachedNeiFavorites(bootstrapCacheScope, normalizedSaved);
-          setNeiFavoritesStatus('');
-        })
-        .catch((error) => {
-          setNeiFavoritesStatus(error instanceof Error ? error.message : String(error));
-        });
-    }, NEI_FAVORITES_SAVE_DELAY_MS);
-  }
-
-  function updateNeiFavoritesProfile(updater: (current: NeiFavoritesProfile) => NeiFavoritesProfile) {
-    persistNeiFavoritesProfile(updater(neiFavoritesRef.current));
-  }
-
-  function activeNeiFavoriteTab(profile = neiFavorites): NeiFavoritesProfile['tabs'][number] {
-    return profile.tabs.find((tab) => tab.id === profile.activeTabId) ?? profile.tabs[0] ?? defaultNeiFavoritesProfile.tabs[0];
-  }
-
-  function setActiveFavoriteTab(tabId: string) {
-    persistNeiFavoritesProfile({ ...neiFavoritesRef.current, activeTabId: tabId });
-  }
-
-  function assignFavoriteTabIcon(tabId: string, raw: string | null) {
-    const normalizedRaw = raw?.trim() || null;
-    updateNeiFavoritesProfile((current) => ({
-      ...current,
-      tabs: current.tabs.map((tab) => tab.id === tabId ? { ...tab, iconRaw: normalizedRaw } : tab)
-    }));
-  }
-
-  function renameActiveFavoriteTab(name: string) {
-    renameFavoriteTab(neiFavoritesRef.current.activeTabId, name);
-  }
-
-  function renameFavoriteTab(tabId: string, name: string) {
-    updateNeiFavoritesProfile((current) => ({
-      ...current,
-      tabs: current.tabs.map((tab) => tab.id === tabId ? { ...tab, name: name.slice(0, 64) } : tab)
-    }));
-  }
-
-  function addFavoriteTab() {
-    if (neiFavoritesRef.current.tabs.length >= 32) {
-      setNeiFavoritesStatus(uiPreferences.language === 'ru' ? 'ÐœÐ°ÐºÑÐ¸Ð¼ÑƒÐ¼ 32 Ð²ÐºÐ»Ð°Ð´ÐºÐ¸' : 'Maximum of 32 tabs');
-      return;
-    }
-    const name = newFavoriteTabName.trim().slice(0, 64) || `Ð’ÐºÐ»Ð°Ð´ÐºÐ° ${neiFavoritesRef.current.tabs.length + 1}`;
-    const tab = { id: nextFavoriteTabId(), name, iconRaw: null, items: [] };
-    setNewFavoriteTabName('');
-    updateNeiFavoritesProfile((current) => ({
-      ...current,
-      activeTabId: tab.id,
-      tabs: [...current.tabs, tab].slice(0, 32)
-    }));
-  }
-
-  function deleteActiveFavoriteTab() {
-    updateNeiFavoritesProfile((current) => {
-      if (current.tabs.length <= 1) {
-        return current;
-      }
-      const tabs = current.tabs.filter((tab) => tab.id !== current.activeTabId);
-      return {
-        ...current,
-        activeTabId: tabs[0]?.id ?? defaultNeiFavoritesProfile.activeTabId,
-        tabs: tabs.length ? tabs : defaultNeiFavoritesProfile.tabs
-      };
-    });
-  }
-
-  function toggleNeiFavorite(raw: string) {
-    const favoriteRaw = applyItemCaseAlias(raw);
-    updateNeiFavoritesProfile((current) => {
-      const activeTab = activeNeiFavoriteTab(current);
-      const hasItem = activeTab.items.some((item) => item.raw === favoriteRaw);
-      return {
-        ...current,
-        tabs: current.tabs.map((tab) => {
-          if (tab.id !== activeTab.id) return tab;
-          return {
-            ...tab,
-            items: hasItem
-              ? tab.items.filter((item) => item.raw !== favoriteRaw)
-              : [{ raw: favoriteRaw, addedAt: Date.now() }, ...tab.items].slice(0, 512)
-          };
-        })
-      };
-    });
-    setStatus(`Ð˜Ð·Ð±Ñ€Ð°Ð½Ð½Ð¾Ðµ: ${resolveCellTitle(favoriteRaw) || favoriteRaw}`);
-  }
-
-  function updateFavoriteHotkey(value: string) {
-    updateNeiFavoritesProfile((current) => ({ ...current, favoriteHotkey: value.slice(0, 32) }));
-  }
-
-  function updateNeiHiddenPatterns(value: string) {
-    setNeiHiddenPatternsDraft(value);
-    updateNeiFavoritesProfile((current) => ({ ...current, hiddenPatterns: normalizeNeiHiddenPatterns(value) }));
-  }
-
-  async function saveCurrentWindowLayout() {
-    const nextPreferences: UiPreferences = {
-      ...latestUiPreferencesRef.current,
-      panel_layout: normalizePanelLayout(latestUiPreferencesRef.current.panel_layout),
-      workspace_layout: normalizeWorkspaceLayout(latestUiPreferencesRef.current.workspace_layout)
-    };
-
-    if (persistTimerRef.current !== null) {
-      window.clearTimeout(persistTimerRef.current);
-      persistTimerRef.current = null;
-    }
-
-    try {
-      latestUiPreferencesRef.current = nextPreferences;
-      setUiPreferences(nextPreferences);
-      const response = await updateProjectUiPreferences(nextPreferences);
-      const normalized = normalizeUiPreferences(response);
-      latestUiPreferencesRef.current = normalized;
-      setUiPreferences(normalized);
-      setSettings((current) => ({ ...(current ?? response), ...response }));
-      setSaveStatus(t('layoutSettings.saved'));
-      setStatus(t('layoutSettings.saved'));
-      setIsLayoutSettingsOpen(false);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      setStatus(`${t('status.saveError')}: ${message}`);
-    }
-  }
-
-  function createRecipeHistoryEntry(): RecipeHistoryEntry {
-    return { recipe, input };
-  }
-
-  function rememberRecipeBeforeNavigation(nextRecipe: RecipeView) {
-    if (recipe.recipe_uid === nextRecipe.recipe_uid && recipe.source.path === nextRecipe.source.path) {
-      return;
-    }
-    setRecipeBackHistory((current) => [...current, createRecipeHistoryEntry()].slice(-40));
-    setRecipeForwardHistory([]);
-  }
-
-  function applyRecipe(nextRecipe: RecipeView, nextInput?: string, options?: { rememberCurrent?: boolean }) {
-    if (options?.rememberCurrent) {
-      rememberRecipeBeforeNavigation(nextRecipe);
-    }
-    if (nextRecipe.remove_template) {
-      const known = removeTemplateOptions().find((option) => option.template === nextRecipe.remove_template);
-      const key = removeTemplateKeyForRaw(nextRecipe.output.raw);
-      if (known) {
-        setRemoveTemplateSelection((current) => ({ ...current, [key]: known.id }));
-      } else {
-        const id = `custom-${stableHash(nextRecipe.remove_template)}`;
-        setCustomRemoveTemplates((current) => current.some((item) => item.id === id)
-          ? current
-          : [{ id, label: nextRecipe.remove_template ?? id, template: nextRecipe.remove_template ?? '', builtin: false }, ...current].slice(0, 40));
-        setRemoveTemplateSelection((current) => ({ ...current, [key]: id }));
-      }
-    }
-    setRecipe(nextRecipe);
-    setOutputRaw(nextRecipe.output.raw);
-    setMatrix(toCellMatrix(nextRecipe));
-    setStrictBinding(nextRecipe.binding_mode === 'strict');
-    setSaveStatus(nextRecipe.source.kind === 'generated' ? t('values.draft') : t('values.synchronized'));
-    if (nextInput !== undefined) {
-      setInput(nextInput);
-    }
-  }
-
-  function clearEditor() {
-    applyRecipe(defaultRecipe, '');
-    setRecipeBackHistory([]);
-    setRecipeForwardHistory([]);
-    setSimilarRecipes(null);
-    setStatus(t('status.cleared'));
-    setSaveStatus(t('values.reset'));
-    setLastApiStatus(t('values.idle'));
-    setLastParseResult(t('values.reset'));
-  }
-
-  function resolveCellTitle(raw: string): string {
-    const custom = customItems.find((item) => item.item_raw === raw);
-    if (custom) {
-      return custom.display_name;
-    }
-    if (rawHasNbtTag(raw)) {
-      const exactEntry = itemPanelEntryByRaw.get(raw) ?? itemPanelEntryByRaw.get(itemRawLookupIdentity(raw));
-      const exactTitle = exactEntry?.displayRu || exactEntry?.displayEn;
-      if (exactTitle) {
-        return exactTitle;
-      }
-    }
-    const parsed = parseItemRaw(raw);
-    if (!parsed) {
-      return raw;
-    }
-    const metaMap = itemPanelTranslations.byKeyMeta.get(parsed.key);
-    if (parsed.meta !== null && metaMap?.has(parsed.meta)) {
-      const exact = metaMap.get(parsed.meta);
-      if (exact?.displayRu) {
-        return exact.displayRu;
-      }
-    }
-    if (parsed.meta !== null && itemPanelTranslations.fallbackToFirstMeta && metaMap && metaMap.size > 0) {
-      const firstMeta = [...metaMap.keys()].sort((a, b) => a - b)[0];
-      const firstEntry = metaMap.get(firstMeta);
-      if (firstEntry?.displayRu) {
-        return firstEntry.displayRu;
-      }
-    }
-    if (parsed.meta !== null && !itemPanelTranslations.fallbackToFirstMeta) {
-      return raw;
-    }
-    const display = itemPanelTranslations.byKey.get(parsed.key);
-    if (!display) {
-      return raw;
-    }
-    return parsed.wildcardMeta ? `${display}*` : display;
-  }
-
-  function getCachedItemIconUrl(raw: string): string | null | undefined {
-    const direct = itemSearchIcons[raw];
-    if (direct !== undefined) {
-      return direct;
-    }
-    const parsed = parseItemRaw(raw);
-    if (!parsed) {
-      return undefined;
-    }
-    const metaSuffix = parsed.wildcardMeta ? ':*' : parsed.meta && parsed.meta > 0 ? `:${parsed.meta}` : '';
-    return itemSearchIcons[`<${parsed.key}${metaSuffix}>`];
-  }
-
-  const outputDisplayName = useMemo(() => {
-    const localized = resolveCellTitle(outputRaw);
-    if (localized && localized !== outputRaw) {
-      return localized;
-    }
-    if (outputDisplayNameFromResolver && !outputDisplayNameFromResolver.startsWith('<')) {
-      return outputDisplayNameFromResolver;
-    }
-    return localized;
-  }, [outputRaw, outputDisplayNameFromResolver, itemPanelTranslations]);
-  const itemPanelModSummaries = useMemo<ItemPanelModSummary[]>(() => {
-    const counters = new Map<string, { total: number; loaded: number }>();
-    itemPanelTranslations.entries.forEach((entry) => {
-      const [modid] = entry.key.split(':');
-      if (!modid) return;
-      const raw = buildItemRawValue(entry.key, entry.meta);
-      const stats = counters.get(modid) ?? { total: 0, loaded: 0 };
-      stats.total += 1;
-      if (itemSearchIcons[raw]) {
-        stats.loaded += 1;
-      }
-      counters.set(modid, stats);
-    });
-    return Array.from(counters.entries())
-      .map(([modid, stats]) => {
-        const percent = stats.total > 0 ? Math.round((stats.loaded / stats.total) * 100) : 0;
-        return {
-          modid,
-          itemCount: stats.total,
-          loadedCount: stats.loaded,
-          completionText: `${percent}% (${stats.loaded}/${stats.total})`
-        };
-      })
-      .sort((a, b) => b.itemCount - a.itemCount || a.modid.localeCompare(b.modid));
-  }, [itemPanelTranslations.entries, itemSearchIcons]);
-  const auctionItemOptions = useMemo<AuctionItemOption[]>(() => itemPanelTranslations.entries.map((entry) => {
-    const raw = itemPanelRaw(entry);
-    return {
-      raw,
-      title: entry.displayRu || entry.displayEn || raw,
-      legacyId: entry.legacyId,
-      meta: entry.meta,
-      hasNbt: itemPanelEntryHasNbtTag(entry)
-    };
-  }), [itemPanelTranslations.entries]);
-
-  useEffect(() => {
-    setSelectedTextureMods((current) => {
-      const next: Record<string, boolean> = {};
-      itemPanelModSummaries.forEach((summary) => {
-        next[summary.modid] = current[summary.modid] ?? true;
-      });
-      const currentModids = Object.keys(current);
-      const nextModids = Object.keys(next);
-      if (
-        currentModids.length === nextModids.length
-        && nextModids.every((modid) => current[modid] === next[modid])
-      ) {
-        return current;
-      }
-      return next;
-    });
-  }, [itemPanelModSummaries]);
-
-  const taskItemOptions = useMemo<RecipeTaskItemOption[]>(() => {
-    const unique = new Map<string, RecipeTaskItemOption>();
-    neiCatalogEntries.forEach((entry) => {
-      const raw = itemPanelRaw(entry);
-      if (!raw || unique.has(raw)) return;
-      const title = entry.displayRu || entry.displayEn || entry.key || raw;
-      unique.set(raw, {
-        raw,
-        title,
-        searchText: `${raw} ${entry.key} ${entry.displayRu} ${entry.displayEn} ${entry.legacyId ?? ''}`.toLowerCase()
-      });
-    });
-    return [...unique.values()];
-  }, [neiCatalogEntries]);
-  const modIconByRaw = useMemo(() => buildModIconCandidates(modIconManifest, itemPanelTranslations.entries), [modIconManifest, itemPanelTranslations.entries]);
-  const atlasLookup = useMemo(() => {
-    const backendZipRegistryReady = hasBackendZipRegistry(atlasV2Index);
-    return createAtlasLookup({
-      primaryAtlas: itemPanelAtlas,
-      atlasV2Index,
-      modIconManifest: backendZipRegistryReady ? null : modIconManifest,
-      modIconCandidatesByRaw: backendZipRegistryReady ? undefined : modIconByRaw,
-      fallbackIconsByRaw: new Map(Object.entries(itemSearchIcons))
-    });
-  }, [atlasV2Index, itemPanelAtlas, itemSearchIcons, modIconByRaw, modIconManifest]);
-
-  const itemSearchSuggestions = useMemo(() => {
-    const query = itemSearchQuery.trim().toLowerCase();
-    if (!query) {
-      return [] as ItemPanelEntry[];
-    }
-
-    const unique = new Map<string, ItemPanelEntry>();
-    const push = (entry: ItemPanelEntry) => {
-      const uniqueKey = itemPanelEntryIdentity(entry);
-      if (!unique.has(uniqueKey)) unique.set(uniqueKey, entry);
-    };
-
-    if (/^\d+(:\d+)?$/.test(query)) {
-      const [idPart, metaPart] = query.split(':');
-      const legacyId = Number.parseInt(idPart, 10);
-      const meta = metaPart !== undefined ? Number.parseInt(metaPart, 10) : null;
-      neiCatalogEntries.forEach((entry) => {
-        if (entry.legacyId !== legacyId) return;
-        if (meta !== null && entry.meta !== meta) return;
-        push(entry);
-      });
-      return [...unique.values()].slice(0, 20);
-    }
-
-    const keyMetaMatch = query.match(/^([a-z0-9_.-]+:[a-z0-9_./-]+)(?::([0-9*]+))?$/);
-    if (keyMetaMatch) {
-      const parsedKey = keyMetaMatch[1];
-      const parsedMeta = keyMetaMatch[2] ? Number.parseInt(keyMetaMatch[2], 10) : null;
-      if (parsedMeta !== null && !Number.isNaN(parsedMeta)) {
-        const exact = itemPanelTranslations.byKeyMeta.get(parsedKey)?.get(parsedMeta);
-        if (exact) push(exact);
-      } else {
-        const metaMap = itemPanelTranslations.byKeyMeta.get(parsedKey);
-        metaMap?.forEach((entry) => push(entry));
-      }
-      return [...unique.values()].slice(0, 20);
-    }
-
-    neiCatalogEntries.forEach((entry) => {
-      if (
-        entry.key.includes(query)
-        || entry.displayRu.toLowerCase().includes(query)
-        || entry.displayEn.toLowerCase().includes(query)
-        || entry.key.startsWith(`${query}:`)
-      ) {
-        push(entry);
-      }
-    });
-
-    return [...unique.values()].slice(0, 20);
-  }, [itemSearchQuery, itemPanelTranslations, neiCatalogEntries]);
-
-  const hiddenNeiPatterns = canUseNeiFavorites ? neiFavorites.hiddenPatterns : [];
-  const visibleNeiCatalogEntries = useMemo(() => {
-    if (!hiddenNeiPatterns.length) {
-      return neiCatalogEntries;
-    }
-    return neiCatalogEntries.filter((entry) => !hiddenNeiPatterns.some((pattern) => entryMatchesHiddenPattern(entry, pattern)));
-  }, [neiCatalogEntries, hiddenNeiPatterns]);
-
-  const neiModFilter = useNeiModFilter(visibleNeiCatalogEntries, {
-    serverId: activeServerId,
-    userKey: `${authUser.id}:${authUser.email}`
-  });
-
-  const filteredNeiItems = useMemo(() => {
-    const query = neiSearchQuery.trim().toLowerCase();
-    return query
-      ? neiModFilter.modFilteredEntries.filter((entry) => (
-        entry.key.toLowerCase().includes(query)
-        || (query.includes(':') && (itemPanelRaw(entry).toLowerCase().includes(query)
-          || `${entry.key.toLowerCase()}:${entry.meta}`.includes(query)))
-        || entry.displayRu.toLowerCase().includes(query)
-        || entry.displayEn.toLowerCase().includes(query)
-        || String(entry.legacyId ?? '').includes(query)
-      ))
-      : neiModFilter.modFilteredEntries;
-  }, [neiModFilter.modFilteredEntries, neiSearchQuery]);
-
-  const neiPageSize = clamp(Math.floor(Number(uiPreferences.nei_page_size) || neiColumnCount * NEI_VISIBLE_ROWS), 16, 512);
-  const neiSearching = Boolean(neiSearchQuery.trim());
-  const modBrowser = useNeiGroups(neiModFilter.modFilteredEntries, neiSearchQuery, neiPageSize, activeServerId);
-  const neiPageCount = !neiSearching ? 1 : Math.max(1, Math.ceil(filteredNeiItems.length / neiPageSize));
-  const neiItems = useMemo(() => {
-    if (!neiSearching) return modBrowser.groups.flatMap(group => group.items);
-    const safePage = clamp(neiPage, 0, neiPageCount - 1);
-    const start = safePage * neiPageSize;
-    return filteredNeiItems.slice(start, start + neiPageSize);
-  }, [filteredNeiItems, neiPage, neiPageCount, neiPageSize, neiSearching, modBrowser.groups]);
-
-  const visibleNeiRawItems = useMemo(() => neiItems.map((entry) => itemPanelRaw(entry)), [neiItems]);
-  // The favorites icon picker still needs choices when the catalog starts collapsed.
-  const favoriteIconChoices = useMemo(() => {
-    if (neiSearching || visibleNeiRawItems.length) return visibleNeiRawItems;
-    return visibleNeiCatalogEntries.slice(0, neiPageSize).map(itemPanelRaw);
-  }, [neiSearching, visibleNeiRawItems, visibleNeiCatalogEntries, neiPageSize]);
-  const activeFavoriteRawSet = useMemo(() => {
-    const tab = activeNeiFavoriteTab(neiFavoritesRef.current);
-    return new Set(tab.items.map((item) => item.raw));
-  }, [neiFavorites, neiFavoritesRef.current.activeTabId]);
-  const uploadedDraftRecipeIndexes = useMemo(() => {
-    const byOutput = new Map<string, UploadedDraftRecipeMatch>();
-    const byIngredient = new Map<string, UploadedDraftRecipeMatch[]>();
-    recipeDraftTemplates.forEach((template) => {
-      collectRecipeOutputRaws(template.sourceText).forEach((outputRaw) => {
-        recipeLookupKeysForRaw(outputRaw).forEach((key) => {
-          if (!byOutput.has(key)) {
-            byOutput.set(key, {
-              sourceId: template.id,
-              sourceName: template.name,
-              block: template.sourceText,
-              matchedRaw: outputRaw,
-              createdByEmail: template.createdByEmail,
-              templateId: template.id
-            });
-          }
-        });
-      });
-      collectRecipeIngredientRaws(template.sourceText).forEach((ingredientRaw) => {
-        recipeLookupKeysForRaw(ingredientRaw).forEach((key) => {
-          const matches = byIngredient.get(key) ?? [];
-          if (!matches.some((match) => match.templateId === template.id)) {
-            matches.push({
-              sourceId: template.id,
-              sourceName: template.name,
-              block: template.sourceText,
-              matchedRaw: ingredientRaw,
-              createdByEmail: template.createdByEmail,
-              templateId: template.id
-            });
-            byIngredient.set(key, matches);
-          }
-        });
-      });
-    });
-    uploadedDrafts.forEach((draft) => {
-      collectRecipeBlocks(draft.text).forEach((block) => {
-        collectRecipeOutputRaws(block).forEach((outputRaw) => {
-          recipeLookupKeysForRaw(outputRaw).forEach((key) => {
-            if (!byOutput.has(key)) {
-              byOutput.set(key, { sourceId: draft.id, sourceName: draft.name, block, matchedRaw: outputRaw });
-            }
-          });
-        });
-        collectRecipeIngredientRaws(block).forEach((ingredientRaw) => {
-          recipeLookupKeysForRaw(ingredientRaw).forEach((key) => {
-            const matches = byIngredient.get(key) ?? [];
-            if (!matches.some((match) => match.sourceId === draft.id && match.block === block)) {
-              matches.push({ sourceId: draft.id, sourceName: draft.name, block, matchedRaw: ingredientRaw });
-              byIngredient.set(key, matches);
-            }
-          });
-        });
-      });
-    });
-    return { byOutput, byIngredient };
-  }, [uploadedDrafts, recipeDraftTemplates]);
-  const uploadedDraftRecipeIndex = uploadedDraftRecipeIndexes.byOutput;
-  const uploadedDraftIngredientIndex = uploadedDraftRecipeIndexes.byIngredient;
-  const uploadedDraftOutputKeys = useMemo(() => new Set(uploadedDraftRecipeIndex.keys()), [uploadedDraftRecipeIndex]);
-  const recipeDraftTemplatesByOutputKey = useMemo(() => {
-    const byOutput = new Map<string, RecipeDraftTemplate[]>();
-    recipeDraftTemplates.forEach((template) => {
-      recipeLookupKeysForRaw(template.outputRaw).forEach((key) => {
-        const templates = byOutput.get(key) ?? [];
-        if (!templates.some((current) => current.id === template.id)) {
-          templates.push(template);
-          byOutput.set(key, templates);
-        }
-      });
-    });
-    return byOutput;
-  }, [recipeDraftTemplates]);
-  function getRecipeDraftTemplatesForRaw(raw: string): RecipeDraftTemplate[] {
-    const templates = new Map<string, RecipeDraftTemplate>();
-    const lookupKeys = rawHasNbtTag(raw) ? [raw] : recipeLookupKeysForRaw(raw);
-    lookupKeys.forEach((key) => {
-      (recipeDraftTemplatesByOutputKey.get(key) ?? []).forEach((template) => templates.set(template.id, template));
-    });
-    return [...templates.values()];
-  }
-
-  const draftItemEntries = useMemo<DraftItemEntry[]>(() => {
-    const grouped = new Map<string, { raw: string; draftIds: Set<string>; maxUpdatedAt: number; authors: Set<string>; gridSizes: Set<string> }>();
-    recipeDraftTemplates.forEach((template) => {
-      const raw = template.outputRaw;
-      const group = grouped.get(raw) ?? { raw, draftIds: new Set<string>(), maxUpdatedAt: 0, authors: new Set<string>(), gridSizes: new Set<string>() };
-      group.draftIds.add(template.id);
-      group.maxUpdatedAt = Math.max(group.maxUpdatedAt, template.updatedAt);
-      if (template.createdByEmail) group.authors.add(template.createdByEmail);
-      if (template.recipe) {
-        group.gridSizes.add(`${template.recipe.grid_w}x${template.recipe.grid_h}`);
-      }
-      grouped.set(raw, group);
-    });
-
-    const query = draftItemSearchQuery.trim().toLowerCase();
-    const entries = [...grouped.values()]
-      .map((entry) => {
-        const title = resolveCellTitle(entry.raw);
-        const parsed = parseItemRaw(entry.raw);
-        const panelEntry = parsed
-          ? itemPanelTranslations.byKeyMeta.get(parsed.key)?.get(parsed.meta ?? 0)
-            ?? itemPanelTranslations.entries.find((item) => item.key === parsed.key)
-          : null;
-        return {
-          raw: entry.raw,
-          draftCount: entry.draftIds.size,
-          title,
-          hasNbt: rawHasNbtTag(entry.raw),
-          searchText: `${entry.raw} ${title} ${panelEntry?.displayEn ?? ''} ${panelEntry?.legacyId ?? ''}`.toLowerCase(),
-          modid: parsed?.key.split(':')[0] || 'unknown',
-          maxUpdatedAt: entry.maxUpdatedAt,
-          authors: entry.authors,
-          gridSizes: entry.gridSizes
-        };
-      })
-      .filter((entry) => !query || entry.searchText.includes(query));
-
-    return entries.sort((left, right) => {
-      if (draftItemSortMode === 'drafts-desc') {
-        return right.draftCount - left.draftCount || left.title.localeCompare(right.title);
-      }
-      if (draftItemSortMode === 'drafts-asc') {
-        return left.draftCount - right.draftCount || left.title.localeCompare(right.title);
-      }
-      if (draftItemSortMode === 'date-desc') {
-        return right.maxUpdatedAt - left.maxUpdatedAt || left.title.localeCompare(right.title);
-      }
-      if (draftItemSortMode === 'date-asc') {
-        return left.maxUpdatedAt - right.maxUpdatedAt || left.title.localeCompare(right.title);
-      }
-      return left.title.localeCompare(right.title);
-    });
-  }, [customItems, draftItemSearchQuery, draftItemSortMode, itemPanelTranslations, recipeDraftTemplates]);
-  const draftItemPageCount = Math.max(1, Math.ceil(draftItemEntries.length / DRAFT_ITEM_PAGE_SIZE));
-  const draftItemsPage = useMemo(() => {
-    const safePage = clamp(draftItemPage, 0, draftItemPageCount - 1);
-    return draftItemEntries.slice(safePage * DRAFT_ITEM_PAGE_SIZE, safePage * DRAFT_ITEM_PAGE_SIZE + DRAFT_ITEM_PAGE_SIZE);
-  }, [draftItemEntries, draftItemPage, draftItemPageCount]);
-
-  /** Compute stable, non-empty group keys for a DraftItemEntry given the current group mode. */
-  function getDraftEntryGroupKeys(entry: DraftItemEntry, mode: DraftItemGroupMode): { name: string; key: string }[] {
-    if (mode === 'none') return [{ name: 'Ð’ÑÐµ Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚Ñ‹', key: 'all' }];
-    if (mode === 'mod') {
-      const value = entry.modid.trim() || 'unknown';
-      return [{ name: value, key: `mod:${value}` }];
-    }
-    if (mode === 'author') {
-      if (entry.authors.size === 0) {
-        return [{ name: 'ÐÐµÐ¸Ð·Ð²ÐµÑÑ‚Ð½Ð¾', key: 'author:unknown' }];
-      }
-      return Array.from(entry.authors).map((author) => {
-        const value = author.trim() || 'ÐÐµÐ¸Ð·Ð²ÐµÑÑ‚Ð½Ð¾';
-        return { name: value, key: `author:${value}` };
-      });
-    }
-    if (mode === 'grid-size') {
-      if (entry.gridSizes.size === 0) {
-        return [{ name: 'ÐÐµÐ¸Ð·Ð²ÐµÑÑ‚Ð½Ð¾', key: 'grid:unknown' }];
-      }
-      return Array.from(entry.gridSizes).map((gridSize) => {
-        const value = gridSize.trim() || 'ÐÐµÐ¸Ð·Ð²ÐµÑÑ‚Ð½Ð¾';
-        return { name: value, key: `grid:${value}` };
-      });
-    }
-    if (mode === 'date') {
-      const value = new Date(entry.maxUpdatedAt).toLocaleDateString();
-      return [{ name: value, key: `date:${value || 'unknown'}` }];
-    }
-    return [{ name: 'Ð’ÑÐµ Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚Ñ‹', key: 'all' }];
-  }
-
-  const groupedDraftItems = useMemo<DraftGroup[]>(() => {
-    if (draftItemGroupMode === 'none') {
-      return [{
-        name: 'Ð’ÑÐµ Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚Ñ‹',
-        key: 'all',
-        items: draftItemsPage
-      }];
-    }
-
-    const groupsMap = new Map<string, { name: string; key: string; items: DraftItemEntry[] }>();
-
-    for (const entry of draftItemsPage) {
-      const keys = getDraftEntryGroupKeys(entry, draftItemGroupMode);
-      for (const { name, key } of keys) {
-        let group = groupsMap.get(key);
-        if (!group) {
-          group = { name, key, items: [] };
-          groupsMap.set(key, group);
-        }
-        if (!group.items.some((item) => item.raw === entry.raw)) {
-          group.items.push(entry);
-        }
-      }
-    }
-
-    const groups = Array.from(groupsMap.values());
-
-    // Sort the groups consistently
-    groups.sort((a, b) => {
-      if (draftItemGroupMode === 'date') {
-        const maxA = Math.max(...a.items.map((item) => item.maxUpdatedAt));
-        const maxB = Math.max(...b.items.map((item) => item.maxUpdatedAt));
-        if (draftItemSortMode === 'date-asc') {
-          return maxA - maxB;
-        } else {
-          return maxB - maxA;
-        }
-      }
-      return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
-    });
-
-    return groups;
-  }, [draftItemsPage, draftItemGroupMode, draftItemSortMode]);
-
-  const visibleDraftRawItems = useMemo(() => draftItemsPage.map((entry) => entry.raw), [draftItemsPage]);
-  const availabilityLookupRaws = useMemo(() => (
-    [...new Set([...visibleNeiRawItems, ...visibleDraftRawItems].flatMap(recipeLookupKeysForRaw))].slice(0, 300)
-  ), [visibleDraftRawItems, visibleNeiRawItems]);
-  const selectedDraftTemplates = useMemo(() => {
-    if (!selectedDraftItemRaw) return [];
-    return getRecipeDraftTemplatesForRaw(selectedDraftItemRaw).sort((left, right) => right.updatedAt - left.updatedAt);
-  }, [recipeDraftTemplatesByOutputKey, selectedDraftItemRaw]);
-
-  useEffect(() => {
-    setNeiPage(0);
-    if (neiListRef.current) neiListRef.current.scrollTop = 0;
-  }, [activeServerId, neiModFilter.selection, neiSearchQuery]);
-
-  useEffect(() => {
-    setDraftItemPage(0);
-  }, [draftItemSearchQuery, draftItemSortMode, draftItemGroupMode]);
-
-  useEffect(() => {
-    setDraftItemPage((current) => clamp(current, 0, draftItemPageCount - 1));
-  }, [draftItemPageCount]);
-
-  useEffect(() => {
-    const visibleRaws = draftItemEntries.map((entry) => entry.raw);
-    if (!selectedDraftItemRaw || visibleRaws.includes(selectedDraftItemRaw)) {
-      return;
-    }
-    setSelectedDraftItemRaw(null);
-  }, [draftItemEntries, selectedDraftItemRaw]);
-
-  useEffect(() => {
-    const lookupRaws = availabilityLookupRaws;
-    if (!lookupRaws.length) return undefined;
-    let cancelled = false;
-    async function loadAvailability() {
-      try {
-        const response = await searchRecipesByOutputs(lookupRaws);
-        if (cancelled) return;
-        setRecipeAvailability((current) => {
-          const next = { ...current };
-          lookupRaws.forEach((raw) => {
-            next[raw] = (response.matches[raw] ?? 0) > 0;
-          });
-          return next;
-        });
-      } catch {
-        // Availability is a visual hint only; editing must stay usable offline.
-      }
-    }
-    void loadAvailability();
-    return () => {
-      cancelled = true;
-    };
-  }, [availabilityLookupRaws.join('|')]);
-
-  useEffect(() => {
-    setNeiPage((current) => clamp(current, 0, neiPageCount - 1));
-  }, [neiPageCount]);
-
-  useEffect(() => {
-    const element = neiListRef.current;
-    if (!element) {
-      return undefined;
-    }
-    const handleWheel = (event: WheelEvent) => {
-      if (Math.abs(event.deltaY) < 20 || neiPageCount <= 1) {
-        return;
-      }
-      event.preventDefault();
-      setNeiPage((current) => clamp(current + (event.deltaY > 0 ? 1 : -1), 0, neiPageCount - 1));
-    };
-    element.addEventListener('wheel', handleWheel, { passive: false });
-    return () => element.removeEventListener('wheel', handleWheel);
-  }, [neiPageCount, workspaceTab, debugSection]);
-
-  useEffect(() => {
-    const suggestions = itemSearchSuggestions.slice(0, 8);
-    suggestions.forEach((entry) => {
-      const raw = `<${entry.key}${entry.meta > 0 ? `:${entry.meta}` : ''}>`;
-      if (modIconByRaw.has(raw) || itemSearchIcons[raw] || iconRequestRef.current.has(raw)) {
-        return;
-      }
-      iconRequestRef.current.add(raw);
-      void (async () => {
-        try {
-          const resolved = await resolveItemRaw(raw);
-          setItemSearchIcons((current) => ({ ...current, [raw]: resolved.icon_url ?? null }));
-        } catch {
-          setItemSearchIcons((current) => ({ ...current, [raw]: null }));
-        }
-      })();
-    });
-  }, [itemSearchSuggestions, itemSearchIcons, modIconByRaw]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const missing = visibleNeiRawItems.filter((raw) => !modIconByRaw.has(raw) && !itemPanelAtlas?.entries[raw] && !itemSearchIcons[raw] && !iconRequestRef.current.has(raw));
-    if (itemPanelAtlas === undefined) {
-      return;
-    }
-    missing.forEach((raw) => iconRequestRef.current.add(raw));
-
-    async function loadVisibleIcons() {
-      const queue = [...missing];
-      const workerCount = Math.min(12, queue.length);
-      await Promise.all(Array.from({ length: workerCount }, async () => {
-        while (!cancelled && queue.length > 0) {
-          const raw = queue.shift();
-          if (!raw) return;
-          try {
-            const resolved = await resolveItemRaw(raw);
-            if (!cancelled) {
-              setItemSearchIcons((current) => ({ ...current, [raw]: resolved.icon_url ?? null }));
-            }
-          } catch {
-            if (!cancelled) {
-              setItemSearchIcons((current) => ({ ...current, [raw]: null }));
-            }
-          }
-        }
-      }));
-    }
-
-    void loadVisibleIcons();
-    return () => {
-      cancelled = true;
-    };
-  }, [visibleNeiRawItems, itemSearchIcons, itemPanelAtlas, modIconByRaw]);
-
-  useEffect(() => {
-    if (itemSearchIconCacheKeyRef.current !== itemSearchIconCacheKey) {
-      return;
-    }
-    try {
-      window.localStorage.setItem(itemSearchIconCacheKey, JSON.stringify(itemSearchIcons));
-    } catch {
-      // ignore cache persistence errors
-    }
-  }, [itemSearchIcons, itemSearchIconCacheKey]);
-
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(itemSearchIconCacheKey);
-      if (!raw) {
-        setItemSearchIcons({});
-        itemSearchIconCacheKeyRef.current = itemSearchIconCacheKey;
-        return;
-      }
-      const parsed = JSON.parse(raw) as Record<string, string | null>;
-      setItemSearchIcons(parsed && typeof parsed === 'object' ? parsed : {});
-    } catch {
-      setItemSearchIcons({});
-    }
-    itemSearchIconCacheKeyRef.current = itemSearchIconCacheKey;
-    iconRequestRef.current.clear();
-  }, [itemSearchIconCacheKey]);
-
-  async function waitWhileTextureLoadingPaused() {
-    while (texturePauseRef.current && !textureCancelRef.current) {
-      await new Promise((resolve) => window.setTimeout(resolve, 120));
-    }
-  }
-
-  async function loadSelectedTextures() {
-    if (textureLoadState === 'running') {
-      return;
-    }
-    textureCancelRef.current = false;
-    texturePauseRef.current = false;
-    setTextureLoadState('running');
-    setIsTextureModsOpen(true);
-
-    const selectedMods = new Set(Object.entries(selectedTextureMods).filter(([, checked]) => checked).map(([modid]) => modid));
-    const selectedEntries = itemPanelTranslations.entries.filter((entry) => {
-      const [modid] = entry.key.split(':');
-      return Boolean(modid) && selectedMods.has(modid);
-    });
-    if (!selectedEntries.length) {
-      setTextureLoadStatus(t('textures.noModsSelected'));
-      setTextureLoadState('idle');
-      return;
-    }
-
-    const pending: Array<{ modid: string; raw: string }> = [];
-    const seen = new Set<string>();
-    selectedEntries.forEach((entry) => {
-      const [modid] = entry.key.split(':');
-      if (!modid) return;
-      const raw = buildItemRawValue(entry.key, entry.meta);
-      if (seen.has(raw)) return;
-      seen.add(raw);
-      if (Object.prototype.hasOwnProperty.call(itemSearchIcons, raw)) return;
-      pending.push({ modid, raw });
-    });
-
-    if (!pending.length) {
-      setTextureLoadStatus(t('textures.alreadyLoaded'));
-      setTextureLoadState('idle');
-      return;
-    }
-
-    for (let index = 0; index < pending.length; index += 1) {
-      if (textureCancelRef.current) {
-        setTextureLoadStatus(t('textures.cancelled'));
-        setTextureLoadState('idle');
-        return;
-      }
-      await waitWhileTextureLoadingPaused();
-      if (textureCancelRef.current) {
-        setTextureLoadStatus(t('textures.cancelled'));
-        setTextureLoadState('idle');
-        return;
-      }
-
-      const current = pending[index];
-      setTextureLoadStatus(`${t('textures.loadingMod')} ${current.modid} (${index + 1}/${pending.length})`);
-      try {
-        const resolved = await resolveItemRaw(current.raw);
-        setItemSearchIcons((icons) => ({ ...icons, [current.raw]: resolved.icon_url ?? null }));
-      } catch {
-        setItemSearchIcons((icons) => ({ ...icons, [current.raw]: null }));
-      }
-    }
-    setTextureLoadStatus(t('textures.finished'));
-    setTextureLoadState('idle');
-  }
-
-  function handlePauseTextureLoading() {
-    texturePauseRef.current = true;
-    setTextureLoadState('paused');
-    setTextureLoadStatus(t('textures.paused'));
-  }
-
-  function handleResumeTextureLoading() {
-    texturePauseRef.current = false;
-    setTextureLoadState('running');
-    setTextureLoadStatus(t('textures.resumed'));
-  }
-
-  function handleCancelTextureLoading() {
-    textureCancelRef.current = true;
-    texturePauseRef.current = false;
-  }
-
-  function toggleTextureModSelection(modid: string, checked: boolean) {
-    setSelectedTextureMods((current) => ({ ...current, [modid]: checked }));
-  }
-
-  function setAllTextureModSelections(checked: boolean) {
-    const next: Record<string, boolean> = {};
-    itemPanelModSummaries.forEach((summary) => {
-      next[summary.modid] = checked;
-    });
-    setSelectedTextureMods(next);
-  }
-
-  function applyItemSearchSuggestion(entry: ItemPanelEntry) {
-    const nextRaw = applyItemCaseAlias(itemPanelRaw(entry));
-    const parsed = parseRawForEditor(nextRaw);
-    setItemModDraft(parsed.modid);
-    setItemNameDraft(parsed.item);
-    setItemMetaDraft(String(parsed.meta));
-    setNbtRootDraft(parsed.nbtRoot);
-    setCollapsedNbtPaths({});
-    setCraftSourceDraft(nextRaw);
-    setCraftSourceMode('structured');
-    setItemSearchQuery(itemPanelRaw(entry));
-  }
-
-  function renderModalScaleControl(key: ModalScaleKey): JSX.Element {
-    const isOpen = activeScaleControl === key;
-    return (
-      <div className="modal-scale-wrap">
-        <button type="button" className="ghost-button modal-scale-button" aria-label={`modal-scale-${key}`} onClick={() => setActiveScaleControl((current) => current === key ? null : key)}>ÐœÐ°ÑÑˆÑ‚Ð°Ð±</button>
-        {isOpen ? (
-          <div className="modal-scale-popover">
-            <button type="button" className="ghost-button" aria-label={`modal-scale-${key}-down`} onClick={() => patchModalScale(key, modalScales[key] - 0.1)}>ÐœÐµÐ½ÑŒÑˆÐµ</button>
-            <input aria-label={`modal-scale-${key}-range`} type="range" min="0.8" max="1.5" step="0.1" value={modalScales[key]} onChange={(event) => patchModalScale(key, Number(event.target.value))} />
-            <button type="button" className="ghost-button" aria-label={`modal-scale-${key}-up`} onClick={() => patchModalScale(key, modalScales[key] + 0.1)}>Ð‘Ð¾Ð»ÑŒÑˆÐµ</button>
-            <span>{Math.round(modalScales[key] * 100)}%</span>
-          </div>
-        ) : null}
-      </div>
-    );
-  }
-
-  function getCellRaw(target: CraftEditorTarget): string {
-    if (target.kind === 'output') {
-      return outputRaw;
-    }
-    return matrix[target.row]?.[target.col] ?? '';
-  }
-
-  function applyItemCaseAlias(raw: string): string {
-    return applyItemCaseAliasesToRaw(raw, itemCaseAliases);
-  }
-
-  function setCellRaw(target: CraftEditorTarget, raw: string) {
-    const nextValue = applyItemCaseAlias(raw);
-    if (target.kind === 'output') {
-      const cachedIconUrl = getCachedItemIconUrl(nextValue) ?? getCachedItemIconUrl(raw);
-      setOutputRaw(nextValue);
-      setRecipe((current) => ({
-        ...current,
-        output: { ...current.output, raw: nextValue },
-        output_resolution: cachedIconUrl
-          ? { item_raw: nextValue, icon_url: cachedIconUrl, display_name: resolveCellTitle(nextValue), strategy: 'itempanel_cache' }
-          : current.output_resolution
-      }));
-      setSaveStatus(t('values.unsavedChanges'));
-      return;
-    }
-    setMatrixCell(target.row, target.col, nextValue);
-  }
-
-  function setGridSize(size: number) {
-    const nextSize = normalizeGridSize(Number(size));
-    const nextMatrix = resizeMatrix(matrix, nextSize);
-    const nextRecipeType = recipeTypeFromCraftMode(recipeCraftMode, nextSize);
-    const nextBindingMode = nextRecipeType === 'ct_shapeless' ? 'soft' : recipeBindingMode;
-    setMatrix(nextMatrix);
-    if (nextRecipeType === 'ct_shapeless') {
-      setStrictBinding(false);
-    }
-    setRecipe((current) => ({
-      ...current,
-      recipe_type: nextRecipeType,
-      binding_mode: nextBindingMode,
-      grid_w: nextSize,
-      grid_h: nextSize,
-      matrix: nextMatrix.map((row) => row.map((raw) => ({ raw })))
-    }));
-    setSaveStatus(t('values.unsavedChanges'));
-  }
-
-  function setRecipeCraftMode(mode: RecipeCraftMode) {
-    const currentSize = normalizeGridSize(matrix.length);
-    const nextSize = mode === 'shapeless' && currentSize === 9 ? 3 : currentSize;
-    const nextRecipeType = recipeTypeFromCraftMode(mode, nextSize);
-    const nextMatrix = nextSize === matrix.length ? matrix : resizeMatrix(matrix, nextSize);
-    const nextBindingMode = nextRecipeType === 'ct_shapeless' ? 'soft' : recipeBindingMode;
-    setMatrix(nextMatrix);
-    if (nextRecipeType === 'ct_shapeless') {
-      setStrictBinding(false);
-    }
-    setRecipe((current) => ({
-      ...current,
-      recipe_type: nextRecipeType,
-      binding_mode: nextBindingMode,
-      grid_w: nextSize,
-      grid_h: nextSize,
-      matrix: nextMatrix.map((row) => row.map((raw) => ({ raw })))
-    }));
-    setSaveStatus(t('values.unsavedChanges'));
-  }
-
-  function setRecipeBindingMode(nextBindingMode: RecipeBindingMode) {
-    setStrictBinding(nextBindingMode === 'strict');
-    setRecipe((current) => ({
-      ...current,
-      binding_mode: nextBindingMode
-    }));
-    setSaveStatus(t('values.unsavedChanges'));
-  }
-
-  function copyCurrentCraftBody() {
-    const template = saveCraftBodyTemplate({
-      schemaVersion: 1,
-      recipeType: recipe.recipe_type,
-      bindingMode: recipeBindingMode,
-      matrix: cloneMatrix(matrix),
-      copiedAt: Date.now()
-    });
-    setCraftBodyTemplate(template);
-    setStatus(`Ð¢ÐµÐ»Ð¾ ÐºÑ€Ð°Ñ„Ñ‚Ð° ÑÐºÐ¾Ð¿Ð¸Ñ€Ð¾Ð²Ð°Ð½Ð¾: ${template.matrix.length}x${maxGridWidth(template.matrix)}.`);
-  }
-
-  function pasteCraftBody() {
-    const template = craftBodyTemplate ?? loadCraftBodyTemplate();
-    if (!template) {
-      setStatus('Ð¡Ð½Ð°Ñ‡Ð°Ð»Ð° ÑÐºÐ¾Ð¿Ð¸Ñ€ÑƒÐ¹Ñ‚Ðµ Ñ‚ÐµÐ»Ð¾ ÐºÑ€Ð°Ñ„Ñ‚Ð°.');
-      return;
-    }
-    const size = normalizeGridSize(Math.max(template.matrix.length, maxGridWidth(template.matrix), 3));
-    const nextMatrix = resizeMatrix(template.matrix, size);
-    const nextRecipeType = template.recipeType === 'ct_shapeless' && size === 9 ? 'ct_shaped' : template.recipeType;
-    const nextBindingMode: RecipeBindingMode = nextRecipeType === 'ct_shapeless' ? 'soft' : template.bindingMode;
-    setCraftBodyTemplate(template);
-    setMatrix(nextMatrix);
-    setStrictBinding(nextBindingMode === 'strict');
-    setRecipe((current) => ({
-      ...current,
-      recipe_type: nextRecipeType,
-      binding_mode: nextBindingMode,
-      grid_w: size,
-      grid_h: size,
-      matrix: nextMatrix.map((row) => row.map((raw) => ({ raw })))
-    }));
-    setSaveStatus(t('values.unsavedChanges'));
-    setStatus(`Ð¢ÐµÐ»Ð¾ ÐºÑ€Ð°Ñ„Ñ‚Ð° Ð²ÑÑ‚Ð°Ð²Ð»ÐµÐ½Ð¾, output Ð¾ÑÑ‚Ð°Ð²Ð»ÐµÐ½: ${outputRaw}.`);
-  }
-
-  function handleRecipeItemDrop(target: CraftEditorTarget, raw: string) {
-    const normalized = normalizeRecipeIngredientRaw(raw);
-    if (!normalized) return;
-    setCellRaw(target, normalized);
-  }
-
-  function setMatrixCell(row: number, col: number, raw: string | null) {
-    const nextRaw = raw === null || raw === '' || raw === 'null' ? null : applyItemCaseAlias(raw);
-    setMatrix((current) => current.map((line, rowIndex) => line.map((cell, colIndex) => (
-      rowIndex === row && colIndex === col ? nextRaw : cell
-    ))));
-    setRecipe((current) => ({
-      ...current,
-      matrix: current.matrix.map((line, rowIndex) => line.map((cell, colIndex) => (
-        rowIndex === row && colIndex === col
-          ? { raw: nextRaw, resolution: cell.raw === nextRaw ? cell.resolution : null }
-          : cell
-      )))
-    }));
-    setSaveStatus(t('values.unsavedChanges'));
-  }
-
-  function handleCraftCellClick(row: number, col: number) {
-    const currentRaw = matrix[row]?.[col] ?? null;
-    if (heldItemRaw) {
-      setCellRaw({ kind: 'cell', row, col }, heldItemRaw);
-      return;
-    }
-    if (currentRaw) {
-      setHeldItemRaw(String(currentRaw));
-      setMatrixCell(row, col, null);
-    }
-  }
-
-  function handleCraftCellContextMenu(row: number, col: number, event?: MouseEvent) {
-    const currentRaw = matrix[row]?.[col] ?? null;
-    if (event?.ctrlKey && currentRaw) {
-      openCustomItemEditor(String(currentRaw), 'user', 'local', { kind: 'cell', row, col });
-      return;
-    }
-    setMatrixCell(row, col, null);
-  }
-
-  function handleCraftOutputClick() {
-    if (!heldItemRaw) {
-      return;
-    }
-    handleRecipeItemDrop({ kind: 'output' }, heldItemRaw);
-  }
-
-  function handleNeiItemPick(raw: string) {
-    const nextRaw = normalizeRecipeIngredientRaw(applyItemCaseAlias(raw));
-    setTouchItemInspection(null);
-    setHeldItemRaw((current) => (current === nextRaw ? null : nextRaw));
-  }
-
-  function openNeiItemActions(raw: string, x: number, y: number) {
-    setTouchItemInspection(null);
-    setNeiContextMenu({ raw, x, y });
-  }
-
-  function inspectNeiItem(raw: string, x: number, y: number, entry?: ItemPanelEntry | null) {
-    setNeiContextMenu(null);
-    updateHoveredItemRaw(raw);
-    setTouchItemInspection({ raw, x, y, entry });
-  }
-
-  function handleNeiItemTaskPrefill(raw: string) {
-    const nextRaw = applyItemCaseAlias(raw);
-    const title = resolveCellTitle(nextRaw) || resolveCellTitle(raw) || nextRaw;
-    setTaskPrefillItem({ raw: nextRaw, title, nonce: Date.now() });
-    setWorkspaceTab('tasks');
-    setNeiContextMenu(null);
-    setStatus(`ÐŸÑ€ÐµÐ´Ð¼ÐµÑ‚ Ð´Ð¾Ð±Ð°Ð²Ð»ÐµÐ½ Ð² Ð½Ð¾Ð²ÑƒÑŽ Ð·Ð°Ð´Ð°Ñ‡Ñƒ: ${title}`);
-  }
-
-  function createBlankRecipeForOutput(raw: string): RecipeView {
-    const nextRaw = applyItemCaseAlias(raw);
-    const iconUrl = getCachedItemIconUrl(nextRaw) ?? getCachedItemIconUrl(raw);
-    return {
-      ...defaultRecipe,
-      output: { raw: nextRaw },
-      output_resolution: iconUrl
-        ? { item_raw: nextRaw, icon_url: iconUrl, display_name: resolveCellTitle(nextRaw), strategy: 'itempanel_cache' }
-        : null,
-      matrix: defaultMatrix.map((row) => row.map((cell) => ({ raw: cell }))),
-      source: { kind: 'generated', path: null }
-    };
-  }
-
-  function openBlankRecipeForItem(raw: string) {
-    const nextRecipe = createBlankRecipeForOutput(raw);
-    applyRecipe(nextRecipe, '', { rememberCurrent: true });
-    setSimilarRecipes(null);
-    setHeldItemRaw(null);
-    setWorkspaceTab('editor');
-    setStatus(`Ð ÐµÑ†ÐµÐ¿Ñ‚ Ð´Ð»Ñ ${nextRecipe.output.raw} Ð½Ðµ Ð½Ð°Ð¹Ð´ÐµÐ½. ÐžÑ‚ÐºÑ€Ñ‹Ñ‚ Ð¿ÑƒÑÑ‚Ð¾Ð¹ ÐºÑ€Ð°Ñ„Ñ‚ Ñ ÑÑ‚Ð¸Ð¼ output.`);
-    setLastParseResult(nextRecipe.recipe_type);
-    setLastApiStatus(t('values.ok'));
-  }
-
-  function findUploadedDraftRecipeBlock(raw: string): UploadedDraftRecipeMatch | null {
-    for (const key of recipeLookupKeysForRaw(raw)) {
-      const match = uploadedDraftRecipeIndex.get(key);
-      if (match) return match;
-    }
-    return collectLoadedDraftRecipeMatches(raw, 'output')[0] ?? null;
-  }
-
-  function findUploadedDraftRecipeUses(raw: string): UploadedDraftRecipeMatch[] {
-    const matches: UploadedDraftRecipeMatch[] = [];
-    const seen = new Set<string>();
-    for (const key of recipeLookupKeysForRaw(raw)) {
-      const keyMatches = uploadedDraftIngredientIndex.get(key) ?? [];
-      keyMatches.forEach((match) => {
-        const matchKey = `${match.sourceId}:${match.block}`;
-        if (seen.has(matchKey)) return;
-        seen.add(matchKey);
-        matches.push(match);
-      });
-    }
-    collectLoadedDraftRecipeMatches(raw, 'ingredient').forEach((match) => {
-      const matchKey = `${match.sourceId}:${match.block}`;
-      if (seen.has(matchKey)) return;
-      seen.add(matchKey);
-      matches.push(match);
-    });
-    return matches;
-  }
-
-  function collectLoadedDraftRecipeMatches(raw: string, kind: 'output' | 'ingredient'): UploadedDraftRecipeMatch[] {
-    const activeKeys = new Set(recipeLookupKeysForRaw(raw));
-    const matches: UploadedDraftRecipeMatch[] = [];
-    const seen = new Set<string>();
-    const pushMatches = (
-      sourceId: string,
-      sourceName: string,
-      block: string,
-      candidateRaws: string[],
-      extras?: Pick<UploadedDraftRecipeMatch, 'createdByEmail' | 'templateId'>
-    ) => {
-      candidateRaws.forEach((candidateRaw) => {
-        const isMatch = recipeLookupKeysForRaw(candidateRaw).some((key) => activeKeys.has(key));
-        if (!isMatch) return;
-        const matchKey = `${sourceId}:${kind}:${block}:${candidateRaw}`;
-        if (seen.has(matchKey)) return;
-        seen.add(matchKey);
-        matches.push({ sourceId, sourceName, block, matchedRaw: candidateRaw, ...extras });
-      });
-    };
-
-    recipeDraftTemplates.forEach((template) => {
-      pushMatches(
-        template.id,
-        template.name,
-        template.sourceText,
-        kind === 'output'
-          ? collectRecipeOutputRaws(template.sourceText)
-          : collectRecipeIngredientRaws(template.sourceText),
-        { createdByEmail: template.createdByEmail, templateId: template.id }
-      );
-    });
-    uploadedDrafts.forEach((draft) => {
-      collectRecipeBlocks(draft.text).forEach((block) => {
-        pushMatches(
-          draft.id,
-          draft.name,
-          block,
-          kind === 'output'
-            ? collectRecipeOutputRaws(block)
-            : collectRecipeIngredientRaws(block)
-        );
-      });
-    });
-    return matches;
-  }
-
-  async function parseUploadedDraftRecipeMatches(raw: string, matches: UploadedDraftRecipeMatch[]): Promise<RecipeView[]> {
-    if (!matches.length) return [];
-    const startedAt = performance.now();
-    const parsedMatches = await Promise.all(matches.map(async (match) => {
-      try {
-        const result = await parseText(match.block);
-        if (!result.recipe) {
-          logHotkeyDebug('uploaded draft uses parse returned no recipe', { raw, draft: match.sourceName, matchedRaw: match.matchedRaw }, 'warning');
-          return null;
-        }
-        return {
-          ...result.recipe,
-          source: { ...result.recipe.source, path: match.sourceName }
-        };
-      } catch (error) {
-        const message = error instanceof Error ? error.message : 'Unknown error';
-        logHotkeyDebug('uploaded draft uses parse failed', { raw, draft: match.sourceName, matchedRaw: match.matchedRaw, error: message }, 'error');
-        return null;
-      }
-    }));
-    const recipes = parsedMatches.filter((recipe): recipe is RecipeView => Boolean(recipe));
-    logHotkeyDebug('uploaded draft uses parsed', { raw, candidates: matches.length, matches: recipes.length, durationMs: elapsedMs(startedAt) }, recipes.length ? 'success' : 'warning');
-    return recipes;
-  }
-
-  async function openRecipeFromUploadedDraft(raw: string, knownMatch?: UploadedDraftRecipeMatch): Promise<boolean> {
-    const match = knownMatch ?? findUploadedDraftRecipeBlock(raw);
-    if (!match) {
-      logHotkeyDebug('uploaded draft lookup response', { raw, matches: 0 }, 'warning');
-      return false;
-    }
-    logHotkeyDebug('uploaded draft match found', { raw, draft: match.sourceName, matchedRaw: match.matchedRaw }, 'success');
-    setSelectedDraftId(match.sourceId);
-    const parseStartedAt = performance.now();
-    const result = await parseText(match.block);
-    logHotkeyDebug('uploaded draft parse completed', { raw, draft: match.sourceName, durationMs: elapsedMs(parseStartedAt) }, 'success');
-    if (!result.recipe) {
-      logHotkeyDebug('uploaded draft parse returned no recipe', { raw, draft: match.sourceName }, 'warning');
-      return false;
-    }
-    const recipeFromDraft: RecipeView = {
-      ...result.recipe,
-      source: { ...result.recipe.source, path: match.sourceName }
-    };
-    applyRecipe(recipeFromDraft, match.block, { rememberCurrent: true });
-    setSimilarRecipes(null);
-    setHeldItemRaw(null);
-    setWorkspaceTab('editor');
-    setStatus(`ÐžÑ‚ÐºÑ€Ñ‹Ñ‚ Ð»Ð¾ÐºÐ°Ð»ÑŒÐ½Ñ‹Ð¹ Ñ‡ÐµÑ€Ð½Ð¾Ð²Ð¸Ðº ${recipeFromDraft.output.raw} Ð¸Ð· ${match.sourceName}.`);
-    setLastParseResult(recipeFromDraft.recipe_type);
-    setLastApiStatus(t('values.ok'));
-    logHotkeyDebug('uploaded draft recipe applied', { raw, outputRaw: recipeFromDraft.output.raw, draft: match.sourceName }, 'success');
-    return true;
-  }
-
-  function inspectActiveItemRaw(): ActiveItemInspection {
-    const hoveredRef = hoveredItemRawRef.current?.trim() || null;
-    const hoveredStateValue = hoveredItemRaw?.trim() || null;
-    const point = cursorPointRef.current;
-    const target = typeof document.elementFromPoint === 'function'
-      ? document.elementFromPoint(point.x, point.y)
-      : null;
-    const itemElement = target?.closest<HTMLElement>('[data-item-raw]') ?? null;
-    const domRaw = itemElement?.dataset.itemRaw?.trim() || null;
-    const heldRaw = heldItemRaw?.trim() || null;
-    const raw = hoveredRef || hoveredStateValue || domRaw || heldRaw || null;
-    const source = hoveredRef
-      ? 'hover-ref'
-      : hoveredStateValue
-        ? 'hover-state'
-        : domRaw
-          ? 'dom'
-          : heldRaw
-            ? 'held'
-            : 'none';
-    return {
-      raw,
-      source,
-      hoveredRef,
-      hoveredState: hoveredStateValue,
-      domRaw,
-      heldRaw,
-      pointElement: describeElement(target),
-      itemElement: describeElement(itemElement),
-      cursor: `${Math.round(point.x)},${Math.round(point.y)}`
-    };
-  }
-
-  async function openRecipeForItem(raw: string) {
-    const normalizedRaw = raw.trim();
-    if (!normalizedRaw) {
-      logHotkeyDebug('recipe lookup stopped: empty raw', { raw }, 'warning');
-      return;
-    }
-    logHotkeyDebug('recipe lookup started', { raw: normalizedRaw });
-    setStatus(`Ð˜Ñ‰Ñƒ Ñ€ÐµÑ†ÐµÐ¿Ñ‚ Ð´Ð»Ñ ${normalizedRaw}...`);
-    setLastApiStatus(t('values.pending'));
-    try {
-      const lookupKeys = recipeLookupKeysForRaw(normalizedRaw);
-      const draftMatch = findUploadedDraftRecipeBlock(normalizedRaw);
-      const hasKnownBackendMatch = lookupKeys.some((lookupRaw) => recipeAvailability[lookupRaw] === true);
-      if (draftMatch && !hasKnownBackendMatch) {
-        logHotkeyDebug('uploaded draft cache hit', { raw: normalizedRaw, draft: draftMatch.sourceName, matchedRaw: draftMatch.matchedRaw }, 'success');
-        if (await openRecipeFromUploadedDraft(normalizedRaw, draftMatch)) {
-          return;
-        }
-      }
-
-      const lookupResults = await Promise.all(lookupKeys.map(async (lookupRaw) => {
-        const searchStartedAt = performance.now();
-        const result = await searchRecipesByOutput(lookupRaw);
-        logHotkeyDebug('recipe lookup response', { raw: lookupRaw, requestedRaw: normalizedRaw, matches: result.matches.length, durationMs: elapsedMs(searchStartedAt) }, result.matches.length ? 'success' : 'warning');
-        return { lookupRaw, result };
-      }));
-      const backendMatches = mergeRecipeMatches(...lookupResults.map(({ result }) => result.matches));
-      const match = backendMatches[0];
-      if (!match) {
-        logHotkeyDebug('backend lookup empty, checking uploaded drafts', { raw: normalizedRaw, keys: lookupKeys.join(', ') }, 'warning');
-        if (await openRecipeFromUploadedDraft(normalizedRaw, draftMatch ?? undefined)) {
-          return;
-        }
-        openBlankRecipeForItem(normalizedRaw);
-        return;
-        setSimilarRecipes(null);
-        setStatus(`Ð ÐµÑ†ÐµÐ¿Ñ‚ Ð´Ð»Ñ ${normalizedRaw} Ð½Ðµ Ð½Ð°Ð¹Ð´ÐµÐ½ Ð² Recipes Ð¸ Ð»Ð¾ÐºÐ°Ð»ÑŒÐ½Ñ‹Ñ… Ñ‡ÐµÑ€Ð½Ð¾Ð²Ð¸ÐºÐ°Ñ….`);
-        setLastApiStatus(t('values.ok'));
-        return;
-      }
-      setSimilarRecipes(backendMatches.length > 1 ? { raw: normalizedRaw, matches: backendMatches, index: 0 } : null);
-      applyRecipe(match, undefined, { rememberCurrent: true });
-      logHotkeyDebug('recipe applied', { requestedRaw: normalizedRaw, outputRaw: match.output.raw, recipeUid: match.recipe_uid, sourcePath: match.source.path ?? 'Recipes', matches: backendMatches.length }, 'success');
-      setHeldItemRaw(null);
-      setWorkspaceTab('editor');
-      setStatus(backendMatches.length > 1
-        ? `ÐžÑ‚ÐºÑ€Ñ‹Ñ‚ Ñ€ÐµÑ†ÐµÐ¿Ñ‚ 1/${backendMatches.length}: ${match.output.raw} Ð¸Ð· ${match.source.path ?? 'Recipes'}.`
-        : `ÐžÑ‚ÐºÑ€Ñ‹Ñ‚ Ñ€ÐµÑ†ÐµÐ¿Ñ‚ ${match.output.raw} Ð¸Ð· ${match.source.path ?? 'Recipes'}.`);
-      setLastParseResult(match.recipe_type);
-      setLastApiStatus(t('values.ok'));
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      logHotkeyDebug('recipe lookup failed', { raw: normalizedRaw, error: message }, 'error');
-      setStatus(`ÐÐµ ÑƒÐ´Ð°Ð»Ð¾ÑÑŒ Ð¾Ñ‚ÐºÑ€Ñ‹Ñ‚ÑŒ Ñ€ÐµÑ†ÐµÐ¿Ñ‚ Ð´Ð»Ñ ${normalizedRaw}: ${message}`);
-      setLastApiStatus(t('values.error'));
-    }
-  }
-
-  async function openRecipeUsesForItem(raw: string) {
-    const normalizedRaw = raw.trim();
-    if (!normalizedRaw) {
-      logHotkeyDebug('uses lookup stopped: empty raw', { raw }, 'warning');
-      return;
-    }
-    logHotkeyDebug('uses lookup started', { raw: normalizedRaw });
-    setRecipeUsesModal({ raw: normalizedRaw, matches: [], page: 0, status: 'loading' });
-    setStatus(`Ð˜Ñ‰Ñƒ, Ð³Ð´Ðµ Ð¸ÑÐ¿Ð¾Ð»ÑŒÐ·ÑƒÐµÑ‚ÑÑ ${normalizedRaw}...`);
-    setLastApiStatus(t('values.pending'));
-    try {
-      const localUseMatches = findUploadedDraftRecipeUses(normalizedRaw);
-      logHotkeyDebug('uploaded draft uses candidates', { raw: normalizedRaw, matches: localUseMatches.length }, localUseMatches.length ? 'success' : 'warning');
-      const backendStartedAt = performance.now();
-      const backendLookup = searchRecipesUsingItem(normalizedRaw);
-      const localRecipes = await parseUploadedDraftRecipeMatches(normalizedRaw, localUseMatches);
-      if (localRecipes.length) {
-        setRecipeUsesModal((current) => (
-          current?.raw === normalizedRaw
-            ? { raw: normalizedRaw, matches: localRecipes, page: 0, status: 'ready' }
-            : current
-        ));
-      }
-      const result = await backendLookup;
-      logHotkeyDebug('uses lookup response', { raw: normalizedRaw, matches: result.matches.length, durationMs: elapsedMs(backendStartedAt) }, result.matches.length ? 'success' : 'warning');
-      const matches = mergeRecipeMatches(result.matches, localRecipes);
-      setRecipeUsesModal((current) => (
-        current?.raw === normalizedRaw
-          ? { raw: normalizedRaw, matches, page: 0, status: 'ready' }
-          : current
-      ));
-      setStatus(matches.length
-        ? `ÐÐ°Ð¹Ð´ÐµÐ½Ð¾ Ð¿Ñ€Ð¸Ð¼ÐµÐ½ÐµÐ½Ð¸Ð¹ Ð´Ð»Ñ ${normalizedRaw}: ${matches.length}.`
-        : `${normalizedRaw} Ð½Ðµ Ð½Ð°Ð¹Ð´ÐµÐ½ Ð² Ð¸Ð½Ð³Ñ€ÐµÐ´Ð¸ÐµÐ½Ñ‚Ð°Ñ… Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ð¾Ð².`);
-      setLastApiStatus(t('values.ok'));
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      logHotkeyDebug('uses lookup failed', { raw: normalizedRaw, error: message }, 'error');
-      setRecipeUsesModal((current) => (
-        current?.raw === normalizedRaw
-          ? { raw: normalizedRaw, matches: [], page: 0, status: 'error', error: message }
-          : current
-      ));
-      setStatus(`ÐÐµ ÑƒÐ´Ð°Ð»Ð¾ÑÑŒ Ð½Ð°Ð¹Ñ‚Ð¸ Ð¿Ñ€Ð¸Ð¼ÐµÐ½ÐµÐ½Ð¸Ñ Ð´Ð»Ñ ${normalizedRaw}: ${message}`);
-      setLastApiStatus(t('values.error'));
-    }
-  }
-
-  function openNeiContextRecipe(raw: string) {
-    setNeiContextMenu(null);
-    setTouchItemInspection(null);
-    void openRecipeForItem(raw);
-  }
-
-  function openNeiContextUses(raw: string) {
-    setNeiContextMenu(null);
-    setTouchItemInspection(null);
-    void openRecipeUsesForItem(raw);
-  }
-
-  function openRecipeFromUses(recipeToOpen: RecipeView) {
-    applyRecipe(recipeToOpen, undefined, { rememberCurrent: true });
-    setSimilarRecipes(null);
-    setHeldItemRaw(null);
-    setWorkspaceTab('editor');
-    setRecipeUsesModal(null);
-    setStatus(`ÐžÑ‚ÐºÑ€Ñ‹Ñ‚ Ñ€ÐµÑ†ÐµÐ¿Ñ‚ ${recipeToOpen.output.raw} Ð¸Ð· ${recipeToOpen.source.path ?? 'Recipes'}.`);
-    setLastParseResult(recipeToOpen.recipe_type);
-  }
-
-  function changeRecipeUsesPage(direction: -1 | 1) {
-    setRecipeUsesModal((current) => {
-      if (!current) return current;
-      const pageCount = Math.max(1, current.matches.length);
-      return { ...current, page: clamp(current.page + direction, 0, pageCount - 1) };
-    });
-  }
-
-  function changeSimilarRecipe(direction: -1 | 1) {
-    if (!similarRecipes) return;
-    const nextIndex = clamp(similarRecipes.index + direction, 0, similarRecipes.matches.length - 1);
-    if (nextIndex === similarRecipes.index) return;
-    const nextRecipe = similarRecipes.matches[nextIndex];
-    setSimilarRecipes({ ...similarRecipes, index: nextIndex });
-    applyRecipe(nextRecipe);
-    setHeldItemRaw(null);
-    setWorkspaceTab('editor');
-    setStatus(`ÐžÑ‚ÐºÑ€Ñ‹Ñ‚ Ð¿Ð¾Ñ…Ð¾Ð¶Ð¸Ð¹ Ñ€ÐµÑ†ÐµÐ¿Ñ‚ ${nextIndex + 1}/${similarRecipes.matches.length}: ${nextRecipe.output.raw} Ð¸Ð· ${nextRecipe.source.path ?? 'Recipes'}.`);
-    setLastParseResult(nextRecipe.recipe_type);
-    setLastApiStatus(t('values.ok'));
-  }
-
-  function restoreRecipeFromHistory(direction: -1 | 1) {
-    if (direction === -1) {
-      const previous = recipeBackHistory[recipeBackHistory.length - 1];
-      if (!previous) return;
-      setRecipeBackHistory((current) => current.slice(0, -1));
-      setRecipeForwardHistory((current) => [createRecipeHistoryEntry(), ...current].slice(0, 40));
-      applyRecipe(previous.recipe, previous.input);
-      setSimilarRecipes(null);
-      setWorkspaceTab('editor');
-      setStatus(`ÐžÑ‚ÐºÑ€Ñ‹Ñ‚ Ð¿Ñ€ÐµÐ´Ñ‹Ð´ÑƒÑ‰Ð¸Ð¹ Ñ€ÐµÑ†ÐµÐ¿Ñ‚ ${previous.recipe.output.raw}.`);
-      setLastParseResult(previous.recipe.recipe_type);
-      return;
-    }
-    const next = recipeForwardHistory[0];
-    if (!next) return;
-    setRecipeForwardHistory((current) => current.slice(1));
-    setRecipeBackHistory((current) => [...current, createRecipeHistoryEntry()].slice(-40));
-    applyRecipe(next.recipe, next.input);
-    setSimilarRecipes(null);
-    setWorkspaceTab('editor');
-    setStatus(`ÐžÑ‚ÐºÑ€Ñ‹Ñ‚ ÑÐ»ÐµÐ´ÑƒÑŽÑ‰Ð¸Ð¹ Ñ€ÐµÑ†ÐµÐ¿Ñ‚ ${next.recipe.output.raw}.`);
-    setLastParseResult(next.recipe.recipe_type);
-  }
-
-  function handleHeldItemOutsideMouseDown(event: MouseEvent<HTMLElement>) {
-    if (neiContextMenu) {
-      const target = event.target instanceof Element ? event.target : null;
-      if (!target?.closest('.nei-context-menu')) {
-        setNeiContextMenu(null);
-      }
-    }
-    if (touchItemInspection) {
-      const target = event.target instanceof Element ? event.target : null;
-      if (!target?.closest('.mobile-item-inspection')) {
-        setTouchItemInspection(null);
-      }
-    }
-    if (draftTemplateContextMenu) {
-      const target = event.target instanceof Element ? event.target : null;
-      if (!target?.closest('.draft-template-context-menu')) {
-        setDraftTemplateContextMenu(null);
-      }
-    }
-    if (cloudContextMenu) {
-      const target = event.target instanceof Element ? event.target : null;
-      if (!target?.closest('.cloud-file-context-menu')) {
-        setCloudContextMenu(null);
-      }
-    }
-    if (!heldItemRaw || event.button !== 0) {
-      return;
-    }
-    const target = event.target instanceof Element ? event.target : null;
-    if (!target) {
-      return;
-    }
-    if (target.closest('.grid-cell, .nei-item, .draft-item-button, .craft-output-slot, .held-item-cursor')) {
-      return;
-    }
-    setHeldItemRaw(null);
-  }
-
-  function handleHeldItemContextMenu(event: MouseEvent<HTMLElement>) {
-    if (!heldItemRaw) {
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-    logAppDebug('ui', 'held item cleared by right click', { raw: heldItemRaw }, 'info');
-    setHeldItemRaw(null);
-  }
-
-  function getContextMenuStyle(x: number, y: number, options?: { width?: number; height?: number }): CSSProperties {
-    const width = options?.width ?? 230;
-    const height = options?.height ?? 178;
-    const padding = 8;
-    const viewportWidth = typeof window === 'undefined' ? width + padding * 2 : window.innerWidth;
-    const viewportHeight = typeof window === 'undefined' ? height + padding * 2 : window.innerHeight;
-    return {
-      left: clamp(x, padding, Math.max(padding, viewportWidth - width - padding)),
-      top: clamp(y, padding, Math.max(padding, viewportHeight - height - padding))
-    };
-  }
-
-  function changeNeiPage(direction: -1 | 1) {
-    setNeiPage((current) => clamp(current + direction, 0, neiPageCount - 1));
-  }
-
-  function changeDraftItemPage(direction: -1 | 1) {
-    setDraftItemPage((current) => clamp(current + direction, 0, draftItemPageCount - 1));
-  }
-
-  function isParseableInput(value: string) {
-    const trimmed = value.trim();
-    return trimmed.includes('.addShaped') || trimmed.includes('.addShapeless') || (trimmed.startsWith('<') && trimmed.endsWith('>'));
-  }
-
-  function handleInputChange(event: ChangeEvent<HTMLTextAreaElement>) {
-    setInput(event.target.value);
-  }
-
-  function handleInputPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
-    const pasted = event.clipboardData.getData('text');
-    setInput(pasted);
-    event.preventDefault();
-  }
-
-  async function handleParse(value: string, options?: { syncInput?: boolean }) {
-    const syncInput = options?.syncInput ?? true;
-    const normalizedValue = value.trim();
-    if (syncInput) {
-      setInput(value);
-    }
-    lastRequestedParseRef.current = normalizedValue;
-    setStatus(t('status.parsing'));
-    setLastApiStatus(t('values.pending'));
-    try {
-      const result = await parseText(value);
-      setBackendAvailable(true);
-      setLastApiStatus(t('values.ok'));
-      if (result.recipe) {
-        applyRecipe(result.recipe, value);
-        setSimilarRecipes(null);
-        setStatus(t('status.loaded'));
-        setLastParseResult(result.recipe.recipe_type);
-        return;
-      }
-      if (result.item) {
-        setStatus(`Item id: ${result.item.raw}`);
-        setLastParseResult(result.item.raw);
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'ÐÐµÐ¸Ð·Ð²ÐµÑÑ‚Ð½Ð°Ñ Ð¾ÑˆÐ¸Ð±ÐºÐ°';
-      if (message.includes('Backend unavailable')) {
-        setBackendAvailable(false);
-        setStatus(message);
-      } else {
-        setStatus(`${t('status.parseError')}: ${message}`);
-      }
-      setLastApiStatus(t('values.error'));
-      setLastParseResult(message);
-    }
-  }
-
-  function removeTemplateOptions(): RemoveTemplateOption[] {
-    return [...BUILTIN_REMOVE_TEMPLATES, ...customRemoveTemplates];
-  }
-
-  function removeTemplateKeyForRaw(raw: string): string {
-    const parsed = parseItemRaw(raw);
-    return parsed?.key ?? raw.trim().toLowerCase();
-  }
-
-  function activeRemoveTemplateId(): string {
-    return removeTemplateSelection[removeTemplateKeyForRaw(outputRaw)] ?? 'none';
-  }
-
-  function activeRemoveTemplate(): string | null {
-    const id = activeRemoveTemplateId();
-    if (id === 'none') return null;
-    return removeTemplateOptions().find((option) => option.id === id)?.template ?? BUILTIN_REMOVE_TEMPLATES[0].template;
-  }
-
-  function setActiveRemoveTemplateId(templateId: string) {
-    const key = removeTemplateKeyForRaw(outputRaw);
-    setRemoveTemplateSelection((current) => ({ ...current, [key]: templateId }));
-    setRecipe((current) => ({ ...current, remove_template: templateId === 'none' ? null : removeTemplateOptions().find((option) => option.id === templateId)?.template ?? BUILTIN_REMOVE_TEMPLATES[0].template }));
-    setSaveStatus(t('values.unsavedChanges'));
-  }
-
-  function addCustomRemoveTemplate() {
-    const template = removeTemplateDraft.trim();
-    if (!template.startsWith('recipes.remove')) {
-      setStatus('Ð¨Ð°Ð±Ð»Ð¾Ð½ ÑƒÐ´Ð°Ð»ÐµÐ½Ð¸Ñ Ð´Ð¾Ð»Ð¶ÐµÐ½ Ð½Ð°Ñ‡Ð¸Ð½Ð°Ñ‚ÑŒÑÑ Ñ recipes.remove.');
-      return;
-    }
-    const id = `custom-${stableHash(template)}-${Date.now().toString(36)}`;
-    const label = template.length > 42 ? `${template.slice(0, 39)}...` : template;
-    setCustomRemoveTemplates((current) => [{ id, label, template, builtin: false }, ...current].slice(0, 40));
-    setActiveRemoveTemplateId(id);
-    setRemoveTemplateDraft('recipes.remove({output_wildcard});');
-  }
-
-  function buildRecipeSource() {
-    return serializeEditorRecipe(recipe, matrix, outputRaw, recipeBindingMode, activeRemoveTemplate());
-  }
-
-  function getValidOutputRaw(): string | null {
-    const normalized = normalizeRecipeIngredientRaw(outputRaw);
-    return normalized && parseItemRaw(normalized) ? normalized : null;
-  }
-
-  function requireOutputForSave(): string | null {
-    const validOutput = getValidOutputRaw();
-    if (validOutput) return validOutput;
-    setStatus('ÐÐµÐ»ÑŒÐ·Ñ ÑÐ¾Ñ…Ñ€Ð°Ð½Ð¸Ñ‚ÑŒ: Ñƒ ÐºÑ€Ð°Ñ„Ñ‚Ð° Ð½ÐµÑ‚ ÐºÐ¾Ñ€Ñ€ÐµÐºÑ‚Ð½Ð¾Ð³Ð¾ Ñ€ÐµÐ·ÑƒÐ»ÑŒÑ‚Ð°Ñ‚Ð° <mod:item>.');
-    setSaveStatus(t('values.error'));
-    return null;
-  }
-
-  function downloadTextFile(filename: string, text: string) {
-    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-  }
-
-  function currentRecipeFilename(): string {
-    const sourceName = recipe.source.path?.split(/[\\/]/).pop();
-    if (sourceName) return sourceName.toLowerCase().endsWith('.zs') ? sourceName : `${sourceName}.zs`;
-    const rawName = outputRaw.replace(/[<>:"/\\|?*\s]+/g, '_').replace(/^_+|_+$/g, '');
-    return `${rawName || 'recipe'}.zs`;
-  }
-
-  function downloadCurrentRecipe() {
-    if (!requireOutputForSave()) return;
-    setIsLocalSaveModalOpen(true);
-  }
-
-  function findRecipeBlockInDraft(draft: UploadedDraft): RecipeBlockMatch | null {
-    const activeKeys = new Set(recipeLookupKeysForRaw(outputRaw));
-    return collectRecipeBlockMatches(draft.text).find((match) => collectRecipeOutputRaws(match.block).some((raw) => recipeLookupKeysForRaw(raw).some((key) => activeKeys.has(key)))) ?? null;
-  }
-
-  function updateUploadedDraftText(draftId: string, nextText: string) {
-    setUploadedDrafts((current) => current.map((draft) => draft.id === draftId
-      ? { ...draft, text: nextText.slice(0, LOCAL_DRAFT_MAX_UPLOADED_TEXT), size: nextText.length, lastModified: Date.now() }
-      : draft));
-  }
-
-  function executeLocalSave(mode: LocalSaveMode) {
-    if (!requireOutputForSave()) return;
-    const source = buildRecipeSource();
-    if (mode === 'download') {
-      downloadTextFile(currentRecipeFilename(), source);
-      setStatus('Ð ÐµÑ†ÐµÐ¿Ñ‚ ÑÐºÐ°Ñ‡Ð°Ð½.');
-      setIsLocalSaveModalOpen(false);
-      return;
-    }
-    const draft = getActiveUploadedDraft();
-    if (!draft) {
-      setStatus('ÐÐµÑ‚ Ð·Ð°Ð³Ñ€ÑƒÐ¶ÐµÐ½Ð½Ð¾Ð³Ð¾ Ð»Ð¾ÐºÐ°Ð»ÑŒÐ½Ð¾Ð³Ð¾ .zs Ñ„Ð°Ð¹Ð»Ð°.');
-      return;
-    }
-    if (mode === 'append-uploaded') {
-      const separator = draft.text.trim() ? (draft.text.endsWith('\n') ? '\n' : '\n\n') : '';
-      const nextText = `${draft.text}${separator}${source}`;
-      updateUploadedDraftText(draft.id, nextText);
-      setInput(source);
-      setStatus(`Ð ÐµÑ†ÐµÐ¿Ñ‚ Ð´Ð¾Ð±Ð°Ð²Ð»ÐµÐ½ Ð² ${draft.name}.`);
-      setIsLocalSaveModalOpen(false);
-      return;
-    }
-    const match = findRecipeBlockInDraft(draft);
-    if (!match) {
-      setStatus(`Ð’ ${draft.name} Ð½Ðµ Ð½Ð°Ð¹Ð´ÐµÐ½ Ð±Ð»Ð¾Ðº Ð´Ð»Ñ ${outputRaw}.`);
-      return;
-    }
-    const nextText = `${draft.text.slice(0, match.start)}${source.trim()}${draft.text.slice(match.end)}`;
-    updateUploadedDraftText(draft.id, nextText);
-    setInput(source);
-    setStatus(`Ð ÐµÑ†ÐµÐ¿Ñ‚ Ð·Ð°Ð¼ÐµÐ½ÐµÐ½ Ð² ${draft.name}.`);
-    setIsLocalSaveModalOpen(false);
-  }
-
-  function openCloudSaveModal() {
-    if (!requireOutputForSave()) return;
-    setCloudSaveNameDraft(buildDefaultCloudRecipeFilename(recipe.source.path, outputRaw));
-    setCloudSaveError('');
-    setIsCloudSaveModalOpen(true);
-  }
-
-  function setUploadedDraftSelection(draftId: string, selected: boolean) {
-    setSelectedUploadedDraftIds((current) => {
-      if (selected) {
-        return { ...current, [draftId]: true };
-      }
-      if (!current[draftId]) return current;
-      const next = { ...current };
-      delete next[draftId];
-      return next;
-    });
-  }
-
-  function setAllUploadedDraftsSelected(selected: boolean) {
-    if (!selected) {
-      setSelectedUploadedDraftIds({});
-      return;
-    }
-    setSelectedUploadedDraftIds(Object.fromEntries(uploadedDrafts.map((draft) => [draft.id, true])));
-  }
-
-  function downloadUploadedDrafts(drafts: UploadedDraft[]) {
-    if (!drafts.length) return;
-    drafts.forEach((draft) => downloadTextFile(draft.name, draft.text));
-    setStatus(`Ð¡ÐºÐ°Ñ‡Ð°Ð½Ð¾ Ñ„Ð°Ð¹Ð»Ð¾Ð²: ${drafts.length}`);
-  }
-
-  function chooseCloudUploadConflict(filename: string): Promise<CloudUploadConflictMode> {
-    return new Promise((resolve) => {
-      setCloudUploadConflict({ filename, resolve });
-    });
-  }
-
-  function resolveCloudUploadConflict(mode: CloudUploadConflictMode) {
-    const resolver = cloudUploadConflict?.resolve;
-    setCloudUploadConflict(null);
-    resolver?.(mode);
-  }
-
-  function getActiveUploadedDraft(): UploadedDraft | null {
-    return uploadedDrafts.find((draft) => draft.id === selectedDraftId) ?? uploadedDrafts[0] ?? null;
-  }
-
-  function getDraftsForFileAction(): UploadedDraft[] {
-    const selected = uploadedDrafts.filter((draft) => selectedUploadedDraftIds[draft.id]);
-    if (selected.length) return selected;
-    const active = getActiveUploadedDraft();
-    return active ? [active] : [];
-  }
-
-  function downloadActiveUploadedDraft() {
-    const draft = getActiveUploadedDraft();
-    if (!draft) return;
-    downloadUploadedDrafts([draft]);
-  }
-
-  async function uploadDraftsToCloud(drafts: UploadedDraft[]) {
-    if (!drafts.length || !canManageCloudFiles) return;
-    let uploadedCount = 0;
-    let cancelledCount = 0;
-    setStatus(`Ð’Ñ‹Ð³Ñ€ÑƒÐ¶Ð°ÑŽ Ñ„Ð°Ð¹Ð»Ñ‹ Ð² Ð¾Ð±Ð»Ð°ÐºÐ¾: ${drafts.length}`);
-    for (const draft of drafts) {
-      try {
-        const payload = await uploadZsCloudFile(draft.name, draft.text, 'fail');
-        setCloudFiles(payload.files);
-        uploadedCount += 1;
-      } catch (error) {
-        if (!(error instanceof ApiConflictError)) {
-          setStatus(error instanceof Error ? error.message : String(error));
-          return;
-        }
-        const mode = await chooseCloudUploadConflict(draft.name);
-        if (mode === 'cancel') {
-          cancelledCount += 1;
-          continue;
-        }
-        try {
-          const payload = await uploadZsCloudFile(draft.name, draft.text, mode);
-          setCloudFiles(payload.files);
-          uploadedCount += 1;
-        } catch (retryError) {
-          setStatus(retryError instanceof Error ? retryError.message : String(retryError));
-          return;
-        }
-      }
-    }
-    setStatus(`Ð’ Ð¾Ð±Ð»Ð°ÐºÐ¾ Ð²Ñ‹Ð³Ñ€ÑƒÐ¶ÐµÐ½Ð¾: ${uploadedCount}${cancelledCount ? `. ÐžÑ‚Ð¼ÐµÐ½ÐµÐ½Ð¾: ${cancelledCount}` : ''}`);
-    if (canManageCloudFiles) {
-      void refreshCloudFiles();
-    }
-  }
-
-  function deleteUploadedDrafts(drafts: UploadedDraft[]) {
-    if (!drafts.length) return;
-    const draftIds = new Set(drafts.map((draft) => draft.id));
-    setUploadedDrafts((current) => current.filter((draft) => !draftIds.has(draft.id)));
-    setSelectedUploadedDraftIds((current) => {
-      const next = { ...current };
-      draftIds.forEach((draftId) => delete next[draftId]);
-      return next;
-    });
-    setSelectedDraftId((current) => current && draftIds.has(current) ? null : current);
-    setStatus(`Ð£Ð´Ð°Ð»ÐµÐ½Ð¾ Ñ„Ð°Ð¹Ð»Ð¾Ð²: ${drafts.length}`);
-  }
-
-  async function importRecipeFiles(files: FileList | File[]) {
-    const fileArray = Array.from(files).filter((file) => file.name.toLowerCase().endsWith('.zs') || file.type.startsWith('text/') || !file.type);
-    if (!fileArray.length) {
-      setStatus('Ð’Ñ‹Ð±ÐµÑ€Ð¸Ñ‚Ðµ .zs Ð¸Ð»Ð¸ Ñ‚ÐµÐºÑÑ‚Ð¾Ð²Ñ‹Ðµ Ñ„Ð°Ð¹Ð»Ñ‹ Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ð¾Ð².');
-      return;
-    }
-    const drafts: UploadedDraft[] = [];
-    for (const file of fileArray) {
-      const text = await file.text();
-      drafts.push({
-        id: `${file.name}:${file.lastModified}:${file.size}`,
-        name: file.name,
-        size: file.size,
-        text,
-        lastModified: file.lastModified
-      });
-    }
-    setUploadedDrafts((current) => {
-      const nextById = new Map(current.map((draft) => [draft.id, draft]));
-      drafts.forEach((draft) => nextById.set(draft.id, draft));
-      return Array.from(nextById.values());
-    });
-    setSelectedDraftId(drafts[0].id);
-    await handleParse(drafts[0].text);
-    setStatus(`Ð—Ð°Ð³Ñ€ÑƒÐ¶ÐµÐ½Ð¾ Ñ„Ð°Ð¹Ð»Ð¾Ð²: ${drafts.length}`);
-  }
-
-  useEffect(() => {
-    const trimmed = input.trim();
-    if (!trimmed) {
-      lastRequestedParseRef.current = '';
-      if (autoParseTimerRef.current !== null) {
-        window.clearTimeout(autoParseTimerRef.current);
-        autoParseTimerRef.current = null;
-      }
-      return;
-    }
-    if (!isParseableInput(trimmed) || trimmed === lastRequestedParseRef.current) {
-      return;
-    }
-    if (autoParseTimerRef.current !== null) {
-      window.clearTimeout(autoParseTimerRef.current);
-    }
-    autoParseTimerRef.current = window.setTimeout(() => {
-      void handleParse(trimmed, { syncInput: false });
-    }, 250);
-    return () => {
-      if (autoParseTimerRef.current !== null) {
-        window.clearTimeout(autoParseTimerRef.current);
-        autoParseTimerRef.current = null;
-      }
-    };
-  }, [input]);
-
-  async function handlePasteFromClipboard() {
-    try {
-      await handleParse(await navigator.clipboard.readText());
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Clipboard unavailable';
-      if (message.includes('Backend unavailable')) {
-        setBackendAvailable(false);
-      }
-      setStatus(message);
-      setLastApiStatus(t('values.error'));
-    }
-  }
-
-  function openCraftEditorModal(target: CraftEditorTarget) {
-    setCraftEditorTarget(target);
-    const raw = getCellRaw(target);
-    const parsed = parseRawForEditor(raw);
-    setItemModDraft(parsed.modid);
-    setItemNameDraft(parsed.item);
-    setItemMetaDraft(String(parsed.meta));
-    setNbtRootDraft(parsed.nbtRoot);
-    setCollapsedNbtPaths({});
-    setCraftSourceDraft(raw);
-    setCraftSourceMode('structured');
-    setItemSearchQuery('');
-    setIsCraftEditorOpen(true);
-  }
-
-  async function handleCraftModalPaste() {
-    try {
-      const pasted = await navigator.clipboard.readText();
-      setCraftSourceDraft(pasted);
-      setCraftSourceMode('raw');
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Clipboard unavailable';
-      setStatus(message);
-    }
-  }
-
-  async function handleCraftModalCopy() {
-    const payload = craftSourceDraft || getCellRaw(craftEditorTarget);
-    await navigator.clipboard.writeText(payload);
-    setStatus('Ð¡ÐºÐ¾Ð¿Ð¸Ñ€Ð¾Ð²Ð°Ð½Ð¾ Ð·Ð½Ð°Ñ‡ÐµÐ½Ð¸Ðµ Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚Ð°.');
-  }
-
-  async function handleCellCopy(row: number, col: number) {
-    const value = matrix[row]?.[col];
-    const payload = value ?? '';
-    await navigator.clipboard.writeText(payload);
-    setStatus(`Ð¯Ñ‡ÐµÐ¹ÐºÐ° ${row + 1},${col + 1}: Ð·Ð½Ð°Ñ‡ÐµÐ½Ð¸Ðµ ÑÐºÐ¾Ð¿Ð¸Ñ€Ð¾Ð²Ð°Ð½Ð¾.`);
-  }
-
-  async function handleCellPaste(row: number, col: number) {
-    try {
-      const pasted = (await navigator.clipboard.readText()).trim();
-      setMatrixCell(row, col, pasted || null);
-      setStatus(`Ð¯Ñ‡ÐµÐ¹ÐºÐ° ${row + 1},${col + 1}: Ð·Ð½Ð°Ñ‡ÐµÐ½Ð¸Ðµ Ð²ÑÑ‚Ð°Ð²Ð»ÐµÐ½Ð¾.`);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Clipboard unavailable';
-      setStatus(message);
-    }
-  }
-
-  function handleCellClear(row: number, col: number) {
-    setMatrixCell(row, col, null);
-    setStatus(`Ð¯Ñ‡ÐµÐ¹ÐºÐ° ${row + 1},${col + 1}: Ð·Ð½Ð°Ñ‡ÐµÐ½Ð¸Ðµ Ð¾Ñ‡Ð¸Ñ‰ÐµÐ½Ð¾.`);
-  }
-
-  async function handleSave() {
-    if (!requireOutputForSave()) return;
-    if (recipe.source.kind === 'generated' || recipe.recipe_uid === 'new-recipe') {
-      setStatus('Ð¡Ð¾Ñ…Ñ€Ð°Ð½ÐµÐ½Ð¸Ðµ Ð½ÐµÐ´Ð¾ÑÑ‚ÑƒÐ¿Ð½Ð¾: Ð¸ÑÐ¿Ð¾Ð»ÑŒÐ·ÑƒÐ¹Ñ‚Ðµ Â«Ð¡Ð¾Ñ…Ñ€Ð°Ð½Ð¸Ñ‚ÑŒ ÐºÐ°ÐºÂ».');
-      return;
-    }
-    setStatus('Ð¡Ð¾Ñ…Ñ€Ð°Ð½ÑÐµÐ¼...');
-    setSaveStatus(t('values.pending'));
-    try {
-      const updated = await updateRecipe({ recipeUid: recipe.recipe_uid, recipeType: recipe.recipe_type, outputRaw, matrix, name: recipe.name, bindingMode: recipeBindingMode, removeTemplate: activeRemoveTemplate() });
-      applyRecipe(updated.updatedRecipe, input);
-      setStatus(t('status.saved'));
-      setSaveStatus(t('values.saved'));
-      setLastApiStatus(t('values.ok'));
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      setStatus(`${t('status.saveError')}: ${message}`);
-      setSaveStatus(t('values.error'));
-      setLastApiStatus(t('values.error'));
-    }
-  }
-
-  async function handleSaveAs() {
-    if (!requireOutputForSave()) return;
-    openCloudSaveModal();
-  }
-
-  async function submitCloudSave() {
-    if (!requireOutputForSave()) return;
-    const validation = validateCloudRecipeFilename(cloudSaveNameDraft);
-    if (validation.error || !validation.filename) {
-      setCloudSaveError(validation.error ?? 'Ð’Ð²ÐµÐ´Ð¸Ñ‚Ðµ ÐºÐ¾Ñ€Ñ€ÐµÐºÑ‚Ð½Ð¾Ðµ Ð¸Ð¼Ñ .zs Ñ„Ð°Ð¹Ð»Ð°.');
-      return;
-    }
-    const targetPath = validation.filename;
-    setIsCloudSaveModalOpen(false);
-    setCloudSaveError('');
-    setStatus('Ð¡Ð¾Ñ…Ñ€Ð°Ð½ÑÐµÐ¼ ÐºÐ°Ðº...');
-    setSaveStatus(t('values.pending'));
-    try {
-      if (recipe.recipe_uid === 'new-recipe') {
-        const created = await createRecipeTemplate({ templateType: recipe.recipe_type, output: outputRaw, grid: matrix.length, bindingMode: recipeBindingMode });
-        const response = await saveRecipeAs({ recipeUid: created.recipe_uid, recipeType: created.recipe_type, outputRaw, matrix, name: created.name, targetPath, bindingMode: recipeBindingMode, removeTemplate: activeRemoveTemplate() });
-        applyRecipe(response.recipe, input);
-      } else {
-        const response = await saveRecipeAs({ recipeUid: recipe.recipe_uid, recipeType: recipe.recipe_type, outputRaw, matrix, name: recipe.name, targetPath, bindingMode: recipeBindingMode, removeTemplate: activeRemoveTemplate() });
-        applyRecipe(response.recipe, input);
-      }
-      setStatus(`${t('status.saved')} â†’ ${targetPath}`);
-      setSaveStatus(t('values.saved'));
-      if (canManageCloudFiles) {
-        void refreshCloudFiles();
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      setStatus(`${t('status.saveError')}: ${message}`);
-      setSaveStatus(t('values.error'));
-      setIsCloudSaveModalOpen(true);
-    }
-  }
-
-  async function executeConflictSaveOverwrite(match: RecipeView) {
-    if (!requireOutputForSave()) return;
-    const filePath = match.source.path || 'ÐÐµÐ¸Ð·Ð²ÐµÑÑ‚Ð½Ñ‹Ð¹ Ñ„Ð°Ð¹Ð»';
-    const fileName = filePath.split(/[\\/]/).pop() || filePath;
-    setStatus(`ÐŸÐµÑ€ÐµÐ·Ð°Ð¿Ð¸ÑÑ‹Ð²Ð°ÐµÐ¼ Ñ€ÐµÑ†ÐµÐ¿Ñ‚ Ð² ${fileName}...`);
-    setSaveStatus(t('values.pending'));
-    setIsSaveConflictModalOpen(false);
-    try {
-      const updated = await updateRecipe({
-        recipeUid: match.recipe_uid,
-        recipeType: recipe.recipe_type,
-        outputRaw,
-        matrix,
-        name: recipe.name,
-        bindingMode: recipeBindingMode,
-        removeTemplate: activeRemoveTemplate()
-      });
-      applyRecipe(updated.updatedRecipe, input);
-      setStatus(`Ð ÐµÑ†ÐµÐ¿Ñ‚ ÑƒÑÐ¿ÐµÑˆÐ½Ð¾ Ð¿ÐµÑ€ÐµÐ·Ð°Ð¿Ð¸ÑÐ°Ð½ Ð² ${fileName}`);
-      setSaveStatus(t('values.saved'));
-      setLastApiStatus(t('values.ok'));
-      if (canManageCloudFiles) {
-        void refreshCloudFiles();
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      setStatus(`ÐžÑˆÐ¸Ð±ÐºÐ° Ð¿Ñ€Ð¸ Ð¿ÐµÑ€ÐµÐ·Ð°Ð¿Ð¸ÑÐ¸ Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ð°: ${message}`);
-      setSaveStatus(t('values.error'));
-      setLastApiStatus(t('values.error'));
-      setIsSaveConflictModalOpen(true);
-    }
-  }
-
-  async function executeConflictSaveAdditional(filePath: string) {
-    if (!requireOutputForSave()) return;
-    const fileName = filePath.split(/[\\/]/).pop() || filePath;
-    setStatus(`Ð”Ð¾Ð±Ð°Ð²Ð»ÑÐµÐ¼ Ñ€ÐµÑ†ÐµÐ¿Ñ‚ ÐºÐ°Ðº Ð´Ð¾Ð¿Ð¾Ð»Ð½Ð¸Ñ‚ÐµÐ»ÑŒÐ½Ñ‹Ð¹ Ð² ${fileName}...`);
-    setSaveStatus(t('values.pending'));
-    setIsSaveConflictModalOpen(false);
-    try {
-      let uidToUse = recipe.recipe_uid;
-      let typeToUse = recipe.recipe_type;
-      let nameToUse = recipe.name;
-      if (recipe.recipe_uid === 'new-recipe') {
-        const created = await createRecipeTemplate({
-          templateType: recipe.recipe_type,
-          output: outputRaw,
-          grid: matrix.length,
-          bindingMode: recipeBindingMode
-        });
-        uidToUse = created.recipe_uid;
-        typeToUse = created.recipe_type;
-        nameToUse = created.name;
-      }
-      const response = await saveRecipeAs({
-        recipeUid: uidToUse,
-        recipeType: typeToUse,
-        outputRaw,
-        matrix,
-        name: nameToUse,
-        targetPath: fileName,
-        bindingMode: recipeBindingMode,
-        removeTemplate: activeRemoveTemplate()
-      });
-      applyRecipe(response.recipe, input);
-      setStatus(`Ð ÐµÑ†ÐµÐ¿Ñ‚ ÑƒÑÐ¿ÐµÑˆÐ½Ð¾ Ð´Ð¾Ð±Ð°Ð²Ð»ÐµÐ½ Ð² ${fileName}`);
-      setSaveStatus(t('values.saved'));
-      if (canManageCloudFiles) {
-        void refreshCloudFiles();
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      setStatus(`ÐžÑˆÐ¸Ð±ÐºÐ° Ð¿Ñ€Ð¸ Ð´Ð¾Ð±Ð°Ð²Ð»ÐµÐ½Ð¸Ð¸ Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ð°: ${message}`);
-      setSaveStatus(t('values.error'));
-      setIsSaveConflictModalOpen(true);
-    }
-  }
-
-  async function handleSaveToCloud() {
-    const validOutput = requireOutputForSave();
-    if (!validOutput) return;
-    setStatus('ÐŸÐ¾Ð¸ÑÐº ÑÑƒÑ‰ÐµÑÑ‚Ð²ÑƒÑŽÑ‰Ð¸Ñ… Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ð¾Ð²...');
-    try {
-      const { matches } = await searchRecipesByOutput(validOutput);
-      if (matches.length > 0) {
-        setSaveConflictMatches(matches);
-        setIsSaveConflictModalOpen(true);
-        setStatus('ÐÐ°Ð¹Ð´ÐµÐ½Ñ‹ ÑÑƒÑ‰ÐµÑÑ‚Ð²ÑƒÑŽÑ‰Ð¸Ðµ Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ñ‹.');
-      } else {
-        await handleSaveAs();
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      setStatus(`ÐÐµ ÑƒÐ´Ð°Ð»Ð¾ÑÑŒ Ð²Ñ‹Ð¿Ð¾Ð»Ð½Ð¸Ñ‚ÑŒ Ð¿Ð¾Ð¸ÑÐº Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ð¾Ð²: ${message}`);
-      if (recipe.source.kind === 'generated' || recipe.recipe_uid === 'new-recipe') {
-        await handleSaveAs();
-      } else {
-        await handleSave();
-      }
-    }
-  }
-
-  async function handleSaveDraftTemplate() {
-    const validOutput = requireOutputForSave();
-    if (!validOutput) return;
-    const sourceText = buildRecipeSource();
-    const now = Date.now();
-    const draftRecipe: RecipeView = {
-      ...recipe,
-      recipe_uid: `local-draft-${stableHash(`${authUser.email}:${sourceText}:${now}`)}`,
-      binding_mode: recipeBindingMode,
-      output: { raw: validOutput },
-      remove_template: activeRemoveTemplate(),
-      source: { kind: 'local_draft', path: `draft:${validOutput}` },
-      matrix: matrixWithResolution,
-      grid_h: matrix.length,
-      grid_w: maxGridWidth(matrix)
-    };
-    const name = `${resolveCellTitle(validOutput) || validOutput} #${recipeDraftTemplates.length + 1}`;
-    try {
-      const saved = await saveRecipeDraftTemplate({
-        outputRaw: validOutput,
-        recipe: draftRecipe,
-        sourceText,
-        name
-      });
-      setRecipeDraftTemplates((current) => [saved.template, ...current.filter((item) => item.id !== saved.template.id)].slice(0, RECIPE_DRAFT_MAX_TEMPLATES));
-      setSelectedDraftItemRaw(validOutput);
-      setStatus(`Ð¨Ð°Ð±Ð»Ð¾Ð½ ÑÐ¾Ñ…Ñ€Ð°Ð½Ñ‘Ð½ Ð² Ñ‡ÐµÑ€Ð½Ð¾Ð²Ð¸ÐºÐ¸: ${validOutput}`);
-      setSaveStatus(t('values.saved'));
-    } catch (error) {
-      const draft: RecipeDraftTemplate = {
-        id: `${now.toString(36)}-${stableHash(`${authUser.email}:${validOutput}:${sourceText}`)}`,
-        outputRaw: validOutput,
-        recipe: draftRecipe,
-        sourceText,
-        createdByEmail: authUser.email,
-        createdAt: now,
-        updatedAt: now,
-        name
-      };
-      setRecipeDraftTemplates((current) => [draft, ...current].slice(0, RECIPE_DRAFT_MAX_TEMPLATES));
-      setSelectedDraftItemRaw(validOutput);
-      setStatus(`Ð¨Ð°Ð±Ð»Ð¾Ð½ ÑÐ¾Ñ…Ñ€Ð°Ð½Ñ‘Ð½ Ð»Ð¾ÐºÐ°Ð»ÑŒÐ½Ð¾: ${validOutput}`);
-      logFrontendEvent({
-        level: 'WARN',
-        category: 'RECIPE_DRAFTS',
-        message: 'Recipe draft template saved locally after backend failure',
-        details: { error: error instanceof Error ? error.message : String(error) }
-      });
-    }
-  }
-
-  function handleDraftBatchExport(selection: DraftCloudSelection) {
-    if (!canManageCloudFiles) {
-      setStatus('ÐÐµÑ‚ Ð¿Ñ€Ð°Ð² Ð´Ð»Ñ Ð´Ð¾Ð±Ð°Ð²Ð»ÐµÐ½Ð¸Ñ Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ð¾Ð² Ð² Ð¾Ð±Ð»Ð°ÐºÐ¾.');
-      return;
-    }
-    if (!selection.itemRaws.length) {
-      setStatus('Ð’Ñ‹Ð±ÐµÑ€Ð¸Ñ‚Ðµ Ñ…Ð¾Ñ‚Ñ Ð±Ñ‹ Ð¾Ð´Ð¸Ð½ Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚.');
-      return;
-    }
-
-    const selectedTemplateIds = new Set(selection.selectedTemplateIds);
-    const templatesById = new Map(recipeDraftTemplates.map((template) => [template.id, template]));
-    const pickedTemplates = new Map<string, RecipeDraftTemplate>();
-
-    selection.itemRaws.forEach((raw) => {
-      const candidates = getRecipeDraftTemplatesForRaw(raw);
-      if (selection.mode === 'selected') {
-        candidates
-          .filter((template) => selectedTemplateIds.has(template.id))
-          .forEach((template) => pickedTemplates.set(template.id, template));
-        return;
-      }
-
-      const configuredPrimaryId = selection.primaryTemplateIds[raw];
-      const primary = configuredPrimaryId ? templatesById.get(configuredPrimaryId) : undefined;
-      const chosen = primary && candidates.some((template) => template.id === primary.id)
-        ? primary
-        : candidates[0];
-      if (chosen) pickedTemplates.set(chosen.id, chosen);
-    });
-
-    const templates = [...pickedTemplates.values()].filter((template) => template.sourceText.trim());
-    if (!templates.length) {
-      setStatus('ÐÐµÑ‚ Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ð¾Ð² Ð´Ð»Ñ Ð²Ñ‹Ð³Ñ€ÑƒÐ·ÐºÐ¸.');
-      return;
-    }
-    setDraftBatchCloudTemplates(templates);
-    setDraftBatchCloudNameDraft('drafts_export.zs');
-    setDraftBatchCloudError('');
-  }
-
-  function closeDraftBatchCloudModal() {
-    if (draftUploadLock.current) return;
-    setDraftBatchCloudTemplates(null);
-    setDraftBatchCloudError('');
-  }
-
-  async function submitDraftBatchCloud() {
-    if (draftUploadLock.current || !draftBatchCloudTemplates?.length) return;
-    const validation = validateCloudRecipeFilename(draftBatchCloudNameDraft);
-    if (validation.error || !validation.filename) {
-      setDraftBatchCloudError(validation.error ?? 'Ð’Ð²ÐµÐ´Ð¸Ñ‚Ðµ ÐºÐ¾Ñ€Ñ€ÐµÐºÑ‚Ð½Ð¾Ðµ Ð¸Ð¼Ñ .zs Ñ„Ð°Ð¹Ð»Ð°.');
-      return;
-    }
-
-    const sourceText = draftBatchCloudTemplates
-      .map((template) => template.sourceText.trim())
-      .filter(Boolean)
-      .join('\n\n');
-    if (!sourceText) {
-      setDraftBatchCloudError('Ð£ Ð²Ñ‹Ð±Ñ€Ð°Ð½Ð½Ñ‹Ñ… ÑˆÐ°Ð±Ð»Ð¾Ð½Ð¾Ð² Ð½ÐµÑ‚ Ð¸ÑÑ…Ð¾Ð´Ð½Ð¾Ð³Ð¾ Ñ‚ÐµÐºÑÑ‚Ð° Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ð°.');
-      return;
-    }
-
-    draftUploadLock.current = true;
-    setDraftUploading(true);
-    setStatus(`Ð”Ð¾Ð±Ð°Ð²Ð»ÑÐµÐ¼ Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ñ‹ Ð² ${validation.filename}...`);
-    try {
-      const payload = await uploadZsCloudFile(validation.filename, sourceText, 'append');
-      setCloudFiles(payload.files);
-      const uploadedCount = draftBatchCloudTemplates.length;
-      setDraftBatchCloudTemplates(null);
-      setDraftBatchCloudError('');
-      setStatus(`Ð’ Ð¾Ð±Ð»Ð°ÐºÐ¾ Ð´Ð¾Ð±Ð°Ð²Ð»ÐµÐ½Ð¾ Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ð¾Ð²: ${uploadedCount} â†’ ${validation.filename}`);
-      void refreshCloudFiles();
-    } catch (error) {
-      setDraftBatchCloudError(error instanceof Error ? error.message : String(error));
-      setStatus('ÐÐµ ÑƒÐ´Ð°Ð»Ð¾ÑÑŒ Ð´Ð¾Ð±Ð°Ð²Ð¸Ñ‚ÑŒ Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ñ‹ Ð² Ð¾Ð±Ð»Ð°ÐºÐ¾.');
-    } finally {
-      draftUploadLock.current = false;
-      setDraftUploading(false);
-    }
-  }
-
-  function openRecipeDraftTemplate(draft: RecipeDraftTemplate, previewMatrix?: RecipeView['matrix']) {
-    const changed = previewMatrix?.some((row, r) => row.some((cell, c) => cell.raw !== draft.recipe.matrix[r]?.[c]?.raw));
-    const next = changed && previewMatrix ? { ...draft.recipe, matrix: previewMatrix } : draft.recipe;
-    const source = changed
-      ? serializeEditorRecipe(next, toCellMatrix(next), next.output.raw, next.binding_mode ?? 'soft', next.remove_template)
-      : draft.sourceText;
-    applyRecipe(next, source, { rememberCurrent: true });
-    setIntegratedDraftsSuppressed(true);
-    setWorkspaceTab('editor');
-    setHeldItemRaw(null);
-    setDraftTemplateContextMenu(null);
-    setStatus(`ÐžÑ‚ÐºÑ€Ñ‹Ñ‚ ÑˆÐ°Ð±Ð»Ð¾Ð½ ${draft.outputRaw} Ð¸Ð· Ñ‡ÐµÑ€Ð½Ð¾Ð²Ð¸ÐºÐ¾Ð².`);
-    setLastParseResult(draft.recipe.recipe_type);
-  }
-
-  async function removeRecipeDraftTemplate(draftId: string) {
-    const draft = recipeDraftTemplates.find((item) => item.id === draftId);
-    try {
-      await deleteRecipeDraftTemplate(draftId);
-      setRecipeDraftTemplates((current) => current.filter((item) => item.id !== draftId));
-      setDraftTemplateContextMenu(null);
-      setStatus(draft ? `Ð¨Ð°Ð±Ð»Ð¾Ð½ ÑƒÐ´Ð°Ð»Ñ‘Ð½: ${draft.outputRaw}` : 'Ð¨Ð°Ð±Ð»Ð¾Ð½ ÑƒÐ´Ð°Ð»Ñ‘Ð½.');
-    } catch (error) {
-      setDraftTemplateContextMenu(null);
-      setStatus(error instanceof Error ? `ÐžÑˆÐ¸Ð±ÐºÐ° ÑƒÐ´Ð°Ð»ÐµÐ½Ð¸Ñ ÑˆÐ°Ð±Ð»Ð¾Ð½Ð°: ${error.message}` : 'ÐžÑˆÐ¸Ð±ÐºÐ° ÑƒÐ´Ð°Ð»ÐµÐ½Ð¸Ñ ÑˆÐ°Ð±Ð»Ð¾Ð½Ð°.');
-    }
-  }
-
-  function resetLayout() {
-    persistUiPreferences({ ...defaultUiPreferences, language: uiPreferences.language, display_mode: uiPreferences.display_mode, animations_enabled: uiPreferences.animations_enabled, density_mode: uiPreferences.density_mode, editor_mode: uiPreferences.editor_mode, theme_mode: uiPreferences.theme_mode, ui_scale: uiPreferences.ui_scale });
-  }
-
-  function setPanelVisible(panelId: PanelId, visible: boolean) {
-    patchPanelLayout(latestUiPreferencesRef.current.panel_layout.map((panel) => panel.id === panelId ? { ...panel, visible } : panel));
-  }
-
-  const statusItems = [
-    { label: t('status.status'), value: status, tone: status.includes('ÐžÑˆÐ¸Ð±ÐºÐ°') || status.includes('error') ? 'warning' as const : 'success' as const },
-    { label: t('status.type'), value: recipe.recipe_type },
-    { label: t('status.size'), value: summary },
-    { label: t('status.saveState'), value: saveStatus },
-    { label: t('status.icons'), value: `${iconsResolved}/${iconTotal}` },
-    { label: t('status.mode'), value: `${uiPreferences.display_mode} ? ${uiPreferences.language}` }
-  ];
-
-  function getPanelForTab(panelId: PanelId): PanelLayoutItem {
-    return { ...(uiPreferences.panel_layout.find((panel) => panel.id === panelId) ?? defaultPanelLayout.find((panel) => panel.id === panelId)!), visible: true };
-  }
-
-  function renderColumn(panels: PanelLayoutItem[], className: string) {
-    return (
-      <div className={`workspace-column ${className}`.trim()}>
-        {panels.map((panel) => renderPanel(panel))}
-      </div>
-    );
-  }
-
-  function renderCraftItemIcon(raw: string, iconUrl?: string | null, animated?: boolean, frameTime?: number, title?: string) {
-    const resolved = atlasLookup.resolve(raw, { surface: 'preview', preferredSize: 32, wildcardTick: wildcardCycleTick });
-    if (resolved?.style && resolved.candidate.source !== 'fallback') {
-      return <span className="cell-atlas-icon output-atlas-icon" style={resolved.style} aria-hidden="true" />;
-    }
-    const resolvedIconUrl = resolved?.candidate.source === 'fallback' ? resolved.candidate.imageUrl : iconUrl;
-    if (resolvedIconUrl) {
-      return <AnimatedIcon iconUrl={resolvedIconUrl} alt={title ?? raw} animated={Boolean(animated)} frameTime={frameTime ?? 1} animationsEnabled={areAnimationsEnabled} />;
-    }
-    return <span>?</span>;
-  }
-
-  function renderHeldItemIcon(raw: string) {
-    const resolved = atlasLookup.resolve(raw, { surface: 'recipeGrid', preferredSize: 32, wildcardTick: wildcardCycleTick });
-    if (resolved?.style && resolved.candidate.source !== 'fallback') {
-      return <span className="held-atlas-icon" style={resolved.style} aria-hidden="true" />;
-    }
-    const iconUrl = resolved?.candidate.source === 'fallback' ? resolved.candidate.imageUrl : itemSearchIcons[raw];
-    if (iconUrl) {
-      return <img src={iconUrl} alt="" />;
-    }
-    return <span>?</span>;
-  }
-
-  function resolveRecipeGridIconStyle(raw: string): CSSProperties | undefined {
-    return atlasLookup.getIconStyle(raw, { surface: 'recipeGrid', preferredSize: 32, wildcardTick: wildcardCycleTick });
-  }
-
-  function renderRecipeBuilderPanel() {
-    const gridSize = matrix.length;
-    const canSaveActions = Boolean(getValidOutputRaw()) && (canCreateTemplates || canEditRecipes);
-    const heldItemTitle = heldItemRaw ? resolveCellTitle(heldItemRaw) : null;
-    const craftGridOptions = [
-      { value: 2, symbol: '2', label: '2x2' },
-      { value: 3, symbol: '3', label: '3x3' },
-      { value: 9, symbol: '9', label: '9x9' }
-    ];
-    const craftModeOptions: Array<{ value: RecipeCraftMode; symbol: string; label: string; disabled?: boolean }> = [
-      { value: 'shaped', symbol: 'â– ', label: 'Ð¤Ð¾Ñ€Ð¼ÐµÐ½Ð½Ñ‹Ð¹' },
-      { value: 'shapeless', symbol: 'â—‡', label: 'Ð‘ÐµÑÑ„Ð¾Ñ€Ð¼ÐµÐ½Ð½Ñ‹Ð¹', disabled: gridSize === 9 }
-    ];
-    const craftBindingOptions: Array<{ value: RecipeBindingMode; symbol: string; label: string; disabled?: boolean }> = [
-      { value: 'soft', symbol: 'â†”', label: 'Ð¡Ð²Ð¾Ð±Ð¾Ð´Ð½Ð°Ñ', disabled: recipe.recipe_type === 'ct_shapeless' },
-      { value: 'strict', symbol: 'âŠ™', label: 'Ð¢Ð¾Ñ‡Ð½Ð°Ñ', disabled: recipe.recipe_type === 'ct_shapeless' }
-    ];
-    const craftStatusSymbols = [
-      { key: 'grid', symbol: String(gridSize), active: true },
-      { key: 'mode', symbol: recipeCraftMode === 'shaped' ? 'â– ' : 'â—‡', active: true },
-      { key: 'binding', symbol: recipe.recipe_type === 'ct_shapeless' ? 'Ã—' : recipeBindingMode === 'strict' ? 'âŠ™' : 'â†”', active: recipe.recipe_type !== 'ct_shapeless' }
-    ];
-    return (
-      <div className="workspace-panel-shell panel-recipe-builder">
-        <Panel
-          title="Ð¡Ð¾Ð·Ð´Ð°Ñ‚ÑŒ Ñ€ÐµÑ†ÐµÐ¿Ñ‚"
-          subtitle="Ð¡ÐµÑ‚ÐºÐ°, Ð²Ñ…Ð¾Ð´Ð½Ñ‹Ðµ Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚Ñ‹ Ð¸ Ñ€ÐµÐ·ÑƒÐ»ÑŒÑ‚Ð°Ñ‚"
-          className="recipe-builder-panel"
-          actions={(
-            <div className="recipe-panel-actions">
-              <div className="history-nav" aria-label="recipe-history-navigation">
-                <button type="button" className="ghost-button history-button" aria-label="recipe-history-back" title="Ð˜ÑÑ‚Ð¾Ñ€Ð¸Ñ Ð½Ð°Ð·Ð°Ð´" disabled={!recipeBackHistory.length} onClick={() => restoreRecipeFromHistory(-1)}>â† Ð˜ÑÑ‚Ð¾Ñ€Ð¸Ñ Ð½Ð°Ð·Ð°Ð´</button>
-                <span className="history-status">Ð˜ÑÑ‚Ð¾Ñ€Ð¸Ñ: Ð½Ð°Ð·Ð°Ð´ {recipeBackHistory.length}, Ð²Ð¿ÐµÑ€ÐµÐ´ {recipeForwardHistory.length}</span>
-                <button type="button" className="ghost-button history-button" aria-label="recipe-history-forward" title="Ð˜ÑÑ‚Ð¾Ñ€Ð¸Ñ Ð²Ð¿ÐµÑ€ÐµÐ´" disabled={!recipeForwardHistory.length} onClick={() => restoreRecipeFromHistory(1)}>Ð˜ÑÑ‚Ð¾Ñ€Ð¸Ñ Ð²Ð¿ÐµÑ€ÐµÐ´ â†’</button>
-              </div>
-              <details className="recipe-actions-menu" data-close-on-select>
-                <summary>Ð”ÐµÐ¹ÑÑ‚Ð²Ð¸Ñ</summary>
-                <div className="recipe-actions-popover">
-                  <button type="button" className="secondary-button" aria-label="save-local" disabled={!canSaveActions} onClick={downloadCurrentRecipe}>Ð¡Ð¾Ñ…Ñ€Ð°Ð½Ð¸Ñ‚ÑŒ Ð»Ð¾ÐºÐ°Ð»ÑŒÐ½Ð¾</button>
-                  <button type="button" aria-label="save-cloud" disabled={!canSaveActions} onClick={() => void handleSaveToCloud()}>Ð¡Ð¾Ñ…Ñ€Ð°Ð½Ð¸Ñ‚ÑŒ Ð² Ð¾Ð±Ð»Ð°ÐºÐ¾</button>
-                  <button type="button" className="secondary-button" aria-label="save-draft-template" disabled={!canSaveActions} onClick={() => void handleSaveDraftTemplate()}>Ð¡Ð¾Ñ…Ñ€Ð°Ð½Ð¸Ñ‚ÑŒ Ð² Ñ‡ÐµÑ€Ð½Ð¾Ð²Ð¸Ðº</button>
-                  <button type="button" className="ghost-button" disabled={!canCreateTemplates && !canEditRecipes} onClick={clearEditor}>ÐžÑ‡Ð¸ÑÑ‚Ð¸Ñ‚ÑŒ</button>
-                </div>
-              </details>
-            </div>
-          )}
-        >
-          <div className="recipe-builder-controls">
-            <label className="field-block">
-              <span>Ð Ð°Ð·Ð¼ÐµÑ€ ÑÐµÑ‚ÐºÐ¸</span>
-              <select aria-label="recipe-grid-size" value={gridSize} onChange={(event) => setGridSize(Number(event.target.value))}>
-                {[2, 3, 9].map((size) => <option key={size} value={size}>{size}x{size}</option>)}
-              </select>
-            </label>
-            <label className="field-block">
-              <span>Ð¢Ð¸Ð¿ Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ð°</span>
-              <select aria-label="recipe-craft-mode" value={recipeCraftMode} onChange={(event) => setRecipeCraftMode(event.target.value as RecipeCraftMode)}>
-                <option value="shaped">Ð¤Ð¾Ñ€Ð¼ÐµÐ½Ð½Ñ‹Ð¹</option>
-                <option value="shapeless" disabled={gridSize === 9}>Ð‘ÐµÑÑ„Ð¾Ñ€Ð¼ÐµÐ½Ð½Ñ‹Ð¹</option>
-              </select>
-            </label>
-            <label className="field-block">
-              <span>ÐŸÐ¾Ð·Ð¸Ñ†Ð¸Ñ</span>
-              <select aria-label="recipe-binding-mode" value={recipeBindingMode} disabled={recipe.recipe_type === 'ct_shapeless'} onChange={(event) => setRecipeBindingMode(event.target.value as RecipeBindingMode)}>
-                <option value="soft">Ð¡Ð²Ð¾Ð±Ð¾Ð´Ð½Ð°Ñ</option>
-                <option value="strict">Ð¢Ð¾Ñ‡Ð½Ð°Ñ</option>
-              </select>
-            </label>
-          </div>
-
-          <div className="grid-meta"><span>{t('status.size')}</span><strong>{summary}</strong><span>{t('fields.parsedCells')}</span><strong>{filledCells}</strong><span>{t('fields.nullCells')}</span><strong>{nullCells}</strong></div>
-          {heldItemRaw ? (
-            <IconSurfaceSettingsHost surfaceId="touchHeld" title="ÐÐ°ÑÑ‚Ñ€Ð¾Ð¸Ñ‚ÑŒ Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚ Ð¿Ð¾Ð´ Ð¿Ð°Ð»ÑŒÑ†ÐµÐ¼">
-            <div className="touch-held-item-bar" aria-label="touch-held-item">
-              <span className="touch-held-item-icon" aria-hidden="true">
-                {renderHeldItemIcon(heldItemRaw)}
-              </span>
-              <span className="touch-held-item-text">
-                <strong>{heldItemTitle ?? heldItemRaw}</strong>
-                <code>{heldItemRaw}</code>
-              </span>
-              <button
-                type="button"
-                className="ghost-button touch-held-item-clear"
-                aria-label="clear-held-item"
-                onClick={() => setHeldItemRaw(null)}
-              >
-                x
-              </button>
-            </div>
-            </IconSurfaceSettingsHost>
-          ) : null}
-          <IconSurfaceSettingsHost surfaceId={gridSize === 9 ? 'craftGrid9' : 'craftGrid'} title="ÐÐ°ÑÑ‚Ñ€Ð¾Ð¸Ñ‚ÑŒ ÑÐµÑ‚ÐºÑƒ ÐºÑ€Ð°Ñ„Ñ‚Ð°">
-          <div className="grid-scroll-zone recipe-builder-grid">
-            <div className="recipe-craft-board">
-              <details className="craft-board-menu" data-close-on-select>
-                <summary aria-label="craft-board-menu">
-                  <span className="craft-board-menu-state" aria-hidden="true">
-                    {craftStatusSymbols.map((item) => (
-                      <span key={item.key} className={`craft-state-symbol ${item.active ? 'is-active' : 'is-inactive'}`}>{item.symbol}</span>
-                    ))}
-                    <span className="craft-state-symbol is-settings">âš™</span>
-                  </span>
-                </summary>
-                <div className="craft-board-menu-popover">
-                  <div className="craft-board-settings" aria-label="craft-board-settings">
-                    <div className="craft-board-setting-group">
-                      <span className="craft-board-setting-title">Ð Ð°Ð·Ð¼ÐµÑ€ ÑÐµÑ‚ÐºÐ¸</span>
-                      <div className="craft-board-setting-options">
-                        {craftGridOptions.map((option) => {
-                          const active = gridSize === option.value;
-                          return (
-                            <button
-                              key={option.value}
-                              type="button"
-                              className={`craft-setting-option ${active ? 'is-active' : 'is-inactive'}`}
-                              aria-label={`craft-grid-${option.value}`}
-                              data-keep-menu-open
-                              onClick={() => setGridSize(option.value)}
-                            >
-                              <span className="craft-setting-symbol">{option.symbol}</span>
-                              <span>{option.label}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                    <div className="craft-board-setting-group">
-                      <span className="craft-board-setting-title">Ð¢Ð¸Ð¿ Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ð°</span>
-                      <div className="craft-board-setting-options">
-                        {craftModeOptions.map((option) => {
-                          const active = recipeCraftMode === option.value;
-                          return (
-                            <button
-                              key={option.value}
-                              type="button"
-                              className={`craft-setting-option ${active ? 'is-active' : 'is-inactive'}`}
-                              aria-label={`craft-mode-${option.value}`}
-                              disabled={option.disabled}
-                              data-keep-menu-open
-                              onClick={() => setRecipeCraftMode(option.value)}
-                            >
-                              <span className="craft-setting-symbol">{option.symbol}</span>
-                              <span>{option.label}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                    <div className="craft-board-setting-group">
-                      <span className="craft-board-setting-title">ÐŸÐ¾Ð·Ð¸Ñ†Ð¸Ñ</span>
-                      <div className="craft-board-setting-options">
-                        {craftBindingOptions.map((option) => {
-                          const active = recipeBindingMode === option.value && recipe.recipe_type !== 'ct_shapeless';
-                          return (
-                            <button
-                              key={option.value}
-                              type="button"
-                              className={`craft-setting-option ${active ? 'is-active' : 'is-inactive'}`}
-                              aria-label={`craft-binding-${option.value}`}
-                              disabled={option.disabled}
-                              data-keep-menu-open
-                              onClick={() => setRecipeBindingMode(option.value)}
-                            >
-                              <span className="craft-setting-symbol">{option.symbol}</span>
-                              <span>{option.label}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                  <button type="button" className="secondary-button" onClick={() => openCraftEditorModal({ kind: 'output' })} disabled={!canCreateTemplates && !canEditRecipes}>Ð”ÐµÑ‚Ð°Ð»ÑŒÐ½Ñ‹Ðµ Ð½Ð°ÑÑ‚Ñ€Ð¾Ð¹ÐºÐ¸ output</button>
-                  <button type="button" className="secondary-button" aria-label="copy-craft-body" onClick={copyCurrentCraftBody}>Ð¡ÐºÐ¾Ð¿Ð¸Ñ€Ð¾Ð²Ð°Ñ‚ÑŒ Ñ‚ÐµÐºÑƒÑ‰ÐµÐµ Ñ‚ÐµÐ»Ð¾ ÐºÑ€Ð°Ñ„Ñ‚Ð°</button>
-                  <button type="button" aria-label="paste-craft-body" disabled={!craftBodyTemplate || (!canCreateTemplates && !canEditRecipes)} onClick={pasteCraftBody}>Ð’ÑÑ‚Ð°Ð²Ð¸Ñ‚ÑŒ Ñ‚ÐµÐ»Ð¾ ÐºÑ€Ð°Ñ„Ñ‚Ð°</button>
-                </div>
-              </details>
-              <RecipeGrid
-                matrix={matrixWithResolution}
-                atlas={itemPanelAtlas}
-                atlasImageUrl={itemPanelAtlas ? normalizeAtlasImageUrl(itemPanelAtlas.image_url) : ''}
-                displayMode={uiPreferences.display_mode}
-                animationsEnabled={areAnimationsEnabled}
-                editorMode={(canCreateTemplates || canEditRecipes) ? uiPreferences.editor_mode : 'view'}
-                extremeGroupGap={uiPreferences.workspace_layout.extreme_grid_gap ?? 8}
-                heldItemRaw={heldItemRaw}
-                tooltipsDisabled={isLayoutSettingsOpen || isCraftEditorOpen || isNbtEditorOpen || Boolean(customItemForm)}
-                resolveCellTitle={resolveCellTitle}
-                resolveIconStyle={resolveRecipeGridIconStyle}
-                renderItemTooltip={renderItemTooltip}
-                onItemHover={updateHoveredItemRaw}
-                onCellClick={handleCraftCellClick}
-                onCellContextMenu={handleCraftCellContextMenu}
-                onCellDrop={(row, col, value) => handleRecipeItemDrop({ kind: 'cell', row, col }, value)}
-                onCellChange={(row, col, value) => {
-                  setMatrixCell(row, col, value);
-                }}
-              />
-              <div className="craft-arrow" aria-hidden="true" />
-              <IconSurfaceSettingsHost surfaceId="craftOutput" title="ÐÐ°ÑÑ‚Ñ€Ð¾Ð¸Ñ‚ÑŒ ÑÐ»Ð¾Ñ‚ Ñ€ÐµÐ·ÑƒÐ»ÑŒÑ‚Ð°Ñ‚Ð°">
-              <button
-                type="button"
-                className="output-icon-slot output-icon-button craft-output-slot"
-                data-item-raw={outputRaw || undefined}
-                aria-label="craft-output-slot"
-                aria-disabled={!canCreateTemplates && !canEditRecipes}
-                onMouseEnter={() => updateHoveredItemRaw(outputRaw || null)}
-                onMouseLeave={() => updateHoveredItemRaw((current) => (current === outputRaw ? null : current))}
-                onFocus={() => updateHoveredItemRaw(outputRaw || null)}
-                onBlur={() => updateHoveredItemRaw((current) => (current === outputRaw ? null : current))}
-                onClick={() => {
-                  if (!canCreateTemplates && !canEditRecipes) return;
-                  handleCraftOutputClick();
-                }}
-                onContextMenu={(event) => {
-                  event.preventDefault();
-                  if (!canCreateTemplates && !canEditRecipes) return;
-                  if (event.ctrlKey && outputRaw) {
-                    openCustomItemEditor(outputRaw, 'user', 'local', { kind: 'output' });
-                    return;
-                  }
-                  setCellRaw({ kind: 'output' }, '');
-                }}
-                onDragOver={(event) => {
-                  if (canCreateTemplates || canEditRecipes) {
-                    event.preventDefault();
-                  }
-                }}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  if (!canCreateTemplates && !canEditRecipes) return;
-                  handleRecipeItemDrop({ kind: 'output' }, event.dataTransfer.getData('text/plain'));
-                }}
-              >
-                {renderCraftItemIcon(outputRaw, recipe.output_resolution?.icon_url, recipe.output_resolution?.animated, recipe.output_resolution?.animation_meta?.frametime, outputDisplayName ?? outputRaw)}
-                {outputRaw ? renderItemTooltip(outputRaw) : null}
-              </button>
-              </IconSurfaceSettingsHost>
-              <div className="craft-recipe-nav" aria-label="craft-recipe-navigation">
-                <button
-                  type="button"
-                  className="craft-nav-arrow"
-                  aria-label="similar-recipe-prev"
-                  disabled={!similarRecipes || similarRecipes.matches.length <= 1 || similarRecipes.index <= 0}
-                  onClick={() => changeSimilarRecipe(-1)}
-                >{'<'}</button>
-                <span className="craft-nav-counter">
-                  {similarRecipes ? `${similarRecipes.index + 1}/${similarRecipes.matches.length}` : '1/1'}
-                </span>
-                <button
-                  type="button"
-                  className="craft-nav-arrow"
-                  aria-label="similar-recipe-next"
-                  disabled={!similarRecipes || similarRecipes.matches.length <= 1 || similarRecipes.index >= similarRecipes.matches.length - 1}
-                  onClick={() => changeSimilarRecipe(1)}
-                >{'>'}</button>
-              </div>
-            </div>
-          </div>
-          </IconSurfaceSettingsHost>
-        </Panel>
-      </div>
-    );
-  }
-
-  function getRecipeAvailability(raw: string): 'available' | 'missing' | 'unknown' {
-    const keys = recipeLookupKeysForRaw(raw);
-    if (keys.some((key) => uploadedDraftOutputKeys.has(key))) {
-      return 'available';
-    }
-    const knownValues = keys.map((key) => recipeAvailability[key]).filter((value) => value !== undefined);
-    if (knownValues.some((value) => value === true)) return 'available';
-    if (knownValues.some((value) => value === false)) return 'missing';
-    return 'unknown';
-  }
-
-  function rawWithoutNbt(raw: string): string {
-    return raw.replace(/\.withTag\([\s\S]*\)\s*$/, '').trim();
-  }
-
-  function getItemPanelModName(raw: string, fallbackKey: string): string {
-    const parsed = parseItemRaw(rawWithoutNbt(raw));
-    return (parsed?.key ?? fallbackKey).split(':')[0] || 'unknown';
-  }
-
-  function findItemPanelEntryForRaw(raw: string): ItemPanelEntry | null {
-    const direct = itemPanelEntryByRaw.get(raw);
-    if (direct) return direct;
-    const parsed = parseItemRaw(rawWithoutNbt(raw));
-    if (!parsed) return null;
-    const metaMap = itemPanelTranslations.byKeyMeta.get(parsed.key);
-    if (parsed.meta !== null) {
-      const exact = metaMap?.get(parsed.meta);
-      if (exact) return exact;
-    }
-    if (metaMap?.size) {
-      const firstMeta = [...metaMap.keys()].sort((left, right) => left - right)[0];
-      return metaMap.get(firstMeta) ?? null;
-    }
-    return itemPanelTranslations.entries.find((entry) => entry.key === parsed.key) ?? null;
-  }
-
-  function renderItemTooltip(raw: string, entryOverride?: ItemPanelEntry | null) {
-    const entry = entryOverride ?? findItemPanelEntryForRaw(raw);
-    const title = entry?.displayRu || entry?.displayEn || resolveCellTitle(raw).replace(/\*$/, '') || raw;
-    const itemIdLabel = entry?.legacyId != null ? `${entry.legacyId}:${entry.meta}` : rawWithoutNbt(raw);
-    const modName = getItemPanelModName(raw, entry?.key ?? rawWithoutNbt(raw));
-    const hasRecipe = getRecipeAvailability(raw) === 'available';
-    const hasNbtTag = entry ? itemPanelEntryHasNbtTag(entry) || rawHasNbtTag(raw) : rawHasNbtTag(raw);
-    return (
-      <span className="item-tooltip item-tooltip-inline nei-tooltip" aria-hidden="true">
-        <span className="nei-tooltip-title">
-          <span>{title}</span>
-          <span className="nei-tooltip-id">{itemIdLabel}</span>
-        </span>
-        <span className="nei-tooltip-row">
-          <span>ÐœÐ¾Ð´</span>
-          <strong>{modName}</strong>
-        </span>
-        <span className="nei-tooltip-row">
-          <span>Ð ÐµÑ†ÐµÐ¿Ñ‚</span>
-          <strong className={hasRecipe ? 'is-yes' : 'is-no'}>{hasRecipe ? 'Ð´Ð°' : 'Ð½ÐµÑ‚'}</strong>
-        </span>
-        <span className="nei-tooltip-row">
-          <span>NBT</span>
-          <strong className={hasNbtTag ? 'is-yes' : 'is-no'}>{hasNbtTag ? 'Ð´Ð°' : 'Ð½ÐµÑ‚'}</strong>
-        </span>
-      </span>
-    );
-  }
-
-  function openCustomItemEditor(raw: string, scope: 'global' | 'user', storage: 'local' | 'backend' = 'local', target: CraftEditorTarget | null = null) {
-    const effectiveStorage = scope === 'global' ? 'backend' : storage;
-    const existing = customItems.find((item) => item.item_raw === raw && item.scope === scope && (item.storage ?? 'backend') === effectiveStorage);
-    const sourceRaw = existing?.source_raw ?? raw;
-    const itemRaw = existing?.item_raw ?? raw;
-    const parsed = parseRawForEditor(itemRaw);
-    const nbtRaw = existing?.nbt_raw ?? '';
-    setCustomItemNbtRoot(nbtRaw ? (parseNbtNode(nbtRaw).kind === 'compound' ? parseNbtNode(nbtRaw) as NbtCompoundNode : { kind: 'compound', entries: [{ key: 'value', value: parseNbtNode(nbtRaw) }] }) : parsed.nbtRoot);
-    setCollapsedNbtPaths({});
-    setCustomItemForm({
-      mode: target ? 'craft' : 'nei',
-      target,
-      id: existing?.id ?? null,
-      scope,
-      storage: effectiveStorage,
-      sourceRaw,
-      itemRaw,
-      displayName: existing?.display_name ?? resolveCellTitle(raw).replace(/\*$/, '') ?? raw,
-      nbtRaw,
-      comment: existing?.comment ?? ''
-    });
-    setNeiContextMenu(null);
-    setIsCraftEditorOpen(false);
-    setIsNbtEditorOpen(false);
-  }
-
-  async function saveCustomItemForm() {
-    if (!customItemForm) return;
-    const nbtRaw = buildNbtRawFromRoot(customItemNbtRoot);
-    const itemRawBase = rawWithoutNbt(customItemForm.itemRaw);
-    const itemRaw = nbtRaw ? `${itemRawBase}.withTag(${nbtRaw})` : itemRawBase;
-    if (customItemForm.mode === 'craft' && customItemForm.target) {
-      setCellRaw(customItemForm.target, itemRaw);
-      setCustomItemsStatus('ÐŸÑ€ÐµÐ´Ð¼ÐµÑ‚ Ð¿Ñ€Ð¸Ð¼ÐµÐ½ÐµÐ½ Ðº Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ñƒ');
-      setCustomItemForm(null);
-      return;
-    }
-    if (customItemForm.storage === 'local') {
-      const now = new Date().toISOString();
-      const saved: CustomItem = {
-        id: customItemForm.id ?? localCustomItemId(authUser.email, itemRaw),
-        scope: 'user',
-        storage: 'local',
-        owner_email: authUser.email.trim().toLowerCase(),
-        created_by_email: authUser.email.trim().toLowerCase(),
-        source_raw: customItemForm.sourceRaw,
-        item_raw: itemRaw,
-        display_name: customItemForm.displayName.trim() || itemRaw,
-        nbt_raw: nbtRaw || null,
-        comment: customItemForm.comment.trim(),
-        created_at: customItemForm.id ? undefined : now,
-        updated_at: now
-      };
-      setCustomItems((current) => {
-        const withoutSaved = current.filter((item) => item.id !== saved.id && !(item.storage === 'local' && item.item_raw === saved.item_raw));
-        const next = [saved, ...withoutSaved];
-        persistLocalCustomItems(authUser.email, next);
-        return next;
-      });
-      setCustomItemsStatus('Ð›Ð¾ÐºÐ°Ð»ÑŒÐ½Ñ‹Ð¹ Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚ ÑÐ¾Ñ…Ñ€Ð°Ð½ÐµÐ½ Ð² ÐºÑÑˆÐµ Ð±Ñ€Ð°ÑƒÐ·ÐµÑ€Ð°');
-      setCustomItemForm(null);
-      return;
-    }
-    try {
-      const payload = await saveCustomItem({
-        id: customItemForm.id && customItemForm.id > 0 ? customItemForm.id : null,
-        scope: customItemForm.scope,
-        source_raw: customItemForm.sourceRaw,
-        item_raw: itemRaw,
-        display_name: customItemForm.displayName.trim() || itemRaw,
-        nbt_raw: nbtRaw || null,
-        comment: customItemForm.comment.trim()
-      });
-      setCustomItems((current) => {
-        const saved = { ...payload.item, storage: 'backend' as const };
-        const withoutSaved = current.filter((item) => item.id !== saved.id || (item.storage ?? 'backend') !== 'backend');
-        return [saved, ...withoutSaved];
-      });
-      setCustomItemsStatus('ÐŸÑ€ÐµÐ´Ð¼ÐµÑ‚ ÑÐ¾Ñ…Ñ€Ð°Ð½ÐµÐ½ Ð² backend custom_items');
-      setCustomItemForm(null);
-    } catch (error) {
-      setCustomItemsStatus(error instanceof Error ? error.message : String(error));
-    }
-  }
-
-  async function removeCustomItem(item: CustomItem) {
-    if (item.storage === 'local') {
-      setCustomItems((current) => {
-        const next = current.filter((currentItem) => currentItem.id !== item.id);
-        persistLocalCustomItems(authUser.email, next);
-        return next;
-      });
-      setCustomItemsStatus('Ð›Ð¾ÐºÐ°Ð»ÑŒÐ½Ñ‹Ð¹ Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚ ÑƒÐ´Ð°Ð»ÐµÐ½');
-      setNeiContextMenu(null);
-      return;
-    }
-    try {
-      await deleteCustomItem(item.id);
-      setCustomItems((current) => current.filter((currentItem) => currentItem.id !== item.id));
-      setCustomItemsStatus('ÐŸÑ€ÐµÐ´Ð¼ÐµÑ‚ ÑƒÐ´Ð°Ð»ÐµÐ½');
-      setNeiContextMenu(null);
-    } catch (error) {
-      setCustomItemsStatus(error instanceof Error ? error.message : String(error));
-    }
-  }
-
-  function renderNeiFavoriteItem(raw: string) {
-    const title = resolveCellTitle(raw) || raw;
-    const recipeRaw = normalizeRecipeIngredientRaw(raw);
-    const availability = getRecipeAvailability(raw);
-    return (
-      <NeiIconItem
-        key={raw}
-        raw={raw}
-        ariaLabelPrefix="favorite-item"
-        className={`nei-item favorite-item recipe-${availability} ${rawHasNbtTag(raw) ? 'has-nbt' : 'no-nbt'} ${heldItemRaw === recipeRaw ? 'is-held' : ''}`.trim()}
-        icon={(
-          <span className="nei-icon favorite-icon" aria-hidden="true">
-            {renderCraftItemIcon(raw, getCachedItemIconUrl(raw), false, undefined, title)}
-          </span>
-        )}
-        tooltip={renderItemTooltip(raw)}
-        onHover={(nextRaw) => updateHoveredItemRaw((current) => {
-          if (nextRaw) {
-            return nextRaw;
-          }
-          return current === raw ? null : current;
-        })}
-        onPick={handleNeiItemPick}
-        onOutputPick={(nextRaw) => handleRecipeItemDrop({ kind: 'output' }, nextRaw)}
-        onOpenActions={openNeiItemActions}
-        onInspect={(nextRaw, x, y) => inspectNeiItem(nextRaw, x, y)}
-        onDragStart={(event, nextRaw) => {
-          const normalized = normalizeRecipeIngredientRaw(nextRaw);
-          event.dataTransfer.setData('text/plain', normalized);
-          event.dataTransfer.effectAllowed = 'copy';
-          setHeldItemRaw(normalized);
-        }}
-        onDragEnd={(nextRaw) => {
-          const normalized = normalizeRecipeIngredientRaw(nextRaw);
-          setHeldItemRaw((current) => (current === normalized ? null : current));
-        }}
-      />
-    );
-  }
-
-  function renderNeiFavoritesPanel() {
-    if (!canUseNeiFavorites) {
-      return null;
-    }
-    const activeTab = activeNeiFavoriteTab();
-    return (
-      <IconSurfaceSettingsHost surfaceId="favorites" title="ÐÐ°ÑÑ‚Ñ€Ð¾Ð¸Ñ‚ÑŒ Ð¸ÐºÐ¾Ð½ÐºÐ¸ Ð¸Ð·Ð±Ñ€Ð°Ð½Ð½Ð¾Ð³Ð¾">
-        <NeiFavoritesPanel
-          profile={neiFavorites}
-          activeTab={activeTab}
-          status={neiFavoritesStatus}
-          hiddenPatternsDraft={neiHiddenPatternsDraft}
-          newTabName={newFavoriteTabName}
-          renderFavoriteItem={renderNeiFavoriteItem}
-          renderFavoriteTabIcon={(raw) => renderCraftItemIcon(raw, undefined, false, undefined, resolveCellTitle(raw))}
-          availableFavoriteRaws={favoriteIconChoices}
-          onSelectTab={setActiveFavoriteTab}
-          onRenameActiveTab={renameActiveFavoriteTab}
-          onRenameTab={renameFavoriteTab}
-          onNewTabNameChange={setNewFavoriteTabName}
-          onAddTab={addFavoriteTab}
-          onDeleteActiveTab={deleteActiveFavoriteTab}
-          onFavoriteHotkeyChange={updateFavoriteHotkey}
-          onHiddenPatternsChange={updateNeiHiddenPatterns}
-          onAssignTabIconRaw={assignFavoriteTabIcon}
-        />
-      </IconSurfaceSettingsHost>
-    );
-  }
-
-  function renderNeiEntry(entry: ItemPanelEntry) {
-    const raw = itemPanelRaw(entry);
-    let insertRaw = normalizeRecipeIngredientRaw(applyItemCaseAlias(raw));
-    const overrideGroup = oreDictOverrides[raw];
-    if (overrideGroup) {
-      insertRaw = `<${overrideGroup}>`;
-    }
-    const resolvedIcon = atlasLookup.resolve(raw, { surface: 'nei', preferredSize: 32, wildcardTick: wildcardCycleTick });
-    const atlasStyle = resolvedIcon?.style && resolvedIcon.candidate.source !== 'fallback' ? resolvedIcon.style : undefined;
-    const iconUrl = resolvedIcon?.candidate.source === 'fallback' ? resolvedIcon.candidate.imageUrl : itemSearchIcons[raw];
-    const availability = getRecipeAvailability(raw);
-    const nbtClass = itemPanelEntryHasNbtTag(entry) ? 'has-nbt' : 'no-nbt';
-    const customForRaw = customItems.find((item) => item.item_raw === raw);
-    const isFavorite = activeFavoriteRawSet.has(insertRaw) || activeFavoriteRawSet.has(raw);
-    return (
-      <NeiIconItem
-        key={itemPanelEntryIdentity(entry)}
-        raw={raw}
-        pickRaw={insertRaw}
-        ariaLabelPrefix="nei-item"
-        className={`nei-item recipe-${availability} ${nbtClass} ${entry.customItemId ? 'is-custom' : ''} ${isFavorite ? 'is-favorite' : ''} ${heldItemRaw === insertRaw ? 'is-held' : ''}`.trim()}
-        icon={(
-          <span className={`nei-icon ${atlasStyle || iconUrl ? 'has-icon' : 'is-loading'}`}>
-            {atlasStyle ? <span className="nei-atlas-icon" style={atlasStyle} /> : null}
-            {!atlasStyle && iconUrl ? (
-              <img
-                src={iconUrl}
-                alt=""
-                onError={() => {
-                  setItemSearchIcons((current) => ({ ...current, [raw]: null }));
-                }}
-              />
-            ) : null}
-          </span>
-        )}
-        tooltip={renderItemTooltip(raw, entry)}
-        onHover={(nextRaw) => updateHoveredItemRaw((current) => {
-          if (nextRaw) {
-            return nextRaw;
-          }
-          return current === raw ? null : current;
-        })}
-        onPick={handleNeiItemPick}
-        onOutputPick={(nextRaw) => handleRecipeItemDrop({ kind: 'output' }, nextRaw)}
-        onOpenActions={(nextRaw, x, y, event) => {
-          if (event?.ctrlKey) {
-            openCustomItemEditor(raw, 'user', 'local');
-            return;
-          }
-          openNeiItemActions(nextRaw, x, y);
-        }}
-        onInspect={(nextRaw, x, y) => inspectNeiItem(nextRaw, x, y, entry)}
-        onDragStart={(event, nextRaw) => {
-          event.dataTransfer.setData('text/plain', nextRaw);
-          event.dataTransfer.effectAllowed = 'copy';
-          setHeldItemRaw(nextRaw);
-        }}
-        onDragEnd={(nextRaw) => {
-          setHeldItemRaw((current) => (current === nextRaw ? null : current));
-        }}
-      >
-        <span className="nei-name" aria-hidden="true">{entry.displayRu || entry.displayEn || entry.key}</span>
-        <span className="nei-raw" aria-hidden="true">{raw}</span>
-        {customForRaw ? <span className="nei-custom-dot" aria-hidden="true" /> : null}
-        {overrideGroup ? <span className="nei-oredict-dot" aria-hidden="true">âŠ•</span> : null}
-        {isFavorite ? <span className="nei-favorite-dot" aria-hidden="true">A</span> : null}
-      </NeiIconItem>
-    );
-  }
-
-  function renderNeiPanel() {
-    const english = uiPreferences.language === 'en';
-    const noModsSelected = visibleNeiCatalogEntries.length > 0
-      && neiModFilter.isFilterActive
-      && neiModFilter.selectedCount === 0;
-    const noItemsInSelectedMods = !noModsSelected
-      && neiSearching
-      && neiModFilter.isFilterActive
-      && filteredNeiItems.length === 0;
-
-    return (
-      <div className="workspace-panel-shell panel-nei">
-        <Panel title="NEI Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚Ñ‹" subtitle="ÐŸÐ¾Ð¸ÑÐº Ð¸ Ð¿ÐµÑ€ÐµÑ‚Ð°ÑÐºÐ¸Ð²Ð°Ð½Ð¸Ðµ Ð² Ñ€ÐµÑ†ÐµÐ¿Ñ‚" className="nei-panel">
-          <IconSurfaceSettingsHost surfaceId="nei" title="ÐÐ°ÑÑ‚Ñ€Ð¾Ð¸Ñ‚ÑŒ ÑÐµÑ‚ÐºÑƒ NEI">
-            <input aria-label="nei-search" type="search" value={neiSearchQuery} onChange={(event) => setNeiSearchQuery(event.target.value)} placeholder="ÐŸÐ¾Ð¸ÑÐº Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚Ð°, mod:item Ð¸Ð»Ð¸ ID" />
-            <NeiModFilter
-              availableMods={neiModFilter.availableMods}
-              filteredMods={neiModFilter.filteredMods}
-              modFilterQuery={neiModFilter.modFilterQuery}
-              setModFilterQuery={neiModFilter.setModFilterQuery}
-              selection={neiModFilter.selection}
-              selectedIds={neiModFilter.selectedIds}
-              selectedCount={neiModFilter.selectedCount}
-              isFilterActive={neiModFilter.isFilterActive}
-              toggleMod={neiModFilter.toggleMod}
-              selectOnly={neiModFilter.selectOnly}
-              selectAll={neiModFilter.selectAll}
-              clearAll={neiModFilter.clearAll}
-              invertSelection={neiModFilter.invertSelection}
-              resetFilter={neiModFilter.resetFilter}
-              english={english}
-              renderIcon={(entry) => {
-                const icon = atlasLookup.resolve(itemPanelRaw(entry), { surface: 'nei', preferredSize: 32 });
-                if (icon?.style && icon.candidate.source !== 'fallback') {
-                  return <span className="nei-mod-atlas" style={icon.style} />;
-                }
-                const url = icon?.candidate.source === 'fallback' ? icon.candidate.imageUrl : entry.iconUrl;
-                return url ? <img loading="lazy" src={url} alt="" /> : null;
-              }}
-            />
-            {neiSearching ? <div className="nei-pager" aria-label="nei-pagination">
-              <button type="button" className="ghost-button icon-button" aria-label="nei-prev-page" disabled={neiPage <= 0} onClick={() => changeNeiPage(-1)}>â€¹</button>
-              <strong>{neiPage + 1}/{neiPageCount}</strong>
-              <button type="button" className="ghost-button icon-button" aria-label="nei-next-page" disabled={neiPage >= neiPageCount - 1} onClick={() => changeNeiPage(1)}>â€º</button>
-            </div> : modBrowser.groups.some(group => group.expanded) && (
-              <button type="button" className="nei-collapse" onClick={modBrowser.collapseAll}>
-                {english ? 'Collapse all' : 'Ð¡Ð²ÐµÑ€Ð½ÑƒÑ‚ÑŒ Ð²ÑÑ‘'}
-              </button>
-            )}
-            <div
-              ref={neiListRef}
-              className="nei-list"
-              aria-label="nei-items"
-            >
-              {noModsSelected ? (
-                <div className="nei-empty-state">
-                  <strong>{english ? 'No mods selected' : 'ÐœÐ¾Ð´Ñ‹ Ð½Ðµ Ð²Ñ‹Ð±Ñ€Ð°Ð½Ñ‹'}</strong>
-                  <span>{english ? 'Select at least one mod to display items' : 'Ð’Ñ‹Ð±ÐµÑ€Ð¸Ñ‚Ðµ Ñ…Ð¾Ñ‚Ñ Ð±Ñ‹ Ð¾Ð´Ð¸Ð½ Ð¼Ð¾Ð´ Ð´Ð»Ñ Ð¾Ñ‚Ð¾Ð±Ñ€Ð°Ð¶ÐµÐ½Ð¸Ñ Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚Ð¾Ð²'}</span>
-                  <button type="button" className="secondary-button" onClick={neiModFilter.resetFilter}>
-                    {english ? 'Show all mods' : 'ÐŸÐ¾ÐºÐ°Ð·Ð°Ñ‚ÑŒ Ð²ÑÐµ Ð¼Ð¾Ð´Ñ‹'}
-                  </button>
-                </div>
-              ) : noItemsInSelectedMods ? (
-                <div className="nei-empty-state">
-                  <strong>{english ? 'No items found in selected mods' : 'Ð’ Ð²Ñ‹Ð±Ñ€Ð°Ð½Ð½Ñ‹Ñ… Ð¼Ð¾Ð´Ð°Ñ… Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚Ñ‹ Ð½Ðµ Ð½Ð°Ð¹Ð´ÐµÐ½Ñ‹'}</strong>
-                  <button type="button" className="secondary-button" onClick={neiModFilter.resetFilter}>
-                    {english ? 'Search all mods' : 'Ð˜ÑÐºÐ°Ñ‚ÑŒ Ð²Ð¾ Ð²ÑÐµÑ… Ð¼Ð¾Ð´Ð°Ñ…'}
-                  </button>
-                </div>
-              ) : neiSearching ? neiItems.map(renderNeiEntry) : (
-                <NeiModGroups {...modBrowser} english={uiPreferences.language === 'en'} renderItem={renderNeiEntry}
-                  renderIcon={(entry) => {
-                    const icon = atlasLookup.resolve(itemPanelRaw(entry), { surface: 'nei', preferredSize: 32 });
-                    if (icon?.style && icon.candidate.source !== 'fallback') {
-                      return <span className="nei-mod-atlas" style={icon.style} />;
-                    }
-                    const url = icon?.candidate.source === 'fallback' ? icon.candidate.imageUrl : entry.iconUrl;
-                    return url ? <img loading="lazy" src={url} alt="" /> : null;
-                  }} />
-              )}
-            </div>
-          </IconSurfaceSettingsHost>
-        </Panel>
-      </div>
-    );
-  }
-
-  function readFastPanelItemRaw(event: DragEvent<HTMLElement>): string | null {
-    const target = event.target instanceof Element
-      ? event.target.closest<HTMLElement>('.fast-item-panel__item')
-      : null;
-    const raw = target?.dataset.itemRaw || event.dataTransfer.getData('text/plain');
-    const normalized = raw ? normalizeRecipeIngredientRaw(raw) : '';
-    return normalized || null;
-  }
-
-  function handleFastPanelDragStart(event: DragEvent<HTMLDivElement>) {
-    const raw = readFastPanelItemRaw(event);
-    fastPanelDragRawRef.current = raw;
-    if (raw) setHeldItemRaw(raw);
-  }
-
-  function handleFastPanelDragEnd(event: DragEvent<HTMLDivElement>) {
-    const raw = fastPanelDragRawRef.current ?? readFastPanelItemRaw(event);
-    fastPanelDragRawRef.current = null;
-    if (!raw) return;
-    setHeldItemRaw((current) => (current === raw ? null : current));
-  }
-
-  function renderFastItemPanel() {
-    return (
-      <div
-        className="workspace-panel-shell panel-nei panel-fast-item-panel"
-        onDragStart={handleFastPanelDragStart}
-        onDragEnd={handleFastPanelDragEnd}
-      >
-        <FastItemPanel
-          serverId={activeServerId}
-          onPick={handleNeiItemPick}
-          onHover={updateHoveredItemRaw}
-        />
-      </div>
-    );
-  }
-
-  function renderTouchItemInspection() {
-    if (!touchItemInspection) return null;
-    const raw = touchItemInspection.raw;
-    return (
-      <div
-        className="mobile-item-inspection"
-        style={getContextMenuStyle(touchItemInspection.x, touchItemInspection.y, { width: 300, height: 210 })}
-        onMouseDown={(event) => event.stopPropagation()}
-        onPointerDown={(event) => event.stopPropagation()}
-        onContextMenu={(event) => event.preventDefault()}
-      >
-        <div className="mobile-item-inspection-tooltip">
-          {renderItemTooltip(raw, touchItemInspection.entry)}
-        </div>
-        <button
-          type="button"
-          className="mobile-item-inspection-more"
-          aria-label={`touch-item-actions-${raw}`}
-          onClick={() => openNeiItemActions(raw, touchItemInspection.x, touchItemInspection.y)}
-        >
-          ...
-        </button>
-      </div>
-    );
-  }
-
-  function renderNeiContextMenu() {
-    if (!neiContextMenu) return null;
-    const raw = neiContextMenu.raw;
-    const custom = customItems.find((item) => item.item_raw === raw);
-    const pickerOpen = Boolean(neiContextMenu.customPickerOpen && customItems.length);
-    const addedToTask = rawHasTask(raw);
-    const taskStatusText = taskLookupStatus === 'loading' ? 'Ð¿Ñ€Ð¾Ð²ÐµÑ€ÑÑŽ' : addedToTask ? 'Ð´Ð°' : 'Ð½ÐµÑ‚';
-    const templateEnabled = loadTaskDefaultTemplate().enabled;
-    const favoriteRaw = applyItemCaseAlias(raw);
-    const isFavorite = activeFavoriteRawSet.has(favoriteRaw) || activeFavoriteRawSet.has(raw);
-    return (
-      <div
-        className="context-menu nei-context-menu"
-        style={getContextMenuStyle(neiContextMenu.x, neiContextMenu.y, { width: 340, height: pickerOpen ? 720 : (custom ? 530 : 500) })}
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <strong>{raw}</strong>
-        <button type="button" onClick={() => openNeiContextRecipe(raw)}>ÐŸÐ¾ÑÐ¼Ð¾Ñ‚Ñ€ÐµÑ‚ÑŒ ÐºÑ€Ð°Ñ„Ñ‚</button>
-        <button type="button" className="secondary-button" onClick={() => openNeiContextUses(raw)}>ÐŸÐ¾ÑÐ¼Ð¾Ñ‚Ñ€ÐµÑ‚ÑŒ Ð³Ð´Ðµ Ð¸ÑÐ¿Ð¾Ð»ÑŒÐ·ÑƒÐµÑ‚ÑÑ</button>
-        {canManageTasks ? (
-          <div className="context-menu-status">
-            <span>Ð”Ð¾Ð±Ð°Ð²Ð»ÐµÐ½Ð¾ Ð² Ð·Ð°Ð´Ð°Ñ‡Ñƒ</span>
-            <strong className={addedToTask ? 'is-yes' : 'is-no'}>{taskStatusText}</strong>
-          </div>
-        ) : null}
-        {canUseNeiFavorites ? (
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={() => {
-              toggleNeiFavorite(raw);
-              setNeiContextMenu(null);
-            }}
-          >
-            {isFavorite ? 'Ð£Ð±Ñ€Ð°Ñ‚ÑŒ Ð¸Ð· Ð¸Ð·Ð±Ñ€Ð°Ð½Ð½Ð¾Ð³Ð¾' : 'Ð”Ð¾Ð±Ð°Ð²Ð¸Ñ‚ÑŒ Ð² Ð¸Ð·Ð±Ñ€Ð°Ð½Ð½Ð¾Ðµ'}
-          </button>
-        ) : null}
-        
-        {(() => {
-          const rawKey = parseItemRaw(raw)?.key.toLowerCase() ?? raw.toLowerCase();
-          const groups = oreDictGroups[rawKey] || [];
-          if (!groups.length) return null;
-          return (
-            <div className="context-menu-section" style={{ padding: '8px', background: 'var(--surface-sunken)', borderRadius: '4px', margin: '8px 0' }}>
-              <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '4px' }}>OreDict Ð³Ñ€ÑƒÐ¿Ð¿Ñ‹:</div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                {groups.map(group => {
-                  const isActive = oreDictOverrides[raw] === group;
-                  return (
-                    <button 
-                      key={group}
-                      type="button" 
-                      className={isActive ? 'primary-button' : 'ghost-button'}
-                      style={{ textAlign: 'left', padding: '4px 8px', fontSize: '13px' }}
-                      onClick={() => {
-                        setOreDictOverrides(curr => ({ ...curr, [raw]: isActive ? null : group }));
-                        setNeiContextMenu(null);
-                      }}
-                    >
-                      {isActive ? 'âœ“ ' : ''}&lt;ore:{group}&gt;
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })()}
-
-        {canManageTasks ? <button type="button" onClick={() => handleNeiItemTaskPrefill(raw)}>Ð”Ð¾Ð±Ð°Ð²Ð¸Ñ‚ÑŒ Ð² Ð·Ð°Ð´Ð°Ñ‡Ñƒ</button> : null}
-        {canManageTasks ? (
-          <button
-            type="button"
-            className="secondary-button"
-            disabled={!templateEnabled}
-            onClick={() => void handleNeiItemTemplateTask(raw)}
-          >
-            Ð”Ð¾Ð±Ð°Ð²Ð¸Ñ‚ÑŒ Ð·Ð°Ð´Ð°Ñ‡Ñƒ Ð¿Ð¾ ÑˆÐ°Ð±Ð»Ð¾Ð½Ñƒ
-          </button>
-        ) : null}
-        <button type="button" onClick={() => openCustomItemEditor(raw, 'user', 'local')}>Ð›Ð¾ÐºÐ°Ð»ÑŒÐ½Ñ‹Ð¹ custom item</button>
-        <button type="button" className="secondary-button" onClick={() => openCustomItemEditor(raw, 'user', 'backend')}>Backend custom item</button>
-        {canManageSettings ? <button type="button" className="secondary-button" onClick={() => openCustomItemEditor(raw, 'global', 'backend')}>Backend Ð´Ð»Ñ Ð²ÑÐµÑ…</button> : null}
-        <button
-          type="button"
-          className="ghost-button"
-          disabled={!customItems.length}
-          onClick={() => setNeiContextMenu((current) => current ? { ...current, customPickerOpen: !current.customPickerOpen } : current)}
-        >
-          Ð’Ñ‹Ð±Ñ€Ð°Ñ‚ÑŒ custom item
-        </button>
-        {pickerOpen ? (
-          <div className="custom-picker-list" aria-label="custom-item-picker">
-            {customItems.map((item) => (
-              <button
-                key={`${item.storage ?? 'backend'}-${item.id}`}
-                type="button"
-                className="custom-picker-item"
-                onClick={() => {
-                  handleNeiItemPick(item.item_raw);
-                  setStatus(`Ð’Ñ‹Ð±Ñ€Ð°Ð½ custom item: ${item.display_name}`);
-                  setNeiContextMenu(null);
-                }}
-              >
-                <span>{item.storage === 'local' ? 'local' : item.scope === 'global' ? 'backend/global' : 'backend/user'}</span>
-                <strong>{item.display_name}</strong>
-                <code>{item.item_raw}</code>
-                {item.comment ? <small>{item.comment}</small> : null}
-              </button>
-            ))}
-          </div>
-        ) : null}
-        {custom ? <button type="button" className="danger-button" onClick={() => void removeCustomItem(custom)}>Ð£Ð´Ð°Ð»Ð¸Ñ‚ÑŒ ÑÐ¾Ð·Ð´Ð°Ð½Ð½Ñ‹Ð¹ Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚</button> : null}
-        <button type="button" className="ghost-button" onClick={() => setNeiContextMenu(null)}>Ð—Ð°ÐºÑ€Ñ‹Ñ‚ÑŒ</button>
-      </div>
-    );
-  }
-
-  function renderDraftTemplateContextMenu() {
-    if (!draftTemplateContextMenu) return null;
-    const draft = recipeDraftTemplates.find((item) => item.id === draftTemplateContextMenu.draftId);
-    if (!draft) return null;
-    return (
-      <div
-        className="context-menu draft-template-context-menu"
-        style={getContextMenuStyle(draftTemplateContextMenu.x, draftTemplateContextMenu.y, { height: 150 })}
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <strong>{draft.name}</strong>
-        <button type="button" aria-label="open-draft-template" onClick={() => openRecipeDraftTemplate(draft)}>Ð ÐµÐ´Ð°ÐºÑ‚Ð¸Ñ€Ð¾Ð²Ð°Ñ‚ÑŒ Ñ€ÐµÑ†ÐµÐ¿Ñ‚</button>
-        <button type="button" className="danger-button" aria-label="delete-draft-template" onClick={() => void removeRecipeDraftTemplate(draft.id)}>Ð£Ð´Ð°Ð»Ð¸Ñ‚ÑŒ ÑˆÐ°Ð±Ð»Ð¾Ð½</button>
-        <button type="button" className="ghost-button" onClick={() => setDraftTemplateContextMenu(null)}>Ð—Ð°ÐºÑ€Ñ‹Ñ‚ÑŒ</button>
-      </div>
-    );
-  }
-
-  function renderCloudContextMenu() {
-    if (!cloudContextMenu) return null;
-    const file = cloudFiles.find((item) => item.path === cloudContextMenu.path);
-    if (!file) return null;
-    return (
-      <div
-        className="context-menu cloud-file-context-menu"
-        style={getContextMenuStyle(cloudContextMenu.x, cloudContextMenu.y, { height: 190 })}
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <strong>{file.name}</strong>
-        <button type="button" onClick={() => void downloadCloudFile(file.path)}>Ð¡ÐºÐ°Ñ‡Ð°Ñ‚ÑŒ</button>
-        <button type="button" onClick={() => void renameCloudFile(file.path)}>ÐŸÐµÑ€ÐµÐ¸Ð¼ÐµÐ½Ð¾Ð²Ð°Ñ‚ÑŒ</button>
-        <button type="button" className="danger-button" onClick={() => void deleteCloudFile(file.path)}>Ð£Ð´Ð°Ð»Ð¸Ñ‚ÑŒ</button>
-        <button type="button" className="ghost-button" onClick={() => setCloudContextMenu(null)}>Ð—Ð°ÐºÑ€Ñ‹Ñ‚ÑŒ</button>
-      </div>
-    );
-  }
-
-  function renderRecipeUsesModal() {
-    if (!recipeUsesModal) return null;
-    const pageCount = Math.max(1, recipeUsesModal.matches.length);
-    const safePage = clamp(recipeUsesModal.page, 0, pageCount - 1);
-    const selectedRecipe = recipeUsesModal.matches[safePage] ?? null;
-    const selectedTitle = selectedRecipe
-      ? (resolveCellTitle(selectedRecipe.output.raw) || selectedRecipe.output.raw)
-      : recipeUsesModal.raw;
-    return (
-      <div className="modal-backdrop" role="presentation" onClick={() => setRecipeUsesModal(null)}>
-        <div className="modal modal-recipe-uses" role="dialog" aria-modal="true" aria-label="Ð˜ÑÐ¿Ð¾Ð»ÑŒÐ·Ð¾Ð²Ð°Ð½Ð¸Ñ Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚Ð°" onClick={(event) => event.stopPropagation()}>
-          <div className="modal-header">
-            <div>
-              <h2>Ð˜ÑÐ¿Ð¾Ð»ÑŒÐ·Ð¾Ð²Ð°Ð½Ð¸Ñ Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚Ð°</h2>
-              <span className="modal-subtitle">{recipeUsesModal.raw}</span>
-            </div>
-            <div className="inline-actions">
-              <button type="button" onClick={() => setRecipeUsesModal(null)}>Ð—Ð°ÐºÑ€Ñ‹Ñ‚ÑŒ</button>
-            </div>
-          </div>
-          <div className="settings-modal-body">
-            {recipeUsesModal.status === 'loading' ? <div className="inline-status inline-status-default">Ð˜Ñ‰Ñƒ Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ñ‹...</div> : null}
-            {recipeUsesModal.status === 'error' ? <div className="inline-status inline-status-warning">{recipeUsesModal.error ?? 'ÐÐµ ÑƒÐ´Ð°Ð»Ð¾ÑÑŒ Ð·Ð°Ð³Ñ€ÑƒÐ·Ð¸Ñ‚ÑŒ Ð¿Ñ€Ð¸Ð¼ÐµÐ½ÐµÐ½Ð¸Ñ.'}</div> : null}
-            {recipeUsesModal.status === 'ready' && !recipeUsesModal.matches.length ? (
-              <div className="inline-hint inline-hint-warning">Ð­Ñ‚Ð¾Ñ‚ Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚ Ð½Ðµ Ð½Ð°Ð¹Ð´ÐµÐ½ Ð² Ð¸Ð½Ð³Ñ€ÐµÐ´Ð¸ÐµÐ½Ñ‚Ð°Ñ… Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ð¾Ð².</div>
-            ) : null}
-            {selectedRecipe ? (
-              <div className="recipe-uses-view">
-                <div className="recipe-uses-output">
-                  <button
-                    type="button"
-                    className="output-icon-slot output-icon-button"
-                    data-item-raw={selectedRecipe.output.raw}
-                    onMouseEnter={() => updateHoveredItemRaw(selectedRecipe.output.raw)}
-                    onMouseLeave={() => updateHoveredItemRaw((current) => (current === selectedRecipe.output.raw ? null : current))}
-                    onFocus={() => updateHoveredItemRaw(selectedRecipe.output.raw)}
-                    onBlur={() => updateHoveredItemRaw((current) => (current === selectedRecipe.output.raw ? null : current))}
-                    onClick={() => openRecipeFromUses(selectedRecipe)}
-                  >
-                    {renderCraftItemIcon(selectedRecipe.output.raw, selectedRecipe.output_resolution?.icon_url, selectedRecipe.output_resolution?.animated, selectedRecipe.output_resolution?.animation_meta?.frametime, selectedTitle)}
-                    {renderItemTooltip(selectedRecipe.output.raw)}
-                  </button>
-                  <div>
-                    <strong>{selectedTitle}</strong>
-                    <span>{selectedRecipe.output.raw}</span>
-                    <span>{selectedRecipe.source.path ?? 'Recipes'}</span>
-                  </div>
-                </div>
-                <div className="grid-scroll-zone recipe-uses-grid">
-                  <RecipeGrid
-                    matrix={selectedRecipe.matrix}
-                    atlas={itemPanelAtlas}
-                    atlasImageUrl={itemPanelAtlas ? normalizeAtlasImageUrl(itemPanelAtlas.image_url) : ''}
-                    displayMode={uiPreferences.display_mode}
-                    animationsEnabled={areAnimationsEnabled}
-                    editorMode="view"
-                    extremeGroupGap={uiPreferences.workspace_layout.extreme_grid_gap ?? 8}
-                    heldItemRaw={null}
-                    tooltipsDisabled={false}
-                    resolveCellTitle={resolveCellTitle}
-                    resolveIconStyle={resolveRecipeGridIconStyle}
-                    renderItemTooltip={renderItemTooltip}
-                    onItemHover={updateHoveredItemRaw}
-                    onCellClick={() => undefined}
-                    onCellContextMenu={() => undefined}
-                    onCellChange={() => undefined}
-                  />
-                </div>
-                <div className="recipe-uses-actions">
-                  <button type="button" className="ghost-button icon-button" aria-label="uses-prev-page" disabled={safePage <= 0} onClick={() => changeRecipeUsesPage(-1)}>â€¹</button>
-                  <strong>{safePage + 1}/{pageCount}</strong>
-                  <button type="button" className="ghost-button icon-button" aria-label="uses-next-page" disabled={safePage >= pageCount - 1} onClick={() => changeRecipeUsesPage(1)}>â€º</button>
-                  <button type="button" className="secondary-button" onClick={() => openRecipeFromUses(selectedRecipe)}>ÐžÑ‚ÐºÑ€Ñ‹Ñ‚ÑŒ Ñ€ÐµÑ†ÐµÐ¿Ñ‚</button>
-                </div>
-              </div>
-            ) : null}
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  function renderHotkeyDebugPanel() {
-    if (!isHotkeyDebugActive || !hotkeyDebugEvents.length) return null;
-    return (
-      <aside className="hotkey-debug-panel" aria-label="recipe-hotkey-debug">
-        <div className="hotkey-debug-header">
-          <strong>App debug</strong>
-          <button type="button" className="ghost-button" onClick={() => setHotkeyDebugEvents([])}>clear</button>
-        </div>
-        <ol className="hotkey-debug-list">
-          {hotkeyDebugEvents.map((entry) => (
-            <li key={entry.id} className={`hotkey-debug-event hotkey-debug-${entry.level}`}>
-              <div className="hotkey-debug-line">
-                <span>{entry.timestamp}</span>
-                <strong>{entry.message}</strong>
-                <em>{debugCategoryLabels[entry.category]}</em>
-              </div>
-              {entry.details ? (
-                <dl>
-                  {Object.entries(entry.details).map(([key, value]) => (
-                    <div key={key}>
-                      <dt>{key}</dt>
-                      <dd>{formatHotkeyDebugValue(value)}</dd>
-                    </div>
-                  ))}
-                </dl>
-              ) : null}
-            </li>
-          ))}
-        </ol>
-      </aside>
-    );
-  }
-
-  function renderCustomItemModal() {
-    if (!customItemForm) return null;
-    const canUseGlobalScope = canManageSettings;
-    const isCraftMode = customItemForm.mode === 'craft';
-    const nbtRawPreview = buildNbtRawFromRoot(customItemNbtRoot);
-    const itemRawBase = rawWithoutNbt(customItemForm.itemRaw);
-    const finalRawPreview = nbtRawPreview ? `${itemRawBase}.withTag(${nbtRawPreview})` : itemRawBase;
-    return (
-      <div className="modal-backdrop" role="presentation" onClick={() => setCustomItemForm(null)}>
-        <div className="modal modal-scalable modal-custom-item" role="dialog" aria-modal="true" aria-label="Ð ÐµÐ´Ð°ÐºÑ‚Ð¾Ñ€ Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚Ð°" onClick={(event) => event.stopPropagation()}>
-          <div className="modal-header">
-            <div>
-              <h2>{isCraftMode ? 'Ð ÐµÐ´Ð°ÐºÑ‚Ð¾Ñ€ Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚Ð° Ð² Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ðµ' : 'Custom item'}</h2>
-              <span className="modal-subtitle">{isCraftMode ? 'Ð˜Ð·Ð¼ÐµÐ½ÐµÐ½Ð¸Ñ Ð¿Ñ€Ð¸Ð¼ÐµÐ½ÑÑ‚ÑÑ Ñ‚Ð¾Ð»ÑŒÐºÐ¾ Ðº Ð²Ñ‹Ð±Ñ€Ð°Ð½Ð½Ð¾Ð¹ ÑÑ‡ÐµÐ¹ÐºÐµ Ð¸Ð»Ð¸ output.' : 'Ð¡Ð¾Ð·Ð´Ð°Ð½Ð¸Ðµ Ð¸ Ñ…Ñ€Ð°Ð½ÐµÐ½Ð¸Ðµ Ð¿Ð¾Ð»ÑŒÐ·Ð¾Ð²Ð°Ñ‚ÐµÐ»ÑŒÑÐºÐ¾Ð³Ð¾ Ð²Ð°Ñ€Ð¸Ð°Ð½Ñ‚Ð° Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚Ð°.'}</span>
-            </div>
-            <div className="inline-actions">
-              <button type="button" onClick={() => setCustomItemForm(null)}>Ð—Ð°ÐºÑ€Ñ‹Ñ‚ÑŒ</button>
-            </div>
-          </div>
-          <div className="settings-modal-body custom-item-editor-body">
-            <section className="custom-item-summary">
-              <div>
-                <span>Ð˜ÑÑ…Ð¾Ð´Ð½Ñ‹Ð¹ raw</span>
-                <code>{customItemForm.sourceRaw}</code>
-              </div>
-              <div>
-                <span>Ð˜Ñ‚Ð¾Ð³Ð¾Ð²Ñ‹Ð¹ raw</span>
-                <code>{finalRawPreview || '?'}</code>
-              </div>
-            </section>
-
-            <section className="settings-section custom-nbt-section">
-              <div className="settings-section-title">
-                <h3>NBT</h3>
-                <span>{nbtRawPreview ? nbtRawPreview : 'NBT Ð½Ðµ Ð·Ð°Ð´Ð°Ð½.'}</span>
-              </div>
-              <NbtTreeEditor
-                root={customItemNbtRoot}
-                collapsedPaths={collapsedNbtPaths}
-                labelPrefix="custom-nbt"
-                emptyText="NBT Ð½Ðµ Ð·Ð°Ð´Ð°Ð½. Ð”Ð¾Ð±Ð°Ð²ÑŒÑ‚Ðµ Ð¿Ð¾Ð»Ðµ, Ð¾Ð±ÑŠÐµÐºÑ‚ Ð¸Ð»Ð¸ ÑÐ¿Ð¸ÑÐ¾Ðº."
-                onChange={setCustomItemNbtRoot}
-                onCollapsedPathsChange={setCollapsedNbtPaths}
-              />
-            </section>
-
-            <div className={`custom-item-config-grid ${isCraftMode ? 'is-craft-mode' : ''}`}>
-              <section className="settings-section custom-main-section">
-                <div className="settings-section-title compact">
-                  <h3>ÐžÐ¿Ð¸ÑÐ°Ð½Ð¸Ðµ Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚Ð°</h3>
-                  <span>{isCraftMode ? 'Ð¢Ð¾Ð»ÑŒÐºÐ¾ Ð´Ð»Ñ Ñ‚ÐµÐºÑƒÑ‰ÐµÐ³Ð¾ Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ð°' : 'ÐÐ°Ð·Ð²Ð°Ð½Ð¸Ðµ, raw Ð¸ Ð·Ð°Ð¼ÐµÑ‚ÐºÐ°'}</span>
-                </div>
-                <div className="settings-grid">
-                  <label className="field-block">
-                    <span>ÐÐ°Ð·Ð²Ð°Ð½Ð¸Ðµ</span>
-                    <input aria-label="custom-item-name" type="text" value={customItemForm.displayName} onChange={(event) => setCustomItemForm((current) => current ? { ...current, displayName: event.target.value } : current)} />
-                  </label>
-                  <label className="field-block">
-                    <span>Raw Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚Ð°</span>
-                    <input aria-label="custom-item-raw" type="text" value={customItemForm.itemRaw} onChange={(event) => setCustomItemForm((current) => current ? { ...current, itemRaw: event.target.value } : current)} />
-                  </label>
-                </div>
-                <label className="field-block">
-                  <span>ÐšÐ¾Ð¼Ð¼ÐµÐ½Ñ‚Ð°Ñ€Ð¸Ð¹</span>
-                  <textarea className="compact-textarea" aria-label="custom-item-comment" value={customItemForm.comment} onChange={(event) => setCustomItemForm((current) => current ? { ...current, comment: event.target.value } : current)} placeholder="Ð§Ñ‚Ð¾ ÑÑ‚Ð¾ Ð·Ð° Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚ Ð¸ Ð·Ð°Ñ‡ÐµÐ¼ Ð¾Ð½ Ð½ÑƒÐ¶ÐµÐ½" rows={3} />
-                </label>
-                <div className="inline-hint">Ð”Ð»Ñ Ð¿ÐµÑ€ÐµÐ»Ð¸Ð²Ð°ÑŽÑ‰Ð¸Ñ…ÑÑ Ð²Ð°Ñ€Ð¸Ð°Ð½Ñ‚Ð¾Ð² ÑƒÐºÐ°Ð¶Ð¸Ñ‚Ðµ meta `*`, Ð½Ð°Ð¿Ñ€Ð¸Ð¼ÐµÑ€ `&lt;minecraft:wool:*&gt;`.</div>
-              </section>
-
-              {!isCraftMode ? (
-                <section className="settings-section custom-save-section">
-                  <div className="settings-section-title compact">
-                    <h3>Ð“Ð´Ðµ ÑÐ¾Ñ…Ñ€Ð°Ð½Ð¸Ñ‚ÑŒ</h3>
-                    <span>{customItemForm.storage === 'local' ? 'local hash' : '.cubixrecipes_admin/custom_items'}</span>
-                  </div>
-                  <div className="custom-save-options" role="group" aria-label="custom-item-storage">
-                    <label className={`custom-save-option ${customItemForm.storage === 'local' ? 'active' : ''}`}>
-                      <input
-                        type="radio"
-                        name="custom-item-storage"
-                        checked={customItemForm.storage === 'local'}
-                        onChange={() => setCustomItemForm((current) => current ? { ...current, storage: 'local', scope: 'user' } : current)}
-                      />
-                      <strong>Ð¢Ð¾Ð»ÑŒÐºÐ¾ Ð´Ð»Ñ Ð¼ÐµÐ½Ñ</strong>
-                      <span>LocalStorage Ð¿Ð¾ hash Ð¿Ð¾Ð»ÑŒÐ·Ð¾Ð²Ð°Ñ‚ÐµÐ»Ñ.</span>
-                    </label>
-                    <label className={`custom-save-option ${customItemForm.storage === 'backend' ? 'active' : ''}`}>
-                      <input
-                        type="radio"
-                        name="custom-item-storage"
-                        checked={customItemForm.storage === 'backend'}
-                        onChange={() => setCustomItemForm((current) => current ? { ...current, storage: 'backend' } : current)}
-                      />
-                      <strong>Backend</strong>
-                      <span>ÐžÑ‚Ð´ÐµÐ»ÑŒÐ½Ð°Ñ Ð¿Ð°Ð¿ÐºÐ° custom items, Ð½Ðµ scripts.</span>
-                    </label>
-                  </div>
-                  {customItemForm.storage === 'local' ? (
-                    <div className="inline-hint inline-hint-warning">Ð›Ð¾ÐºÐ°Ð»ÑŒÐ½Ñ‹Ð¹ custom item Ñ…Ñ€Ð°Ð½Ð¸Ñ‚ÑÑ Ð² ÐºÑÑˆÐµ Ð±Ñ€Ð°ÑƒÐ·ÐµÑ€Ð°. ÐŸÐ¾ÑÐ»Ðµ Ð¾Ñ‡Ð¸ÑÑ‚ÐºÐ¸ LocalStorage/ÐºÑÑˆÐ° Ð¾Ð½ Ð¸ÑÑ‡ÐµÐ·Ð½ÐµÑ‚.</div>
-                  ) : (
-                    <div className="inline-hint">Backend custom items ÑÐ¾Ñ…Ñ€Ð°Ð½ÑÑŽÑ‚ÑÑ Ð¾Ñ‚Ð´ÐµÐ»ÑŒÐ½Ð¾ Ð¾Ñ‚ Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ð¾Ð²: <code>.cubixrecipes_admin/custom_items/items.json</code>.</div>
-                  )}
-                  {customItemForm.storage === 'backend' ? (
-                    <label className="field-block">
-                      <span>ÐžÐ±Ð»Ð°ÑÑ‚ÑŒ backend</span>
-                      <select
-                        aria-label="custom-item-scope"
-                        value={customItemForm.scope}
-                        disabled={!canUseGlobalScope}
-                        onChange={(event) => setCustomItemForm((current) => current ? { ...current, scope: event.target.value as 'global' | 'user' } : current)}
-                      >
-                        <option value="user">Ð¢Ð¾Ð»ÑŒÐºÐ¾ Ð¼Ð¾Ð¹ backend-Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚</option>
-                        <option value="global">Ð”Ð»Ñ Ð²ÑÐµÑ…</option>
-                      </select>
-                    </label>
-                  ) : null}
-                </section>
-              ) : null}
-            </div>
-            {customItemsStatus ? <div className="inline-status inline-status-default">{customItemsStatus}</div> : null}
-            <div className="inline-actions">
-              <button type="button" className="secondary-button" onClick={() => void saveCustomItemForm()}>{isCraftMode ? 'ÐŸÑ€Ð¸Ð¼ÐµÐ½Ð¸Ñ‚ÑŒ Ðº Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ñƒ' : 'Ð¡Ð¾Ñ…Ñ€Ð°Ð½Ð¸Ñ‚ÑŒ Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚'}</button>
-              <button type="button" className="ghost-button" onClick={() => setCustomItemForm(null)}>ÐžÑ‚Ð¼ÐµÐ½Ð°</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  function renderWipeUpdateModal() {
-    if (!isWipeUpdateOpen) return null;
-    const summary = itemCatalogSummary ?? {};
-    return (
-      <div className="modal-backdrop" role="presentation" onClick={() => setIsWipeUpdateOpen(false)}>
-        <div className="modal wipe-update-modal" role="dialog" aria-modal="true" aria-label="ÐžÐ±Ð½Ð¾Ð²Ð»ÐµÐ½Ð¸Ðµ Ð²Ð°Ð¹Ð¿Ð°" onClick={(event) => event.stopPropagation()}>
-          <div className="modal-header">
-            <div>
-              <h2>ÐžÐ±Ð½Ð¾Ð²Ð»ÐµÐ½Ð¸Ðµ Ð²Ð°Ð¹Ð¿Ð°</h2>
-              <span className="modal-subtitle">CSV, Ð¸ÐºÐ¾Ð½ÐºÐ¸, Ð°Ñ‚Ð»Ð°ÑÑ‹ Ð¸ Ð¿Ð¾ÑÑ‚Ñ€Ð¾Ñ‡Ð½Ñ‹Ð¹ itempanel.json Ð² Ð¾Ð´Ð¸Ð½ Ð¾Ð±Ñ‰Ð¸Ð¹ ÐºÐ°Ñ‚Ð°Ð»Ð¾Ð³</span>
-            </div>
-            <div className="inline-actions">
-              <button type="button" onClick={() => setIsWipeUpdateOpen(false)}>Ð—Ð°ÐºÑ€Ñ‹Ñ‚ÑŒ</button>
-            </div>
-          </div>
-          <div className="settings-modal-body wipe-update-steps">
-            <section className="settings-section">
-              <div className="settings-section-title">
-                <h3>1. itempanel.csv</h3>
-                <span>Ð¡Ð¿Ð¸ÑÐ¾Ðº Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚Ð¾Ð², legacy ID, meta Ð¸ Ð»Ð¾ÐºÐ°Ð»Ð¸Ð·Ð¾Ð²Ð°Ð½Ð½Ñ‹Ðµ Ð½Ð°Ð·Ð²Ð°Ð½Ð¸Ñ.</span>
-              </div>
-              <label
-                className="file-drop-zone compact-drop-zone"
-                onDragOver={(event) => event.preventDefault()}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  void handleItemPanelCsvFiles(event.dataTransfer.files);
-                }}
-              >
-                <input
-                  type="file"
-                  accept=".csv,text/csv"
-                  onChange={(event) => {
-                    if (event.target.files) {
-                      void handleItemPanelCsvFiles(event.target.files);
-                      event.currentTarget.value = '';
-                    }
-                  }}
-                />
-                <strong>Ð—Ð°Ð³Ñ€ÑƒÐ·Ð¸Ñ‚ÑŒ itempanel.csv</strong>
-                <span>{itemPanelCsvUploading ? 'Ð—Ð°Ð³Ñ€ÑƒÐ·ÐºÐ°...' : itemPanelCsvMessage || 'ÐžÐ¶Ð¸Ð´Ð°ÐµÑ‚ CSV Ð¸Ð· NEI dump.'}</span>
-              </label>
-            </section>
-            <section className="settings-section">
-              <div className="settings-section-title">
-                <h3>2. Ð˜ÐºÐ¾Ð½ÐºÐ¸</h3>
-                <span>ZIP Ð°Ñ€Ñ…Ð¸Ð²Ñ‹ modid_x32.zip Ð¸Ð»Ð¸ modid_x256.zip Ñ PNG.</span>
-              </div>
-              <label
-                className="file-drop-zone compact-drop-zone"
-                onDragOver={(event) => event.preventDefault()}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  void handleModIconArchiveFiles(event.dataTransfer.files);
-                }}
-              >
-                <input
-                  type="file"
-                  accept=".zip,application/zip"
-                  onChange={(event) => {
-                    if (event.target.files) {
-                      void handleModIconArchiveFiles(event.target.files);
-                      event.currentTarget.value = '';
-                    }
-                  }}
-                />
-                <strong>Ð—Ð°Ð³Ñ€ÑƒÐ·Ð¸Ñ‚ÑŒ ZIP Ð¸ÐºÐ¾Ð½Ð¾Ðº</strong>
-                <span>{modIconUploading ? 'Ð—Ð°Ð³Ñ€ÑƒÐ·ÐºÐ°...' : modIconMessage || 'ÐœÐ¾Ð¶Ð½Ð¾ Ð·Ð°Ð³Ñ€ÑƒÐ·Ð¸Ñ‚ÑŒ Ð½ÐµÑÐºÐ¾Ð»ÑŒÐºÐ¾ Ð°Ñ€Ñ…Ð¸Ð²Ð¾Ð² Ð¿Ð¾ Ð¾Ñ‡ÐµÑ€ÐµÐ´Ð¸.'}</span>
-              </label>
-            </section>
-            <section className="settings-section">
-              <div className="settings-section-title">
-                <h3>3. ÐÑ‚Ð»Ð°ÑÑ‹</h3>
-                <span>ÐŸÐ¾ÑÐ»Ðµ Ð·Ð°Ð³Ñ€ÑƒÐ·ÐºÐ¸ ZIP Ð¿ÐµÑ€ÐµÑÐ¾Ð±ÐµÑ€Ð¸Ñ‚Ðµ Ð°Ñ‚Ð»Ð°ÑÑ‹ Ð´Ð»Ñ Ð¾Ñ‚Ð¾Ð±Ñ€Ð°Ð¶ÐµÐ½Ð¸Ñ Ð¸ÐºÐ¾Ð½Ð¾Ðº.</span>
-              </div>
-              <div className="inline-actions">
-                <button type="button" className="secondary-button" disabled={modIconGenerating || !(modIconStatus?.archives.length)} onClick={() => void handleGenerateModIconAtlases()}>Ð¡Ð³ÐµÐ½ÐµÑ€Ð¸Ñ€Ð¾Ð²Ð°Ñ‚ÑŒ Ð°Ñ‚Ð»Ð°ÑÑ‹</button>
-                <span>{modIconGenerating ? 'Ð“ÐµÐ½ÐµÑ€Ð°Ñ†Ð¸Ñ...' : `ÐÑ‚Ð»Ð°ÑÐ¾Ð²: ${modIconManifest?.atlases.length ?? modIconStatus?.manifest?.atlases.length ?? 0}`}</span>
-              </div>
-            </section>
-            <section className="settings-section">
-              <div className="settings-section-title">
-                <h3>4. itempanel.json</h3>
-                <span>ÐŸÐ¾ÑÑ‚Ñ€Ð¾Ñ‡Ð½Ñ‹Ð¹ SNBT Ñ„Ð°Ð¹Ð» Ð´Ð¾Ð»Ð¶ÐµÐ½ ÑÐ¾Ð²Ð¿Ð°Ð´Ð°Ñ‚ÑŒ Ñ itempanel.csv Ð¿Ð¾ ÐºÐ¾Ð»Ð¸Ñ‡ÐµÑÑ‚Ð²Ñƒ ÑÑ‚Ñ€Ð¾Ðº Ð¸ Ð¿Ð¾Ñ€ÑÐ´ÐºÑƒ.</span>
-              </div>
-              <label
-                className="file-drop-zone compact-drop-zone"
-                onDragOver={(event) => event.preventDefault()}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  void handleItemPanelJsonFiles(event.dataTransfer.files);
-                }}
-              >
-                <input
-                  type="file"
-                  accept=".json,application/json,text/plain"
-                  onChange={(event) => {
-                    if (event.target.files) {
-                      void handleItemPanelJsonFiles(event.target.files);
-                      event.currentTarget.value = '';
-                    }
-                  }}
-                />
-                <strong>Ð—Ð°Ð³Ñ€ÑƒÐ·Ð¸Ñ‚ÑŒ itempanel.json</strong>
-                <span>{itemPanelJsonUploading ? 'Ð—Ð°Ð³Ñ€ÑƒÐ·ÐºÐ°...' : itemPanelJsonMessage || 'Ð¤Ð°Ð¹Ð» Ñ SNBT ÑÑ‚Ñ€Ð¾ÐºÐ°Ð¼Ð¸ Ð¸Ð· NEI dump.'}</span>
-              </label>
-            </section>
-            <section className="settings-section">
-              <div className="settings-section-title">
-                <h3>5. oredict.txt (Ð¾Ð¿Ñ†Ð¸Ð¾Ð½Ð°Ð»ÑŒÐ½Ð¾)</h3>
-                <span>Ð­ÐºÑÐ¿Ð¾Ñ€Ñ‚ Forge Ore Dictionary, Ð¸ÑÐ¿Ð¾Ð»ÑŒÐ·ÑƒÐµÑ‚ÑÑ Ð´Ð»Ñ Ð·Ð°Ð¼ÐµÐ½ &lt;ore:group&gt;.</span>
-              </div>
-              <label
-                className="file-drop-zone compact-drop-zone"
-                onDragOver={(event) => event.preventDefault()}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  void handleOreDictFile(event.dataTransfer.files);
-                }}
-              >
-                <input
-                  type="file"
-                  accept=".txt,text/plain"
-                  onChange={(event) => {
-                    if (event.target.files) {
-                      void handleOreDictFile(event.target.files);
-                      event.currentTarget.value = '';
-                    }
-                  }}
-                />
-                <strong>Ð—Ð°Ð³Ñ€ÑƒÐ·Ð¸Ñ‚ÑŒ oredict.txt</strong>
-                <span>{oreDictUploading ? 'Ð—Ð°Ð³Ñ€ÑƒÐ·ÐºÐ°...' : oreDictMessage || 'ÐžÐ¶Ð¸Ð´Ð°ÐµÑ‚ Ñ„Ð°Ð¹Ð» oredict.txt.'}</span>
-              </label>
-            </section>
-            <section className="settings-section">
-              <div className="settings-section-title">
-                <h3>6. ÐžÐ±ÑŠÐµÐ´Ð¸Ð½ÐµÐ½Ð¸Ðµ Ð¸ Ð¿Ñ€Ð¾Ð²ÐµÑ€ÐºÐ°</h3>
-                <span>ÐŸÐ¾ÑÐ»Ðµ Ð¾Ð±ÑŠÐµÐ´Ð¸Ð½ÐµÐ½Ð¸Ñ NEI Ð¿Ð¾Ð»ÑƒÑ‡Ð°ÐµÑ‚ raw-Ð²Ð°Ñ€Ð¸Ð°Ð½Ñ‚Ñ‹ Ñ .withTag(...), Ð° Ñ€ÐµÐ´Ð°ÐºÑ‚Ð¾Ñ€ ÑÑ‚Ñ€Ð¾Ð¸Ñ‚ Ð´ÐµÑ€ÐµÐ²Ð¾ NBT.</span>
-              </div>
-              <div className="kv-grid">
-                <div><span>Ð’ÑÐµÐ³Ð¾</span><strong>{String(summary.entries ?? itemPanelTranslations.entries.length)}</strong></div>
-                <div><span>CSV</span><strong>{String(summary.csv_entries ?? 0)}</strong></div>
-                <div><span>SNBT ÑÑ‚Ñ€Ð¾Ðº</span><strong>{String(summary.snbt_rows ?? 0)}</strong></div>
-                <div><span>NBT Ð²Ð°Ñ€Ð¸Ð°Ð½Ñ‚Ñ‹</span><strong>{String(summary.nbt_entries ?? 0)}</strong></div>
-                <div><span>Merged CSV</span><strong>{summary.merged_csv_exists ? 'ÑÐ¾Ð·Ð´Ð°Ð½' : 'Ð½ÐµÑ‚'}</strong></div>
-              </div>
-              <div className="inline-actions">
-                <button type="button" className="secondary-button" disabled={itemPanelMerging} onClick={() => void handleMergeItemPanelFiles()}>{itemPanelMerging ? 'ÐžÐ±ÑŠÐµÐ´Ð¸Ð½ÐµÐ½Ð¸Ðµ...' : 'ÐžÐ±ÑŠÐµÐ´Ð¸Ð½Ð¸Ñ‚ÑŒ Ñ„Ð°Ð¹Ð»Ñ‹'}</button>
-                <button type="button" className="ghost-button" onClick={() => void refreshItemCatalogTranslations()}>ÐžÐ±Ð½Ð¾Ð²Ð¸Ñ‚ÑŒ ÐºÐ°Ñ‚Ð°Ð»Ð¾Ð³</button>
-                <button type="button" className="ghost-button" disabled={!summary.merged_csv_exists} onClick={() => window.open(getItemPanelMergedCsvUrl(), '_blank', 'noopener,noreferrer')}>ÐžÑ‚ÐºÑ€Ñ‹Ñ‚ÑŒ Ð¾Ð±ÑŠÐµÐ´Ð¸Ð½ÐµÐ½Ð½Ñ‹Ð¹ Ñ„Ð°Ð¹Ð»</button>
-              </div>
-            </section>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  function renderModIconsPanel() {
-    return (
-      <DiagnosticsModIconsPanel
-        status={modIconStatus}
-        manifest={modIconManifest}
-        message={modIconMessage}
-        uploading={modIconUploading}
-        generating={modIconGenerating}
-        archiveAction={modIconArchiveAction}
-        normalizeImageUrl={resolveAtlasPageUrl}
-        onArchiveFiles={(files) => void handleModIconArchiveFiles(files)}
-        onRefreshStatus={() => void refreshModIconStatus()}
-        onGenerateAtlases={() => void handleGenerateModIconAtlases()}
-        onDownloadArchive={handleDownloadModIconArchive}
-        onCleanArchive={(filename) => void handleCleanModIconArchive(filename)}
-        onDeleteArchive={(filename) => void handleDeleteModIconArchive(filename)}
-      />
-    );
-  }
-
-  function renderCloudStoragePanel() {
-    const currentScriptsDir = settings?.scripts_dir ?? '';
-    const hasVolatileScriptsDir = currentScriptsDir ? isVolatileScriptsDir(currentScriptsDir) : false;
-    return (
-      <div className="workspace-layout workspace-layout-admin">
-        <div className="workspace-column workspace-left">
-          <div className="workspace-panel-shell panel-admin-cloud">
-            <Panel title="ÐžÐ±Ð»Ð°Ñ‡Ð½Ð¾Ðµ Ñ…Ñ€Ð°Ð½Ð¸Ð»Ð¸Ñ‰Ðµ" subtitle="Ð’ÑÐµ Ð½Ð°Ð¹Ð´ÐµÐ½Ð½Ñ‹Ðµ .zs Ñ„Ð°Ð¹Ð»Ñ‹">
-              <div className="admin-users-toolbar">
-                <button type="button" className="secondary-button" onClick={() => void refreshCloudFiles()}>ÐžÐ±Ð½Ð¾Ð²Ð¸Ñ‚ÑŒ</button>
-                <span>{cloudStatus}</span>
-              </div>
-              <div className={`cloud-storage-path ${hasVolatileScriptsDir ? 'is-warning' : 'is-ok'}`}>
-                <div>
-                  <span>Ð¢ÐµÐºÑƒÑ‰Ð¸Ð¹ scripts_dir</span>
-                  <code>{currentScriptsDir || 'Ð·Ð°Ð³Ñ€ÑƒÐ¶Ð°ÐµÑ‚ÑÑ...'}</code>
-                </div>
-                <strong>{hasVolatileScriptsDir ? 'Ð’Ñ€ÐµÐ¼ÐµÐ½Ð½Ñ‹Ð¹ Ð¿ÑƒÑ‚ÑŒ: Ñ„Ð°Ð¹Ð»Ñ‹ Ð¼Ð¾Ð³ÑƒÑ‚ Ð¿Ñ€Ð¾Ð¿Ð°ÑÑ‚ÑŒ Ð¿Ð¾ÑÐ»Ðµ Ð´ÐµÐ¿Ð»Ð¾Ñ.' : 'Persistent Ð¿ÑƒÑ‚ÑŒ Ð´Ð»Ñ Ð°ÐºÑ‚Ð¸Ð²Ð½Ñ‹Ñ… .zs.'}</strong>
-                {canManageSettings && currentScriptsDir !== PERSISTENT_SCRIPTS_DIR ? (
-                  <button type="button" className="secondary-button" aria-label="use-persistent-scripts-dir" disabled={!settings || cloudStorageUpdating} onClick={() => void switchCloudStorageToPersistentPath()}>
-                    Ð˜ÑÐ¿Ð¾Ð»ÑŒÐ·Ð¾Ð²Ð°Ñ‚ÑŒ /data/scripts
-                  </button>
-                ) : null}
-              </div>
-              <div className="admin-file-list" aria-label="cloud-zs-files">
-                {cloudFiles.map((file) => (
-                  <button
-                    key={file.path}
-                    type="button"
-                    className="admin-file-row admin-file-button"
-                    aria-label={`cloud-file-${file.name}`}
-                    title={file.path}
-                    onClick={() => void downloadCloudFile(file.path)}
-                    onContextMenu={(event) => {
-                      event.preventDefault();
-                      setCloudContextMenu({ path: file.path, x: event.clientX, y: event.clientY });
-                    }}
-                  >
-                    <div>
-                      <strong>{file.name}</strong>
-                      <span>{file.path}</span>
-                    </div>
-                    <div>
-                      <span>{formatFileSize(file.size)}</span>
-                      <span>{file.recipeCount} recipes</span>
-                    </div>
-                  </button>
-                ))}
-                {!cloudFiles.length ? <div className="inline-hint inline-hint-warning">Ð¤Ð°Ð¹Ð»Ñ‹ .zs Ð½Ðµ Ð½Ð°Ð¹Ð´ÐµÐ½Ñ‹.</div> : null}
-              </div>
-            </Panel>
-          </div>
-        </div>
-        <div className="workspace-column workspace-right">
-          {authUser.is_root_admin && isRootBackupOpen ? (
-            <div className="workspace-panel-shell panel-root-backup">
-              <Panel title="ROOT backup" subtitle="Ð¡ÐºÑ€Ñ‹Ñ‚Ñ‹Ðµ ÐºÐ¾Ð¿Ð¸Ð¸ Ð½Ðµ ÑƒÑ‡Ð°ÑÑ‚Ð²ÑƒÑŽÑ‚ Ð² Ñ€Ð°Ð±Ð¾Ñ‚Ðµ ÑÐ°Ð¹Ñ‚Ð°">
-                <div className="admin-users-toolbar">
-                  <button type="button" className="secondary-button" onClick={() => void refreshRootBackups()}>ÐžÐ±Ð½Ð¾Ð²Ð¸Ñ‚ÑŒ backup</button>
-                  <span>{cloudBackupStatus}</span>
-                </div>
-                <div className="admin-file-list" aria-label="root-backup-files">
-                  {cloudBackups.map((backup) => (
-                    <button key={backup.id} type="button" className="admin-file-row admin-file-button" onClick={() => void downloadRootBackup(backup)}>
-                      <div>
-                        <strong>{backup.name}</strong>
-                        <span>{backup.originalPath}</span>
-                      </div>
-                      <span>{formatFileSize(backup.size)}</span>
-                    </button>
-                  ))}
-                  {!cloudBackups.length ? <div className="inline-hint inline-hint-warning">Backup Ð¿Ð¾ÐºÐ° Ð¿ÑƒÑÑ‚.</div> : null}
-                </div>
-              </Panel>
-            </div>
-          ) : (
-            <div className="workspace-panel-shell panel-admin-cloud-note">
-              <Panel title="Ð”ÐµÐ¹ÑÑ‚Ð²Ð¸Ñ" subtitle="ÐšÐ¾Ð½Ñ‚ÐµÐºÑÑ‚Ð½Ð¾Ðµ Ð¼ÐµÐ½ÑŽ Ñ„Ð°Ð¹Ð»Ð°">
-                <div className="inline-hint">ÐŸÐšÐœ Ð¿Ð¾ Ñ„Ð°Ð¹Ð»Ñƒ: ÑÐºÐ°Ñ‡Ð°Ñ‚ÑŒ, Ð¿ÐµÑ€ÐµÐ¸Ð¼ÐµÐ½Ð¾Ð²Ð°Ñ‚ÑŒ Ð¸Ð»Ð¸ ÑƒÐ´Ð°Ð»Ð¸Ñ‚ÑŒ.</div>
-              </Panel>
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  function renderRecipeFilesPanel() {
-    const selectedUploadedDrafts = uploadedDrafts.filter((draft) => selectedUploadedDraftIds[draft.id]);
-    const selectedUploadedDraftCount = selectedUploadedDrafts.length;
-    const allUploadedDraftsSelected = uploadedDrafts.length > 0 && selectedUploadedDraftCount === uploadedDrafts.length;
-    const activeUploadedDraft = getActiveUploadedDraft();
-    const fileActionDrafts = getDraftsForFileAction();
-    return (
-      <div className="workspace-panel-shell panel-recipe-files">
-        <Panel title="Ð¤Ð°Ð¹Ð»Ñ‹ Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ð¾Ð²" subtitle="Ð—Ð°Ð³Ñ€ÑƒÐ·ÐºÐ°, Ñ€ÐµÐ´Ð°ÐºÑ‚Ð¸Ñ€Ð¾Ð²Ð°Ð½Ð¸Ðµ Ð¸ ÑÐºÐ°Ñ‡Ð¸Ð²Ð°Ð½Ð¸Ðµ">
-          <label
-            className="file-drop-zone"
-            onDragOver={(event) => event.preventDefault()}
-            onDrop={(event) => {
-              event.preventDefault();
-              void importRecipeFiles(event.dataTransfer.files);
-            }}
-          >
-            <input
-              type="file"
-              accept=".zs,text/plain"
-              multiple
-              onChange={(event) => {
-                if (event.target.files) {
-                  void importRecipeFiles(event.target.files);
-                  event.currentTarget.value = '';
-                }
-              }}
-            />
-            <strong>Ð—Ð°ÐºÐ¸Ð½ÑŒÑ‚Ðµ ÑÐ²Ð¾Ð¸ Ñ„Ð°Ð¹Ð»Ñ‹ Ð´Ð»Ñ Ñ€ÐµÐ´Ð°ÐºÑ‚Ð¸Ñ€Ð¾Ð²Ð°Ð½Ð¸Ñ Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ð¾Ð²</strong>
-            <span>.zs Ñ„Ð°Ð¹Ð»Ñ‹ Ð¼Ð¾Ð¶Ð½Ð¾ Ð¿ÐµÑ€ÐµÑ‚Ð°Ñ‰Ð¸Ñ‚ÑŒ ÑÑŽÐ´Ð° Ð¸Ð»Ð¸ Ð²Ñ‹Ð±Ñ€Ð°Ñ‚ÑŒ Ñ‡ÐµÑ€ÐµÐ· Ð¾ÐºÐ½Ð¾ Ñ„Ð°Ð¹Ð»Ð°</span>
-          </label>
-          {uploadedDrafts.length ? (
-            <div className="uploaded-drafts-list" aria-label="uploaded-drafts">
-              <div className="uploaded-draft-toolbar">
-                <label className="uploaded-draft-select-all">
-                  <input
-                    type="checkbox"
-                    checked={allUploadedDraftsSelected}
-                    onChange={(event) => setAllUploadedDraftsSelected(event.target.checked)}
-                  />
-                  <span>Ð’ÑÐµ Ñ„Ð°Ð¹Ð»Ñ‹</span>
-                </label>
-                <span>{selectedUploadedDraftCount ? `Ð’Ñ‹Ð±Ñ€Ð°Ð½Ð¾: ${selectedUploadedDraftCount}` : `${uploadedDrafts.length} Ñ„Ð°Ð¹Ð»Ð¾Ð²`}</span>
-              </div>
-              {uploadedDrafts.map((draft) => (
-                <div
-                  key={draft.id}
-                  role="button"
-                  tabIndex={0}
-                  className={`uploaded-draft-row ${selectedDraftId === draft.id ? 'active' : ''}`.trim()}
-                  aria-label={`ÐžÑ‚ÐºÑ€Ñ‹Ñ‚ÑŒ ${draft.name}`}
-                  onClick={() => {
-                    setSelectedDraftId(draft.id);
-                    void handleParse(draft.text);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      setSelectedDraftId(draft.id);
-                      void handleParse(draft.text);
-                    }
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    aria-label={`Ð’Ñ‹Ð±Ñ€Ð°Ñ‚ÑŒ ${draft.name}`}
-                    checked={Boolean(selectedUploadedDraftIds[draft.id])}
-                    onClick={(event) => event.stopPropagation()}
-                    onKeyDown={(event) => event.stopPropagation()}
-                    onChange={(event) => setUploadedDraftSelection(draft.id, event.target.checked)}
-                  />
-                  <span>{draft.name}</span>
-                  <small>{Math.max(1, Math.round(draft.size / 1024))} KB</small>
-                </div>
-              ))}
-            </div>
-          ) : null}
-          {activeUploadedDraft ? (
-            <label className="field-block local-script-editor">
-              <span>Ð›Ð¾ÐºÐ°Ð»ÑŒÐ½Ñ‹Ð¹ Ñ€ÐµÐ´Ð°ÐºÑ‚Ð¾Ñ€ .zs</span>
-              <textarea
-                aria-label="local-script-editor"
-                value={activeUploadedDraft.text}
-                onChange={(event) => updateUploadedDraftText(activeUploadedDraft.id, event.target.value)}
-              />
-            </label>
-          ) : null}
-          <div className="file-actions">
-            <button type="button" className="secondary-button" aria-label="download-active-draft" disabled={!activeUploadedDraft} onClick={downloadActiveUploadedDraft}>Ð¡ÐºÐ°Ñ‡Ð°Ñ‚ÑŒ Ñ‚ÐµÐºÑƒÑ‰Ð¸Ð¹</button>
-            <button type="button" aria-label="upload-drafts-cloud" disabled={!fileActionDrafts.length || !canManageCloudFiles} onClick={() => void uploadDraftsToCloud(fileActionDrafts)}>Ð’Ñ‹Ð³Ñ€ÑƒÐ·Ð¸Ñ‚ÑŒ Ð² ÐžÐ±Ð»Ð°ÐºÐ¾</button>
-          </div>
-          {selectedUploadedDraftCount ? (
-            <div className="uploaded-draft-selection-actions">
-              <button type="button" className="secondary-button" onClick={() => downloadUploadedDrafts(selectedUploadedDrafts)}>Ð¡ÐºÐ°Ñ‡Ð°Ñ‚ÑŒ Ð²Ñ‹Ð±Ñ€Ð°Ð½Ð½Ñ‹Ðµ</button>
-              <button type="button" className="ghost-button" onClick={() => deleteUploadedDrafts(selectedUploadedDrafts)}>Ð£Ð´Ð°Ð»Ð¸Ñ‚ÑŒ Ð²Ñ‹Ð±Ñ€Ð°Ð½Ð½Ñ‹Ðµ</button>
-              <button type="button" className="ghost-button" onClick={() => setSelectedUploadedDraftIds({})}>Ð¡Ð½ÑÑ‚ÑŒ Ð²Ñ‹Ð±Ð¾Ñ€</button>
-            </div>
-          ) : null}
-        </Panel>
-      </div>
-    );
-  }
-
-  function renderCloudUploadConflictModal() {
-    if (!cloudUploadConflict) return null;
-    return (
-      <div className="modal-backdrop" role="presentation" onClick={() => resolveCloudUploadConflict('cancel')}>
-        <div
-          className="modal cloud-upload-conflict-modal"
-          role="dialog"
-          aria-modal="true"
-          aria-label="cloud-upload-conflict"
-          onClick={(event) => event.stopPropagation()}
-        >
-          <div className="modal-header">
-            <div>
-              <h2>Ð¤Ð°Ð¹Ð» ÑƒÐ¶Ðµ ÐµÑÑ‚ÑŒ Ð² ÐžÐ±Ð»Ð°ÐºÐµ</h2>
-              <span className="modal-subtitle">Ð’Ñ‹Ð±ÐµÑ€Ð¸Ñ‚Ðµ, Ñ‡Ñ‚Ð¾ ÑÐ´ÐµÐ»Ð°Ñ‚ÑŒ Ñ Ñ„Ð°Ð¹Ð»Ð¾Ð¼ {cloudUploadConflict.filename}.</span>
-            </div>
-          </div>
-          <div className="settings-modal-body">
-            <div className="cloud-save-preview">
-              <span>Ð¤Ð°Ð¹Ð»</span>
-              <strong>{cloudUploadConflict.filename}</strong>
-            </div>
-            <div className="cloud-conflict-actions">
-              <button type="button" aria-label="cloud-upload-overwrite" onClick={() => resolveCloudUploadConflict('overwrite')}>ÐŸÐµÑ€ÐµÐ·Ð°Ð¿Ð¸ÑÐ°Ñ‚ÑŒ</button>
-              <button type="button" className="secondary-button" aria-label="cloud-upload-append" onClick={() => resolveCloudUploadConflict('append')}>ÐžÐ±ÑŠÐµÐ´Ð¸Ð½Ð¸Ñ‚ÑŒ</button>
-              <button type="button" className="ghost-button" aria-label="cloud-upload-cancel" onClick={() => resolveCloudUploadConflict('cancel')}>ÐžÑ‚Ð¼ÐµÐ½Ð°</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  function renderLocalSaveModal() {
-    if (!isLocalSaveModalOpen) return null;
-    const activeDraft = getActiveUploadedDraft();
-    const canReplace = Boolean(activeDraft && findRecipeBlockInDraft(activeDraft));
-    return (
-      <div className="modal-backdrop" role="presentation" onClick={() => setIsLocalSaveModalOpen(false)}>
-        <div
-          className="modal cloud-save-modal"
-          role="dialog"
-          aria-modal="true"
-          aria-label="local-save-choice"
-          onClick={(event) => event.stopPropagation()}
-        >
-          <div className="modal-header">
-            <div>
-              <h2>Ð¡Ð¾Ñ…Ñ€Ð°Ð½Ð¸Ñ‚ÑŒ Ð»Ð¾ÐºÐ°Ð»ÑŒÐ½Ð¾</h2>
-              <span className="modal-subtitle">{activeDraft ? activeDraft.name : 'Ð›Ð¾ÐºÐ°Ð»ÑŒÐ½Ñ‹Ð¹ .zs Ñ„Ð°Ð¹Ð» Ð½Ðµ Ð²Ñ‹Ð±Ñ€Ð°Ð½'}</span>
-            </div>
-            <button type="button" className="ghost-button" onClick={() => setIsLocalSaveModalOpen(false)}>Ð—Ð°ÐºÑ€Ñ‹Ñ‚ÑŒ</button>
-          </div>
-          <div className="settings-modal-body">
-            <div className="cloud-save-preview">
-              <span>Ð ÐµÑ†ÐµÐ¿Ñ‚</span>
-              <strong>{outputRaw}</strong>
-            </div>
-            <div className="cloud-conflict-actions">
-              <button type="button" aria-label="local-save-download" onClick={() => executeLocalSave('download')}>Ð¡ÐºÐ°Ñ‡Ð°Ñ‚ÑŒ .zs</button>
-              <button type="button" className="secondary-button" aria-label="local-save-append" disabled={!activeDraft} onClick={() => executeLocalSave('append-uploaded')}>Ð”Ð¾Ð±Ð°Ð²Ð¸Ñ‚ÑŒ Ð² Ñ„Ð°Ð¹Ð»</button>
-              <button type="button" className="secondary-button" aria-label="local-save-replace" disabled={!canReplace} onClick={() => executeLocalSave('replace-uploaded')}>Ð—Ð°Ð¼ÐµÐ½Ð¸Ñ‚ÑŒ Ð² Ñ„Ð°Ð¹Ð»Ðµ</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  function renderCloudSaveModal() {
-    if (!isCloudSaveModalOpen) return null;
-    const validation = validateCloudRecipeFilename(cloudSaveNameDraft);
-    const visibleError = cloudSaveError || validation.error;
-    return (
-      <div className="modal-backdrop" role="presentation" onClick={() => { setIsCloudSaveModalOpen(false); setCloudSaveError(''); }}>
-        <form
-          className="modal cloud-save-modal"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Ð¡Ð¾Ñ…Ñ€Ð°Ð½Ð¸Ñ‚ÑŒ Ñ€ÐµÑ†ÐµÐ¿Ñ‚ Ð² Ð¾Ð±Ð»Ð°ÐºÐ¾"
-          onClick={(event) => event.stopPropagation()}
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submitCloudSave();
-          }}
-        >
-          <div className="modal-header">
-            <div>
-              <h2>Ð’Ñ‹Ð³Ñ€ÑƒÐ·Ð¸Ñ‚ÑŒ Ð² ÐžÐ±Ð»Ð°ÐºÐ¾</h2>
-              <span className="modal-subtitle">Ð¡Ð¾Ñ…Ñ€Ð°Ð½ÐµÐ½Ð¸Ðµ Ð´Ð¾ÑÑ‚ÑƒÐ¿Ð½Ð¾ Ñ‚Ð¾Ð»ÑŒÐºÐ¾ Ð² Ð¿Ð°Ð¿ÐºÑƒ Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ð¾Ð². Ð£ÐºÐ°Ð¶Ð¸Ñ‚Ðµ Ð¸Ð¼Ñ Ñ„Ð°Ð¹Ð»Ð°, Ð±ÐµÐ· Ð¿ÑƒÑ‚Ð¸.</span>
-            </div>
-            <button type="button" className="ghost-button" onClick={() => { setIsCloudSaveModalOpen(false); setCloudSaveError(''); }}>Ð—Ð°ÐºÑ€Ñ‹Ñ‚ÑŒ</button>
-          </div>
-          <div className="settings-modal-body">
-            <label className="field-block">
-              <span>Ð˜Ð¼Ñ .zs Ñ„Ð°Ð¹Ð»Ð°</span>
-              <input
-                aria-label="cloud-save-filename"
-                autoFocus
-                value={cloudSaveNameDraft}
-                onChange={(event) => {
-                  setCloudSaveNameDraft(event.target.value);
-                  setCloudSaveError('');
-                }}
-                placeholder="new_recipe.zs"
-              />
-            </label>
-            <div className="cloud-save-preview">
-              <span>Ð¤Ð°Ð¹Ð» Ð² Ð¾Ð±Ð»Ð°ÐºÐµ</span>
-              <strong>{validation.filename ?? '...'}</strong>
-            </div>
-            {visibleError ? <div className="inline-hint inline-hint-warning">{visibleError}</div> : null}
-            <div className="inline-actions cloud-save-actions">
-              <button type="button" className="ghost-button" onClick={() => { setIsCloudSaveModalOpen(false); setCloudSaveError(''); }}>ÐžÑ‚Ð¼ÐµÐ½Ð°</button>
-              <button type="submit" disabled={Boolean(validation.error)}>Ð¡Ð¾Ñ…Ñ€Ð°Ð½Ð¸Ñ‚ÑŒ</button>
-            </div>
-          </div>
-        </form>
-      </div>
-    );
-  }
-
-  function renderSaveConflictModal() {
-    if (!isSaveConflictModalOpen) return null;
-    return (
-      <div className="modal-backdrop" role="presentation" onClick={() => setIsSaveConflictModalOpen(false)}>
-        <div
-          className="modal save-conflict-modal"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Ð’Ñ‹Ð±Ð¾Ñ€ ÑÐ¿Ð¾ÑÐ¾Ð±Ð° ÑÐ¾Ñ…Ñ€Ð°Ð½ÐµÐ½Ð¸Ñ Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ð°"
-          onClick={(event) => event.stopPropagation()}
-          style={{ maxWidth: '600px', width: '100%' }}
-        >
-          <div className="modal-header">
-            <div>
-              <h2>Ð¡Ð¾Ñ…Ñ€Ð°Ð½ÐµÐ½Ð¸Ðµ Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ð°</h2>
-              <span className="modal-subtitle">
-                Ð ÐµÑ†ÐµÐ¿Ñ‚ Ð´Ð»Ñ Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚Ð° {outputRaw} ÑƒÐ¶Ðµ ÑÑƒÑ‰ÐµÑÑ‚Ð²ÑƒÐµÑ‚ Ð² Ñ„Ð°Ð¹Ð»Ð°Ñ… Ð¿Ñ€Ð¾ÐµÐºÑ‚Ð°.
-              </span>
-            </div>
-            <button type="button" className="ghost-button" onClick={() => setIsSaveConflictModalOpen(false)}>Ð—Ð°ÐºÑ€Ñ‹Ñ‚ÑŒ</button>
-          </div>
-          <div className="settings-modal-body" style={{ maxHeight: '70vh', overflowY: 'auto' }}>
-            <div className="conflict-files-list" style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginBottom: '20px' }}>
-              {saveConflictMatches.map((match) => {
-                const filePath = match.source.path || 'ÐÐµÐ¸Ð·Ð²ÐµÑÑ‚Ð½Ñ‹Ð¹ Ñ„Ð°Ð¹Ð»';
-                const fileName = filePath.split(/[\\/]/).pop() || filePath;
-                return (
-                  <div key={match.recipe_uid} className="conflict-file-item" style={{
-                    border: '1px solid var(--border-color, #3f3f46)',
-                    borderRadius: '6px',
-                    padding: '12px',
-                    background: 'var(--bg-secondary, #18181b)'
-                  }}>
-                    <div style={{ marginBottom: '12px', wordBreak: 'break-all' }}>
-                      <strong style={{ display: 'block', fontSize: '1.1em', marginBottom: '4px' }}>{fileName}</strong>
-                      <span style={{ fontSize: '0.85em', color: 'var(--text-muted, #a1a1aa)' }}>{filePath}</span>
-                    </div>
-                    <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-                      <button
-                        type="button"
-                        className="primary-button"
-                        onClick={() => void executeConflictSaveOverwrite(match)}
-                      >
-                        ÐŸÐµÑ€ÐµÐ·Ð°Ð¿Ð¸ÑÐ°Ñ‚ÑŒ Ñ€ÐµÑ†ÐµÐ¿Ñ‚
-                      </button>
-                      <button
-                        type="button"
-                        className="secondary-button"
-                        onClick={() => void executeConflictSaveAdditional(filePath)}
-                      >
-                        Ð¡Ð¾Ñ…Ñ€Ð°Ð½Ð¸Ñ‚ÑŒ ÐºÐ°Ðº Ð´Ð¾Ð¿Ð¾Ð»Ð½Ð¸Ñ‚ÐµÐ»ÑŒÐ½Ñ‹Ð¹
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            <div className="inline-actions" style={{ borderTop: '1px solid var(--border-color, #3f3f46)', paddingTop: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => {
-                  setIsSaveConflictModalOpen(false);
-                  openCloudSaveModal();
-                }}
-              >
-                Ð¡Ð¾Ñ…Ñ€Ð°Ð½Ð¸Ñ‚ÑŒ Ð² Ð¾Ñ‚Ð´ÐµÐ»ÑŒÐ½Ñ‹Ð¹ Ñ„Ð°Ð¹Ð»
-              </button>
-              <button
-                type="button"
-                className="ghost-button"
-                onClick={() => setIsSaveConflictModalOpen(false)}
-              >
-                ÐžÑ‚Ð¼ÐµÐ½Ð°
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  function renderDraftBatchCloudModal() {
-    if (!draftBatchCloudTemplates?.length) return null;
-    const validation = validateCloudRecipeFilename(draftBatchCloudNameDraft);
-    const visibleError = draftBatchCloudError || validation.error;
-    const previewNames = draftBatchCloudTemplates.slice(0, 3).map((template) => template.name).join(', ');
-    const extraCount = Math.max(0, draftBatchCloudTemplates.length - 3);
-    return (
-      <div className="modal-backdrop" role="presentation" onClick={closeDraftBatchCloudModal}>
-        <form
-          className="modal cloud-save-modal draft-batch-cloud-modal"
-          role="dialog"
-          aria-modal="true"
-          aria-label="draft-batch-cloud-save"
-          onClick={(event) => event.stopPropagation()}
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submitDraftBatchCloud();
-          }}
-        >
-          <div className="modal-header">
-            <div>
-              <h2>Ð”Ð¾Ð±Ð°Ð²Ð¸Ñ‚ÑŒ Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ñ‹ Ð² Ð¾Ð±Ð»Ð°ÐºÐ¾</h2>
-              <span className="modal-subtitle">Ð’Ñ‹Ð±Ñ€Ð°Ð½Ð¾ Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ð¾Ð²: {draftBatchCloudTemplates.length}. Ð”Ð¾Ð±Ð°Ð²Ð»ÐµÐ½Ð¸Ðµ Ð²Ñ‹Ð¿Ð¾Ð»Ð½ÑÐµÑ‚ÑÑ Ð² ÐºÐ¾Ð½ÐµÑ† .zs Ñ„Ð°Ð¹Ð»Ð°.</span>
-            </div>
-            <button type="button" className="ghost-button" disabled={draftUploading} onClick={closeDraftBatchCloudModal}>Ð—Ð°ÐºÑ€Ñ‹Ñ‚ÑŒ</button>
-          </div>
-          <div className="settings-modal-body">
-            <label className="field-block">
-              <span>Ð˜Ð¼Ñ .zs Ñ„Ð°Ð¹Ð»Ð°</span>
-              <input
-                aria-label="draft-batch-cloud-filename"
-                autoFocus
-                disabled={draftUploading} value={draftBatchCloudNameDraft}
-                onChange={(event) => {
-                  setDraftBatchCloudNameDraft(event.target.value);
-                  setDraftBatchCloudError('');
-                }}
-                placeholder="drafts_export.zs"
-              />
-            </label>
-            <div className="cloud-save-preview">
-              <span>Ð ÐµÑ†ÐµÐ¿Ñ‚Ñ‹</span>
-              <strong>{previewNames}{extraCount ? ` Ð¸ ÐµÑ‰Ñ‘ ${extraCount}` : ''}</strong>
-            </div>
-            {visibleError ? <div className="inline-hint inline-hint-warning">{visibleError}</div> : null}
-            <div className="inline-actions cloud-save-actions">
-              <button type="button" className="ghost-button" disabled={draftUploading} onClick={closeDraftBatchCloudModal}>ÐžÑ‚Ð¼ÐµÐ½Ð°</button>
-              <button type="submit" disabled={draftUploading || Boolean(validation.error)}>{draftUploading ? 'Ð”Ð¾Ð±Ð°Ð²Ð»ÑÐµÐ¼â€¦' : 'Ð”Ð¾Ð±Ð°Ð²Ð¸Ñ‚ÑŒ Ð² Ð¾Ð±Ð»Ð°ÐºÐ¾'}</button>
-            </div>
-          </div>
-        </form>
-      </div>
-    );
-  }
-
-  function renderDraftCatalogIcon(raw: string) {
-    let resolvedRaw = raw;
-    if (raw.startsWith('<ore:') && raw.endsWith('>')) {
-      const group = raw.slice(5, -1);
-      const items = oreDictGroups[group.toLowerCase()] || [];
-      if (items.length > 0) {
-        const priorityMod = oreDictIconPriority[group];
-        if (priorityMod) {
-          const matched = items.find(item => item.toLowerCase().includes(priorityMod.toLowerCase()));
-          if (matched) resolvedRaw = matched;
-          else resolvedRaw = items[0];
-        } else {
-          resolvedRaw = items[0];
-        }
-      }
-    }
-
-    const resolvedIcon = atlasLookup.resolve(resolvedRaw, { surface: 'diagnostics', preferredSize: 32, wildcardTick: wildcardCycleTick });
-    if (resolvedIcon?.style && resolvedIcon.candidate.source !== 'fallback') {
-      return <span className="nei-atlas-icon" style={resolvedIcon.style} aria-hidden="true" />;
-    }
-    const iconUrl = resolvedIcon?.candidate.source === 'fallback' ? resolvedIcon.candidate.imageUrl : itemSearchIcons[resolvedRaw];
-    if (iconUrl) {
-      return <img src={iconUrl} alt="" onError={() => setItemSearchIcons((current) => ({ ...current, [resolvedRaw]: null }))} />;
-    }
-    return null;
-  }
-
-  function renderTextureToolsPanel() {
-    return (
-      <ItemTextureToolsPanel
-        language={uiPreferences.language}
-        title={t('textures.modsDropdown')}
-        subtitle={uiPreferences.language === 'ru' ? 'ÐšÑÑˆ Ð¸ÐºÐ¾Ð½Ð¾Ðº Ð¸Ð· itempanel.csv' : 'Icon cache from itempanel.csv'}
-        modsLabel={t('textures.modsDropdown')}
-        loadSelectedLabel={t('textures.loadSelected')}
-        stopLabel={t('textures.stop')}
-        resumeLabel={t('textures.resume')}
-        cancelLabel={t('textures.cancel')}
-        selectAllLabel={t('textures.selectAll')}
-        clearAllLabel={t('textures.clearAll')}
-        progressLabel={t('textures.progress')}
-        iconsLabel={t('status.icons')}
-        emptyLabel={t('textures.empty')}
-        isOpen={isTextureModsOpen}
-        loadState={textureLoadState}
-        loadStatus={textureLoadStatus}
-        mods={itemPanelModSummaries}
-        selectedMods={selectedTextureMods}
-        iconsResolved={iconsResolved}
-        iconTotal={iconTotal}
-        onToggleOpen={() => setIsTextureModsOpen((value) => !value)}
-        onLoadSelected={() => void loadSelectedTextures()}
-        onPause={handlePauseTextureLoading}
-        onResume={handleResumeTextureLoading}
-        onCancel={handleCancelTextureLoading}
-        onSelectAll={() => setAllTextureModSelections(true)}
-        onClearAll={() => setAllTextureModSelections(false)}
-        onToggleMod={toggleTextureModSelection}
-      />
-    );
-  }
-
-  function renderAdminUsersContent() {
-    return (
-      <>
-          <div className="admin-users-toolbar">
-            <button type="button" className="secondary-button" onClick={() => void refreshAdminUsers()}>ÐžÐ±Ð½Ð¾Ð²Ð¸Ñ‚ÑŒ</button>
-            <span>{adminUsersStatus}</span>
-          </div>
-          <div className="admin-users-list">
-            {adminUsers.map((user) => (
-              <div key={user.id} className="admin-user-row">
-                <div className="user-chip" title={user.email}>
-                  {user.avatar_url ? <img src={user.avatar_url} alt="" /> : null}
-                  <span>{user.email}</span>
-                  {user.is_root_admin ? <strong>root</strong> : null}
-                </div>
-                <select
-                  aria-label={`role-${user.email}`}
-                  value={user.role}
-                  disabled={user.is_root_admin}
-                  onChange={(event) => void changeAdminUserRole(user.id, event.target.value as UserRole)}
-                >
-                  <option value="default">default</option>
-                  <option value="moderator">moderator</option>
-                  <option value="admin">admin</option>
-                </select>
-              </div>
-            ))}
-          </div>
-      </>
-    );
-  }
-
-  function renderAccessControlContent() {
-    return (
-      <div className="access-control-panel">
-        <div className="admin-users-toolbar">
-          <button type="button" className="secondary-button" onClick={() => void refreshAccessControl()}>ÐžÐ±Ð½Ð¾Ð²Ð¸Ñ‚ÑŒ whitelist</button>
-          <span>{accessStatus}</span>
-        </div>
-        <label className="switch-field">
-          <span>Whitelist Ñ€ÐµÐ¶Ð¸Ð¼</span>
-          <input
-            aria-label="whitelist-enabled"
-            type="checkbox"
-            checked={accessControl.whitelist_enabled}
-            onChange={(event) => void saveAccessControl(event.target.checked)}
-          />
-        </label>
-        <label className="field-block">
-          <span>Whitelist email</span>
-          <textarea
-            aria-label="whitelist-emails"
-            value={accessWhitelistDraft}
-            onChange={(event) => setAccessWhitelistDraft(event.target.value)}
-          />
-        </label>
-        <button type="button" className="secondary-button" aria-label="save-whitelist" onClick={() => void saveAccessControl()}>Ð¡Ð¾Ñ…Ñ€Ð°Ð½Ð¸Ñ‚ÑŒ whitelist</button>
-      </div>
-    );
-  }
-
-  function renderAdminUsersPanel() {
-    if (!canManageRoles) return null;
-    return (
-      <div className="workspace-panel-shell panel-admin-users">
-        <Panel title="ÐŸÐµÑ€ÑÐ¾Ð½Ð°Ð»" subtitle="Ð Ð¾Ð»Ð¸ Ð¸ Ð´Ð¾ÑÑ‚ÑƒÐ¿ Ð¿Ð¾ Google Ð¿Ð¾Ñ‡Ñ‚Ðµ">
-          {renderAdminUsersContent()}
-          {renderAccessControlContent()}
-        </Panel>
-      </div>
-    );
-  }
-
-  function renderItemCaseAliasPanel() {
-    return (
-      <ItemCaseAliasPanel
-        report={itemCaseAliasReport}
-        status={itemCaseAliasStatus}
-        canManage={canManageModIcons}
-        generating={itemCaseAliasGenerating}
-        logUploading={itemCaseAliasLogUploading}
-        manualSaving={manualAliasSaving}
-        manualAliasKey={manualAliasKey}
-        manualAliasValue={manualAliasValue}
-        onGenerate={() => void handleGenerateItemCaseAliasReport()}
-        onRefresh={() => void refreshItemCaseAliasReport()}
-        onLogFilesChange={(files) => void handleItemCaseAliasLogFiles(files)}
-        onManualAliasKeyChange={setManualAliasKey}
-        onManualAliasValueChange={setManualAliasValue}
-        onSaveManualAlias={() => void handleSaveManualItemCaseAlias()}
-      />
-    );
-  }
-
-  function renderDebugSectionContent() {
-    const selectedTextureCount = itemPanelModSummaries.filter((summary) => selectedTextureMods[summary.modid] ?? true).length;
-    const canSaveActions = Boolean(getValidOutputRaw()) && (canCreateTemplates || canEditRecipes);
-    const rawPayload = {
-      recipe,
-      matrix,
-      outputRaw,
-      status,
-      saveStatus,
-      lastApiStatus,
-      lastParseResult,
-      workspaceTab,
-      heldItemRaw,
-      hoveredItemRaw,
-      uiPreferences,
-      debugFilters,
-      debugLevelFilters,
-      backendAvailable,
-      textureLoadState,
-      textureLoadStatus,
-      cloudStatus,
-      buttons: {
-        saveLocal: canSaveActions,
-        saveCloud: canSaveActions,
-        saveDraft: canSaveActions,
-        clear: canCreateTemplates || canEditRecipes,
-        back: recipeBackHistory.length > 0,
-        forward: recipeForwardHistory.length > 0
-      },
-      uploadedDrafts: uploadedDrafts.map((draft) => ({ id: draft.id, name: draft.name, size: draft.size, lastModified: draft.lastModified })),
-      recipeDraftTemplates: recipeDraftTemplates.map((draft) => ({ id: draft.id, outputRaw: draft.outputRaw, name: draft.name, createdByEmail: draft.createdByEmail, updatedAt: draft.updatedAt }))
-    };
-    const iconLabSampleRaw = outputRaw || visibleNeiRawItems[0] || '<minecraft:planks>';
-    const iconLabSampleTitle = resolveCellTitle(iconLabSampleRaw) || iconLabSampleRaw;
-    const iconLabUsesOutput = Boolean(outputRaw) && iconLabSampleRaw === outputRaw;
-    const iconLabIconUrl = iconLabUsesOutput ? recipe.output_resolution?.icon_url : itemSearchIcons[iconLabSampleRaw];
-    const iconLabAnimated = iconLabUsesOutput ? recipe.output_resolution?.animated : false;
-    const iconLabFrameTime = iconLabUsesOutput ? recipe.output_resolution?.animation_meta?.frametime : undefined;
-
-    switch (debugSection) {
-      case 'modIcons':
-        return canManageModIcons ? renderModIconsPanel() : <div className="inline-hint inline-hint-warning">Ð£Ð¿Ñ€Ð°Ð²Ð»ÐµÐ½Ð¸Ðµ Ð¸ÐºÐ¾Ð½ÐºÐ°Ð¼Ð¸ Ð´Ð¾ÑÑ‚ÑƒÐ¿Ð½Ð¾ Ñ‚Ð¾Ð»ÑŒÐºÐ¾ Ð°Ð´Ð¼Ð¸Ð½Ð¸ÑÑ‚Ñ€Ð°Ñ‚Ð¾Ñ€Ð°Ð¼.</div>;
-      case 'iconSettings':
-        return canManageSettings ? (
-          <IconSettingsPanel
-            profile={iconSettingsProfile}
-            settings={iconSettingsProfile === 'mobile' ? uiPreferences.mobile_icon_surfaces : uiPreferences.icon_surfaces}
-            renderSampleIcon={() => renderCraftItemIcon(iconLabSampleRaw, iconLabIconUrl, iconLabAnimated, iconLabFrameTime, iconLabSampleTitle)}
-            onProfileChange={setIconSettingsProfile}
-            onChange={patchIconSurface}
-            onResetAll={resetIconSurfaces}
-          />
-        ) : <div className="inline-hint inline-hint-warning">ÐÐ°ÑÑ‚Ñ€Ð¾Ð¹ÐºÐ¸ Ð¸ÐºÐ¾Ð½Ð¾Ðº Ð´Ð¾ÑÑ‚ÑƒÐ¿Ð½Ñ‹ Ñ‚Ð¾Ð»ÑŒÐºÐ¾ Ð°Ð´Ð¼Ð¸Ð½Ð¸ÑÑ‚Ñ€Ð°Ñ‚Ð¾Ñ€Ð°Ð¼.</div>;
-      case 'iconLab':
-        return (
-          <IconScaleLab
-            sampleRaw={iconLabSampleRaw}
-            sampleTitle={iconLabSampleTitle}
-            renderSampleIcon={() => renderCraftItemIcon(iconLabSampleRaw, iconLabIconUrl, iconLabAnimated, iconLabFrameTime, iconLabSampleTitle)}
-          />
-        );
-      case 'access':
-        return (
-          <DiagnosticsAccessPanel
-            usersContent={canManageRoles ? renderAdminUsersContent() : <div className="inline-hint inline-hint-warning">Ð£Ð¿Ñ€Ð°Ð²Ð»ÐµÐ½Ð¸Ðµ Ñ€Ð¾Ð»ÑÐ¼Ð¸ Ð´Ð¾ÑÑ‚ÑƒÐ¿Ð½Ð¾ Ñ‚Ð¾Ð»ÑŒÐºÐ¾ Ð°Ð´Ð¼Ð¸Ð½Ð¸ÑÑ‚Ñ€Ð°Ñ‚Ð¾Ñ€Ð°Ð¼.</div>}
-            whitelistContent={canManageRoles ? renderAccessControlContent() : null}
-          />
-        );
-      case 'caseAliases':
-        return renderItemCaseAliasPanel();
-      case 'oreDictPriority':
-        return renderOreDictPriorityPanel();
-      case 'modReplacement':
-        return renderModReplacementPanel();
-      case 'recipe':
-        return (
-          <DiagnosticsRecipePanel
-            recipeType={recipe.recipe_type}
-            bindingMode={recipeBindingMode}
-            summary={summary}
-            filledCells={filledCells}
-            nullCells={nullCells}
-            unresolvedCells={unresolvedCells}
-            outputRaw={outputRaw}
-            outputDisplayName={outputDisplayName}
-            outputIcon={renderCraftItemIcon(
-              outputRaw,
-              recipe.output_resolution?.icon_url,
-              recipe.output_resolution?.animated,
-              recipe.output_resolution?.animation_meta?.frametime,
-              outputDisplayName ?? outputRaw
-            )}
-            outputIconFound={Boolean(recipe.output_resolution?.icon_url)}
-          />
-        );
-      case 'runtime':
-        return (
-          <DiagnosticsRuntimePanel
-            workspaceTab={workspaceTab}
-            uiPreferences={uiPreferences}
-            heldItemRaw={heldItemRaw}
-            hoveredItemRaw={hoveredItemRaw}
-            backendAvailable={backendAvailable}
-            lastApiStatus={lastApiStatus}
-            textureLoadState={textureLoadState}
-            selectedTextureCount={selectedTextureCount}
-            totalTextureModCount={itemPanelModSummaries.length}
-            cloudStatus={cloudStatus}
-            recipeDraftTemplateCount={recipeDraftTemplates.length}
-            canSaveActions={canSaveActions}
-            canClear={canCreateTemplates || canEditRecipes}
-            canGoBack={recipeBackHistory.length > 0}
-            canGoForward={recipeForwardHistory.length > 0}
-          />
-        );
-      case 'logs':
-        return (
-          <DiagnosticsLogsPanel
-            events={hotkeyDebugEvents}
-            categoryLabels={debugCategoryLabels}
-            levelLabels={debugLevelLabels}
-            categoryFilters={debugFilters}
-            levelFilters={debugLevelFilters}
-            debugActive={isHotkeyDebugActive}
-            onCategoryFilterChange={toggleDebugFilter}
-            onLevelFilterChange={toggleDebugLevel}
-          />
-        );
-      case 'raw':
-        return <pre className="raw-block debug-raw-block">{JSON.stringify(rawPayload, null, 2)}</pre>;
-      default:
-        return (
-          <DiagnosticsOverviewPanel
-            status={status}
-            statusItems={statusItems}
-            unresolvedCells={unresolvedCells}
-            outputIconUrl={recipe.output_resolution?.icon_url}
-            sourcePath={recipe.source.path}
-            lastApiStatus={lastApiStatus}
-            lastParseResult={lastParseResult}
-            debugActive={isHotkeyDebugActive}
-          />
-        );
-    }
-  }
-
-  function renderOreDictPriorityPanel() {
-    const groupsWithMultipleMods = Object.entries(oreDictGroups).filter(([, items]) => {
-      const mods = new Set(items.map(item => parseItemRaw(item)?.key.split(':')[0] || 'unknown'));
-      return mods.size > 1;
-    }).sort((a, b) => a[0].localeCompare(b[0]));
-
-    return (
-      <div className="workspace-layout workspace-layout-admin">
-        <div className="workspace-column workspace-left">
-          <div className="workspace-panel-shell panel-admin-mod-icons">
-            <Panel title="ÐŸÑ€Ð¸Ð¾Ñ€Ð¸Ñ‚ÐµÑ‚ Ð¼Ð¾Ð´Ð¾Ð² OreDict" subtitle="Ð’Ñ‹Ð±Ð¾Ñ€ Ð¼Ð¾Ð´Ð° Ð¿Ð¾ ÑƒÐ¼Ð¾Ð»Ñ‡Ð°Ð½Ð¸ÑŽ Ð´Ð»Ñ Ð¾Ñ‚Ð¾Ð±Ñ€Ð°Ð¶ÐµÐ½Ð¸Ñ Ð¸ÐºÐ¾Ð½ÐºÐ¸ Ð³Ñ€ÑƒÐ¿Ð¿Ñ‹">
-              <section className="settings-section">
-                <div className="settings-section-title">
-                  <h3>Ð“Ñ€ÑƒÐ¿Ð¿Ñ‹ Ñ Ð½ÐµÑÐºÐ¾Ð»ÑŒÐºÐ¸Ð¼Ð¸ Ð²Ð°Ñ€Ð¸Ð°Ð½Ñ‚Ð°Ð¼Ð¸</h3>
-                  <span>ÐÐ°ÑÑ‚Ñ€Ð¾Ð¹ÐºÐ° ÑÐ¾Ñ…Ñ€Ð°Ð½ÑÐµÑ‚ÑÑ Ð»Ð¾ÐºÐ°Ð»ÑŒÐ½Ð¾ Ð² Ð±Ñ€Ð°ÑƒÐ·ÐµÑ€Ðµ.</span>
-                </div>
-                {groupsWithMultipleMods.length === 0 ? (
-                  <div className="inline-hint">ÐÐµÑ‚ Ð³Ñ€ÑƒÐ¿Ð¿ Ñ Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚Ð°Ð¼Ð¸ Ð¸Ð· Ñ€Ð°Ð·Ð½Ñ‹Ñ… Ð¼Ð¾Ð´Ð¾Ð² (Ð¸Ð»Ð¸ ÑÐ»Ð¾Ð²Ð°Ñ€ÑŒ Ð½Ðµ Ð·Ð°Ð³Ñ€ÑƒÐ¶ÐµÐ½).</div>
-                ) : (
-                  <div className="case-alias-table-wrap">
-                    <table className="case-alias-table">
-                      <thead>
-                        <tr>
-                          <th>Ð“Ñ€ÑƒÐ¿Ð¿Ð°</th>
-                          <th>Ð”Ð¾ÑÑ‚ÑƒÐ¿Ð½Ñ‹Ðµ Ð¼Ð¾Ð´Ñ‹</th>
-                          <th>ÐŸÑ€Ð¸Ð¾Ñ€Ð¸Ñ‚ÐµÑ‚</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {groupsWithMultipleMods.map(([group, items]) => {
-                          const mods = Array.from(new Set(items.map(item => parseItemRaw(item)?.key.split(':')[0] || 'unknown')));
-                          const currentPriority = oreDictIconPriority[group] || '';
-                          return (
-                            <tr key={group}>
-                              <td><code>ore:{group}</code></td>
-                              <td>{mods.join(', ')}</td>
-                              <td>
-                                <select 
-                                  value={currentPriority}
-                                  onChange={(e) => setOreDictIconPriority(curr => ({ ...curr, [group]: e.target.value }))}
-                                  style={{ width: '100%', padding: '4px', background: 'var(--surface-sunken)', color: 'var(--text-primary)', border: '1px solid var(--border-subtle)', borderRadius: '4px' }}
-                                >
-                                  <option value="">(Ð¿ÐµÑ€Ð²Ñ‹Ð¹ Ð¿Ð¾Ð¿Ð°Ð²ÑˆÐ¸Ð¹ÑÑ)</option>
-                                  {mods.map(mod => <option key={mod} value={mod}>{mod}</option>)}
-                                </select>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </section>
-            </Panel>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  async function handleScanReplacement(modid: string) {
-    const requestId = ++replacementScanId.current;
-    setScannedReplacementItems([]);
-    setReplacementMappings({});
-    if (!modid) {
-      setReplacementLoading(false);
-      setReplacementStatus('');
-      return;
-    }
-    setReplacementLoading(true);
-    setReplacementStatus(uiPreferences.language === 'ru' ? 'Ð¡ÐºÐ°Ð½Ð¸Ñ€ÑƒÑŽ ÐºÑ€Ð°Ñ„Ñ‚Ñ‹...' : 'Scanning recipes...');
-    try {
-      const response = await scanModReplacement(modid);
-      if (requestId !== replacementScanId.current) return;
-      setScannedReplacementItems(response.items);
-      const initial: Record<string, string> = {};
-      response.items.forEach((item) => {
-        initial[item.raw] = '';
-      });
-      setReplacementMappings(initial);
-      setReplacementStatus(
-        uiPreferences.language === 'ru'
-          ? `ÐÐ°Ð¹Ð´ÐµÐ½Ð¾ Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚Ð¾Ð²: ${response.items.length}`
-          : `Found items: ${response.items.length}`
-      );
-    } catch (error) {
-      if (requestId === replacementScanId.current) setReplacementStatus(error instanceof Error ? error.message : String(error));
-    } finally {
-      if (requestId === replacementScanId.current) setReplacementLoading(false);
-    }
-  }
-
-  async function handleReplaceModItems() {
-    if (!selectedReplacementMod) return;
-    
-    const activeReplacements: Record<string, string> = {};
-    let hasUnmapped = false;
-    scannedReplacementItems.forEach((item) => {
-      const mapped = replacementMappings[item.raw];
-      if (mapped) {
-        activeReplacements[item.raw] = mapped;
-      } else {
-        hasUnmapped = true;
-      }
-    });
-
-    if (hasUnmapped) {
-      const msg = uiPreferences.language === 'ru'
-        ? 'ÐŸÐ¾Ð¶Ð°Ð»ÑƒÐ¹ÑÑ‚Ð°, Ð·Ð°Ð¿Ð¾Ð»Ð½Ð¸Ñ‚Ðµ Ð²ÑÐµ Ð¿ÑƒÑÑ‚Ñ‹Ðµ ÑÑ‡ÐµÐ¹ÐºÐ¸ Ð¿ÐµÑ€ÐµÐ´ Ð·Ð°Ð¼ÐµÐ½Ð¾Ð¹!'
-        : 'Please fill all empty slots before replacing!';
-      alert(msg);
-      return;
-    }
-
-    if (Object.keys(activeReplacements).length === 0) {
-      const msg = uiPreferences.language === 'ru'
-        ? 'ÐÐµÑ‚ Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚Ð¾Ð² Ð´Ð»Ñ Ð·Ð°Ð¼ÐµÐ½Ñ‹.'
-        : 'No items to replace.';
-      alert(msg);
-      return;
-    }
-
-    const confirmMsg = uiPreferences.language === 'ru'
-      ? `Ð’Ñ‹ Ð´ÐµÐ¹ÑÑ‚Ð²Ð¸Ñ‚ÐµÐ»ÑŒÐ½Ð¾ Ñ…Ð¾Ñ‚Ð¸Ñ‚Ðµ Ð·Ð°Ð¼ÐµÐ½Ð¸Ñ‚ÑŒ ${Object.keys(activeReplacements).length} Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚Ð¾Ð² Ð²Ð¾ Ð²ÑÐµÑ… Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ð°Ñ…? Ð­Ñ‚Ð¾ Ð¸Ð·Ð¼ÐµÐ½Ð¸Ñ‚ Ñ„Ð°Ð¹Ð»Ñ‹ ÐºÐ¾Ð½Ñ„Ð¸Ð³ÑƒÑ€Ð°Ñ†Ð¸Ð¸.`
-      : `Are you sure you want to replace ${Object.keys(activeReplacements).length} items in all recipes? This will modify configuration files.`;
-    if (!window.confirm(confirmMsg)) {
-      return;
-    }
-
-    setReplacementLoading(true);
-    setReplacementStatus(uiPreferences.language === 'ru' ? 'Ð—Ð°Ð¼ÐµÐ½ÑÑŽ Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚Ñ‹ Ð²Ð¾ Ð²ÑÐµÑ… Ñ„Ð°Ð¹Ð»Ð°Ñ…...' : 'Replacing items in all files...');
-    try {
-      const response = await replaceModItems(selectedReplacementMod, activeReplacements);
-      const successMsg = uiPreferences.language === 'ru'
-        ? `Ð£ÑÐ¿ÐµÑˆÐ½Ð¾ Ð·Ð°Ð¼ÐµÐ½ÐµÐ½Ð¾ Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚Ð¾Ð²: ${response.count} Ð² ${response.files.length} Ñ„Ð°Ð¹Ð»Ð°Ñ…!`
-        : `Successfully replaced ${response.count} items in ${response.files.length} files!`;
-      setReplacementStatus(successMsg);
-      alert(successMsg);
-      await handleScanReplacement(selectedReplacementMod);
-    } catch (error) {
-      setReplacementStatus(error instanceof Error ? error.message : String(error));
-      alert(error instanceof Error ? error.message : String(error));
-    } finally {
-      setReplacementLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    if (workspaceTab === 'technical' && debugSection === 'modReplacement') {
-      void handleScanReplacement(selectedReplacementMod);
-    }
-  }, [selectedReplacementMod, workspaceTab, debugSection]);
-
-  function renderModReplacementPanel() {
-    return (
-      <ModReplacementPanel
-        language={uiPreferences.language}
-        mods={itemPanelModSummaries}
-        selectedMod={selectedReplacementMod}
-        items={scannedReplacementItems}
-        mappings={replacementMappings}
-        loading={replacementLoading}
-        status={replacementStatus}
-        heldItemRaw={heldItemRaw}
-        neiPanel={renderNeiPanel()}
-        renderItemIcon={renderCraftItemIcon}
-        resolveItemTitle={resolveCellTitle}
-        getCachedItemIconUrl={getCachedItemIconUrl}
-        onSelectedModChange={setSelectedReplacementMod}
-        onMappingChange={(raw, mapped) => setReplacementMappings((current) => ({ ...current, [raw]: mapped }))}
-        onHeldItemChange={setHeldItemRaw}
-        onReplace={() => void handleReplaceModItems()}
-      />
-    );
-  }
-
-  function renderTechnicalWorkspace() {
-    const sections: TechnicalPanelSection[] = [
-      { id: 'overview', label: 'ÐžÐ±Ð·Ð¾Ñ€', description: 'Ð¡Ñ‚Ð°Ñ‚ÑƒÑ Ð¸ Ð±Ñ‹ÑÑ‚Ñ€Ñ‹Ðµ Ð¿Ñ€Ð¾Ð²ÐµÑ€ÐºÐ¸', visible: true },
-      { id: 'modIcons', label: 'ÐÑ‚Ð»Ð°ÑÑ‹', description: 'ZIP Ð¸ Ð°Ñ‚Ð»Ð°ÑÑ‹', visible: canManageModIcons },
-      { id: 'iconSettings', label: 'Ð˜ÐºÐ¾Ð½ÐºÐ¸', description: 'Ð Ð°Ð·Ð¼ÐµÑ€Ñ‹ Ð²ÑÐµÑ… Ð¼ÐµÐ½ÑŽ', visible: canManageSettings },
-      { id: 'iconLab', label: 'Ð˜ÐºÐ¾Ð½ÐºÐ¸ Ñ‚ÐµÑÑ‚', description: '64 Ð²Ð°Ñ€Ð¸Ð°Ð½Ñ‚Ð° Ñ€Ð°Ð·Ð¼ÐµÑ€Ð°', visible: canUseDebug },
-      { id: 'access', label: 'Ð”Ð¾ÑÑ‚ÑƒÐ¿', description: 'Ð Ð¾Ð»Ð¸ Ð¸ whitelist', visible: canManageRoles },
-      { id: 'caseAliases', label: 'Ð¡Ð»Ð¾Ð²Ð°Ñ€ÑŒ Ñ€ÐµÐ³Ð¸ÑÑ‚Ñ€Ð°', description: 'ÐžÐ±Ð»Ð°ÐºÐ¾ â†’ itempanel', visible: canManageModIcons },
-      { id: 'oreDictPriority', label: 'OreDict Ð¸ÐºÐ¾Ð½ÐºÐ¸', description: 'ÐŸÑ€Ð¸Ð¾Ñ€Ð¸Ñ‚ÐµÑ‚ Ð¼Ð¾Ð´Ð¾Ð²', visible: canManageModIcons },
-      { id: 'modReplacement', label: 'Ð—Ð°Ð¼ÐµÐ½Ð° Ð¼Ð¾Ð´Ð°', description: 'Ð—Ð°Ð¼ÐµÐ½Ð° Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚Ð¾Ð² Ð¼Ð¾Ð´Ð° Ð² Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ð°Ñ…', visible: canEditRecipes },
-      { id: 'runtime', label: 'Ð¡Ð¾ÑÑ‚Ð¾ÑÐ½Ð¸Ñ', description: 'UI, API, Ð·Ð°Ð³Ñ€ÑƒÐ·ÐºÐ¸', visible: canUseDebug },
-      { id: 'logs', label: 'Ð›Ð¾Ð³Ð¸', description: 'Ð¤Ð¸Ð»ÑŒÑ‚Ñ€Ñ‹ Ð¸ ÑÐ¾Ð±Ñ‹Ñ‚Ð¸Ñ', visible: canUseDebug },
-      { id: 'recipe', label: 'Ð¢ÐµÐºÑƒÑ‰Ð¸Ð¹ Ñ€ÐµÑ†ÐµÐ¿Ñ‚', description: 'Ð¡ÐµÑ‚ÐºÐ°, output, Ð¸ÑÑ‚Ð¾Ñ€Ð¸Ñ', visible: canUseDebug },
-      { id: 'raw', label: 'Ð¡Ñ‹Ñ€Ñ‹Ðµ Ð´Ð°Ð½Ð½Ñ‹Ðµ', description: 'JSON snapshot', visible: canUseDebug }
-    ];
-
-    return (
-      <TechnicalPanelShell
-        title="Ð¢ÐµÑ…Ð½Ð¸Ñ‡ÐµÑÐºÐ°Ñ Ð¿Ð°Ð½ÐµÐ»ÑŒ"
-        sections={sections}
-        activeSection={debugSection}
-        wipeUpdateVisible={canManageModIcons}
-        wipeUpdateLabel="ÐžÐ±Ð½Ð¾Ð²Ð»ÐµÐ½Ð¸Ðµ Ð²Ð°Ð¹Ð¿Ð°"
-        wipeUpdateDescription="CSV, SNBT, Ð°Ñ‚Ð»Ð°ÑÑ‹"
-        onSelectSection={setDebugSection}
-        onOpenWipeUpdate={() => setIsWipeUpdateOpen(true)}
-      >
-        {renderDebugSectionContent()}
-      </TechnicalPanelShell>
-    );
-  }
-
-  function renderWorkspace() {
-    if (workspaceTab === 'recipe') {
-      return (
-        <DraftsWorkspace
-          email={authUser.email}
-          selectedDraftItemRaw={selectedDraftItemRaw}
-          draftItemEntries={draftItemEntries}
-          groupedDraftItems={groupedDraftItems}
-          draftItemSearchQuery={draftItemSearchQuery}
-          draftItemSortMode={draftItemSortMode}
-          draftItemGroupMode={draftItemGroupMode}
-          collapsedDraftGroups={collapsedDraftGroups}
-          draftItemPage={draftItemPage}
-          draftItemPageCount={draftItemPageCount}
-          selectedDraftTemplates={selectedDraftTemplates}
-          itemPanelAtlas={itemPanelAtlas}
-          draftPreviewAtlasUrl={itemPanelAtlas ? normalizeAtlasImageUrl(itemPanelAtlas.image_url) : ''}
-          heldItemRaw={heldItemRaw}
-          draftPreferencesStatus={draftPreferencesStatus}
-          displayMode={uiPreferences.display_mode}
-          animationsEnabled={areAnimationsEnabled}
-          canManageCloudFiles={canManageCloudFiles}
-          resolveCellTitle={resolveCellTitle}
-          renderDraftCatalogIcon={renderDraftCatalogIcon}
-          renderCraftItemIcon={renderCraftItemIcon}
-          renderItemTooltip={renderItemTooltip}
-          resolveRecipeGridIconStyle={resolveRecipeGridIconStyle}
-          getRecipeAvailability={getRecipeAvailability}
-          onSelectDraftItem={setSelectedDraftItemRaw}
-          onChangeDraftSearch={setDraftItemSearchQuery}
-          onChangeDraftSort={(value) => updateRecipeDraftPreferences({ sortMode: value as DraftItemSortMode })}
-          onChangeDraftGroup={(value) => updateRecipeDraftPreferences({ groupMode: value as DraftItemGroupMode })}
-          onChangeDraftPage={(delta) => changeDraftItemPage(delta >= 0 ? 1 : -1)}
-          onToggleDraftGroup={(key) => setCollapsedDraftGroups((current) => ({ ...current, [key]: !current[key] }))}
-          onOpenDraft={openRecipeDraftTemplate}
-          onOpenDraftContextMenu={(draftId, x, y) => setDraftTemplateContextMenu({ draftId, x, y })}
-          onExportDrafts={handleDraftBatchExport}
-          onItemHover={updateHoveredItemRaw}
-        />
-      );
-    }
-    if (workspaceTab === 'tasks' && canManageTasks) {
-      return (
-        <RecipeTasksBoard
-          authUser={authUser}
-          itemOptions={taskItemOptions}
-          prefillItem={taskPrefillItem}
-          onOpenRecipe={(raw) => void openRecipeForItem(raw)}
-          renderItemIcon={(raw) => renderCraftItemIcon(raw, undefined, false, undefined, resolveCellTitle(raw))}
-          renderItemTooltip={renderItemTooltip}
-          resolveItemTitle={resolveCellTitle}
-        />
-      );
-    }
-    if (workspaceTab === 'auctions' && canUseAuctions) {
-      return (
-        <AuctionBuilder
-          itemOptions={auctionItemOptions}
-          renderItemIcon={(item) => renderCraftItemIcon(item.raw, getCachedItemIconUrl(item.raw), false, undefined, item.title)}
-        />
-      );
-    }
-    if (workspaceTab === 'cloud' && canManageCloudFiles) {
-      return renderCloudStoragePanel();
-    }
-    if (workspaceTab === 'technical' && canUseTechnicalPanel) {
-      return renderTechnicalWorkspace();
-    }
-    const integratedDraftsEnabled = !integratedDraftsSuppressed && (canCreateTemplates || canEditRecipes);
-    const integratedDraftProps = {
-      email: authUser.email,
-      selectedDraftItemRaw,
-      draftItemEntries,
-      groupedDraftItems,
-      draftItemSearchQuery,
-      draftItemSortMode,
-      draftItemGroupMode,
-      draftPreferencesStatus,
-      collapsedDraftGroups,
-      draftItemPage,
-      draftItemPageCount,
-      selectedDraftTemplates,
-      itemPanelAtlas,
-      draftPreviewAtlasUrl: itemPanelAtlas ? normalizeAtlasImageUrl(itemPanelAtlas.image_url) : '',
-      heldItemRaw,
-      displayMode: uiPreferences.display_mode,
-      animationsEnabled: areAnimationsEnabled,
-      canManageCloudFiles,
-      resolveCellTitle,
-      renderDraftCatalogIcon,
-      renderCraftItemIcon,
-      renderItemTooltip,
-      resolveRecipeGridIconStyle,
-      getRecipeAvailability,
-      onSelectDraftItem: setSelectedDraftItemRaw,
-      onChangeDraftSearch: setDraftItemSearchQuery,
-      onChangeDraftSort: (value: string) => updateRecipeDraftPreferences({ sortMode: value as DraftItemSortMode }),
-      onChangeDraftGroup: (value: string) => updateRecipeDraftPreferences({ groupMode: value as DraftItemGroupMode }),
-      onChangeDraftPage: (delta: number) => changeDraftItemPage(delta >= 0 ? 1 : -1),
-      onToggleDraftGroup: (key: string) => setCollapsedDraftGroups((current) => ({ ...current, [key]: !current[key] })),
-      onOpenDraft: openRecipeDraftTemplate,
-      onOpenDraftContextMenu: (draftId: string, x: number, y: number) => setDraftTemplateContextMenu({ draftId, x, y }),
-      onExportDrafts: handleDraftBatchExport,
-      onItemHover: updateHoveredItemRaw
-    };
-    if (workspaceTab === 'fastEditor') {
-      const fastCraftsWorkspace = (
-        <CraftsWorkspace
-          favoritesPanel={canUseNeiFavorites ? renderNeiFavoritesPanel() : null}
-          recipeBuilder={renderRecipeBuilderPanel()}
-          recipeFiles={renderRecipeFilesPanel()}
-          neiPanel={renderFastItemPanel()}
-          draftItemsPanel={integratedDraftsEnabled ? <DraftsWorkspace {...integratedDraftProps} region="items" /> : null}
-          draftTemplatesPanel={integratedDraftsEnabled ? <DraftsWorkspace {...integratedDraftProps} region="recipes" /> : null}
-        />
-      );
-      return integratedDraftsEnabled ? (
-        <DraftsWorkspaceStateProvider email={authUser.email} selectedDraftItemRaw={selectedDraftItemRaw} selectedDraftTemplates={selectedDraftTemplates}>
-          {fastCraftsWorkspace}
-        </DraftsWorkspaceStateProvider>
-      ) : fastCraftsWorkspace;
-    }
-    const craftsWorkspace = (
-      <CraftsWorkspace
-        favoritesPanel={canUseNeiFavorites ? renderNeiFavoritesPanel() : null}
-        recipeBuilder={renderRecipeBuilderPanel()}
-        recipeFiles={renderRecipeFilesPanel()}
-        neiPanel={renderNeiPanel()}
-        draftItemsPanel={integratedDraftsEnabled ? <DraftsWorkspace {...integratedDraftProps} region="items" /> : null}
-        draftTemplatesPanel={integratedDraftsEnabled ? <DraftsWorkspace {...integratedDraftProps} region="recipes" /> : null}
-      />
-    );
-    return integratedDraftsEnabled ? (
-      <DraftsWorkspaceStateProvider email={authUser.email} selectedDraftItemRaw={selectedDraftItemRaw} selectedDraftTemplates={selectedDraftTemplates}>
-        {craftsWorkspace}
-      </DraftsWorkspaceStateProvider>
-    ) : craftsWorkspace;
-  }
-
-  function renderPanel(panel: PanelLayoutItem) {
-    const panelId = panel.id;
-    const common = {};
-
-    switch (panelId) {
-      case 'hero':
-        return (
-          <div key={panelId} className={`workspace-panel-shell panel-${panelId}`}>
-            <Panel title={getPanelLabel(uiPreferences.language, panelId)} subtitle={t('app.subtitle')} {...common} className="hero-panel">
-              <div className="hero-panel-grid">
-                <div>
-                  <p className="eyebrow">{t('app.name')}</p>
-                  <h1>{t('app.title')}</h1>
-                </div>
-                <div className="hero-summary-grid">
-                  <div><span>{t('app.file')}</span><strong>{recipe.source.path ?? t('app.unsaved')}</strong></div>
-                  <div><span>{t('app.uid')}</span><strong>{recipe.recipe_uid}</strong></div>
-                  <div><span>{t('app.source')}</span><strong>{recipe.source.kind}</strong></div>
-                </div>
-              </div>
-            </Panel>
-          </div>
-        );
-      case 'statusBar':
-        return (
-          <div key={panelId} className={`workspace-panel-shell panel-${panelId}`}>
-            <Panel title={getPanelLabel(uiPreferences.language, panelId)} subtitle={t('status.logReady')} {...common}>
-              <StatusBar items={statusItems} />
-            </Panel>
-          </div>
-        );
-      case 'toolbar':
-        return null;
-      case 'input':
-        return (
-          <div key={panelId} className={`workspace-panel-shell panel-${panelId}`}>
-            <Panel title={getPanelLabel(uiPreferences.language, panelId)} subtitle={t('fields.sourceText')} {...common}>
-              <div className="field-header">
-                <span>{t('fields.sourceText')}</span>
-                <div className="inline-actions">
-                  <button type="button" className="secondary-button" disabled={!canCreateTemplates && !canEditRecipes} onClick={() => void handlePasteFromClipboard()}>{t('toolbar.paste')}</button>
-                  <button type="button" className="ghost-button" disabled={!canCreateTemplates && !canEditRecipes} onClick={() => setInput('')}>{t('toolbar.clear')}</button>
-                </div>
-              </div>
-              <textarea aria-label="paste-input" value={input} readOnly={!canCreateTemplates && !canEditRecipes} onChange={handleInputChange} onPaste={handleInputPaste} />
-              <div className={`inline-status inline-status-${inputStatusTone}`}>
-                <strong>{t('status.status')}:</strong>
-                <span>{status}</span>
-              </div>
-              {!backendAvailable ? (
-                <div className="inline-hint inline-hint-warning">
-                  FastAPI backend Ð½ÐµÐ´Ð¾ÑÑ‚ÑƒÐ¿ÐµÐ½. Frontend Ñ…Ð¾Ð´Ð¸Ñ‚ Ð² <code>{apiPath('')}</code>, Ð° dev proxy ÑÐµÐ¹Ñ‡Ð°Ñ Ð¾Ð¶Ð¸Ð´Ð°ÐµÑ‚ backend Ð¿Ð¾ Ð°Ð´Ñ€ÐµÑÑƒ <code>{getBackendTargetHint()}</code>. Ð—Ð°Ð¿ÑƒÑÑ‚Ð¸ backend Ð¸ Ð¿Ð¾Ð²Ñ‚Ð¾Ñ€Ð¸ Ð·Ð°Ð¿Ñ€Ð¾Ñ.
-                </div>
-              ) : null}
-            </Panel>
-          </div>
-        );
-      case 'output':
-        return (
-          <div key={panelId} className={`workspace-panel-shell panel-${panelId}`}>
-            <Panel title={getPanelLabel(uiPreferences.language, panelId)} subtitle={t('panel.output')} {...common}>
-              <div className="output-card">
-                <button
-                  type="button"
-                  className="output-icon-slot output-icon-button"
-                  data-item-raw={outputRaw || undefined}
-                  onMouseEnter={() => updateHoveredItemRaw(outputRaw || null)}
-                  onMouseLeave={() => updateHoveredItemRaw((current) => (current === outputRaw ? null : current))}
-                  onFocus={() => updateHoveredItemRaw(outputRaw || null)}
-                  onBlur={() => updateHoveredItemRaw((current) => (current === outputRaw ? null : current))}
-                  onClick={() => openCraftEditorModal({ kind: 'output' })}
-                >
-                  {renderCraftItemIcon(outputRaw, recipe.output_resolution?.icon_url, recipe.output_resolution?.animated, recipe.output_resolution?.animation_meta?.frametime, outputDisplayName ?? outputRaw)}
-                  {outputRaw ? renderItemTooltip(outputRaw) : null}
-                </button>
-                <div className="output-details">
-                  <div className="output-title-row"><h3>{outputDisplayName ?? t('values.unresolved')}</h3><span className={`badge ${recipe.output_resolution?.icon_url ? 'badge-success' : 'badge-warning'}`}>{recipe.output_resolution?.icon_url ? 'icon' : t('values.placeholder')}</span></div>
-                  <label className="field-block"><span>{t('fields.rawOutput')}</span><input aria-label="output-raw" type="text" value={outputRaw} onChange={(event) => {
-                    const value = event.target.value;
-                    setOutputRaw(value);
-                    setRecipe((current) => ({ ...current, output: { ...current.output, raw: value } }));
-                  }} /></label>
-                  <div className="kv-grid">
-                    <div><span>{t('fields.displayName')}</span><strong>{outputDisplayName ?? t('values.unresolved')}</strong></div>
-                    <div><span>{t('fields.rawId')}</span><strong>{outputRaw || '?'}</strong></div>
-                    <div><span>{t('fields.iconStatus')}</span><strong>{recipe.output_resolution?.icon_url ?? t('values.placeholder')}</strong></div>
-                    <div><span>{t('fields.strategy')}</span><strong>{recipe.output_resolution?.strategy ?? 'n/a'}</strong></div>
-                  </div>
-                </div>
-              </div>
-            </Panel>
-          </div>
-        );
-      case 'grid':
-        return (
-          <div key={panelId} className={`workspace-panel-shell panel-${panelId}`}>
-            <Panel title={getPanelLabel(uiPreferences.language, panelId)} subtitle={`${t('status.size')}: ${summary}`} {...common} className="grid-panel">
-              <div className="grid-meta"><span>{t('status.size')}</span><strong>{summary}</strong><span>{t('fields.parsedCells')}</span><strong>{filledCells}</strong><span>{t('fields.nullCells')}</span><strong>{nullCells}</strong></div>
-              <div className="grid-scroll-zone">
-                <RecipeGrid matrix={matrixWithResolution} atlas={itemPanelAtlas} atlasImageUrl={itemPanelAtlas ? normalizeAtlasImageUrl(itemPanelAtlas.image_url) : ''} displayMode={uiPreferences.display_mode} animationsEnabled={areAnimationsEnabled} editorMode={uiPreferences.editor_mode} extremeGroupGap={uiPreferences.workspace_layout.extreme_grid_gap ?? 8} heldItemRaw={heldItemRaw} tooltipsDisabled={isLayoutSettingsOpen || isCraftEditorOpen || isNbtEditorOpen || Boolean(customItemForm)} resolveCellTitle={resolveCellTitle} resolveIconStyle={resolveRecipeGridIconStyle} renderItemTooltip={renderItemTooltip} onItemHover={updateHoveredItemRaw} onCellClick={handleCraftCellClick} onCellContextMenu={handleCraftCellContextMenu} onCellDrop={(row, col, value) => handleRecipeItemDrop({ kind: 'cell', row, col }, value)} onCellChange={(row, col, value) => {
-                  setMatrixCell(row, col, value);
-                }} />
-              </div>
-            </Panel>
-          </div>
-        );
-      case 'settings':
-        return (
-          <div key={panelId} className={`workspace-panel-shell panel-${panelId}`}>
-            <Panel title={getPanelLabel(uiPreferences.language, panelId)} subtitle={t('fields.visiblePanels')} {...common}>
-              <div className="recipe-settings-modern">
-                <div className="settings-section-title compact">
-                  <h3>ÐšÑ€Ð°Ñ„Ñ‚</h3>
-                  <span>{recipe.recipe_type}</span>
-                </div>
-                <div className="settings-grid">
-                  <label className="field-block"><span>Ð¡ÐµÑ‚ÐºÐ°</span><select aria-label="settings-grid-size" value={recipe.grid_w} onChange={(event) => setGridSize(Number(event.target.value))}>{[2, 3, 9].map((size) => <option key={size} value={size}>{size}x{size}</option>)}</select></label>
-                  <label className="field-block"><span>Ð¢Ð¸Ð¿</span><select aria-label="settings-craft-mode" value={recipeCraftMode} onChange={(event) => setRecipeCraftMode(event.target.value as RecipeCraftMode)}><option value="shaped">Ð¤Ð¾Ñ€Ð¼ÐµÐ½Ð½Ñ‹Ð¹</option><option value="shapeless" disabled={recipe.grid_w >= 9}>Ð‘ÐµÑÑ„Ð¾Ñ€Ð¼ÐµÐ½Ð½Ñ‹Ð¹</option></select></label>
-                  <label className="field-block"><span>ÐŸÐ¾Ð·Ð¸Ñ†Ð¸Ñ</span><select aria-label="settings-binding-mode" value={recipeBindingMode} disabled={recipe.recipe_type === 'ct_shapeless'} onChange={(event) => setRecipeBindingMode(event.target.value as RecipeBindingMode)}><option value="soft">Ð¡Ð²Ð¾Ð±Ð¾Ð´Ð½Ð°Ñ</option><option value="strict">Ð¢Ð¾Ñ‡Ð½Ð°Ñ</option></select></label>
-                  <label className="field-block"><span>{t('fields.metaMode')}</span><select aria-label="meta-mode" value={metaMode} onChange={(event) => setMetaMode(event.target.value)}><option value="strict">{t('parseModes.strict')}</option><option value="wildcard">{t('parseModes.wildcard')}</option><option value="ignore">{t('parseModes.ignore')}</option></select></label>
-                </div>
-                <div className="settings-section-title compact">
-                  <h3>Ð’Ð¸Ð´</h3>
-                  <span>{uiPreferences.editor_mode}</span>
-                </div>
-                <div className="settings-grid">
-                  <label className="field-block"><span>{t('fields.displayMode')}</span><select value={uiPreferences.display_mode} onChange={(event) => patchUiPreferences({ display_mode: event.target.value as DisplayMode })}><option value="text">text</option><option value="icons">icons</option></select></label>
-                  <label className="field-block switch-field"><span>{t('fields.animations')}</span><input type="checkbox" checked={uiPreferences.animations_enabled} onChange={(event) => patchUiPreferences({ animations_enabled: event.target.checked })} /></label>
-                  <label className="field-block"><span>{t('fields.density')}</span><select value={uiPreferences.density_mode} onChange={(event) => patchUiPreferences({ density_mode: event.target.value as DensityMode })}><option value="compact">compact</option><option value="normal">normal</option><option value="wide">wide</option></select></label>
-                  <label className="field-block"><span>{t('fields.editorMode')}</span><select value={uiPreferences.editor_mode} onChange={(event) => patchUiPreferences({ editor_mode: event.target.value as EditorMode })}><option value="view">view</option><option value="edit">edit</option></select></label>
-                  <label className="field-block"><span>Ð—Ð°Ð·Ð¾Ñ€ 3x3</span><input aria-label="extreme-grid-gap" type="range" min={0} max={24} value={uiPreferences.workspace_layout.extreme_grid_gap ?? 8} onChange={(event) => patchUiPreferences({ workspace_layout: { ...uiPreferences.workspace_layout, extreme_grid_gap: Number(event.target.value) } })} /></label>
-                </div>
-              </div>
-            </Panel>
-          </div>
-        );
-      case 'info':
-      case 'debug':
-      case 'diagnostics':
-      case 'preview':
-      case 'raw': {
-        const renderExtra = () => {
-          switch (panelId) {
-            case 'info':
-              return <div className="kv-grid"><div><span>{t('status.type')}</span><strong>{recipe.recipe_type}</strong></div><div><span>{t('fields.sourceFile')}</span><strong>{recipe.source.path ?? '?'}</strong></div><div><span>{t('app.uid')}</span><strong>{recipe.recipe_uid}</strong></div><div><span>{t('fields.originPath')}</span><strong>{recipe.source.path ?? settings?.project_config_path ?? '?'}</strong></div></div>;
-            case 'debug':
-              return <div className="kv-grid"><div><span>{t('fields.lastApiStatus')}</span><strong>{lastApiStatus}</strong></div><div><span>{t('fields.lastParseResult')}</span><strong>{lastParseResult}</strong></div><div><span>{t('fields.iconFound')}</span><strong>{recipe.output_resolution?.icon_url ? t('values.yes') : t('values.no')}</strong></div></div>;
-            case 'diagnostics':
-              return <ul className="diagnostics-list"><li>Unresolved cells: {unresolvedCells}</li><li>Output icon: {recipe.output_resolution?.icon_url ?? 'not found'}</li><li>Current file: {recipe.source.path ?? 'unsaved'}</li></ul>;
-            case 'preview':
-              return <div className="preview-block"><strong>{outputDisplayName ?? outputRaw}</strong><span>{recipe.recipe_type}</span><span>{summary}</span></div>;
-            default:
-              return <pre className="raw-block">{JSON.stringify({ recipe, matrix, ui: uiPreferences }, null, 2)}</pre>;
-          }
-        };
-        return (
-          <div key={panelId} className={`workspace-panel-shell panel-${panelId}`}>
-            <Panel title={getPanelLabel(uiPreferences.language, panelId)} subtitle={panelId === 'diagnostics' ? getTabLabel(uiPreferences.language, 'diagnostics') : undefined} {...common}>{renderExtra()}</Panel>
-          </div>
-        );
-      }
-      default:
-        return null;
-    }
-  }
-
-  const activeServerName = activeServerId
-    ? (serversList.find((server) => server.id === activeServerId)?.name || activeServerId)
-    : null;
-
-  return (
-    <IconSurfaceSettingsProvider
-      desktopSettings={uiPreferences.icon_surfaces}
-      mobileSettings={uiPreferences.mobile_icon_surfaces}
-      canEdit={canManageSettings}
-      onLiveChange={(profile, surfaces) => applyIconSurfaceLive(profile, surfaces)}
-      onSave={(profile, surfaces) => saveIconSurfaceProfile(profile, surfaces)}
-      renderSampleIcon={() => renderCraftItemIcon(outputRaw || '<minecraft:stone>', recipe.output_resolution?.icon_url, recipe.output_resolution?.animated, recipe.output_resolution?.animation_meta?.frametime, outputDisplayName ?? outputRaw)}
-    >
-    <main className={`app-shell theme-${uiPreferences.theme_mode} density-${uiPreferences.density_mode} mode-${uiPreferences.editor_mode} columns-${uiPreferences.workspace_layout.columns} ${uiPreferences.workspace_layout.compact_header ? 'compact-header' : ''}`} style={getAppShellStyle()} onMouseDownCapture={handleHeldItemOutsideMouseDown} onContextMenuCapture={handleHeldItemContextMenu}>
-      <div className="utility-bar">
-        <MobileAppMenu
-          appName="CubixRecipes"
-          userEmail={authUser.email}
-          userRole={authUser.role}
-          serverName={activeServerName}
-          tabs={workspaceTabs}
-          activeTab={workspaceTab}
-          onSelectTab={(tabId) => setWorkspaceTab(tabId as WorkspaceTab)}
-          onResetServer={onResetServer}
-          language={uiPreferences.language}
-          canManageSettings={canManageSettings}
-          canOpenSettings={canOpenSettings}
-          onLanguageChange={(language) => patchUiPreferences({ language })}
-          onOpenSettings={() => setIsLayoutSettingsOpen(true)}
-          onLogout={onLogout}
-          editorTools={workspaceTab === 'editor' || workspaceTab === 'fastEditor' ? renderRecipeFilesPanel() : undefined}
-        />
-        <div className="brand-with-server">
-          <strong>CubixRecipes</strong>
-          {activeServerId ? <ServerContextChip serverName={activeServerName} onResetServer={onResetServer} /> : null}
-        </div>
-        <AppWorkspaceNav tabs={workspaceTabs} activeTab={workspaceTab} onSelectTab={setWorkspaceTab} />
-        <div className="utility-actions">
-          <div className="user-chip" title={authUser.email}>
-            {authUser.avatar_url ? <img src={authUser.avatar_url} alt="" /> : null}
-            <span>{authUser.email}</span>
-            <strong>{authUser.role}</strong>
-          </div>
-          <label className="language-switch compact-switch"><select aria-label={t('app.language')} disabled={!canManageSettings} value={uiPreferences.language} onChange={(event) => patchUiPreferences({ language: event.target.value as UiLanguage })}><option value="ru">Ð ÑƒÑÑÐºÐ¸Ð¹</option><option value="en">English</option></select></label>
-          {canOpenSettings ? <button type="button" className="secondary-button" onClick={() => setIsLayoutSettingsOpen(true)}>{t('app.settings')}</button> : null}
-          <button type="button" className="ghost-button" onClick={() => void onLogout()}>Logout</button>
-        </div>
-      </div>
-
-      {renderWorkspace()}
-
-      {heldItemRaw ? (
-        <div
-          ref={heldCursorRef}
-          className="held-item-cursor"
-          aria-hidden="true"
-        >
-          {renderHeldItemIcon(heldItemRaw)}
-        </div>
-      ) : null}
-      <ItemTooltipLayer renderTooltip={renderItemTooltip} />
-      {renderHotkeyDebugPanel()}
-      {renderTouchItemInspection()}
-      {renderNeiContextMenu()}
-      {renderDraftTemplateContextMenu()}
-      {renderDraftBatchCloudModal()}
-      {renderCloudContextMenu()}
-      {renderCustomItemModal()}
-      {renderWipeUpdateModal()}
-      {renderRecipeUsesModal()}
-      {renderCloudUploadConflictModal()}
-      {renderLocalSaveModal()}
-      {renderCloudSaveModal()}
-      {renderSaveConflictModal()}
-
-      <AppSettingsModal
-        open={isLayoutSettingsOpen}
-        uiPreferences={uiPreferences}
-        canManageSettings={canManageSettings}
-        canUseNeiFavorites={canUseNeiFavorites}
-        sharedCraftDraftEnabled={sharedCraftDraftEnabled}
-        isHotkeyDebugEnabled={isHotkeyDebugEnabled}
-        debugFilters={debugFilters}
-        debugLevelFilters={debugLevelFilters}
-        debugCategoryLabels={debugCategoryLabels}
-        debugLevelLabels={debugLevelLabels}
-        neiFavorites={neiFavorites}
-        neiHiddenPatternsDraft={neiHiddenPatternsDraft}
-        onClose={() => setIsLayoutSettingsOpen(false)}
-        onUiScaleChange={(uiScale) => patchUiPreferences({ ui_scale: uiScale })}
-        onNeiPageSizeChange={(pageSize) => patchUiPreferences({ nei_page_size: clamp(Math.floor(pageSize || 32), 16, 512) })}
-        onSharedCraftDraftChange={setSharedCraftDraftMode}
-        onHotkeyDebugEnabledChange={setHotkeyDebugEnabledForAdmin}
-        onDebugFilterChange={(category, enabled) => toggleDebugFilter(category as DebugCategory, enabled)}
-        onDebugLevelChange={(level, enabled) => toggleDebugLevel(level as HotkeyDebugLevel, enabled)}
-        onFavoriteHotkeyChange={updateFavoriteHotkey}
-        onHiddenPatternsChange={updateNeiHiddenPatterns}
-      />
-
-      {isCraftEditorOpen ? (
-        <div className="modal-backdrop" role="presentation" onClick={() => { setIsCraftEditorOpen(false); setIsNbtEditorOpen(false); }}>
-          <div className="modal modal-scalable craft-editor-modal" style={getModalScaleStyle('craft')} role="dialog" aria-modal="true" aria-label="Craft editor" onClick={(event) => event.stopPropagation()}>
-            <div className="modal-header">
-              <h2>{craftEditorTarget.kind === 'output' ? 'Ð ÐµÐ´Ð°ÐºÑ‚Ð¸Ñ€Ð¾Ð²Ð°Ð½Ð¸Ðµ output' : `Ð ÐµÐ´Ð°ÐºÑ‚Ð¸Ñ€Ð¾Ð²Ð°Ð½Ð¸Ðµ ÑÑ‡ÐµÐ¹ÐºÐ¸ ${craftEditorTarget.row + 1},${craftEditorTarget.col + 1}`}</h2>
-              <div className="inline-actions">
-                {renderModalScaleControl('craft')}
-                <button type="button" onClick={() => { setIsCraftEditorOpen(false); setIsNbtEditorOpen(false); }}>Ð—Ð°ÐºÑ€Ñ‹Ñ‚ÑŒ</button>
-              </div>
-            </div>
-            <div className="settings-modal-body">
-              <label className="field-block">
-                <span>ÐŸÐ¾Ð¸ÑÐº Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚Ð° (ID, ID:meta, mod:item, mod:item:meta, RU/EN)</span>
-                <div className="inline-actions">
-                  <input aria-label="item-search" type="text" value={itemSearchQuery} onChange={(event) => setItemSearchQuery(event.target.value)} placeholder="Ð½Ð°Ð¿Ñ€Ð¸Ð¼ÐµÑ€: draconicrevolt:der_awakeneddemonicblock Ð¸Ð»Ð¸ 482:1" />
-                  <button type="button" className="ghost-button" aria-label="clear-item-search" onClick={() => setItemSearchQuery('')}>ÐžÑ‡Ð¸ÑÑ‚Ð¸Ñ‚ÑŒ</button>
-                </div>
-                {itemSearchSuggestions.length ? (
-                  <div className="suggestions-list" role="listbox" aria-label="item-search-suggestions">
-                    {itemSearchSuggestions.map((entry) => (
-                      <button key={itemPanelEntryIdentity(entry)} type="button" className="suggestion-item suggestion-item-with-icon" data-item-raw={itemPanelRaw(entry)} onClick={() => applyItemSearchSuggestion(entry)}>
-                        {(() => {
-                          const raw = itemPanelRaw(entry);
-                          const resolvedIcon = atlasLookup.resolve(raw, { surface: 'diagnostics', preferredSize: 32, wildcardTick: wildcardCycleTick });
-                          const modIconStyle = resolvedIcon?.style && resolvedIcon.candidate.source !== 'fallback' ? resolvedIcon.style : undefined;
-                          const iconUrl = resolvedIcon?.candidate.source === 'fallback' ? resolvedIcon.candidate.imageUrl : itemSearchIcons[raw];
-                          return (
-                            <span className="suggestion-icon-slot" aria-hidden="true">
-                              {modIconStyle ? <span className="nei-atlas-icon" style={modIconStyle} /> : iconUrl ? <img src={iconUrl} alt="" loading="lazy" /> : 'â–¡'}
-                            </span>
-                          );
-                        })()}
-                        <div className="suggestion-content">
-                          <strong>{itemPanelRaw(entry)}</strong>
-                          <span>{entry.displayRu}</span>
-                          {entry.displayEn && entry.displayEn !== entry.displayRu ? <span>{entry.displayEn}</span> : null}
-                        </div>
-                        {renderItemTooltip(itemPanelRaw(entry), entry)}
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-              </label>
-              <label className="field-block">
-                <span>Raw Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚Ð° (Ñ„Ð¾Ñ€Ð¼Ð°Ñ‚ parser: {'<modid:item[:meta]>'})</span>
-                <textarea
-                  aria-label="craft-source-modal"
-                  value={craftSourceDraft}
-                  onChange={(event) => {
-                    setCraftSourceMode('raw');
-                    setCraftSourceDraft(event.target.value);
-                  }}
-                  rows={6}
-                />
-              </label>
-              <div className="field-block">
-                <span>Ð¡Ñ‚Ñ€ÑƒÐºÑ‚ÑƒÑ€Ð½Ñ‹Ð¹ Ñ€ÐµÐ´Ð°ÐºÑ‚Ð¾Ñ€ item</span>
-                <div className="settings-grid">
-                  <label className="field-block">
-                    <span>Mod</span>
-                    <input aria-label="item-mod-input" type="text" value={itemModDraft} onChange={(event) => setItemModDraft(event.target.value)} />
-                  </label>
-                  <label className="field-block">
-                    <span>Item</span>
-                    <input aria-label="item-name-input" type="text" value={itemNameDraft} onChange={(event) => setItemNameDraft(event.target.value)} />
-                  </label>
-                  <label className="field-block">
-                    <span>Meta</span>
-                    <input aria-label="item-meta-input" type="number" min={0} value={itemMetaDraft} onChange={(event) => setItemMetaDraft(event.target.value)} />
-                  </label>
-                </div>
-                <div className="inline-actions">
-                  <button type="button" className="secondary-button" aria-label="open-nbt-editor" onClick={() => setIsNbtEditorOpen(true)}>ÐžÑ‚ÐºÑ€Ñ‹Ñ‚ÑŒ NBT</button>
-                  <span>{nbtRootDraft.entries.length ? `NBT Ð¿Ð¾Ð»ÐµÐ¹: ${nbtRootDraft.entries.length}` : 'NBT Ð½Ðµ Ð·Ð°Ð´Ð°Ð½'}</span>
-                  {craftSourceMode === 'raw' ? <button type="button" className="ghost-button" onClick={() => setCraftSourceMode('structured')}>Ð˜ÑÐ¿Ð¾Ð»ÑŒÐ·Ð¾Ð²Ð°Ñ‚ÑŒ Ð¿Ð¾Ð»Ñ</button> : null}
-                </div>
-                <div className="raw-preview-line"><span>Ð˜Ñ‚Ð¾Ð³Ð¾Ð²Ñ‹Ð¹ raw</span><strong>{structuredCraftRaw || '?'}</strong></div>
-              </div>
-              {craftEditorTarget.kind === 'output' ? (
-                <section className="settings-section remove-template-settings">
-                  <div className="settings-section-title compact">
-                    <h3>Ð£Ð´Ð°Ð»ÐµÐ½Ð¸Ðµ Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ð°</h3>
-                    <span>{activeRemoveTemplateId() === 'none' ? 'Ð²Ñ‹ÐºÐ»ÑŽÑ‡ÐµÐ½Ð¾' : 'Ð²ÐºÐ»ÑŽÑ‡ÐµÐ½Ð¾'}</span>
-                  </div>
-                  <label className="field-block switch-field">
-                    <span>Ð”Ð¾Ð±Ð°Ð²Ð»ÑÑ‚ÑŒ recipes.remove Ð¿ÐµÑ€ÐµÐ´ Ñ€ÐµÑ†ÐµÐ¿Ñ‚Ð¾Ð¼</span>
-                    <input
-                      aria-label="remove-recipe-enabled"
-                      type="checkbox"
-                      checked={activeRemoveTemplateId() !== 'none'}
-                      onChange={(event) => setActiveRemoveTemplateId(event.target.checked ? BUILTIN_REMOVE_TEMPLATES[0].id : 'none')}
-                    />
-                  </label>
-                  <div className="settings-grid">
-                    <label className="field-block">
-                      <span>Ð¨Ð°Ð±Ð»Ð¾Ð½ ÑƒÐ´Ð°Ð»ÐµÐ½Ð¸Ñ</span>
-                      <select aria-label="remove-recipe-template" value={activeRemoveTemplateId()} onChange={(event) => setActiveRemoveTemplateId(event.target.value)}>
-                        <option value="none">Ð‘ÐµÐ· ÑƒÐ´Ð°Ð»ÐµÐ½Ð¸Ñ</option>
-                        {removeTemplateOptions().map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-                      </select>
-                    </label>
-                    <label className="field-block">
-                      <span>ÐÐ¾Ð²Ñ‹Ð¹ ÑˆÐ°Ð±Ð»Ð¾Ð½</span>
-                      <input aria-label="remove-template-draft" type="text" value={removeTemplateDraft} onChange={(event) => setRemoveTemplateDraft(event.target.value)} />
-                    </label>
-                  </div>
-                  <div className="inline-actions">
-                    <button type="button" className="secondary-button" aria-label="add-remove-template" onClick={addCustomRemoveTemplate}>Ð”Ð¾Ð±Ð°Ð²Ð¸Ñ‚ÑŒ ÑˆÐ°Ð±Ð»Ð¾Ð½</button>
-                  </div>
-                </section>
-              ) : null}
-              <div className="inline-actions">
-                <button type="button" className="ghost-button" aria-label="clear-craft-source" onClick={() => { setCraftSourceMode('raw'); setCraftSourceDraft(''); }}>ÐžÑ‡Ð¸ÑÑ‚Ð¸Ñ‚ÑŒ raw</button>
-                <button type="button" className="secondary-button" aria-label="copy-craft-source" onClick={() => void handleCraftModalCopy()}>Ð¡ÐºÐ¾Ð¿Ð¸Ñ€Ð¾Ð²Ð°Ñ‚ÑŒ</button>
-                <button type="button" className="secondary-button" aria-label="paste-craft-source" onClick={() => void handleCraftModalPaste()}>Ð’ÑÑ‚Ð°Ð²Ð¸Ñ‚ÑŒ</button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const rawCandidate = craftSourceMode === 'structured' ? structuredCraftRaw : craftSourceDraft;
-                    const trimmed = rawCandidate.trim();
-                    if (trimmed.includes('.addShaped') || trimmed.includes('.addShapeless')) {
-                      void handleParse(trimmed);
-                      return;
-                    }
-                    setCellRaw(craftEditorTarget, trimmed);
-                    setIsCraftEditorOpen(false);
-                    setIsNbtEditorOpen(false);
-                  }}
-                >
-                  ÐŸÑ€Ð¸Ð¼ÐµÐ½Ð¸Ñ‚ÑŒ
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {isNbtEditorOpen ? (
-        <div className="modal-backdrop" role="presentation" onClick={() => setIsNbtEditorOpen(false)}>
-          <div className="modal modal-scalable modal-nbt-tree" style={getModalScaleStyle('nbtTree')} role="dialog" aria-modal="true" aria-label="NBT tree editor" onClick={(event) => event.stopPropagation()}>
-            <div className="modal-header">
-              <h2>Ð”ÐµÑ€ÐµÐ²Ð¾ NBT</h2>
-              <div className="inline-actions">
-                {renderModalScaleControl('nbtTree')}
-                <button type="button" onClick={() => setIsNbtEditorOpen(false)}>Ð—Ð°ÐºÑ€Ñ‹Ñ‚ÑŒ</button>
-              </div>
-            </div>
-            <div className="settings-modal-body">
-              <NbtTreeEditor
-                root={nbtRootDraft}
-                collapsedPaths={collapsedNbtPaths}
-                labelPrefix="nbt"
-                onChange={setNbtRootDraft}
-                onCollapsedPathsChange={setCollapsedNbtPaths}
-              />
-            </div>
-          </div>
-        </div>
-      ) : null}
-    </main>
-    </IconSurfaceSettingsProvider>
-  );
-}
+YªçŠx-®éÜj×¢ëiºÚ+Š§j[h‘éÜ¢éí×o}ó”èµ©hºÚn¶X§zÍZ[\ÜÈ\HÔÔÔ›Ü\Y\Ë\H˜YÑ]™[\H[Ý\ÙQ]™[\ÙQY™™XÝ\ÙSY[[Ë\ÙT™Y‹\ÙTÝ]HHœ›ÛH	Ü™XXÝ	ÎÂš[\ÜÈ\ÛÜšÜÜXÙS˜]ˆHœ›ÛH	Ë‹‹Ø\Ð\ÛÜšÜÜXÙS˜]‰ÎÂš[\ÜÈÙ\™\ÛÛ^Ú\Hœ›ÛH	Ë‹‹Ø\ÔÙ\™\ÛÛ^Ú\	ÎÂš[\ÜÈZ[ÛÜšÜÜXÙS˜]šYØ][Û‹\HÛÜšÜÜXÙUXˆHœ›ÛH	Ë‹‹Ø\ÝÛÜšÜÜXÙS˜]šYØ][Û‰ÎÂš[\ÜÈ[™[Hœ›ÛH	Ë‹‹ØÛÛ\Û™[ËÔ[™[	ÎÂš[\ÜÈ™XÚ\QÜšYHœ›ÛH	Ë‹‹ØÛÛ\Û™[ËÔ™XÚ\QÜšY	ÎÂš[\ÜÈÝ]\Ð˜\ˆHœ›ÛH	Ë‹‹ØÛÛ\Û™[ËÔÝ]\Ð˜\‰ÎÂš[\ÜÈ[š[X]YXÛÛˆHœ›ÛH	Ë‹‹ØÛÛ\Û™[ËÐ[š[X]YXÛÛ‰ÎÂš[\ÜÈ][UÛÛ\^Y\ˆHœ›ÛH	Ë‹‹ØÛÛ\Û™[ËÒ][UÛÛ\^Y\‰ÎÂš[\ÜÈ˜™YQY]Ü‹˜ØØ[\•\\Ë\H˜ÛÛ\Ý[™›ÙK\H˜›ÙK\H˜ØØ[\“›ÙK\H˜ØØ[\•\HHœ›ÛH	Ë‹‹ØÛÛ\Û™[ËÓ˜™YQY]Ü‰ÎÂš[\ÜÈ[Øš[P\Y[HHœ›ÛH	Ë‹‹Ù™X]\™\ËÛ[Øš[K\Ú[Ó[Øš[P\Y[IÎÂš[\ÜÈ™ZQ˜]›Üš]\Ô[™[Hœ›ÛH	Ë‹‹Ù™X]\™\ËÛ™ZKY˜]›Üš]\ËÓ™ZQ˜]›Üš]\Ô[™[	ÎÂš[\ÜÈ™ZS[Ùš[\ˆHœ›ÛH	Ë‹‹Ù™X]\™\ËÛ™ZKÓ™ZS[Ùš[\‰ÎÂš[\ÜÈ™ZS[ÙÜ›Ý\ÈHœ›ÛH	Ë‹‹Ù™X]\™\ËÛ™ZKÓ™ZS[ÙÜ›Ý\ÉÎÂš[\ÜÈ\ÙS™ZQÜ›Ý\ÈHœ›ÛH	Ë‹‹Ù™X]\™\ËÛ™ZKÝ\ÙS™ZQÜ›Ý\ÉÎÂš[\ÜÈ\ÙS™ZS[Ùš[\ˆHœ›ÛH	Ë‹‹Ù™X]\™\ËÛ™ZKÝ\ÙS™ZS[Ùš[\‰ÎÂš[\ÜÈ™ZRXÛÛ’][HHœ›ÛH	Ë‹‹Ù™X]\™\ËÛ™ZKÓ™ZRXÛÛ’][IÎÂš[\ÜÈ\œÙR][T˜]ËÙ\šX[^™QY]Ü”™XÚ\HHœ›ÛH	Ë‹‹Ù™X]\™\ËÜ™XÚ\KYY]Ü‹ÜÙ\šX[^™QY]Ü”™XÚ\IÎÂš[\ÜÈ›Ü›X[^™T™XÚ\R[™Ü™YY[˜]ÈHœ›ÛH	Ë‹‹Ù™X]\™\ËÜ™XÚ\KYY]Ü‹Ü™XÚ\R[™Ü™YY[˜]ÉÎÂš[\ÜÈ]XÝ[ÛZ[\ˆHœ›ÛH	Ë‹‹Ù™X]\™\ËØ]XÝ[ÛœËÐ]XÝ[ÛZ[\‰ÎÂš[\Ü\HÈ]XÝ[Û’][SÜ[ÛˆHœ›ÛH	Ë‹‹Ù™X]\™\ËØ]XÝ[ÛœËØ]XÝ[Û•\\ÉÎÂš[\ÜÈ\Ù][™ÜÓ[Ù[Hœ›ÛH	Ë‹‹Ù™X]\™\ËÜÙ][™ÜËÐ\Ù][™ÜÓ[Ù[	ÎÂš[\ÜÈXÛÛ”ØØ[SXˆHœ›ÛH	Ë‹‹Ù™X]\™\ËÚXÛÛ‹[X‹ÒXÛÛ”ØØ[SX‰ÎÂš[\ÜÈXÛÛ”Ù][™ÜÔ[™[Hœ›ÛH	Ë‹‹Ù™X]\™\ËÚXÛÛ‹\Ù][™ÜËÒXÛÛ”Ù][™ÜÔ[™[	ÎÂš[\ÜÈXÛÛ”Ý\™˜XÙTÙ][™ÜÒÜÝHœ›ÛH	Ë‹‹Ù™X]\™\ËÚXÛÛ‹\Ù][™ÜËÒXÛÛ”Ý\™˜XÙTÙ][™ÜÒÜÝ	ÎÂš[\ÜÈXÛÛ”Ý\™˜XÙTÙ][™ÜÔ›ÝšY\ˆHœ›ÛH	Ë‹‹Ù™X]\™\ËÚXÛÛ‹\Ù][™ÜËÒXÛÛ”Ý\™˜XÙTÙ][™ÜÐÛÛ^	ÎÂš[\ÜÈY˜][XÛÛ”Ý\™˜XÙTÙ][™ÜËY˜][[Øš[RXÛÛ”Ý\™˜XÙTÙ][™ÜË›Ü›X[^™RXÛÛ”Ý\™˜XÙTÙ][™ÜË]ÚXÛÛ”Ý\™˜XÙTÙ][™ÜË\HXÛÛ”Ý\™˜XÙRY\HXÛÛ”Ý\™˜XÙTÙ][™ÜÈHœ›ÛH	Ë‹‹Ù™X]\™\ËÚXÛÛ‹\Ù][™ÜËÚXÛÛ”Ý\™˜XÙ\ÉÎÂš[\ÜÈ\ÙRXÛÛ”Ý\™˜XÙPÜÜÕ˜\œÈHœ›ÛH	Ë‹‹Ù™X]\™\ËÚXÛÛ‹\Ù][™ÜËÝ\ÙRXÛÛ•šY]ÜÜ	ÎÂš[\ÜÈ][U^\™UÛÛÔ[™[\H][T[™[[ÙÝ[[X\žHHœ›ÛH	Ë‹‹Ù™X]\™\ËÚ][KXØ][ÙËÒ][U^\™UÛÛÔ[™[	ÎÂš[\ÜÈ˜YÕÛÜšÜÜXÙK˜YÕÛÜšÜÜXÙTÝ]T›ÝšY\‹\H˜YÛÝYÙ[XÝ[ÛˆHœ›ÛH	Ë‹‹Ù™X]\™\ËÙ˜YËÑ˜YÕÛÜšÜÜXÙIÎÂš[\ÜÈ˜\Ý][T[™[Hœ›ÛH	Ë‹‹Ù™X]\™\ËÙ˜\ÝXÜ˜YËÑ˜\Ý][T[™[	ÎÂš[\ÜÈ[Ù™\XÙ[Y[[™[Hœ›ÛH	Ë‹‹Ù™X]\™\ËÙXYÛ›ÜÝXÜËÓ[Ù™\XÙ[Y[[™[	ÎÂš[\ÜÈ™XÚ\U\ÚÜÐ›Ø\™\H™XÚ\U\ÚÒ][SÜ[Û‹\H™XÚ\U\ÚÔ™Yš[][HHœ›ÛH	Ë‹‹Ù™X]\™\ËÝ\ÚÜËÔ™XÚ\U\ÚÜÐ›Ø\™	ÎÂš[\ÜÈ\U\ÚÕ^[\]KØY\ÚÑY˜][[\]K\ÚÕ[\]Q]R[œ]˜[YK\ÚÕ[\]Q[XZ[ÈHœ›ÛH	Ë‹‹Ù™X]\™\ËÝ\ÚÜËÝ\ÚÑY˜][ÉÎÂš[\ÜÈÜ˜YÕÛÜšÜÜXÙHHœ›ÛH	Ë‹‹Ù™X]\™\ËÜ™XÚ\KYY]Ü‹ÐÜ˜YÕÛÜšÜÜXÙIÎÂš[\ÜÈÛÛ™SX]š^Ü˜Y[ÙQœ›ÛT™XÚ\U\KX^ÜšYÚY›Ü›X[^™QÜšYÚ^™K™XÚ\U\Qœ›ÛPÜ˜Y[ÙK™\Ú^™SX]š^ÐÙ[X]š^\H™XÚ\Pš[™[™Ó[ÙK\H™XÚ\PÜ˜Y[ÙK\H™XÚ\U\HHœ›ÛH	Ë‹‹Ù™X]\™\ËÜ™XÚ\KYY]Ü‹Ü™XÚ\SX]š^	ÎÂš[\ÜÈXÚšXØ[[™[Ú[\HXYÛ›ÜÝXÜÔÙXÝ[Û’Y\HXÚšXØ[[™[ÙXÝ[ÛˆHœ›ÛH	Ë‹‹Ù™X]\™\ËÙXYÛ›ÜÝXÜËÕXÚšXØ[[™[Ú[	ÎÂš[\ÜÈXYÛ›ÜÝXÜÐXØÙ\ÜÔ[™[Hœ›ÛH	Ë‹‹Ù™X]\™\ËÙXYÛ›ÜÝXÜËÑXYÛ›ÜÝXÜÐXØÙ\ÜÔ[™[	ÎÂš[\ÜÈ][PØ\ÙP[X\Ô[™[Hœ›ÛH	Ë‹‹Ù™X]\™\ËÙXYÛ›ÜÝXÜËÒ][PØ\ÙP[X\Ô[™[	ÎÂš[\ÜÈXYÛ›ÜÝXÜÓÙÜÔ[™[Hœ›ÛH	Ë‹‹Ù™X]\™\ËÙXYÛ›ÜÝXÜËÑXYÛ›ÜÝXÜÓÙÜÔ[™[	ÎÂš[\ÜÈXYÛ›ÜÝXÜÓ[ÙXÛÛœÔ[™[Hœ›ÛH	Ë‹‹Ù™X]\™\ËÙXYÛ›ÜÝXÜËÑXYÛ›ÜÝXÜÓ[ÙXÛÛœÔ[™[	ÎÂš[\ÜÈXYÛ›ÜÝXÜÓÝ™\šY]Ô[™[Hœ›ÛH	Ë‹‹Ù™X]\™\ËÙXYÛ›ÜÝXÜËÑXYÛ›ÜÝXÜÓÝ™\šY]Ô[™[	ÎÂš[\ÜÈXYÛ›ÜÝXÜÔ™XÚ\T[™[Hœ›ÛH	Ë‹‹Ù™X]\™\ËÙXYÛ›ÜÝXÜËÑXYÛ›ÜÝXÜÔ™XÚ\T[™[	ÎÂš[\ÜÈXYÛ›ÜÝXÜÔ[[YT[™[Hœ›ÛH	Ë‹‹Ù™X]\™\ËÙXYÛ›ÜÝXÜËÑXYÛ›ÜÝXÜÔ[[YT[™[	ÎÂš[\ÜÈ\HXYÑ]™[Ø]YÛÜžK\HXYÑ]™[]Z[Ë\HXYÑ]™[][K\HXYÑ]™[]™[Hœ›ÛH	Ë‹‹Ù™X]\™\ËÙXYÛ›ÜÝXÜËÑXYÑ]™[Ó\Ý	ÎÂš[\ÜÈ\T]Ù]˜XÚÙ[™\™Ù][Ù]][T[™[˜[˜XÚÕÑš\œÝY]Q[˜X›YHœ›ÛH	Ë‹‹ØÛÛ™šYËÜ[[YIÎÂš[\ÜÈÜ™X]U˜[œÛ]Ü‹Ù][™[X™[Ù]X“X™[Hœ›ÛH	Ë‹‹ÚLN‰ÎÂš[\ÜÈ\PÛÛ™›XÝ\œ›Ü‹ÛX[“[ÙXÛÛ\˜Ú]™KÜ™X]T™XÚ\U\ÚËÜ™X]T™XÚ\U[\]K[]PÝ\ÝÛR][K[]S[ÙXÛÛ\˜Ú]™K[]T™XÚ\Q˜Y[\]K[]VœÐÛÝYš[KÝÛ›ØYœÐÛÝY˜XÚÝ\ÝÛ›ØYœÐÛÝYš[KÙ[™\˜]R][PØ\ÙP[X\Ô™\ÜÙ[™\˜]S[ÙXÛÛ]\Ù\ËÙ]XØÙ\ÜÐÛÛ›ÛÙ][™ÜËÙ]]\ÕŒ’[™^Ù]][PØ\ÙP[X\Ô™\ÜÙ]][PØ][ÙËÙ]][PØ][ÙÕ™\œÚ[Û‹Ù]][T[™[]\ËÙ]][T[™[Y\™ÙYÜÝ•\›Ù][ÙXÛÛYZ[”Ý]\ËÙ][ÙXÛÛ\˜Ú]™QÝÛ›ØY\›Ù][ÙXÛÛ]\ÓX[šY™\ÝÙ]™ZQ˜]›Üš]\ËÙ]›Ú™XÝÙ][™ÜËÙ]Ü™QXÝÜ›Ý\ËÙ]™XÚ\Q˜Y™Y™\™[˜Ù\Ë\ÝÝ\ÝÛR][\Ë\Ý™XÚ\Q˜Y[\]\Ë\Ý™XÚ\U\ÚÜË\Ý\Ù\œË\ÝœÐÛÝY˜XÚÝ\Ë\ÝœÐÛÝYš[\ËY\™ÙR][T[™[š[\Ë\œÙU^™[˜[YVœÐÛÝYš[K™\ÛÛ™R][T˜]ËØ]™PÝ\ÝÛR][KØ]™SX[X[][PØ\ÙP[X\ËØ]™S™ZQ˜]›Üš]\ËØ]™T™XÚ\P\ËØ]™T™XÚ\Q˜Y™Y™\™[˜Ù\ËØ]™T™XÚ\Q˜Y[\]KÙX\˜Ú™XÚ\\ÐžSÝ]]ÙX\˜Ú™XÚ\\ÐžSÝ]]ËÙX\˜Ú™XÚ\\Õ\Ú[™Ò][K\]PXØÙ\ÜÐÛÛ›ÛÙ][™ÜË\]T›Ú™XÝÙ][™ÜË\]T›Ú™XÝZT™Y™\™[˜Ù\Ë\]T™XÚ\K\]U\Ù\”›ÛK\ØY][PØ\ÙP[X\Ñ›[ÙË\ØY][T[™[ÜÝ‹\ØY][T[™[œÛÛ‹\ØY[ÙXÛÛ\˜Ú]™K\ØYÜ™QXÝš[K\ØYœÐÛÝYš[KØØ[“[Ù™\XÙ[Y[™\XÙS[Ù][\Ë\ÝÙ\™\œË\H™XÚ\U\ÚÔ^[ØY\H™XÚ\Q˜Y™Y™\™[˜Ù\ÈHœ›ÛH	Ë‹‹ÜÙ\šXÙ\ËØ\IÎÂš[\ÜÈZ[][P\ÜÙ]ØXÚTØÛÜK™XYØXÚY][T[™[]\Ë™[X\ÙPØXÚY][T[™[]\ËÜš]PØXÚY][T[™[]\ÈHœ›ÛH	Ë‹‹ÜÙ\šXÙ\ËÚ][P\ÜÙ]ØXÚIÎÂš[\ÜÈZ[›ÛÝÝ˜\ØXÚTØÛÜKY˜]PØXÚY][T[™[Ø][ÙËY˜]PØXÚY™ZQ˜]›Üš]\Ë™XYØXÚY™ZQ˜]›Üš]\ËÜš]PØXÚY][T[™[Ø][ÙËÜš]PØXÚY™ZQ˜]›Üš]\ÈHœ›ÛH	Ë‹‹ÜÙ\šXÙ\ËØ›ÛÝÝ˜\ØXÚIÎÂš[\ÜÈÛX\ØXÚY[ÙXÛÛ]\ËÙ][ÙXÛÛ]\Ô™]š\Ú[Û‹™XYØXÚY[ÙXÛÛ]\Ë™[X\ÙPØXÚY[ÙXÛÛ]\ËÜš]PØXÚY[ÙXÛÛ]\ÈHœ›ÛH	Ë‹‹ÜÙ\šXÙ\ËÛ[ÙXÛÛ\ÜÙ]ØXÚIÎÂš[\ÜÈÙÑœ›Û[™]™[Hœ›ÛH	Ë‹‹ÜÙ\šXÙ\ËÙXYÓÙÉÎÂš[\ÜÈÜ™X]P]\ÓÛÚÝ\\Ð˜XÚÙ[™š\™YÚ\ÝžHHœ›ÛH	Ë‹‹ÜÙ\šXÙ\ËØ]\ËØ]\ÓÛÚÝ\	ÎÂš[\ÜÈ™\ÛÛ™P]\ÔYÙU\›Hœ›ÛH	Ë‹‹ÜÙ\šXÙ\ËØ]\ËØ]\ÔYÙU\›™\ÛÛ™\‰ÎÂš[\ÜÈZ[[ÙXÛÛØ[™Y]\ÈHœ›ÛH	Ë‹‹ÜÙ\šXÙ\ËØ]\ËÛ[ÙXÛÛ“X]Ú[™ÉÎÂš[\ÜÈØ[ˆHœ›ÛH	Ë‹‹Ø]]Ü\›Z\ÜÚ[ÛœÉÎÂš[\ÜÈXØÙ\ÜÐÛÛ›ÛÙ][™ÜË\X‹]]\Ù\‹Ù[˜[YKÝ\ÝÛR][K[œÚ]S[ÙK\Ü^S[ÙKY]Ü“[ÙK][PØ\ÙP[X\Ô™\Ü][PØ][ÙÑ[žK][T[™[]\Ë[ÙXÛÛYZ[”Ý]\Ë[ÙXÛÛ]\ÓX[šY™\Ý™ZQ˜]›Üš]\Ô›Ùš[KÜ™QXÝÜ›Ý\Ô™\ÜÛœÙK[™[Y[™[^[Ý]][K›Ú™XÝÙ][™ÜË™XÚ\Q˜Y[\]K™XÚ\UšY]Ë[YS[ÙKZS[™ÝXYÙKZT™Y™\™[˜Ù\ËZTØØ[K\Ù\”›ÛKÛÜšÜÜXÙS^[Ý]œÐÛÝY˜XÚÝ\œÐÛÝYš[HHœ›ÛH	Ë‹‹Ý\\ÉÎÂš[\Ü\HÈ]\ÕŒ’[™^Hœ›ÛH	Ë‹‹ÜÙ\šXÙ\ËØ]\ËÝ\\ÉÎÂš[\ÜÈ›Ü›X]š[TÚ^™HHœ›ÛH	Ë‹‹Ý][ËÙ›Ü›X]š[TÚ^™IÎÂ‚˜ÛÛœÝY˜][X]š^ˆÙ[˜[YV×V×HHÂˆÛ[[[KˆÛ[[[KˆÛ[[[B—NÂ‚˜ÛÛœÝY˜][ÛÜšÜÜXÙS^[Ý]ˆÛÜšÜÜXÙS^[Ý]HÂˆÛÛ[[œÎˆËˆÛÛ\XÝÚXY\ŽˆYKˆ^™[YWÙÜšYÙØ\ˆŸNÂ‚˜ÛÛœÝY˜][[™[^[Ý]ˆ[™[^[Ý]][V×HHÂˆÈYˆ	Ú\›ÉË›Û™Nˆ	ÝÜY	ËÜ™\Žˆš\ÚX›NˆYKZYÚˆLŒÚYÝ[š]ÎˆÈKˆÈYˆ	ÝÛÛ˜\‰Ë›Û™Nˆ	ÝÜY	ËÜ™\ŽˆKš\ÚX›NˆYKZYÚˆM‹ÚYÝ[š]ÎˆÈKˆÈYˆ	Ú[œ]	Ë›Û™Nˆ	ÝÜY	ËÜ™\Žˆ‹š\ÚX›NˆYKZYÚˆÌŒÚYÝ[š]ÎˆˆKˆÈYˆ	ÛÝ]]	Ë›Û™Nˆ	ÝÜšYÚ	ËÜ™\ŽˆËš\ÚX›NˆYKZYÚˆÌŒÚYÝ[š]ÎˆHKˆÈYˆ	ÙÜšY	Ë›Û™Nˆ	Ø›ÝÛIËÜ™\Žˆš\ÚX›NˆYKZYÚˆÎÚYÝ[š]ÎˆÈKˆÈYˆ	ÜÝ]\Ð˜\‰Ë›Û™Nˆ	ÝÜšYÚ	ËÜ™\ŽˆKš\ÚX›Nˆ˜[ÙKZYÚˆÌ‹ÚYÝ[š]ÎˆÈKˆÈYˆ	ÜÙ][™ÜÉË›Û™Nˆ	Ø›ÝÛIËÜ™\Žˆ‹š\ÚX›Nˆ˜[ÙKZYÚˆŒÚYÝ[š]ÎˆHKˆÈYˆ	Ú[™›ÉË›Û™Nˆ	ÜÚYX˜\‰ËÜ™\ŽˆËš\ÚX›Nˆ˜[ÙKZYÚˆŒÚYÝ[š]ÎˆHKˆÈYˆ	ÙXYÉË›Û™Nˆ	ÜÚYX˜\‰ËÜ™\Žˆš\ÚX›Nˆ˜[ÙKZYÚˆŒÚYÝ[š]ÎˆHKˆÈYˆ	ÙXYÛ›ÜÝXÜÉË›Û™Nˆ	ÜÚYX˜\‰ËÜ™\ŽˆKš\ÚX›Nˆ˜[ÙKZYÚˆŒÚYÝ[š]ÎˆHKˆÈYˆ	Ü™]šY]ÉË›Û™Nˆ	ÜÚYX˜\‰ËÜ™\ŽˆLš\ÚX›Nˆ˜[ÙKZYÚˆŒŒÚYÝ[š]ÎˆHKˆÈYˆ	Ü˜]ÉË›Û™Nˆ	ÜÚYX˜\‰ËÜ™\ŽˆLKš\ÚX›Nˆ˜[ÙKZYÚˆŒÚYÝ[š]ÎˆHB—NÂ‚˜ÛÛœÝSTWÒUSWÐÐTÑWÐSPTÑTÎˆ™XÛÜ™Ýš[™ËÝš[™ÏˆHßNÂ˜ÛÛœÝT”ÒTÕS•ÔÐÔ’T×ÑTˆH	ËÙ]KÜØÜš\ÉÎÂ‚\H[Ù[ØØ[RÙ^HH	Ú[	È	Û^[Ý]	È	ØÜ˜Y	È	Û˜™YIÎÂ\HÜ˜Y›ÙU[\]HHÂˆØÚ[XU™\œÚ[ÛŽˆNÂˆ™XÚ\U\NˆÝš[™ÎÂˆš[™[™Ó[ÙNˆ™XÚ\Pš[™[™Ó[ÙNÂˆX]š^ˆÙ[˜[YV×V×NÂˆÛÜYY]ˆ[X™\ŽÂŸNÂ‚˜ÛÛœÝÔQ•Ð“ÑWÕSTUWÔÕÔQÑWÒÑVHH	ØÝXš^™XÚ\\Î˜Ü˜YX›ÙK][\]NŒIÎÂ‚˜ÛÛœÝY˜][ZT™Y™\™[˜Ù\ÎˆZT™Y™\™[˜Ù\ÈHÂˆ\Ü^WÛ[ÙNˆ	Ý^	Ëˆ[š[X][Ûœ×Ù[˜X›YˆYKˆ[œÚ]WÛ[ÙNˆ	Û›Ü›X[	ËˆY]Ü—Û[ÙNˆ	ÙY]	Ëˆ[YWÛ[ÙNˆ	Ù\šÉËˆZWÜØØ[NˆKŒMKˆ™ZWÜYÙWÜÚ^™NˆÌ‹ˆ[™ÝXYÙNˆ	ÜIËˆXÝ]™WÝšY]×ÝXŽˆ	ÙY]Ü‰Ëˆ™\Ù]Û^[Ý]Ý™\œÚ[ÛŽˆˆ[™[Û^[Ý]ˆY˜][[™[^[Ý]ˆÛÜšÜÜXÙWÛ^[Ý]ˆY˜][ÛÜšÜÜXÙS^[Ý]ˆXÛÛ—ÜÝ\™˜XÙ\ÎˆY˜][XÛÛ”Ý\™˜XÙTÙ][™ÜËˆ[Øš[WÚXÛÛ—ÜÝ\™˜XÙ\ÎˆY˜][[Øš[RXÛÛ”Ý\™˜XÙTÙ][™ÜÂŸNÂ‚˜ÛÛœÝY˜][™ZQ˜]›Üš]\Ô›Ùš[Nˆ™ZQ˜]›Üš]\Ô›Ùš[HHÂˆXÝ]™UX’Yˆ	ÙY˜][	Ëˆ˜]›Üš]RÝÙ^Nˆ	ÐIËˆY[”]\›œÎˆ×KˆXœÎˆÞÈYˆ	ÙY˜][	Ë˜[YNˆ	ô'´`t/t/´,´/t/´-IËXÛÛ”˜]Îˆ[][\Îˆ×HWBŸNÂ‚˜ÛÛœÝY˜][™XÚ\Nˆ™XÚ\UšY]ÈHÂˆ™XÚ\WÝZYˆ	Û™]Ë\™XÚ\IËˆ™XÚ\WÝ\Nˆ	ØÝÜÚ\Y	Ëˆš[™[™×Û[ÙNˆ	ÜÛÙ	Ëˆ˜[YNˆ[ˆÝ]]ˆÈ˜]Îˆ	ÏZ[™XÜ˜YœÝÛ™O‰ÈKˆÝ]]Ü™\ÛÛ][ÛŽˆ[ˆÜšYÝÎˆËˆÜšYÚˆËˆX]š^ˆY˜][X]š^›X\
+
+›ÝÊHOˆ›ÝË›X\
+
+Ù[
+HOˆ
+È˜]ÎˆÙ[JJJKˆÛÝ\˜ÙNˆÈÚ[™ˆ	ÙÙ[™\˜]Y	Ë]ˆ[BŸNÂ‚\H][T[™[[žHHÂˆÙ^NˆÝš[™ÎÂˆYØXÞRYˆ[X™\ˆ[ÂˆY]Nˆ[X™\ŽÂˆ\Ó˜ˆ›ÛÛX[ŽÂˆ\Ü^TNˆÝš[™ÎÂˆ\Ü^Q[ŽˆÝš[™ÎÂˆ˜˜]ÏÎˆÝš[™È[Âˆ\ÒXÛÛÎˆ›ÛÛX[ŽÂˆXÛÛ•\›ÎˆÝš[™È[ÂˆÛÝ\˜Ù\ÏÎˆÝš[™Ö×NÂˆ˜]ÏÎˆÝš[™ÎÂˆÝ\ÝÛR][RYÎˆ[X™\ŽÂˆÝ\ÝÛTØÛÜOÎˆ	ÙÛØ˜[	È	Ý\Ù\‰ÎÂˆÝ\ÝÛSÝÛ™\‘[XZ[ÎˆÝš[™È[ÂˆÝ\ÝÛTÝÜ˜YÙOÎˆ	ÛØØ[	È	Ø˜XÚÙ[™	ÎÂˆÝ\ÝÛPÛÛ[Y[ÎˆÝš[™ÎÂŸNÂ‚\H\ØYY˜YHÂˆYˆÝš[™ÎÂˆ˜[YNˆÝš[™ÎÂˆÚ^™Nˆ[X™\ŽÂˆ^ˆÝš[™ÎÂˆ\Ý[ÙYšYYˆ[X™\ŽÂŸNÂ‚\H™XÚ\P›ØÚÓX]ÚHÂˆ›ØÚÎˆÝš[™ÎÂˆÝ\ˆ[X™\ŽÂˆ[™ˆ[X™\ŽÂŸNÂ‚\H\ØYY˜Y™XÚ\SX]ÚHÂˆÛÝ\˜ÙRYˆÝš[™ÎÂˆÛÝ\˜ÙS˜[YNˆÝš[™ÎÂˆ›ØÚÎˆÝš[™ÎÂˆX]ÚY˜]ÎˆÝš[™ÎÂˆÜ™X]YžQ[XZ[ÎˆÝš[™ÎÂˆ[\]RYÎˆÝš[™ÎÂŸNÂ‚\H˜Y][TÛÜ[ÙHH	Û˜[YIÈ	Ù˜YËY\ØÉÈ	Ù˜YËX\ØÉÈ	Ù]KY\ØÉÈ	Ù]KX\ØÉÎÂ‚\H˜Y][QÜ›Ý\[ÙHH	Û›Û™IÈ	Û[Ù	È	Ø]]Ü‰È	Ù]IÈ	ÙÜšY\Ú^™IÎÂ‚\H˜Y][Q[žHHÂˆ˜]ÎˆÝš[™ÎÂˆ˜YÛÝ[ˆ[X™\ŽÂˆ]NˆÝš[™ÎÂˆ\Ó˜ˆ›ÛÛX[ŽÂˆÙX\˜Ú^ˆÝš[™ÎÂˆ[ÙYˆÝš[™ÎÂˆX^\]Y]ˆ[X™\ŽÂˆ]]ÜœÎˆÙ]Ýš[™ÏŽÂˆÜšYÚ^™\ÎˆÙ]Ýš[™ÏŽÂŸNÂ‚\H˜YÜ›Ý\HÂˆÊŠˆ[X[‹\™XYX›HX™[ÚÝÛˆ[ˆHÜ›Ý\XY\ˆ
+‹Âˆ˜[YNˆÝš[™ÎÂˆÊŠˆÝX›H[š\]YHÙ^H\ÙY›ÜˆÛÛ\Ú[™ÈÝ]K™]™\ˆ[\H
+‹ÂˆÙ^NˆÝš[™ÎÂˆ][\Îˆ˜Y][Q[žV×NÂŸNÂ‚\H˜Y[\]PÛÛ^Y[TÝ]HHÂˆ˜YYˆÝš[™ÎÂˆˆ[X™\ŽÂˆNˆ[X™\ŽÂŸNÂ‚\H™ZPÛÛ^Y[TÝ]HHÂˆ˜]ÎˆÝš[™ÎÂˆˆ[X™\ŽÂˆNˆ[X™\ŽÂˆÝ\ÝÛTXÚÙ\“Ü[Îˆ›ÛÛX[ŽÂŸNÂ‚™[˜Ý[Ûˆ\ÐØXÚY][T[™[[žJ˜[YNˆ[šÛ›ÝÛŠNˆ˜[YH\È][T[™[[žHÂˆYˆ
+]˜[YH\[Ùˆ˜[YHOOH	ÛØš™XÝ	ÊH™]\›ˆ˜[ÙNÂˆÛÛœÝ[žHH˜[YH\È\X[][T[™[[žOŽÂˆ™]\›ˆ\[Ùˆ[žKšÙ^HOOH	ÜÝš[™ÉÂˆ	‰ˆ
+[žK›YØXÞRYOOH[\[Ùˆ[žK›YØXÞRYOOH	Û[X™\‰ÊBˆ	‰ˆ\[Ùˆ[žK›Y]HOOH	Û[X™\‰Âˆ	‰ˆ\[Ùˆ[žKš\Ó˜OOH	Ø›ÛÛX[‰Âˆ	‰ˆ\[Ùˆ[žK™\Ü^THOOH	ÜÝš[™ÉÂˆ	‰ˆ\[Ùˆ[žK™\Ü^Q[ˆOOH	ÜÝš[™ÉÎÂŸB‚\HÝXÚ][R[œÜXÝ[Û”Ý]HHÂˆ˜]ÎˆÝš[™ÎÂˆˆ[X™\ŽÂˆNˆ[X™\ŽÂˆ[žOÎˆ][T[™[[žH[ÂŸNÂ‚\HÛÝYš[PÛÛ^Y[TÝ]HHÂˆ]ˆÝš[™ÎÂˆˆ[X™\ŽÂˆNˆ[X™\ŽÂŸNÂ‚\H™[[Ý™U[\]SÜ[ÛˆHÂˆYˆÝš[™ÎÂˆX™[ˆÝš[™ÎÂˆ[\]NˆÝš[™ÎÂˆZ[[Îˆ›ÛÛX[ŽÂŸNÂ‚\HØØ[Ø]™S[ÙHH	ÙÝÛ›ØY	È	Ø\[™]\ØYY	È	Ü™\XÙK]\ØYY	ÎÂ‚\HÝ\ÝÛR][Q›Ü›TÝ]HHÂˆ[ÙNˆ	ØÜ˜Y	È	Û™ZIÎÂˆ\™Ù]ˆÜ˜YY]Ü•\™Ù][ÂˆYˆ[X™\ˆ[ÂˆØÛÜNˆ	ÙÛØ˜[	È	Ý\Ù\‰ÎÂˆÝÜ˜YÙNˆ	ÛØØ[	È	Ø˜XÚÙ[™	ÎÂˆÛÝ\˜ÙT˜]ÎˆÝš[™ÎÂˆ][T˜]ÎˆÝš[™ÎÂˆ\Ü^S˜[YNˆÝš[™ÎÂˆ˜˜]ÎˆÝš[™ÎÂˆÛÛ[Y[ˆÝš[™ÎÂŸNÂ‚\H][T[™[˜[œÛ][ÛœÈHÂˆžRÙ^NˆX\Ýš[™ËÝš[™ÏŽÂˆžRÙ^SY]NˆX\Ýš[™ËX\[X™\‹][T[™[[žOŽÂˆžQ\Ü^TNˆX\Ýš[™Ë][T[™[[žV×OŽÂˆžQ\Ü^Q[ŽˆX\Ýš[™Ë][T[™[[žV×OŽÂˆ[šY\Îˆ][T[™[[žV×NÂˆ˜[˜XÚÕÑš\œÝY]Nˆ›ÛÛX[ŽÂŸNÂ˜ÛÛœÝUSTS‘SÐÐPÒWÒÑVHH	ØÝXš^™XÚ\\Îš][\[™[XØXÚK]Œ‰ÎÂ˜ÛÛœÝUSWÔÑPTÒÒPÓÓ—ÐÐPÒWÒÑVHH	ØÝXš^™XÚ\\Îš][K\ÙX\˜ÚZXÛÛ‹XØXÚK]ŒIÎÂ˜ÛÛœÝÒT‘QÐÔQ•ÑQ•ÔÕÔQÑWÒÑVHH	ØÝXš^™XÚ\\ÎœÚ\™YXÜ˜YY˜YŒIÎÂ˜ÛÛœÝ‘RWÕ’TÒP“WÔ“ÕÔÈHMŽÂ˜ÛÛœÝ‘RWÑSPÒ×ÐÓÓSS”ÈHÂ˜ÛÛœÝÐÐSÑQ•ÔÐÒSPWÕ‘T”ÒSÓˆHNÂ˜ÛÛœÝÐÐSÑQ•ÔÕÔQÑWÔ‘Q’VH	ØÝXš^™XÚ\\Î›ØØ[Y˜YŒIÎÂ˜ÛÛœÝÐÐSÑQ•ÔÐU‘WÑSVWÓTÈHLÂ˜ÛÛœÝÐÐSÑQ•ÓPVÒTÕÔ–HHŒÂ˜ÛÛœÝÐÐSÑQ•ÓPVÕTÐQQÑQ•ÈHÂ˜ÛÛœÝÐÐSÑQ•ÓPVÕTÐQQÕVHNÌÂ˜ÛÛœÝ‘RWÑU“Ô’UT×ÔÐU‘WÑSVWÓTÈHLÂ˜ÛÛœÝÕÑVWÑP•Q×ÑU‘S•×ÔÕÔQÑWÒÑVHH	ØÝXš^™XÚ\\×ÚÝÙ^WÙXY×Ù]™[ÉÎÂ˜ÛÛœÝÕÑVWÑP•Q×ÑSP“QÔÕÔQÑWÒÑVHH	ØÝXš^™XÚ\\×ÚÝÙ^WÙXY×Ù[˜X›Y	ÎÂ˜ÛÛœÝÔ‘QPÕÓÕ‘T”’QT×ÔÕÔQÑWÒÑVHH	ØÝXš^™XÚ\\×ÛÜ™YXÝÛÝ™\œšY\ÉÎÂ˜ÛÛœÝÔ‘QPÕÒPÓÓ—Ô’SÔ’UWÔÕÔQÑWÒÑVHH	ØÝXš^™XÚ\\×ÛÜ™YXÝÚXÛÛ—Üš[Üš]IÎÂ˜ÛÛœÝP•Q×Ñ’ST”×ÔÕÔQÑWÒÑVHH	ØÝXš^™XÚ\\Î™XYËYš[\œÎŒIÎÂ˜ÛÛœÝP•Q×ÓU‘SÑ’ST”×ÔÕÔQÑWÒÑVHH	ØÝXš^™XÚ\\Î™XYË[]™[Yš[\œÎŒIÎÂ˜ÛÛœÝ‘PÒTWÑQ•ÔÕÔQÑWÔ‘Q’VH	ØÝXš^™XÚ\\Îœ™XÚ\KY˜YÎŒIÎÂ˜ÛÛœÝ‘PÒTWÑQ•Ô‘Q‘T‘SÑT×ÔÕÔQÑWÔ‘Q’VH	ØÝXš^™XÚ\\Îœ™XÚ\KY˜Y\™Y™\™[˜Ù\ÎŒIÎÂ˜ÛÛœÝÕTÕÓWÒUST×ÔÕÔQÑWÔ‘Q’VH	ØÝXš^™XÚ\\Î˜Ý\ÝÛKZ][\ÎŒIÎÂ˜ÛÛœÝ‘SSÕ‘WÕSTUWÔÕÔQÑWÒÑVHH	ØÝXš^™XÚ\\Îœ™[[Ý™K][\]\ÎŒIÎÂ˜ÛÛœÝ‘SSÕ‘WÕSTUWÔÑSPÕSÓ—ÔÕÔQÑWÒÑVHH	ØÝXš^™XÚ\\Îœ™[[Ý™K][\]K\Ù[XÝ[ÛŽŒIÎÂ˜ÛÛœÝ‘PÒTWÑQ•ÓPVÕSTUTÈHŒÂ˜ÛÛœÝQ•ÒUSWÔQÑWÔÒV‘HHÂ˜ÛÛœÝ•RSS—Ô‘SSÕ‘WÕSTUTÎˆ™[[Ý™U[\]SÜ[Û–×HHÂˆÈYˆ	ÛÝ]]]Ú[Ø\™	ËX™[ˆ	Ü™XÚ\\Ëœ™[[Ý™J][NŠŠIË[\]Nˆ	Ü™XÚ\\Ëœ™[[Ý™JÛÝ]]ÝÚ[Ø\™JNÉËZ[[ŽˆYHKˆÈYˆ	ÛÝ]]Y^XÝ	ËX™[ˆ	Ü™XÚ\\Ëœ™[[Ý™J][OŠIË[\]Nˆ	Ü™XÚ\\Ëœ™[[Ý™JÛÝ]]JNÉËZ[[ŽˆYHKˆÈYˆ	ÛÝ]][Y]L	ËX™[ˆ	Ü™XÚ\\Ëœ™[[Ý™J][NŒŠIË[\]Nˆ	Ü™XÚ\\Ëœ™[[Ý™JÛÝ]]ÛY]LJNÉËZ[[ŽˆYHKˆÈYˆ	ÜÚ\YXÝ\œ™[	ËX™[ˆ	Ü™XÚ\\Ëœ™[[Ý™TÚ\Y
+Ý]]X]š^
+IË[\]Nˆ	Ü™XÚ\\Ëœ™[[Ý™TÚ\Y
+ÛÝ]]KÛX]š^JNÉËZ[[ŽˆYHKˆÈYˆ	ÜÚ\[\ÜËXÝ\œ™[	ËX™[ˆ	Ü™XÚ\\Ëœ™[[Ý™TÚ\[\ÜÊÝ]]][\ÊIË[\]Nˆ	Ü™XÚ\\Ëœ™[[Ý™TÚ\[\ÜÊÛÝ]]KÚ[™Ü™YY[ßJNÉËZ[[ŽˆYHB—NÂ˜ÛÛœÝY˜][XYÑš[\œÎˆXYÑš[\œÈHÈÝÙ^\ÎˆYKZNˆYK™XÚ\NˆYK\NˆYKÝÜ˜YÙNˆYHNÂ˜ÛÛœÝY˜][XYÓ]™[š[\œÎˆXYÓ]™[š[\œÈHÈ[™›ÎˆYKÝXØÙ\ÜÎˆYKØ\›š[™ÎˆYK\œ›ÜŽˆYHNÂ˜ÛÛœÝXYÐØ]YÛÜžSX™[Îˆ™XÛÜ™XYÐØ]YÛÜžKÝš[™ÏˆHÂˆÝÙ^\Îˆ	Ô‹ÕH4.4.´.ô,4,´.4b4.	ËˆZNˆ	ÕRH4`t/´`t`´/´cô/t.4cÉËˆ™XÚ\Nˆ	ô(4-ta´-t/ô`‰Ëˆ\Nˆ	ÐTIËˆÝÜ˜YÙNˆ	ô%ô,4,ô`4`ô-ô.´.ôat`4,4/t.4.ô.4bt-IÂŸNÂ˜ÛÛœÝXYÓ]™[X™[Îˆ™XÛÜ™ÝÙ^QXYÓ]™[Ýš[™ÏˆHÂˆ[™›Îˆ	Ú[™›ÉËˆÝXØÙ\ÜÎˆ	ÜÝXØÙ\ÜÉËˆØ\›š[™Îˆ	ÝØ\›š[™ÉËˆ\œ›ÜŽˆ	Ù\œ›Ü‰ÂŸNÂ‚\HÜ˜YY]Ü•\™Ù]BˆÈÚ[™ˆ	ÛÝ]]	ÈBˆÈÚ[™ˆ	ØÙ[	ÎÈ›ÝÎˆ[X™\ŽÈÛÛˆ[X™\ˆNÂ‚\H™XÚ\R\ÝÜžQ[žHHÂˆ™XÚ\Nˆ™XÚ\UšY]ÎÂˆ[œ]ˆÝš[™ÎÂŸNÂ‚\H™XÚ\U\Ù\Ó[Ù[Ý]HHÂˆ˜]ÎˆÝš[™ÎÂˆX]Ú\Îˆ™XÚ\UšY]Ö×NÂˆYÙNˆ[X™\ŽÂˆÝ]\Îˆ	ÛØY[™ÉÈ	Ü™XYIÈ	Ù\œ›Ü‰ÎÂˆ\œ›ÜÎˆÝš[™ÎÂŸNÂ‚\HÚ[Z[\”™XÚ\TÝ]HHÂˆ˜]ÎˆÝš[™ÎÂˆX]Ú\Îˆ™XÚ\UšY]Ö×NÂˆ[™^ˆ[X™\ŽÂŸNÂ‚\HÛÝY\ØYÛÛ™›XÝ[ÙHH	ÛÝ™\Üš]IÈ	Ø\[™	È	ØØ[˜Ù[	ÎÂ\HÛÝY\ØYÛÛ™›XÝÝ]HHÂˆš[[˜[YNˆÝš[™ÎÂˆ™\ÛÛ™Nˆ
+[ÙNˆÛÝY\ØYÛÛ™›XÝ[ÙJHOˆ›ÚYÂŸNÂ‚\HÝÙ^QXYÓ]™[HXYÑ]™[]™[Â\HÝÙ^QXYÑ]Z[ÈHXYÑ]™[]Z[ÎÂ\HXYÐØ]YÛÜžHHXYÑ]™[Ø]YÛÜžNÂ\HÝÙ^QXYÑ]™[HXYÑ]™[][NÂ\HXYÑš[\œÈH™XÛÜ™XYÐØ]YÛÜžK›ÛÛX[ŽÂ\HXYÓ]™[š[\œÈH™XÛÜ™ÝÙ^QXYÓ]™[›ÛÛX[ŽÂ\HXYÔÙXÝ[ÛˆHXYÛ›ÜÝXÜÔÙXÝ[Û’YÂ\HXÛÛ”Ù][™ÜÔ›Ùš[HH	Ù\ÚÝÜ	È	Û[Øš[IÎÂ‚™[˜Ý[Ûˆ[š]X[XÛÛ”Ù][™ÜÔ›Ùš[J
+NˆXÛÛ”Ù][™ÜÔ›Ùš[HÂˆYˆ
+\[ÙˆÚ[™ÝÈOOH	Ý[™Yš[™Y	È	‰ˆÚ[™ÝËš[›™\•ÚYHÍŒ
+HÂˆ™]\›ˆ	Û[Øš[IÎÂˆBˆ™]\›ˆ	Ù\ÚÝÜ	ÎÂŸB‚\HXÝ]™R][R[œÜXÝ[ÛˆHÂˆ˜]ÎˆÝš[™È[ÂˆÛÝ\˜ÙNˆ	ÚÝ™\‹\™Y‰È	ÚÝ™\‹\Ý]IÈ	ÙÛIÈ	Ú[	È	Û›Û™IÎÂˆÝ™\™Y™YŽˆÝš[™È[ÂˆÝ™\™YÝ]NˆÝš[™È[ÂˆÛT˜]ÎˆÝš[™È[Âˆ[˜]ÎˆÝš[™È[ÂˆÚ[[[Y[ˆÝš[™ÎÂˆ][Q[[Y[ˆÝš[™ÎÂˆÝ\œÛÜŽˆÝš[™ÎÂŸNÂ‚\HØØ[˜YÝ]HHÂˆ[œ]ˆÝš[™ÎÂˆX]š^ˆÙ[˜[YV×V×NÂˆ™XÚ\Nˆ™XÚ\UšY]ÎÂˆÝ]]˜]ÎˆÝš[™ÎÂˆÝšXÝš[™[™Îˆ›ÛÛX[ŽÂˆY]S[ÙNˆÝš[™ÎÂˆÛÜšÜÜXÙUXŽˆÛÜšÜÜXÙUXŽÂˆ][TÙX\˜Ú]Y\žNˆÝš[™ÎÂˆ™ZTÙX\˜Ú]Y\žNˆÝš[™ÎÂˆ™ZTYÙNˆ[X™\ŽÂˆÙ[XÝY^\™S[ÙÎˆ™XÛÜ™Ýš[™Ë›ÛÛX[ŽÂˆÜ˜YY]Ü•\™Ù]ˆÜ˜YY]Ü•\™Ù]ÂˆÜ˜YÛÝ\˜ÙQ˜YˆÝš[™ÎÂˆ][S[Ù˜YˆÝš[™ÎÂˆ][S˜[YQ˜YˆÝš[™ÎÂˆ][SY]Q˜YˆÝš[™ÎÂˆ˜›ÛÝ˜Yˆ˜ÛÛ\Ý[™›ÙNÂˆÛÛ\ÙY˜]Îˆ™XÛÜ™Ýš[™Ë›ÛÛX[ŽÂˆ\ØYY˜YÎˆ\ØYY˜Y×NÂˆÙ[XÝY˜YYˆÝš[™È[Âˆ™XÚ\P˜XÚÒ\ÝÜžNˆ™XÚ\R\ÝÜžQ[žV×NÂˆ™XÚ\Q›ÜØ\™\ÝÜžNˆ™XÚ\R\ÝÜžQ[žV×NÂˆ[Ù[ØØ[\Îˆ™XÛÜ™[Ù[ØØ[RÙ^K[X™\ŽÂŸNÂ‚\HØØ[˜Y^[ØYHÂˆØÚ[XU™\œÚ[ÛŽˆ\[ÙˆÐÐSÑQ•ÔÐÒSPWÕ‘T”ÒSÓŽÂˆ\Ù\’\ÚˆÝš[™ÎÂˆÜ˜Y\ÚˆÝš[™ÎÂˆØ]™Y]ˆ[X™\ŽÂˆÝ]NˆØØ[˜YÝ]NÂŸNÂ‚š[\™˜XÙH\›ÜÈÂˆ]]\Ù\Îˆ]]\Ù\ŽÂˆÛ“ÙÛÝ]Îˆ
+
+HOˆ›ÛZ\ÙO›ÚYŽÂˆÛ”™\Ù]Ù\™\Îˆ
+
+HOˆ›ÚYÂˆXÝ]™TÙ\™\’YÎˆÝš[™ÎÂŸB‚˜ÛÛœÝ˜[˜XÚÐ]]\Ù\Žˆ]]\Ù\ˆHÂˆYˆˆ[XZ[ˆ	Ü›ÛÝ\Ù\ÍÛXZ[˜ÛÛIËˆ˜[YNˆ	ÓØØ[YZ[‰Ëˆ]˜]\—Ý\›ˆ[ˆ›ÛNˆ	ØYZ[‰Ëˆ\×Ü›ÛÝØYZ[ŽˆYBŸNÂ‚™[˜Ý[Ûˆ][T[™[[žRY[]J[žNˆ][T[™[[žJNˆÝš[™ÈÂˆYˆ
+[žK˜Ý\ÝÛR][RYOOH[™Yš[™Y
+HÂˆ™]\›ˆÝ\ÝÛN‰Ù[žK˜Ý\ÝÛR][RYN‰Ù[žKœ˜]ÈÏÈ	ÉßXÂˆBˆYˆ
+[žKœ˜]È	‰ˆ[žK›˜˜]ÊHÂˆ™]\›ˆ˜]Î‰Ù[žKœ˜]ßXÂˆBˆ™]\›ˆ	Ù[žKšÙ^_N‰Ù[žK›Y]_XÂŸB‚™[˜Ý[ÛˆY\R][T[™[[šY\Ê[šY\Îˆ][T[™[[žV×JNˆ][T[™[[žV×HÂˆÛÛœÝ[š\]YHH™]ÈX\Ýš[™Ë][T[™[[žOŠ
+NÂˆ[šY\Ë™›Ü‘XXÚ
+
+[žJHOˆÂˆÛÛœÝY[]HH][T[™[[žRY[]J[žJNÂˆYˆ
+][š\]YKš\ÊY[]JJHÂˆ[š\]YKœÙ]
+Y[]K[žJNÂˆBˆJNÂˆ™]\›ˆË‹‹[š\]YK˜[Y\Ê
+WNÂŸB‚™[˜Ý[ÛˆZ[][T[™[˜[œÛ][ÛœÑœ›ÛQ[šY\Ê[šY\Îˆ][T[™[[žV×K˜[˜XÚÕÑš\œÝY]Nˆ›ÛÛX[ŠNˆ][T[™[˜[œÛ][ÛœÈÂˆÛÛœÝ[š\]YQ[šY\ÈHY\R][T[™[[šY\Ê[šY\ÊNÂˆÛÛœÝžRÙ^HH™]ÈX\Ýš[™ËÝš[™ÏŠ
+NÂˆÛÛœÝžRÙ^SY]HH™]ÈX\Ýš[™ËX\[X™\‹][T[™[[žOŠ
+NÂˆÛÛœÝžQ\Ü^THH™]ÈX\Ýš[™Ë][T[™[[žV×OŠ
+NÂˆÛÛœÝžQ\Ü^Q[ˆH™]ÈX\Ýš[™Ë][T[™[[žV×OŠ
+NÂˆÛÛœÝ\Ú\Ü^R[™^H
+[™^ˆX\Ýš[™Ë][T[™[[žV×O‹X™[ˆÝš[™Ë[žNˆ][T[™[[žJHOˆÂˆÛÛœÝ›Ü›X[^™YHX™[š[J
+KÓÝÙ\Ø\ÙJ
+NÂˆYˆ
+[›Ü›X[^™Y
+H™]\›ŽÂˆÛÛœÝ\ÝH[™^™Ù]
+›Ü›X[^™Y
+HÏÈ×NÂˆ\Ýœ\Ú
+[žJNÂˆ[™^œÙ]
+›Ü›X[^™Y\Ý
+NÂˆNÂˆ[š\]YQ[šY\Ë™›Ü‘XXÚ
+
+[žJHOˆÂˆ\Ú\Ü^R[™^
+žQ\Ü^TK[žK™\Ü^TK[žJNÂˆ\Ú\Ü^R[™^
+žQ\Ü^Q[‹[žK™\Ü^Q[‹[žJNÂˆ]Y]SX\HžRÙ^SY]K™Ù]
+[žKšÙ^JNÂˆYˆ
+[Y]SX\
+HÂˆY]SX\H™]ÈX\[X™\‹][T[™[[žOŠ
+NÂˆžRÙ^SY]KœÙ]
+[žKšÙ^KY]SX\
+NÂˆBˆYˆ
+[Y]SX\š\Ê[žK›Y]JJHÂˆY]SX\œÙ]
+[žK›Y]K[žJNÂˆBˆYˆ
+XžRÙ^Kš\Ê[žKšÙ^JH[žK›Y]HOOH
+HÂˆžRÙ^KœÙ]
+[žKšÙ^K[žK™\Ü^TJNÂˆBˆJNÂˆ™]\›ˆÂˆžRÙ^KˆžRÙ^SY]KˆžQ\Ü^TKˆžQ\Ü^Q[‹ˆ[šY\Îˆ[š\]YQ[šY\Ëˆ˜[˜XÚÕÑš\œÝY]BˆNÂŸB‚™[˜Ý[ÛˆZ[ÝXÝ\™Y][T˜]Ê[ÙY˜YˆÝš[™Ë][Q˜YˆÝš[™ËY]Q˜YˆÝš[™Ë˜›ÛÝˆ˜ÛÛ\Ý[™›ÙJNˆÝš[™ÈÂˆÛÛœÝ[ÙYH[ÙY˜Yš[J
+NÂˆÛÛœÝ][HH][Q˜Yš[J
+NÂˆYˆ
+[[ÙYZ][JH™]\›ˆ	ÉÎÂˆÛÛœÝ\œÙYY]HH[X™\‹œ\œÙR[
+Y]Q˜Yš[J
+H	Ì	ËL
+NÂˆÛÛœÝØY™SY]HH[X™\‹š\Ó˜SŠ\œÙYY]JHÈˆX]›X^
+\œÙYY]JNÂˆÛÛœÝ˜˜]ÈHZ[˜˜]Ñœ›ÛT›ÛÝ
+˜›ÛÝ
+NÂˆ™]\›ˆZ[][T˜]Õ˜[YJ	Û[ÙYN‰Ú][_XØY™SY]K˜˜]ÊNÂŸB‚™[˜Ý[Ûˆ˜[Y]PÛÝY™XÚ\Qš[[˜[YJ˜[YNˆÝš[™ÊNˆÈš[[˜[YNˆÝš[™È[È\œ›ÜŽˆÝš[™È[HÂˆÛÛœÝš[[YYH˜[YKš[J
+NÂˆYˆ
+]š[[YY
+H™]\›ˆÈš[[˜[YNˆ[\œ›ÜŽˆ	ô$´,´-t-4.4`´-H4.4/4cÈžœÈ4a4,4.t.ô,‰ÈNÂˆYˆ
+Ö××KË\Ý
+š[[YY
+Hš[[YYš[˜ÛY\Ê	Ë‹‰ÊJHÂˆ™]\›ˆÈš[[˜[YNˆ[\œ›ÜŽˆ	ô&4/4cÈ4a4,4.t.ô,4-4/´.ô-´/t/ˆ4,tbô`´c4,t-t-È4/ô,4/ô/´.ˆ4.4/ô-t`4-tat/´-4/´,ˆ‹‰ÈNÂˆBˆYˆ
+ÖÏŽˆŸÊ—WQ—KË\Ý
+š[[YY
+JHÂˆ™]\›ˆÈš[[˜[YNˆ[\œ›ÜŽˆ	ô$ˆ4.4/4-t/t.4-t`t`´c4/t-t-4/´/ô`ô`t`´.4/4bô-H4`t.4/4,´/´.ôbË‰ÈNÂˆBˆÛÛœÝš[[˜[YHHš[[YYÓÝÙ\Ø\ÙJ
+K™[™ÕÚ]
+	ËžœÉÊHÈš[[YYˆ	Ýš[[YYKžœØÂˆYˆ
+š[[˜[YKÓÝÙ\Ø\ÙJ
+HOOH	ËžœÉÊH™]\›ˆÈš[[˜[YNˆ[\œ›ÜŽˆ	ô$´,´-t-4.4`´-H4.4/4cÈžœÈ4a4,4.t.ô,‰ÈNÂˆ™]\›ˆÈš[[˜[YK\œ›ÜŽˆ[NÂŸB‚™[˜Ý[ÛˆZ[Y˜][ÛÝY™XÚ\Qš[[˜[YJÛÝ\˜ÙT]ˆÝš[™È[[™Yš[™YÝ]]˜]ÎˆÝš[™ÊNˆÝš[™ÈÂˆÛÛœÝÛÝ\˜ÙS˜[YHHÛÝ\˜ÙT]ËœÜ]
+Ö××KÊKœÜ
+
+NÂˆYˆ
+ÛÝ\˜ÙS˜[YH	‰ˆ]˜[Y]PÛÝY™XÚ\Qš[[˜[YJÛÝ\˜ÙS˜[YJK™\œ›ÜŠHÂˆ™]\›ˆ˜[Y]PÛÝY™XÚ\Qš[[˜[YJÛÝ\˜ÙS˜[YJK™š[[˜[YHÏÈÛÝ\˜ÙS˜[YNÂˆBˆÛÛœÝ˜]Ó˜[YHHÝ]]˜]Ëœ™\XÙJÖÏŽˆ‹×Ê—×JËÙË	×ÉÊKœ™\XÙJ×—ÊßÊÉÙË	ÉÊNÂˆ™]\›ˆ	Ü˜]Ó˜[YH	Û™]×Ü™XÚ\IßKžœØÂŸB‚™[˜Ý[ÛˆÝX›R\Ú
+˜[YNˆÝš[™ÊNˆÝš[™ÈÂˆ]\ÚHŒMŒLÍŒŒNÂˆ›Üˆ
+][™^HÈ[™^˜[YK›[™ÝÈ[™^
+ÏHJHÂˆ\ÚH˜[YK˜Ú\ÛÙP]
+[™^
+NÂˆ\ÚHX]š[][
+\ÚMÍÍÍŒNJNÂˆBˆ™]\›ˆ
+\Úˆ
+KÔÝš[™ÊMŠKœYÝ\
+	Ì	ÊNÂŸB‚™[˜Ý[ÛˆØØ[˜Y\Ù\’\Ú
+[XZ[ˆÝš[™ÊNˆÝš[™ÈÂˆ™]\›ˆÝX›R\Ú
+[XZ[š[J
+KÓÝÙ\Ø\ÙJ
+H	ÛØØ[]\Ù\‰ÊNÂŸB‚™[˜Ý[ÛˆØØ[˜YÝÜ˜YÙRÙ^J[XZ[ˆÝš[™ÊNˆÝš[™ÈÂˆ™]\›ˆ	ÓÐÐSÑQ•ÔÕÔQÑWÔ‘Q’VN‰ÛØØ[˜Y\Ù\’\Ú
+[XZ[
+_XÂŸB‚™[˜Ý[ÛˆÙ\™\“ØØ[˜YÝÜ˜YÙRÙ^J[XZ[ˆÝš[™ËÙ\™\’YˆÝš[™È[™Yš[™YÚ\™YÜ˜Y˜Yˆ›ÛÛX[ŠNˆÝš[™ÈÂˆÛÛœÝ˜\ÙRÙ^HHØØ[˜YÝÜ˜YÙRÙ^J[XZ[
+NÂˆ™]\›ˆÚ\™YÜ˜Y˜Y\Ù\™\’YÈ˜\ÙRÙ^Hˆ	Ø˜\ÙRÙ^_NœÙ\™\Ž‰ÜÙ\™\’YXÂŸB‚™[˜Ý[ÛˆÙ\™\”ØÛÜYÝÜ˜YÙRÙ^J˜\ÙRÙ^NˆÝš[™ËÙ\™\’YˆÝš[™È[™Yš[™Y
+NˆÝš[™ÈÂˆ™]\›ˆÙ\™\’YÈ	Ø˜\ÙRÙ^_NœÙ\™\Ž‰ÜÙ\™\’YXˆ˜\ÙRÙ^NÂŸB‚™[˜Ý[ÛˆØYÚ\™YÜ˜Y˜Y[˜X›Y
+
+Nˆ›ÛÛX[ˆÂˆžHÂˆÛÛœÝ˜]ÈHÚ[™ÝË›ØØ[ÝÜ˜YÙK™Ù]][JÒT‘QÐÔQ•ÑQ•ÔÕÔQÑWÒÑVJNÂˆ™]\›ˆ˜]ÈOOH[ÈYHˆ˜]ÈOOH	ÝYIÎÂˆHØ]ÚÂˆ™]\›ˆYNÂˆBŸB‚™[˜Ý[Ûˆ\œÚ\ÝÚ\™YÜ˜Y˜Y[˜X›Y
+[˜X›Yˆ›ÛÛX[ŠNˆ›ÚYÂˆžHÂˆÚ[™ÝË›ØØ[ÝÜ˜YÙKœÙ]][JÒT‘QÐÔQ•ÑQ•ÔÕÔQÑWÒÑVK[˜X›YÈ	ÝYIÈˆ	Ù˜[ÙIÊNÂˆHØ]ÚÂˆËÈØØ[Ü˜Y˜YÝÜ˜YÙH[ÙH\È™\ÝYY™›Ü‚ˆBŸB‚™[˜Ý[Ûˆ™XÚ\Q˜YÝÜ˜YÙRÙ^J[XZ[ˆÝš[™ÊNˆÝš[™ÈÂˆ™]\›ˆ	Ô‘PÒTWÑQ•ÔÕÔQÑWÔ‘Q’VN‰ÛØØ[˜Y\Ù\’\Ú
+[XZ[
+_XÂŸB‚™[˜Ý[Ûˆ™XÚ\Q˜Y™Y™\™[˜Ù\ÔÝÜ˜YÙRÙ^J[XZ[ˆÝš[™ÊNˆÝš[™ÈÂˆ™]\›ˆ	Ô‘PÒTWÑQ•Ô‘Q‘T‘SÑT×ÔÕÔQÑWÔ‘Q’VN‰ÛØØ[˜Y\Ù\’\Ú
+[XZ[
+_XÂŸB‚™[˜Ý[ÛˆØYØØ[™XÚ\Q˜Y™Y™\™[˜Ù\Ê[XZ[ˆÝš[™ÊNˆ™XÚ\Q˜Y™Y™\™[˜Ù\ÈÂˆÛÛœÝY˜][Îˆ™XÚ\Q˜Y™Y™\™[˜Ù\ÈHÈÛÜ[ÙNˆ	Ù]KY\ØÉËÜ›Ý\[ÙNˆ	Û›Û™IÈNÂˆžHÂˆÛÛœÝ˜]ÈHÚ[™ÝË›ØØ[ÝÜ˜YÙK™Ù]][J™XÚ\Q˜Y™Y™\™[˜Ù\ÔÝÜ˜YÙRÙ^J[XZ[
+JNÂˆÛÛœÝ˜[YHH˜]ÈÈ”ÓÓ‹œ\œÙJ˜]ÊH\È\X[™XÚ\Q˜Y™Y™\™[˜Ù\ÏˆˆßNÂˆÛÛœÝÛÜ[Ù\Îˆ™XÚ\Q˜Y™Y™\™[˜Ù\ÖÉÜÛÜ[ÙI×V×HHÉÙ]KY\ØÉË	Ù]KX\ØÉË	Ù˜YËY\ØÉË	Ù˜YËX\ØÉË	Û˜[YI×NÂˆÛÛœÝÜ›Ý\[Ù\Îˆ™XÚ\Q˜Y™Y™\™[˜Ù\ÖÉÙÜ›Ý\[ÙI×V×HHÉÛ›Û™IË	Û[Ù	Ë	Ø]]Ü‰Ë	Ù]IË	ÙÜšY\Ú^™I×NÂˆ™]\›ˆÂˆÛÜ[ÙNˆÛÜ[Ù\Ëš[˜ÛY\Ê˜[YKœÛÜ[ÙH\È™XÚ\Q˜Y™Y™\™[˜Ù\ÖÉÜÛÜ[ÙI×JHÈ˜[YKœÛÜ[ÙH\È™XÚ\Q˜Y™Y™\™[˜Ù\ÖÉÜÛÜ[ÙI×HˆY˜][ËœÛÜ[ÙKˆÜ›Ý\[ÙNˆÜ›Ý\[Ù\Ëš[˜ÛY\Ê˜[YK™Ü›Ý\[ÙH\È™XÚ\Q˜Y™Y™\™[˜Ù\ÖÉÙÜ›Ý\[ÙI×JHÈ˜[YK™Ü›Ý\[ÙH\È™XÚ\Q˜Y™Y™\™[˜Ù\ÖÉÙÜ›Ý\[ÙI×HˆY˜][Ë™Ü›Ý\[ÙBˆNÂˆHØ]ÚÂˆ™]\›ˆY˜][ÎÂˆBŸB‚™[˜Ý[Ûˆ\œÚ\ÝØØ[™XÚ\Q˜Y™Y™\™[˜Ù\Ê[XZ[ˆÝš[™Ë™Y™\™[˜Ù\Îˆ™XÚ\Q˜Y™Y™\™[˜Ù\ÊNˆ›ÚYÂˆžHÂˆÚ[™ÝË›ØØ[ÝÜ˜YÙKœÙ]][J™XÚ\Q˜Y™Y™\™[˜Ù\ÔÝÜ˜YÙRÙ^J[XZ[
+K”ÓÓ‹œÝš[™ÚYžJ™Y™\™[˜Ù\ÊJNÂˆHØ]ÚÂˆËÈØØ[™Y™\™[˜Ù\È™[XZ[ˆ™\ÝYY™›ÜÚ[ˆÝÜ˜YÙH\È[˜]˜Z[X›K‚ˆBŸB‚™[˜Ý[ÛˆÝ\ÝÛR][\ÔÝÜ˜YÙRÙ^J[XZ[ˆÝš[™ÊNˆÝš[™ÈÂˆ™]\›ˆ	ÐÕTÕÓWÒUST×ÔÕÔQÑWÔ‘Q’VN‰ÛØØ[˜Y\Ù\’\Ú
+[XZ[
+_XÂŸB‚™[˜Ý[Ûˆ\ÓØš™XÝ™XÛÜ™
+˜[YNˆ[šÛ›ÝÛŠNˆ˜[YH\È™XÛÜ™Ýš[™Ë[šÛ›ÝÛˆÂˆ™]\›ˆ›ÛÛX[Š˜[YH	‰ˆ\[Ùˆ˜[YHOOH	ÛØš™XÝ	È	‰ˆP\œ˜^Kš\Ð\œ˜^J˜[YJJNÂŸB‚™[˜Ý[Ûˆ\ÐÙ[X]š^
+˜[YNˆ[šÛ›ÝÛŠNˆ˜[YH\ÈÙ[˜[YV×V×HÂˆ™]\›ˆ\œ˜^Kš\Ð\œ˜^J˜[YJH	‰ˆ˜[YK™]™\žJ
+›ÝÊHOˆ
+ˆ\œ˜^Kš\Ð\œ˜^J›ÝÊH	‰ˆ›ÝË™]™\žJ
+Ù[
+HOˆÙ[OOH[\[ÙˆÙ[OOH	ÜÝš[™ÉÊBˆ
+JNÂŸB‚™[˜Ý[Ûˆ›Ü›X[^™PÜ˜Y›ÙU[\]J˜[YNˆ[šÛ›ÝÛŠNˆÜ˜Y›ÙU[\]H[ÂˆYˆ
+Z\ÓØš™XÝ™XÛÜ™
+˜[YJH˜[YKœØÚ[XU™\œÚ[ÛˆOOHHZ\ÐÙ[X]š^
+˜[YK›X]š^
+JHÂˆ™]\›ˆ[ÂˆBˆÛÛœÝÚ^™HH›Ü›X[^™QÜšYÚ^™JX]›X^
+˜[YK›X]š^›[™ÝX^ÜšYÚY
+˜[YK›X]š^
+KÊJNÂˆÛÛœÝ™XÚ\U\HH\[Ùˆ˜[YKœ™XÚ\U\HOOH	ÜÝš[™ÉÈÈ˜[YKœ™XÚ\U\Hˆ	ØÝÜÚ\Y	ÎÂˆÛÛœÝš[™[™Ó[ÙNˆ™XÚ\Pš[™[™Ó[ÙHH˜[YK˜š[™[™Ó[ÙHOOH	ÜÝšXÝ	ÈÈ	ÜÝšXÝ	Èˆ	ÜÛÙ	ÎÂˆ™]\›ˆÂˆØÚ[XU™\œÚ[ÛŽˆKˆ™XÚ\U\Kˆš[™[™Ó[ÙKˆX]š^ˆ™\Ú^™SX]š^
+˜[YK›X]š^Ú^™JKˆÛÜYY]ˆ[X™\Š˜[YK˜ÛÜYY]
+H]K››ÝÊ
+BˆNÂŸB‚™[˜Ý[ÛˆØYÜ˜Y›ÙU[\]J
+NˆÜ˜Y›ÙU[\]H[ÂˆžHÂˆ™]\›ˆ›Ü›X[^™PÜ˜Y›ÙU[\]J”ÓÓ‹œ\œÙJÚ[™ÝË›ØØ[ÝÜ˜YÙK™Ù]][JÔQ•Ð“ÑWÕSTUWÔÕÔQÑWÒÑVJHÏÈ	Û[	ÊJNÂˆHØ]ÚÂˆ™]\›ˆ[ÂˆBŸB‚™[˜Ý[ÛˆØ]™PÜ˜Y›ÙU[\]J[\]NˆÜ˜Y›ÙU[\]JNˆÜ˜Y›ÙU[\]HÂˆÛÛœÝ›Ü›X[^™YH›Ü›X[^™PÜ˜Y›ÙU[\]J[\]JHÏÈ[\]NÂˆÚ[™ÝË›ØØ[ÝÜ˜YÙKœÙ]][JÔQ•Ð“ÑWÕSTUWÔÕÔQÑWÒÑVK”ÓÓ‹œÝš[™ÚYžJ›Ü›X[^™Y
+JNÂˆ™]\›ˆ›Ü›X[^™YÂŸB‚™[˜Ý[Ûˆ\Ô™XÚ\UšY]Ê˜[YNˆ[šÛ›ÝÛŠNˆ˜[YH\È™XÚ\UšY]ÈÂˆYˆ
+Z\ÓØš™XÝ™XÛÜ™
+˜[YJJH™]\›ˆ˜[ÙNÂˆÛÛœÝÝ]]H˜[YK›Ý]]Âˆ™]\›ˆ
+ˆ\[Ùˆ˜[YKœ™XÚ\WÝZYOOH	ÜÝš[™ÉÂˆ	‰ˆ\[Ùˆ˜[YKœ™XÚ\WÝ\HOOH	ÜÝš[™ÉÂˆ	‰ˆ\ÓØš™XÝ™XÛÜ™
+Ý]]
+Bˆ	‰ˆ\[ÙˆÝ]]œ˜]ÈOOH	ÜÝš[™ÉÂˆ	‰ˆ\œ˜^Kš\Ð\œ˜^J˜[YK›X]š^
+Bˆ	‰ˆ\ÓØš™XÝ™XÛÜ™
+˜[YKœÛÝ\˜ÙJBˆ
+NÂŸB‚™[˜Ý[Ûˆ\ÐÜ˜YY]Ü•\™Ù]
+˜[YNˆ[šÛ›ÝÛŠNˆ˜[YH\ÈÜ˜YY]Ü•\™Ù]ÂˆYˆ
+Z\ÓØš™XÝ™XÛÜ™
+˜[YJJH™]\›ˆ˜[ÙNÂˆYˆ
+˜[YKšÚ[™OOH	ÛÝ]]	ÊH™]\›ˆYNÂˆ™]\›ˆ˜[YKšÚ[™OOH	ØÙ[	È	‰ˆ[X™\‹š\Ñš[š]J˜[YKœ›ÝÊH	‰ˆ[X™\‹š\Ñš[š]J˜[YK˜ÛÛ
+NÂŸB‚™[˜Ý[Ûˆ\Ó˜ÛÛ\Ý[™›ÙJ˜[YNˆ[šÛ›ÝÛŠNˆ˜[YH\È˜ÛÛ\Ý[™›ÙHÂˆ™]\›ˆ\ÓØš™XÝ™XÛÜ™
+˜[YJH	‰ˆ˜[YKšÚ[™OOH	ØÛÛ\Ý[™	È	‰ˆ\œ˜^Kš\Ð\œ˜^J˜[YK™[šY\ÊNÂŸB‚™[˜Ý[Ûˆ›Ü›X[^™T™XÚ\R\ÝÜžJ˜[YNˆ[šÛ›ÝÛŠNˆ™XÚ\R\ÝÜžQ[žV×HÂˆYˆ
+P\œ˜^Kš\Ð\œ˜^J˜[YJJH™]\›ˆ×NÂˆ™]\›ˆ˜[YBˆ™š[\Š
+[žJNˆ[žH\È™XÚ\R\ÝÜžQ[žHOˆ
+ˆ\ÓØš™XÝ™XÛÜ™
+[žJBˆ	‰ˆ\Ô™XÚ\UšY]Ê[žKœ™XÚ\JBˆ	‰ˆ\[Ùˆ[žKš[œ]OOH	ÜÝš[™ÉÂˆ
+JBˆœÛXÙJSÐÐSÑQ•ÓPVÒTÕÔ–JNÂŸB‚™[˜Ý[Ûˆ›Ü›X[^™U\ØYY˜YÊ˜[YNˆ[šÛ›ÝÛŠNˆ\ØYY˜Y×HÂˆYˆ
+P\œ˜^Kš\Ð\œ˜^J˜[YJJH™]\›ˆ×NÂˆ™]\›ˆ˜[YBˆ™š[\Š
+˜Y
+Nˆ˜Y\È\ØYY˜YOˆ
+ˆ\ÓØš™XÝ™XÛÜ™
+˜Y
+Bˆ	‰ˆ\[Ùˆ˜YšYOOH	ÜÝš[™ÉÂˆ	‰ˆ\[Ùˆ˜Y›˜[YHOOH	ÜÝš[™ÉÂˆ	‰ˆ\[Ùˆ˜YœÚ^™HOOH	Û[X™\‰Âˆ	‰ˆ\[Ùˆ˜Y^OOH	ÜÝš[™ÉÂˆ	‰ˆ\[Ùˆ˜Y›\Ý[ÙYšYYOOH	Û[X™\‰Âˆ
+JBˆœÛXÙJÐÐSÑQ•ÓPVÕTÐQQÑQ•ÊBˆ›X\
+
+˜Y
+HOˆ
+Âˆ‹‹™˜Yˆ^ˆ˜Y^œÛXÙJÐÐSÑQ•ÓPVÕTÐQQÕV
+BˆJJNÂŸB‚™[˜Ý[Ûˆ›Ü›X[^™T™XÚ\Q˜Y[\]\Ê˜[YNˆ[šÛ›ÝÛŠNˆ™XÚ\Q˜Y[\]V×HÂˆÛÛœÝ˜]Õ[\]\ÈH\ÓØš™XÝ™XÛÜ™
+˜[YJH	‰ˆ\œ˜^Kš\Ð\œ˜^J˜[YK[\]\ÊBˆÈ˜[YK[\]\Âˆˆ˜[YNÂˆYˆ
+P\œ˜^Kš\Ð\œ˜^J˜]Õ[\]\ÊJH™]\›ˆ×NÂˆ™]\›ˆ˜]Õ[\]\Âˆ™š[\Š
+˜Y
+Nˆ˜Y\È™XÚ\Q˜Y[\]HOˆ
+ˆ\ÓØš™XÝ™XÛÜ™
+˜Y
+Bˆ	‰ˆ\[Ùˆ˜YšYOOH	ÜÝš[™ÉÂˆ	‰ˆ\[Ùˆ˜Y›Ý]]˜]ÈOOH	ÜÝš[™ÉÂˆ	‰ˆ\Ô™XÚ\UšY]Ê˜Yœ™XÚ\JBˆ	‰ˆ\[Ùˆ˜YœÛÝ\˜ÙU^OOH	ÜÝš[™ÉÂˆ	‰ˆ\[Ùˆ˜Y˜Ü™X]YžQ[XZ[OOH	ÜÝš[™ÉÂˆ	‰ˆ\[Ùˆ˜Y˜Ü™X]Y]OOH	Û[X™\‰Âˆ	‰ˆ\[Ùˆ˜Y\]Y]OOH	Û[X™\‰Âˆ	‰ˆ\[Ùˆ˜Y›˜[YHOOH	ÜÝš[™ÉÂˆ
+JBˆœÛXÙJ‘PÒTWÑQ•ÓPVÕSTUTÊNÂŸB‚™[˜Ý[ÛˆØY™XÚ\Q˜Y[\]\Ê[XZ[ˆÝš[™ÊNˆ™XÚ\Q˜Y[\]V×HÂˆžHÂˆÛÛœÝ˜]ÈHÚ[™ÝË›ØØ[ÝÜ˜YÙK™Ù]][J™XÚ\Q˜YÝÜ˜YÙRÙ^J[XZ[
+JNÂˆYˆ
+\˜]ÊH™]\›ˆ×NÂˆ™]\›ˆ›Ü›X[^™T™XÚ\Q˜Y[\]\Ê”ÓÓ‹œ\œÙJ˜]ÊH\È[šÛ›ÝÛŠNÂˆHØ]ÚÂˆ™]\›ˆ×NÂˆBŸB‚™[˜Ý[Ûˆ\œÚ\Ý™XÚ\Q˜Y[\]\Ê[XZ[ˆÝš[™Ë[\]\Îˆ™XÚ\Q˜Y[\]V×JHÂˆžHÂˆÚ[™ÝË›ØØ[ÝÜ˜YÙKœÙ]][J™XÚ\Q˜YÝÜ˜YÙRÙ^J[XZ[
+K”ÓÓ‹œÝš[™ÚYžJÂˆØÚ[XU™\œÚ[ÛŽˆKˆ\Ù\’\ÚˆØØ[˜Y\Ù\’\Ú
+[XZ[
+KˆØ]™Y]ˆ]K››ÝÊ
+Kˆ[\]\Îˆ›Ü›X[^™T™XÚ\Q˜Y[\]\Ê[\]\ÊBˆJJNÂˆHØ]ÚÂˆËÈØØ[™XÚ\H˜Y\œÚ\Ý[˜ÙH\È™\ÝYY™›Ü‚ˆBŸB‚™[˜Ý[ÛˆØØ[Ý\ÝÛR][RY
+[XZ[ˆÝš[™Ë][T˜]ÎˆÝš[™ÊNˆ[X™\ˆÂˆ™]\›ˆJ[X™\‹œ\œÙR[
+ÝX›R\Ú
+	Ù[XZ[š[J
+KÓÝÙ\Ø\ÙJ
+_N‰Ú][T˜]ßX
+KœÛXÙJÊKMŠH
+ÈJNÂŸB‚™[˜Ý[Ûˆ›Ü›X[^™TÝÜ™YÝ\ÝÛR][\Ê˜[YNˆ[šÛ›ÝÛ‹[XZ[ˆÝš[™ÊNˆÝ\ÝÛR][V×HÂˆÛÛœÝ˜]Ò][\ÈH\ÓØš™XÝ™XÛÜ™
+˜[YJH	‰ˆ\œ˜^Kš\Ð\œ˜^J˜[YKš][\ÊHÈ˜[YKš][\Èˆ˜[YNÂˆYˆ
+P\œ˜^Kš\Ð\œ˜^J˜]Ò][\ÊJH™]\›ˆ×NÂˆÛÛœÝ›Ü›X[^™Y[XZ[H[XZ[š[J
+KÓÝÙ\Ø\ÙJ
+NÂˆ™]\›ˆ˜]Ò][\Âˆ™š[\Š
+][JNˆ][H\È™XÛÜ™Ýš[™Ë[šÛ›ÝÛˆOˆ
+ˆ\ÓØš™XÝ™XÛÜ™
+][JBˆ	‰ˆ\[Ùˆ][Kš][WÜ˜]ÈOOH	ÜÝš[™ÉÂˆ	‰ˆ\[Ùˆ][KœÛÝ\˜ÙWÜ˜]ÈOOH	ÜÝš[™ÉÂˆ	‰ˆ\[Ùˆ][K™\Ü^WÛ˜[YHOOH	ÜÝš[™ÉÂˆ
+JBˆ›X\
+
+][JHOˆÂˆÛÛœÝ][T˜]ÈHÝš[™Ê][Kš][WÜ˜]ÊNÂˆ™]\›ˆÂˆYˆ\[Ùˆ][KšYOOH	Û[X™\‰ÈÈ][KšYˆØØ[Ý\ÝÛR][RY
+›Ü›X[^™Y[XZ[][T˜]ÊKˆØÛÜNˆ	Ý\Ù\‰ËˆÝÜ˜YÙNˆ	ÛØØ[	ËˆÝÛ™\—Ù[XZ[ˆ›Ü›X[^™Y[XZ[ˆÜ™X]YØžWÙ[XZ[ˆ›Ü›X[^™Y[XZ[ˆÛÝ\˜ÙWÜ˜]ÎˆÝš[™Ê][KœÛÝ\˜ÙWÜ˜]ÊKˆ][WÜ˜]Îˆ][T˜]Ëˆ\Ü^WÛ˜[YNˆÝš[™Ê][K™\Ü^WÛ˜[YJKˆ˜Ü˜]Îˆ\[Ùˆ][K›˜Ü˜]ÈOOH	ÜÝš[™ÉÈÈ][K›˜Ü˜]Èˆ[ˆÛÛ[Y[ˆ\[Ùˆ][K˜ÛÛ[Y[OOH	ÜÝš[™ÉÈÈ][K˜ÛÛ[Y[ˆ	ÉËˆÜ™X]YØ]ˆ\[Ùˆ][K˜Ü™X]YØ]OOH	ÜÝš[™ÉÈÈ][K˜Ü™X]YØ]ˆ[ˆ\]YØ]ˆ\[Ùˆ][K\]YØ]OOH	ÜÝš[™ÉÈÈ][K\]YØ]ˆ[ˆHØ]\ÙšY\ÈÝ\ÝÛR][NÂˆJBˆœÛXÙJŒ
+NÂŸB‚™[˜Ý[ÛˆØYØØ[Ý\ÝÛR][\Ê[XZ[ˆÝš[™ÊNˆÝ\ÝÛR][V×HÂˆžHÂˆÛÛœÝ˜]ÈHÚ[™ÝË›ØØ[ÝÜ˜YÙK™Ù]][JÝ\ÝÛR][\ÔÝÜ˜YÙRÙ^J[XZ[
+JNÂˆ™]\›ˆ˜]ÈÈ›Ü›X[^™TÝÜ™YÝ\ÝÛR][\Ê”ÓÓ‹œ\œÙJ˜]ÊH\È[šÛ›ÝÛ‹[XZ[
+Hˆ×NÂˆHØ]ÚÂˆ™]\›ˆ×NÂˆBŸB‚™[˜Ý[Ûˆ\œÚ\ÝØØ[Ý\ÝÛR][\Ê[XZ[ˆÝš[™Ë][\ÎˆÝ\ÝÛR][V×JHÂˆžHÂˆÛÛœÝØØ[][\ÈH][\Âˆ™š[\Š
+][JHOˆ][KœÝÜ˜YÙHOOH	ÛØØ[	ÊBˆ›X\
+
+][JHOˆ
+ÂˆYˆ][KšYˆÛÝ\˜ÙWÜ˜]Îˆ][KœÛÝ\˜ÙWÜ˜]Ëˆ][WÜ˜]Îˆ][Kš][WÜ˜]Ëˆ\Ü^WÛ˜[YNˆ][K™\Ü^WÛ˜[YKˆ˜Ü˜]Îˆ][K›˜Ü˜]ÈÏÈ[ˆÛÛ[Y[ˆ][K˜ÛÛ[Y[ÏÈ	ÉËˆÜ™X]YØ]ˆ][K˜Ü™X]YØ]ÏÈ[ˆ\]YØ]ˆ][K\]YØ]ÏÈ[ˆJJNÂˆÚ[™ÝË›ØØ[ÝÜ˜YÙKœÙ]][JÝ\ÝÛR][\ÔÝÜ˜YÙRÙ^J[XZ[
+K”ÓÓ‹œÝš[™ÚYžJÂˆØÚ[XU™\œÚ[ÛŽˆKˆ\Ù\’\ÚˆØØ[˜Y\Ù\’\Ú
+[XZ[
+KˆØ]™Y]ˆ]K››ÝÊ
+Kˆ][\ÎˆØØ[][\ÂˆJJNÂˆHØ]ÚÂˆËÈØØ[Ý\ÝÛH][\È\™H™\ÝYY™›Ü[™Ø[ˆ\Ø\X\ˆÚ]œ›ÝÜÙ\ˆÝÜ˜YÙK‚ˆBŸB‚™[˜Ý[ÛˆØY›ÛÛX[”™XÛÜ™^[™ÈÝš[™ÏŠÙ^NˆÝš[™ËY˜][Îˆ™XÛÜ™›ÛÛX[ŠNˆ™XÛÜ™›ÛÛX[ˆÂˆžHÂˆÛÛœÝ˜]ÈHÚ[™ÝË›ØØ[ÝÜ˜YÙK™Ù]][JÙ^JNÂˆYˆ
+\˜]ÊH™]\›ˆÈ‹‹™Y˜][ÈNÂˆÛÛœÝ\œÙYH”ÓÓ‹œ\œÙJ˜]ÊH\È[šÛ›ÝÛŽÂˆYˆ
+Z\ÓØš™XÝ™XÛÜ™
+\œÙY
+JH™]\›ˆÈ‹‹™Y˜][ÈNÂˆ™]\›ˆØš™XÝ™œ›ÛQ[šY\ÊˆØš™XÝ™[šY\ÊY˜][ÊK›X\
+
+Û˜[YK˜[YWJHOˆÛ˜[YK\[Ùˆ\œÙYÛ˜[YWHOOH	Ø›ÛÛX[‰ÈÈ\œÙYÛ˜[YWHˆ˜[YWJBˆ
+H\È™XÛÜ™›ÛÛX[ŽÂˆHØ]ÚÂˆ™]\›ˆÈ‹‹™Y˜][ÈNÂˆBŸB‚™[˜Ý[Ûˆ\œÚ\Ý›ÛÛX[”™XÛÜ™^[™ÈÝš[™ÏŠÙ^NˆÝš[™Ë˜[YNˆ™XÛÜ™›ÛÛX[ŠHÂˆžHÂˆÚ[™ÝË›ØØ[ÝÜ˜YÙKœÙ]][JÙ^K”ÓÓ‹œÝš[™ÚYžJ˜[YJJNÂˆHØ]ÚÂˆËÈØØ[XYÈ™Y™\™[˜Ù\È\™H™\ÝYY™›ÜÛ›K‚ˆBŸB‚™[˜Ý[Ûˆ›Ü›X[^™PÝ\ÝÛT™[[Ý™U[\]\Ê˜[YNˆ[šÛ›ÝÛŠNˆ™[[Ý™U[\]SÜ[Û–×HÂˆÛÛœÝ˜]Õ[\]\ÈH\ÓØš™XÝ™XÛÜ™
+˜[YJH	‰ˆ\œ˜^Kš\Ð\œ˜^J˜[YK[\]\ÊHÈ˜[YK[\]\Èˆ˜[YNÂˆYˆ
+P\œ˜^Kš\Ð\œ˜^J˜]Õ[\]\ÊJH™]\›ˆ×NÂˆ™]\›ˆ˜]Õ[\]\Âˆ™š[\Š
+][JNˆ][H\È™[[Ý™U[\]SÜ[ÛˆOˆ
+ˆ\ÓØš™XÝ™XÛÜ™
+][JBˆ	‰ˆ\[Ùˆ][KšYOOH	ÜÝš[™ÉÂˆ	‰ˆ\[Ùˆ][K›X™[OOH	ÜÝš[™ÉÂˆ	‰ˆ\[Ùˆ][K[\]HOOH	ÜÝš[™ÉÂˆ	‰ˆ][K[\]Kš[J
+KœÝ\ÕÚ]
+	Ü™XÚ\\Ëœ™[[Ý™IÊBˆ
+JBˆœÛXÙJ
+Bˆ›X\
+
+][JHOˆ
+ÈYˆ][KšYX™[ˆ][K›X™[[\]Nˆ][K[\]KZ[[Žˆ˜[ÙHJJNÂŸB‚™[˜Ý[ÛˆØYÝ\ÝÛT™[[Ý™U[\]\Ê
+Nˆ™[[Ý™U[\]SÜ[Û–×HÂˆžHÂˆÛÛœÝ˜]ÈHÚ[™ÝË›ØØ[ÝÜ˜YÙK™Ù]][J‘SSÕ‘WÕSTUWÔÕÔQÑWÒÑVJNÂˆ™]\›ˆ˜]ÈÈ›Ü›X[^™PÝ\ÝÛT™[[Ý™U[\]\Ê”ÓÓ‹œ\œÙJ˜]ÊH\È[šÛ›ÝÛŠHˆ×NÂˆHØ]ÚÂˆ™]\›ˆ×NÂˆBŸB‚™[˜Ý[Ûˆ\œÚ\ÝÝ\ÝÛT™[[Ý™U[\]\Ê[\]\Îˆ™[[Ý™U[\]SÜ[Û–×JHÂˆžHÂˆÚ[™ÝË›ØØ[ÝÜ˜YÙKœÙ]][J‘SSÕ‘WÕSTUWÔÕÔQÑWÒÑVK”ÓÓ‹œÝš[™ÚYžJÈ[\]\Îˆ›Ü›X[^™PÝ\ÝÛT™[[Ý™U[\]\Ê[\]\ÊHJJNÂˆHØ]ÚÂˆËÈØØ[™[[Ý™H[\]H\œÚ\Ý[˜ÙH\È™\ÝYY™›Ü‚ˆBŸB‚™[˜Ý[ÛˆØY™[[Ý™U[\]TÙ[XÝ[ÛŠ
+Nˆ™XÛÜ™Ýš[™ËÝš[™ÏˆÂˆžHÂˆÛÛœÝ˜]ÈHÚ[™ÝË›ØØ[ÝÜ˜YÙK™Ù]][J‘SSÕ‘WÕSTUWÔÑSPÕSÓ—ÔÕÔQÑWÒÑVJNÂˆÛÛœÝ\œÙYH˜]ÈÈ”ÓÓ‹œ\œÙJ˜]ÊH\È[šÛ›ÝÛˆˆßNÂˆ™]\›ˆ\ÓØš™XÝ™XÛÜ™
+\œÙY
+BˆÈØš™XÝ™œ›ÛQ[šY\ÊØš™XÝ™[šY\Ê\œÙY
+K™š[\Š
+[žJNˆ[žH\ÈÜÝš[™ËÝš[™×HOˆ\[Ùˆ[žVÌWHOOH	ÜÝš[™ÉÊJBˆˆßNÂˆHØ]ÚÂˆ™]\›ˆßNÂˆBŸB‚™[˜Ý[Ûˆ\œÚ\Ý™[[Ý™U[\]TÙ[XÝ[ÛŠ˜[YNˆ™XÛÜ™Ýš[™ËÝš[™ÏŠHÂˆžHÂˆÚ[™ÝË›ØØ[ÝÜ˜YÙKœÙ]][J‘SSÕ‘WÕSTUWÔÑSPÕSÓ—ÔÕÔQÑWÒÑVK”ÓÓ‹œÝš[™ÚYžJ˜[YJJNÂˆHØ]ÚÂˆËÈØØ[™[[Ý™H[\]HÙ[XÝ[Ûˆ\È™\ÝYY™›Ü‚ˆBŸB‚™[˜Ý[Ûˆ›Ü›X[^™SØØ[˜YÝ]J˜[YNˆ[šÛ›ÝÛŠNˆØØ[˜YÝ]H[ÂˆYˆ
+Z\ÓØš™XÝ™XÛÜ™
+˜[YJHZ\Ô™XÚ\UšY]Ê˜[YKœ™XÚ\JHZ\ÐÙ[X]š^
+˜[YK›X]š^
+JHÂˆ™]\›ˆ[ÂˆB‚ˆÛÛœÝÛÜšÜÜXÙUXŽˆÛÜšÜÜXÙUXˆH˜[YKÛÜšÜÜXÙUXˆOOH	Ù˜\ÝY]Ü‰ÂˆÈ	Ù˜\ÝY]Ü‰Âˆˆ˜[YKÛÜšÜÜXÙUXˆOOH	Ü™XÚ\IÂˆÈ	Ü™XÚ\IÂˆˆ˜[YKÛÜšÜÜXÙUXˆOOH	Ý\ÚÜÉÂˆÈ	Ý\ÚÜÉÂˆˆ˜[YKÛÜšÜÜXÙUXˆOOH	ØÛÝY	ÂˆÈ	ØÛÝY	Âˆˆ˜[YKÛÜšÜÜXÙUXˆOOH	Ø]XÝ[ÛœÉÂˆÈ	Ø]XÝ[ÛœÉÂˆˆ˜[YKÛÜšÜÜXÙUXˆOOH	ÝXÚšXØ[	È˜[YKÛÜšÜÜXÙUXˆOOH	Û[ÙXÛÛœÉÈ˜[YKÛÜšÜÜXÙUXˆOOH	ÙXYÉÂˆÈ	ÝXÚšXØ[	Âˆˆ	ÙY]Ü‰ÎÂˆÛÛœÝÜ˜YY]Ü•\™Ù]H\ÐÜ˜YY]Ü•\™Ù]
+˜[YK˜Ü˜YY]Ü•\™Ù]
+HÈ˜[YK˜Ü˜YY]Ü•\™Ù]ˆÈÚ[™ˆ	ÛÝ]]	ÈNÂˆÛÛœÝ[Ù[ØØ[\ÈH\ÓØš™XÝ™XÛÜ™
+˜[YK›[Ù[ØØ[\ÊHÈ˜[YK›[Ù[ØØ[\ÈˆßNÂˆÛÛœÝ\ØYY˜YÈH›Ü›X[^™U\ØYY˜YÊ˜[YK\ØYY˜YÊNÂˆÛÛœÝÙ[XÝY˜YYH\[Ùˆ˜[YKœÙ[XÝY˜YYOOH	ÜÝš[™ÉÈ	‰ˆ\ØYY˜YËœÛÛYJ
+˜Y
+HOˆ˜YšYOOH˜[YKœÙ[XÝY˜YY
+BˆÈ˜[YKœÙ[XÝY˜YYˆˆ[Â‚ˆ™]\›ˆÂˆ[œ]ˆ\[Ùˆ˜[YKš[œ]OOH	ÜÝš[™ÉÈÈ˜[YKš[œ]ˆ	ÉËˆX]š^ˆ˜[YK›X]š^ˆ™XÚ\Nˆ˜[YKœ™XÚ\KˆÝ]]˜]Îˆ\[Ùˆ˜[YK›Ý]]˜]ÈOOH	ÜÝš[™ÉÈÈ˜[YK›Ý]]˜]Èˆ˜[YKœ™XÚ\K›Ý]]œ˜]ËˆÝšXÝš[™[™Îˆ˜[YKœÝšXÝš[™[™ÈOOHYH	‰ˆ˜[YKœ™XÚ\K˜š[™[™×Û[ÙHOOH	ÜÝšXÝ	ËˆY]S[ÙNˆ\[Ùˆ˜[YK›Y]S[ÙHOOH	ÜÝš[™ÉÈÈ˜[YK›Y]S[ÙHˆ	ÜÝšXÝ	ËˆÛÜšÜÜXÙUX‹ˆ][TÙX\˜Ú]Y\žNˆ\[Ùˆ˜[YKš][TÙX\˜Ú]Y\žHOOH	ÜÝš[™ÉÈÈ˜[YKš][TÙX\˜Ú]Y\žHˆ	ÉËˆ™ZTÙX\˜Ú]Y\žNˆ\[Ùˆ˜[YK›™ZTÙX\˜Ú]Y\žHOOH	ÜÝš[™ÉÈÈ˜[YK›™ZTÙX\˜Ú]Y\žHˆ	ÉËˆ™ZTYÙNˆX]›X^
+X]™›ÛÜŠ[X™\Š˜[YK›™ZTYÙJH
+JKˆÙ[XÝY^\™S[ÙÎˆ\ÓØš™XÝ™XÛÜ™
+˜[YKœÙ[XÝY^\™S[ÙÊHÈ˜[YKœÙ[XÝY^\™S[ÙÈ\È™XÛÜ™Ýš[™Ë›ÛÛX[ˆˆßKˆÜ˜YY]Ü•\™Ù]ˆÜ˜YÛÝ\˜ÙQ˜Yˆ\[Ùˆ˜[YK˜Ü˜YÛÝ\˜ÙQ˜YOOH	ÜÝš[™ÉÈÈ˜[YK˜Ü˜YÛÝ\˜ÙQ˜Yˆ	ÉËˆ][S[Ù˜Yˆ\[Ùˆ˜[YKš][S[Ù˜YOOH	ÜÝš[™ÉÈÈ˜[YKš][S[Ù˜Yˆ	ÛZ[™XÜ˜Y	Ëˆ][S˜[YQ˜Yˆ\[Ùˆ˜[YKš][S˜[YQ˜YOOH	ÜÝš[™ÉÈÈ˜[YKš][S˜[YQ˜Yˆ	ÜÝÛ™IËˆ][SY]Q˜Yˆ\[Ùˆ˜[YKš][SY]Q˜YOOH	ÜÝš[™ÉÈÈ˜[YKš][SY]Q˜Yˆ	Ì	Ëˆ˜›ÛÝ˜Yˆ\Ó˜ÛÛ\Ý[™›ÙJ˜[YK›˜›ÛÝ˜Y
+HÈ˜[YK›˜›ÛÝ˜YˆÈÚ[™ˆ	ØÛÛ\Ý[™	Ë[šY\Îˆ×HKˆÛÛ\ÙY˜]Îˆ\ÓØš™XÝ™XÛÜ™
+˜[YK˜ÛÛ\ÙY˜]ÊHÈ˜[YK˜ÛÛ\ÙY˜]È\È™XÛÜ™Ýš[™Ë›ÛÛX[ˆˆßKˆ\ØYY˜YËˆÙ[XÝY˜YYˆ™XÚ\P˜XÚÒ\ÝÜžNˆ›Ü›X[^™T™XÚ\R\ÝÜžJ˜[YKœ™XÚ\P˜XÚÒ\ÝÜžJKˆ™XÚ\Q›ÜØ\™\ÝÜžNˆ›Ü›X[^™T™XÚ\R\ÝÜžJ˜[YKœ™XÚ\Q›ÜØ\™\ÝÜžJKˆ[Ù[ØØ[\ÎˆÂˆ[ˆÛ[\
+[X™\Š[Ù[ØØ[\Ëš[ÏÈJKŽKJKˆ^[Ý]ˆÛ[\
+[X™\Š[Ù[ØØ[\Ë›^[Ý]ÏÈJKŽKJKˆÜ˜YˆÛ[\
+[X™\Š[Ù[ØØ[\Ë˜Ü˜YÏÈJKŽKJKˆ˜™YNˆÛ[\
+[X™\Š[Ù[ØØ[\Ë›˜™YHÏÈKŒJKŽKJBˆBˆNÂŸB‚™[˜Ý[Ûˆ\ÚØØ[˜YÝ]JÝ]NˆØØ[˜YÝ]JNˆÝš[™ÈÂˆ™]\›ˆÝX›R\Ú
+”ÓÓ‹œÝš[™ÚYžJÝ]JJNÂŸB‚™[˜Ý[ÛˆØYØØ[˜Y^[ØY
+[XZ[ˆÝš[™ËÝÜ˜YÙRÙ^HHØØ[˜YÝÜ˜YÙRÙ^J[XZ[
+JNˆØØ[˜Y^[ØY[ÂˆžHÂˆÛÛœÝ˜]ÈHÚ[™ÝË›ØØ[ÝÜ˜YÙK™Ù]][JÝÜ˜YÙRÙ^JNÂˆYˆ
+\˜]ÊH™]\›ˆ[ÂˆÛÛœÝ\œÙYH”ÓÓ‹œ\œÙJ˜]ÊH\È[šÛ›ÝÛŽÂˆYˆ
+Z\ÓØš™XÝ™XÛÜ™
+\œÙY
+H\œÙYœØÚ[XU™\œÚ[ÛˆOOHÐÐSÑQ•ÔÐÒSPWÕ‘T”ÒSÓˆ\[Ùˆ\œÙY˜Ü˜Y\ÚOOH	ÜÝš[™ÉÊHÂˆ™]\›ˆ[ÂˆBˆÛÛœÝÝ]HH›Ü›X[^™SØØ[˜YÝ]J\œÙYœÝ]JNÂˆYˆ
+\Ý]JH™]\›ˆ[ÂˆÛÛœÝÜ˜Y\ÚH\ÚØØ[˜YÝ]JÝ]JNÂˆYˆ
+\œÙY˜Ü˜Y\ÚOOHÜ˜Y\Ú
+HÂˆ™]\›ˆ[ÂˆBˆ™]\›ˆÂˆØÚ[XU™\œÚ[ÛŽˆÐÐSÑQ•ÔÐÒSPWÕ‘T”ÒSÓ‹ˆ\Ù\’\Úˆ\[Ùˆ\œÙY\Ù\’\ÚOOH	ÜÝš[™ÉÈÈ\œÙY\Ù\’\ÚˆØØ[˜Y\Ù\’\Ú
+[XZ[
+KˆÜ˜Y\ÚˆØ]™Y]ˆ[X™\Š\œÙYœØ]™Y]
+HˆÝ]BˆNÂˆHØ]ÚÂˆ™]\›ˆ[ÂˆBŸB‚™[˜Ý[ÛˆZ[][T˜]Õ˜[YJÙ^NˆÝš[™ËY]Nˆ[X™\‹˜˜]ÏÎˆÝš[™ÊNˆÝš[™ÈÂˆÛÛœÝ›Ü›X[^™Y˜H
+˜˜]ÈÏÈ	ÉÊKš[J
+NÂˆÛÛœÝ˜\ÙHH	ÚÙ^_IÛY]HˆÈ‰ÛY]_Xˆ	ÉßO˜ÂˆYˆ
+[›Ü›X[^™Y˜
+HÂˆ™]\›ˆ˜\ÙNÂˆBˆ™]\›ˆ	Ø˜\Ù_KÚ]YÊ	Û›Ü›X[^™Y˜JXÂŸB‚™[˜Ý[Ûˆ][T[™[˜]Ê[žNˆ][T[™[[žJNˆÝš[™ÈÂˆ™]\›ˆ[žKœ˜]ÈÏÈZ[][T˜]Õ˜[YJ[žKšÙ^K[žK›Y]JNÂŸB‚™[˜Ý[Ûˆ˜]Ò\Ó˜YÊ˜]ÎˆÝš[™ÊNˆ›ÛÛX[ˆÂˆ™]\›ˆ×Ú]Y×
+Ê–×××JÏ×Ê—
+WÊ‰Ë\Ý
+˜]Ëš[J
+JNÂŸB‚™[˜Ý[Ûˆ][T˜]ÓÛÚÝ\Y[]J˜]ÎˆÝš[™ÊNˆÝš[™ÈÂˆÛÛœÝš[[YYH˜]Ëš[J
+NÂˆÛÛœÝX]ÚHš[[YY›X]Ú
+×
+ØK^KVŒNWË‹WJÎ–ØK^KVŒNWË‹ËWJÊJÎŽŠÌNJ—JÊJOÏŠÎ—Ú]Y×
+
+×××JŠW
+JOÉÊNÂˆYˆ
+[X]Ú
+H™]\›ˆš[[YYÂˆÛÛœÝÙ^HHX]ÚÌWKÓÝÙ\Ø\ÙJ
+NÂˆÛÛœÝY]UÚÙ[ˆH
+X]ÚÌ—HÏÈ	ÉÊKÓÝÙ\Ø\ÙJ
+NÂˆÛÛœÝY]HHY]UÚÙ[ˆ	‰ˆY]UÚÙ[ˆOOH	Ì	ÈÈ‰ÛY]UÚÙ[ŸXˆ	ÉÎÂˆÛÛœÝ˜\ÙHH	ÚÙ^_IÛY]_O˜ÂˆYˆ
+X]ÚÌ×HOOH[™Yš[™Y
+H™]\›ˆ˜\ÙNÂˆ™]\›ˆ	Ø˜\Ù_KÚ]YÊ	ÛX]ÚÌ×Kš[J
+_JXÂŸB‚™[˜Ý[Ûˆ][T[™[[žR\Ó˜YÊ[žNˆ][T[™[[žJNˆ›ÛÛX[ˆÂˆ™]\›ˆ›ÛÛX[Š[žK›˜˜]ÏËš[J
+JH˜]Ò\Ó˜YÊ][T[™[˜]Ê[žJJNÂŸB‚™[˜Ý[Ûˆ][PØ][ÙÑ[žUÔ[™[[žJ[žNˆ][PØ][ÙÑ[žJNˆ][T[™[[žHÂˆ™]\›ˆÂˆÙ^Nˆ[žKšÙ^KˆYØXÞRYˆ[žK›YØXÞWÚYˆY]Nˆ[žK›Y]Kˆ\Ó˜ˆ[žKš\×Û˜ˆ\Ü^TNˆ[žK™\Ü^WÜKˆ\Ü^Q[Žˆ[žK™\Ü^WÙ[‹ˆ˜]Îˆ[žKœ˜]Ëˆ˜˜]Îˆ[žK›˜Ü˜]ÈÏÈ[ˆ\ÒXÛÛŽˆ[žKš\×ÚXÛÛ‹ˆXÛÛ•\›ˆ[žKšXÛÛ—Ý\›ÏÈ[ˆÛÝ\˜Ù\Îˆ[žKœÛÝ\˜Ù\ÂˆNÂŸB‚™[˜Ý[Ûˆ\R][PØ\ÙP[X\Ù\ÕÔ˜]Ê˜]ÎˆÝš[™Ë[X\Ù\Îˆ™XÛÜ™Ýš[™ËÝš[™ÏŠNˆÝš[™ÈÂˆÛÛœÝš[[YYH˜]Ëš[J
+NÂˆÛÛœÝX]ÚHš[[YY›X]Ú
+×
+ØK^KVŒNWË‹WJÎ–ØK^KVŒNWË‹ËWJÊJÎŽŠÌNJ—JÊJOÏŠ×××JŠIÊNÂˆYˆ
+[X]Ú
+H™]\›ˆš[[YYÂˆÛÛœÝ[X\ÈH[X\Ù\ÖÛX]ÚÌWKÓÝÙ\Ø\ÙJ
+WNÂˆYˆ
+X[X\ÊH™]\›ˆš[[YYÂˆÛÛœÝY]HHX]ÚÌ—HÈ‰ÛX]ÚÌ—_Xˆ	ÉÎÂˆÛÛœÝÝY™š^HX]ÚÌ×HÏÈ	ÉÎÂˆ™]\›ˆ	Ø[X\ßIÛY]_O‰ÜÝY™š^XÂŸB‚™[˜Ý[Ûˆ\Õ›Û][TØÜš\Ñ\Š]ˆÝš[™ÊNˆ›ÛÛX[ˆÂˆÛÛœÝ›Ü›X[^™YH]š[J
+Kœ™\XÙJ×ÙË	ËÉÊKœ™\XÙJ×ÊÉË	ÉÊNÂˆ™]\›ˆ›Ü›X[^™YOOH	ÜØÜš\ÉÈ›Ü›X[^™YOOH	Ë‹ÜØÜš\ÉÈ›Ü›X[^™YœÝ\ÕÚ]
+	ËØ\ÉÊNÂŸB‚™[˜Ý[Ûˆ™XÚ\SÛÚÝ\Ù^\Ñ›Ü”˜]Ê˜]ÎˆÝš[™ÊNˆÝš[™Ö×HÂˆÛÛœÝ\œÙYH\œÙR][T˜]Ê˜]ÊNÂˆYˆ
+\\œÙY
+H™]\›ˆÜ˜]×NÂˆÛÛœÝÙ^\ÈH™]ÈÙ]Ýš[™ÏŠÜ˜]×JNÂˆÙ^\Ë˜Y
+	Ü\œÙYšÙ^_O˜
+NÂˆYˆ
+\œÙY›Y]HOOH[
+HÂˆÙ^\Ë˜Y
+	Ü\œÙYšÙ^_N‰Ü\œÙY›Y]_O˜
+NÂˆBˆ™]\›ˆË‹‹šÙ^\×NÂŸB‚™[˜Ý[ÛˆÛÛXÝ™XÚ\SÝ]]˜]ÜÊÛÝ\˜ÙNˆÝš[™ÊNˆÝš[™Ö×HÂˆÛÛœÝÝ]]˜]ÜÈH™]ÈÙ]Ýš[™ÏŠ
+NÂˆÛÛœÝÝ]]]\›ˆHÊÎ˜YÚ\YYÚ\[\ÜÊWÊ—
+ÊŠÎˆ–×ˆ—JÈ—Ê‹ÊŠOÊ×—JÏŠÎ—Ú]Y×
+×××J×
+JOÊKÙÎÂˆ]X]Úˆ™YÑ^^XÐ\œ˜^H[ÂˆÚ[H
+
+X]ÚHÝ]]]\›‹™^XÊÛÝ\˜ÙJJHOOH[
+HÂˆÝ]]˜]ÜË˜Y
+X]ÚÌWKš[J
+JNÂˆBˆ™]\›ˆË‹‹›Ý]]˜]Ü×NÂŸB‚™[˜Ý[ÛˆÛÛXÝ™XÚ\R[™Ü™YY[˜]ÜÊ›ØÚÎˆÝš[™ÊNˆÝš[™Ö×HÂˆÛÛœÝ[™Ü™YY[˜]ÜÈH™]ÈÙ]Ýš[™ÏŠ
+NÂˆÛÛœÝÝ]]˜]ÜÈH™]ÈÙ]
+ÛÛXÝ™XÚ\SÝ]]˜]ÜÊ›ØÚÊJNÂˆÛÛœÝÚÚ\YÝ]]ÈH™]ÈÙ]Ýš[™ÏŠ
+NÂˆÛÛœÝ][T]\›ˆHÏ×—JÏŠÎ—Ú]Y×
+×××J×
+JOËÙÎÂˆ]X]Úˆ™YÑ^^XÐ\œ˜^H[ÂˆÚ[H
+
+X]ÚH][T]\›‹™^XÊ›ØÚÊJHOOH[
+HÂˆÛÛœÝ˜]ÈHX]ÚÌKš[J
+NÂˆYˆ
+Ý]]˜]ÜËš\Ê˜]ÊH	‰ˆ\ÚÚ\YÝ]]Ëš\Ê˜]ÊJHÂˆÚÚ\YÝ]]Ë˜Y
+˜]ÊNÂˆÛÛ[YNÂˆBˆ[™Ü™YY[˜]ÜË˜Y
+˜]ÊNÂˆBˆ™]\›ˆË‹‹š[™Ü™YY[˜]Ü×NÂŸB‚™[˜Ý[ÛˆÛÛXÝ™XÚ\P›ØÚÓX]Ú\ÊÛÝ\˜ÙNˆÝš[™ÊNˆ™XÚ\P›ØÚÓX]Ú×HÂˆÛÛœÝ›ØÚÜÎˆ™XÚ\P›ØÚÓX]Ú×HH×NÂˆÛÛœÝ›ØÚÔ]\›ˆHÊÎœ™XÚ\\×œ™[[Ý™W
+×××J×
+N×ÊŠOÊÎœ™XÚ\\×˜YÚ\Y™XÚ\\×˜YÚ\[\Üß[Ù×˜]˜\š]XW‘^™[YPÜ˜Y[™×˜YÚ\Y
+W
+×××J×
+NËÙÎÂˆ]X]Úˆ™YÑ^^XÐ\œ˜^H[ÂˆÚ[H
+
+X]ÚH›ØÚÔ]\›‹™^XÊÛÝ\˜ÙJJHOOH[
+HÂˆ›ØÚÜËœ\Ú
+È›ØÚÎˆX]ÚÌKÝ\ˆX]Úš[™^[™ˆX]Úš[™^
+ÈX]ÚÌK›[™ÝJNÂˆBˆ™]\›ˆ›ØÚÜÎÂŸB‚™[˜Ý[ÛˆÛÛXÝ™XÚ\P›ØÚÜÊÛÝ\˜ÙNˆÝš[™ÊNˆÝš[™Ö×HÂˆ™]\›ˆÛÛXÝ™XÚ\P›ØÚÓX]Ú\ÊÛÝ\˜ÙJK›X\
+
+X]Ú
+HOˆX]Ú˜›ØÚÊNÂŸB‚™[˜Ý[Ûˆ[\ÙY\ÊÝ\Y]ˆ[X™\ŠNˆ[X™\ˆÂˆ™]\›ˆX]œ›Ý[™
+
+\™›Ü›X[˜ÙK››ÝÊ
+HHÝ\Y]
+H
+ˆL
+HÈLÂŸB‚™[˜Ý[ÛˆY\™ÙT™XÚ\SX]Ú\Ê‹‹™Ü›Ý\Îˆ™XÚ\UšY]Ö×V×JNˆ™XÚ\UšY]Ö×HÂˆÛÛœÝY\™ÙYˆ™XÚ\UšY]Ö×HH×NÂˆÛÛœÝÙY[ˆH™]ÈÙ]Ýš[™ÏŠ
+NÂˆÜ›Ý\Ë™›]
+
+K™›Ü‘XXÚ
+
+™XÚ\JHOˆÂˆÛÛœÝX]š^Ù^HH™XÚ\K›X]š^›X\
+
+›ÝÊHOˆ›ÝË›X\
+
+Ù[
+HOˆÙ[œ˜]ÈÏÈ	ÉÊKš›Ú[Š	Ë	ÊJKš›Ú[Š	ÎÉÊNÂˆÛÛœÝÙ^HH	Ü™XÚ\K›Ý]]œ˜]ßN‰ÛX]š^Ù^_XÂˆYˆ
+ÙY[‹š\ÊÙ^JJH™]\›ŽÂˆÙY[‹˜Y
+Ù^JNÂˆY\™ÙYœ\Ú
+™XÚ\JNÂˆJNÂˆ™]\›ˆY\™ÙYÂŸB‚™[˜Ý[ÛˆÝ\ÝÛR][UÑ[žJ][NˆÝ\ÝÛR][JNˆ][T[™[[žHÂˆÛÛœÝ\œÙYH\œÙR][T˜]Ê][Kš][WÜ˜]ÊNÂˆ™]\›ˆÂˆÙ^Nˆ\œÙYËšÙ^HÏÈ][Kš][WÜ˜]Ëœ™\XÙJÖÏ—KÙË	ÉÊKÓÝÙ\Ø\ÙJ
+KˆYØXÞRYˆ[ˆY]Nˆ\œÙYË›Y]HÏÈˆ\Ó˜ˆ›ÛÛX[Š][K›˜Ü˜]ÊKˆ\Ü^TNˆ][K™\Ü^WÛ˜[YKˆ\Ü^Q[Žˆ][K™\Ü^WÛ˜[YKˆ˜]Îˆ][Kš][WÜ˜]ËˆÝ\ÝÛR][RYˆ][KšYˆÝ\ÝÛTØÛÜNˆ][KœØÛÜKˆÝ\ÝÛSÝÛ™\‘[XZ[ˆ][K›ÝÛ™\—Ù[XZ[ÏÈ[ˆÝ\ÝÛTÝÜ˜YÙNˆ][KœÝÜ˜YÙHÏÈ	Ø˜XÚÙ[™	ËˆÝ\ÝÛPÛÛ[Y[ˆ][K˜ÛÛ[Y[ÏÈ	ÉÂˆNÂŸB‚™[˜Ý[Ûˆ›Ü›X[^™P]\Ò[XYÙU\›
+[XYÙU\›ˆÝš[™ÊNˆÝš[™ÈÂˆ™]\›ˆ™\ÛÛ™P]\ÔYÙU\›
+[XYÙU\›
+NÂŸB‚™[˜Ý[Ûˆ\ØÜšX™Q[[Y[
+[[Y[ˆ[[Y[[
+NˆÝš[™ÈÂˆYˆ
+Y[[Y[
+H™]\›ˆ	Û›Û™IÎÂˆÛÛœÝÛ\ÜÓ˜[YHH[[Y[[œÝ[˜Ù[ÙˆS[[Y[	‰ˆ\[Ùˆ[[Y[˜Û\ÜÓ˜[YHOOH	ÜÝš[™ÉÂˆÈ[[Y[˜Û\ÜÓ˜[YKœÜ]
+×ÊËÊK™š[\Š›ÛÛX[ŠKœÛXÙJ
+K›X\
+
+][JHOˆ‰Ú][_X
+Kš›Ú[Š	ÉÊBˆˆ	ÉÎÂˆÛÛœÝ\šXSX™[H[[Y[™Ù]]šX]J	Ø\šXK[X™[	ÊOËš[J
+NÂˆÛÛœÝ]HH[[Y[™Ù]]šX]J	Ý]IÊOËš[J
+NÂˆÛÛœÝX™[H\šXSX™[]NÂˆ™]\›ˆ	Ù[[Y[YÓ˜[YKÓÝÙ\Ø\ÙJ
+_IØÛ\ÜÓ˜[Y_IÛX™[ÈÉÛX™[œÛXÙJ
+_WXˆ	ÉßXÂŸB‚™[˜Ý[Ûˆ™XÚ\RÝÙ^PXÝ[ÛŠ]™[ˆÙ^X›Ø\™]™[
+Nˆ	Ü™XÚ\IÈ	Ý\Ù\ÉÈ[ÂˆÛÛœÝÙ^HH]™[šÙ^KÓÝÙ\Ø\ÙJ
+NÂˆYˆ
+]™[˜ÛÙHOOH	ÒÙ^T‰ÈÙ^HOOH	Ü‰ÈÙ^HOOH	ô.‰ÊHÂˆ™]\›ˆ	Ü™XÚ\IÎÂˆBˆYˆ
+]™[˜ÛÙHOOH	ÒÙ^UIÈÙ^HOOH	ÝIÈÙ^HOOH	ô,ÉÊHÂˆ™]\›ˆ	Ý\Ù\ÉÎÂˆBˆ™]\›ˆ[ÂŸB‚™[˜Ý[Ûˆ›Ü›X]ÝÙ^QXYÕ˜[YJ˜[YNˆÝš[™È[X™\ˆ›ÛÛX[ˆ[[™Yš[™Y
+NˆÝš[™ÈÂˆYˆ
+˜[YHOOH[
+H™]\›ˆ	Û[	ÎÂˆYˆ
+˜[YHOOH[™Yš[™Y
+H™]\›ˆ	Ý[™Yš[™Y	ÎÂˆ™]\›ˆÝš[™Ê˜[YJNÂŸB‚™[˜Ý[Ûˆ™[ØY[XYÙJ[XYÙU\›ˆÝš[™ÊNˆ›ÛZ\ÙO›ÚYˆÂˆ™]\›ˆ™]È›ÛZ\ÙJ
+™\ÛÛ™K™Z™XÝ
+HOˆÂˆÛÛœÝ[XYÙHH™]È[XYÙJ
+NÂˆ[XYÙK›Û›ØYH
+
+HOˆ™\ÛÛ™J
+NÂˆ[XYÙK›Û™\œ›ÜˆH
+
+HOˆ™Z™XÝ
+™]È\œ›ÜŠ˜Z[YÈØY	Ú[XYÙU\›X
+JNÂˆ[XYÙKœÜ˜ÈH[XYÙU\›ÂˆJNÂŸB‚™[˜Ý[ÛˆÜ]Ü]™[
+ÛÝ\˜ÙNˆÝš[™Ë[[Z]\ŽˆÝš[™ÊNˆÝš[™Ö×HÂˆÛÛœÝ\ÎˆÝš[™Ö×HH×NÂˆ]\Ý\›HHÂˆ]\Ü]X\™HHÂˆ][”Ýš[™ÈH˜[ÙNÂˆ]\ØØ\HH˜[ÙNÂˆ]Ý\HÂˆ›Üˆ
+][™^HÈ[™^ÛÝ\˜ÙK›[™ÝÈ[™^
+ÏHJHÂˆÛÛœÝÚ\ˆHÛÝ\˜ÙVÚ[™^NÂˆYˆ
+\ØØ\JHÂˆ\ØØ\HH˜[ÙNÂˆÛÛ[YNÂˆBˆYˆ
+Ú\ˆOOH	×	ÊHÂˆ\ØØ\HHYNÂˆÛÛ[YNÂˆBˆYˆ
+Ú\ˆOOH	È‰ÊHÂˆ[”Ýš[™ÈHZ[”Ýš[™ÎÂˆÛÛ[YNÂˆBˆYˆ
+[”Ýš[™ÊHÂˆÛÛ[YNÂˆBˆYˆ
+Ú\ˆOOH	ÞÉÊH\Ý\›H
+ÏHNÂˆ[ÙHYˆ
+Ú\ˆOOH	ßIÊH\Ý\›HOHNÂˆ[ÙHYˆ
+Ú\ˆOOH	ÖÉÊH\Ü]X\™H
+ÏHNÂˆ[ÙHYˆ
+Ú\ˆOOH	×IÊH\Ü]X\™HOHNÂˆYˆ
+Ú\ˆOOH[[Z]\ˆ	‰ˆ\Ý\›HOOH	‰ˆ\Ü]X\™HOOH
+HÂˆ\Ëœ\Ú
+ÛÝ\˜ÙKœÛXÙJÝ\[™^
+JNÂˆÝ\H[™^
+ÈNÂˆBˆBˆ\Ëœ\Ú
+ÛÝ\˜ÙKœÛXÙJÝ\
+JNÂˆ™]\›ˆ\Ë›X\
+
+\
+HOˆ\š[J
+JK™š[\Š
+\
+HOˆ\›[™Ýˆ
+NÂŸB‚™[˜Ý[ÛˆÜ]Ü]™[Ù^U˜[YJÛÝ\˜ÙNˆÝš[™ÊNˆÈÙ^NˆÝš[™ÎÈ˜[YNˆÝš[™ÈH[Âˆ]\Ý\›HHÂˆ]\Ü]X\™HHÂˆ][”Ýš[™ÈH˜[ÙNÂˆ]\ØØ\HH˜[ÙNÂˆ›Üˆ
+][™^HÈ[™^ÛÝ\˜ÙK›[™ÝÈ[™^
+ÏHJHÂˆÛÛœÝÚ\ˆHÛÝ\˜ÙVÚ[™^NÂˆYˆ
+\ØØ\JHÂˆ\ØØ\HH˜[ÙNÂˆÛÛ[YNÂˆBˆYˆ
+Ú\ˆOOH	×	ÊHÂˆ\ØØ\HHYNÂˆÛÛ[YNÂˆBˆYˆ
+Ú\ˆOOH	È‰ÊHÂˆ[”Ýš[™ÈHZ[”Ýš[™ÎÂˆÛÛ[YNÂˆBˆYˆ
+[”Ýš[™ÊHÛÛ[YNÂˆYˆ
+Ú\ˆOOH	ÞÉÊH\Ý\›H
+ÏHNÂˆ[ÙHYˆ
+Ú\ˆOOH	ßIÊH\Ý\›HOHNÂˆ[ÙHYˆ
+Ú\ˆOOH	ÖÉÊH\Ü]X\™H
+ÏHNÂˆ[ÙHYˆ
+Ú\ˆOOH	×IÊH\Ü]X\™HOHNÂˆYˆ
+Ú\ˆOOH	Î‰È	‰ˆ\Ý\›HOOH	‰ˆ\Ü]X\™HOOH
+HÂˆ™]\›ˆÈÙ^NˆÛÝ\˜ÙKœÛXÙJ[™^
+Kš[J
+K˜[YNˆÛÝ\˜ÙKœÛXÙJ[™^
+ÈJKš[J
+HNÂˆBˆBˆ™]\›ˆ[ÂŸB‚™[˜Ý[Ûˆ\œÙS˜ØØ[\Š˜[YNˆÝš[™ÊNˆ˜ØØ[\“›ÙHÂˆÛÛœÝš[[YYH˜[YKš[J
+NÂˆÛÛœÝ\YX]ÚHš[[YY›X]Ú
+×ŠŠÊJÎ—ÊØ\×ÊÊØK^—×JÊJIÚJNÂˆYˆ
+\YX]Ú
+HÂˆÛÛœÝØØ[\•\HH\YX]ÚÌ—KÓÝÙ\Ø\ÙJ
+H\È˜ØØ[\•\NÂˆYˆ
+˜ØØ[\•\\Ëš[˜ÛY\ÊØØ[\•\JJHÂˆ™]\›ˆÈÚ[™ˆ	ÜØØ[\‰Ë˜[YNˆ\YX]ÚÌWKš[J
+KØØ[\•\HNÂˆBˆBˆYˆ
+š[[YYœÝ\ÕÚ]
+	È‰ÊH	‰ˆš[[YY™[™ÕÚ]
+	È‰ÊJHÂˆ™]\›ˆÈÚ[™ˆ	ÜØØ[\‰Ë˜[YNˆš[[YYœÛXÙJKLJKØØ[\•\Nˆ	ÜÝš[™ÉÈNÂˆBˆ™]\›ˆÈÚ[™ˆ	ÜØØ[\‰Ë˜[YNˆš[[YYØØ[\•\Nˆ	Ú[	ÈNÂŸB‚™[˜Ý[Ûˆ\œÙS˜›ÙJ˜]ÎˆÝš[™ÊNˆ˜›ÙHÂˆÛÛœÝš[[YYH˜]Ëš[J
+NÂˆYˆ
+š[[YYœÝ\ÕÚ]
+	ÞÉÊH	‰ˆš[[YY™[™ÕÚ]
+	ßIÊJHÂˆÛÛœÝ›ÙHHš[[YYœÛXÙJKLJKš[J
+NÂˆYˆ
+X›ÙJH™]\›ˆÈÚ[™ˆ	ØÛÛ\Ý[™	Ë[šY\Îˆ×HNÂˆÛÛœÝ[šY\ÈHÜ]Ü]™[
+›ÙK	Ë	ÊK›X\
+
+Ú[šÊHOˆÜ]Ü]™[Ù^U˜[YJÚ[šÊJK™š[\Š
+[žJNˆ[žH\ÈÈÙ^NˆÝš[™ÎÈ˜[YNˆÝš[™ÈHOˆ›ÛÛX[Š[žJJBˆ›X\
+
+[žJHOˆ
+ÈÙ^Nˆ[žKšÙ^Kœ™\XÙJ×ˆŠŠŠH‰Ë	ÉIÊKš[J
+K˜[YNˆ\œÙS˜›ÙJ[žK˜[YJHJJNÂˆ™]\›ˆÈÚ[™ˆ	ØÛÛ\Ý[™	Ë[šY\ÈNÂˆBˆYˆ
+š[[YYœÝ\ÕÚ]
+	ÖÉÊH	‰ˆš[[YY™[™ÕÚ]
+	×IÊJHÂˆÛÛœÝ›ÙHHš[[YYœÛXÙJKLJKš[J
+NÂˆYˆ
+X›ÙJH™]\›ˆÈÚ[™ˆ	Û\Ý	Ë][\Îˆ×HNÂˆ™]\›ˆÈÚ[™ˆ	Û\Ý	Ë][\ÎˆÜ]Ü]™[
+›ÙK	Ë	ÊK›X\
+
+Ú[šÊHOˆ\œÙS˜›ÙJÚ[šÊJHNÂˆBˆ™]\›ˆ\œÙS˜ØØ[\Šš[[YY
+NÂŸB‚™[˜Ý[Ûˆ™[™\“˜›ÙJ›ÙNˆ˜›ÙJNˆÝš[™ÈÂˆYˆ
+›ÙKšÚ[™OOH	ØÛÛ\Ý[™	ÊHÂˆ™]\›ˆÉÛ›ÙK™[šY\Ë›X\
+
+[žJHOˆ	Ù[žKšÙ^_Nˆ	Ü™[™\“˜›ÙJ[žK˜[YJ_X
+Kš›Ú[Š	Ë	Ê__XÂˆBˆYˆ
+›ÙKšÚ[™OOH	Û\Ý	ÊHÂˆ™]\›ˆÉÛ›ÙKš][\Ë›X\
+
+][JHOˆ™[™\“˜›ÙJ][JJKš›Ú[Š	Ë	Ê_WXÂˆBˆÛÛœÝØØ[\•˜[YHH›ÙKœØØ[\•\HOOH	ÜÝš[™ÉÈÈ‰Û›ÙK˜[Y_H˜ˆ›ÙK˜[YKš[J
+NÂˆ™]\›ˆ›ÙKœØØ[\•\HOOH	Ú[	ÈÈØØ[\•˜[YHˆ	ÜØØ[\•˜[Y_H\È	Û›ÙKœØØ[\•\_XÂŸB‚™[˜Ý[Ûˆ\œÙT˜]Ñ›Ü‘Y]ÜŠ˜]ÎˆÝš[™ÊNˆÈ[ÙYˆÝš[™ÎÈ][NˆÝš[™ÎÈY]Nˆ[X™\ŽÈ˜›ÛÝˆ˜ÛÛ\Ý[™›ÙHHÂˆÛÛœÝš[[YYH˜]Ëš[J
+NÂˆÛÛœÝX]ÚHš[[YY›X]Ú
+×
+ØK^KVŒNWË‹WJÊNŠØK^KVŒNWË‹ËWJÊJÎŽŠÌNJ—JÊJOÏŠÎ—Ú]Y×
+
+×××JŠW
+JOÉÊNÂˆYˆ
+[X]Ú
+HÂˆ™]\›ˆÈ[ÙYˆ	ÛZ[™XÜ˜Y	Ë][Nˆ	ÜÝÛ™IËY]Nˆ˜›ÛÝˆÈÚ[™ˆ	ØÛÛ\Ý[™	Ë[šY\Îˆ×HHNÂˆBˆÛÛœÝ[ÙYHX]ÚÌWKÓÝÙ\Ø\ÙJ
+NÂˆÛÛœÝ][HHX]ÚÌ—KÓÝÙ\Ø\ÙJ
+NÂˆÛÛœÝY]HHX]ÚÌ×HÈ[X™\‹œ\œÙR[
+X]ÚÌ×KL
+HˆÂˆÛÛœÝ˜˜]ÈH
+X]ÚÍHÏÈ	ÉÊKš[J
+NÂˆYˆ
+[˜˜]È˜˜]ÈOOH	ÞßIÈ˜˜]ÈOOH	ÞÈIÊHÂˆ™]\›ˆÈ[ÙY][KY]K˜›ÛÝˆÈÚ[™ˆ	ØÛÛ\Ý[™	Ë[šY\Îˆ×HHNÂˆBˆÛÛœÝ\œÙY›ÙHH\œÙS˜›ÙJ˜˜]ÊNÂˆYˆ
+\œÙY›ÙKšÚ[™OOH	ØÛÛ\Ý[™	ÊHÂˆ™]\›ˆÈ[ÙY][KY]K˜›ÛÝˆÈÚ[™ˆ	ØÛÛ\Ý[™	Ë[šY\ÎˆÞÈÙ^Nˆ	Ý˜[YIË˜[YNˆ\œÙY›ÙHWHHNÂˆBˆ™]\›ˆÈ[ÙY][KY]K˜›ÛÝˆ\œÙY›ÙHNÂŸB‚™[˜Ý[ÛˆZ[˜˜]Ñœ›ÛT›ÛÝ
+›ÛÝˆ˜ÛÛ\Ý[™›ÙJNˆÝš[™ÈÂˆÛÛœÝÛÛ\XÝYˆ˜ÛÛ\Ý[™›ÙHHÂˆÚ[™ˆ	ØÛÛ\Ý[™	Ëˆ[šY\Îˆ›ÛÝ™[šY\Âˆ›X\
+
+[žJHOˆ
+ÈÙ^Nˆ[žKšÙ^Kš[J
+K˜[YNˆ[žK˜[YHJJBˆ™š[\Š
+[žJHOˆ[žKšÙ^K›[™Ýˆ
+BˆNÂˆYˆ
+XÛÛ\XÝY™[šY\Ë›[™Ý
+H™]\›ˆ	ÉÎÂˆ™]\›ˆ™[™\“˜›ÙJÛÛ\XÝY
+NÂŸB‚™[˜Ý[ÛˆÛ[\
+˜[YNˆ[X™\‹Z[Žˆ[X™\‹X^ˆ[X™\ŠNˆ[X™\ˆÂˆ™]\›ˆX]›X^
+Z[‹X]›Z[Š˜[YKX^
+JNÂŸB‚™[˜Ý[Ûˆ›Ü›X[^™T[™[^[Ý]
+˜]ÏÎˆ[™[^[Ý]][V×H[
+Nˆ[™[^[Ý]][V×HÂˆÛÛœÝ^\Ý[™ÐžRYH™]ÈX\
+
+˜]ÈÏÈ×JK›X\
+
+][JHOˆÚ][KšY][WJJNÂˆ™]\›ˆY˜][[™[^[Ý]›X\
+
+[™[
+HOˆÂˆÛÛœÝ^\Ý[™ÈH^\Ý[™ÐžRY™Ù]
+[™[šY
+NÂˆ™]\›ˆÂˆ‹‹œ[™[ˆš\ÚX›Nˆ^\Ý[™ÏËš\ÚX›HÏÈ[™[š\ÚX›BˆNÂˆJNÂŸB‚™[˜Ý[ÛˆÙ]š\ÚX›T[™[Ê^[Ý]ˆ[™[^[Ý]][V×K[™[YÎˆ[™[Y×JNˆ[™[^[Ý]][V×HÂˆÛÛœÝ›Ü›X[^™YH›Ü›X[^™T[™[^[Ý]
+^[Ý]
+NÂˆ™]\›ˆ[™[YÂˆ›X\
+
+[™[Y
+HOˆ›Ü›X[^™Y™š[™
+
+[™[
+HOˆ[™[šYOOH[™[Y
+JBˆ™š[\Š
+[™[
+Nˆ[™[\È[™[^[Ý]][HOˆ›ÛÛX[Š[™[Ëš\ÚX›JJNÂŸB‚™[˜Ý[Ûˆ›Ü›X[^™UÛÜšÜÜXÙS^[Ý]
+˜]ÏÎˆÛÜšÜÜXÙS^[Ý][
+NˆÛÜšÜÜXÙS^[Ý]Âˆ™]\›ˆÂˆÛÛ[[œÎˆÛ[\
+[X™\Š˜]ÏË˜ÛÛ[[œÈÏÈÊKKÊH\ÈHˆËˆÛÛ\XÝÚXY\Žˆ›ÛÛX[Š˜]ÏË˜ÛÛ\XÝÚXY\ˆÏÈYJKˆ^™[YWÙÜšYÙØ\ˆÛ[\
+[X™\Š˜]ÏË™^™[YWÙÜšYÙØ\ÏÈY˜][ÛÜšÜÜXÙS^[Ý]™^™[YWÙÜšYÙØ\ÏÈ
+K
+BˆNÂŸB‚™[˜Ý[Ûˆ›Ü›X[^™UZT™Y™\™[˜Ù\ÊÙ][™ÜÏÎˆ›Ú™XÝÙ][™ÜÈ[
+NˆZT™Y™\™[˜Ù\ÈÂˆÛÛœÝÛÝ\˜ÙHHÙ][™ÜÏËZWÜ™Y™\™[˜Ù\ÎÂˆÛÛœÝ›Ü›X[^™YØØ[HHÛ[\
+[X™\ŠÛÝ\˜ÙOËZWÜØØ[HÏÈKŒMJKKKJNÂˆ™]\›ˆÂˆ\Ü^WÛ[ÙNˆ
+ÛÝ\˜ÙOË™\Ü^WÛ[ÙHÏÈ	Ý^	ÊH\È\Ü^S[ÙKˆ[š[X][Ûœ×Ù[˜X›YˆÛÝ\˜ÙOË˜[š[X][Ûœ×Ù[˜X›YOOH˜[ÙKˆ[œÚ]WÛ[ÙNˆ
+ÛÝ\˜ÙOË™[œÚ]WÛ[ÙHÏÈ	Û›Ü›X[	ÊH\È[œÚ]S[ÙKˆY]Ü—Û[ÙNˆ
+ÛÝ\˜ÙOË™Y]Ü—Û[ÙHÏÈ	ÙY]	ÊH\ÈY]Ü“[ÙKˆ[YWÛ[ÙNˆ
+ÛÝ\˜ÙOË[YWÛ[ÙHÏÈ	Ù\šÉÊH\È[YS[ÙKˆZWÜØØ[Nˆ
+ÌKKŒMKKŒËKWKš[˜ÛY\Ê›Ü›X[^™YØØ[JHÈ›Ü›X[^™YØØ[HˆKŒMJH\ÈZTØØ[Kˆ™ZWÜYÙWÜÚ^™NˆÛ[\
+X]™›ÛÜŠ[X™\ŠÛÝ\˜ÙOË›™ZWÜYÙWÜÚ^™HÏÈÌŠHÌŠKM‹LLŠKˆ[™ÝXYÙNˆ
+ÛÝ\˜ÙOË›[™ÝXYÙHÏÈ	ÜIÊH\ÈZS[™ÝXYÙKˆXÝ]™WÝšY]×ÝXŽˆ
+ÛÝ\˜ÙOË˜XÝ]™WÝšY]×ÝXˆÏÈ	ÙY]Ü‰ÊH\È\X‹ˆ™\Ù]Û^[Ý]Ý™\œÚ[ÛŽˆÛÝ\˜ÙOËœ™\Ù]Û^[Ý]Ý™\œÚ[ÛˆÏÈˆ[™[Û^[Ý]ˆ›Ü›X[^™T[™[^[Ý]
+ÛÝ\˜ÙOËœ[™[Û^[Ý]
+KˆÛÜšÜÜXÙWÛ^[Ý]ˆ›Ü›X[^™UÛÜšÜÜXÙS^[Ý]
+ÛÝ\˜ÙOËÛÜšÜÜXÙWÛ^[Ý]
+KˆXÛÛ—ÜÝ\™˜XÙ\Îˆ›Ü›X[^™RXÛÛ”Ý\™˜XÙTÙ][™ÜÊÛÝ\˜ÙOËšXÛÛ—ÜÝ\™˜XÙ\ÊKˆ[Øš[WÚXÛÛ—ÜÝ\™˜XÙ\Îˆ›Ü›X[^™RXÛÛ”Ý\™˜XÙTÙ][™ÜÊÛÝ\˜ÙOË›[Øš[WÚXÛÛ—ÜÝ\™˜XÙ\ËY˜][[Øš[RXÛÛ”Ý\™˜XÙTÙ][™ÜÊBˆNÂŸB‚™[˜Ý[Ûˆ›Ü›X[^™S™ZQ˜]›Üš]\Ô›Ùš[J›Ùš[OÎˆ\X[™ZQ˜]›Üš]\Ô›Ùš[Oˆ[
+Nˆ™ZQ˜]›Üš]\Ô›Ùš[HÂˆÛÛœÝXœÈH\œ˜^Kš\Ð\œ˜^J›Ùš[OËXœÊHÈ›Ùš[KXœÈˆ×NÂˆÛÛœÝ›Ü›X[^™YXœÈHXœÂˆ›X\
+
+X‹[™^
+HOˆ
+ÂˆYˆÝš[™ÊXËšYX‹IÚ[™^
+È_X
+Kš[J
+HX‹IÚ[™^
+È_Xˆ˜[YNˆÝš[™ÊXË›˜[YH4$´.´.ô,4-4.´,	Ú[™^
+È_X
+Kš[J
+KœÛXÙJ
+H4$´.´.ô,4-4.´,	Ú[™^
+È_XˆXÛÛ”˜]Îˆ\[ÙˆXËšXÛÛ”˜]ÈOOH	ÜÝš[™ÉÈÈX‹šXÛÛ”˜]Ëš[J
+KœÛXÙJMŠH[ˆ[ˆ][\Îˆ\œ˜^Kš\Ð\œ˜^JXËš][\ÊBˆÈX‹š][\Âˆ›X\
+
+][JHOˆ
+Âˆ˜]ÎˆÝš[™Ê][OËœ˜]È	ÉÊKš[J
+KˆYY]ˆ[X™\Š][OË˜YY]
+HˆJJBˆ™š[\Š
+][K][R[™^[][\ÊHOˆ][Kœ˜]È	‰ˆ[][\Ë™š[™[™^
+
+Ø[™Y]JHOˆØ[™Y]Kœ˜]ÈOOH][Kœ˜]ÊHOOH][R[™^
+BˆœÛXÙJLLŠBˆˆ×BˆJJBˆ™š[\Š
+X‹[™^[XœÊHOˆX‹šY	‰ˆ[XœË™š[™[™^
+
+Ø[™Y]JHOˆØ[™Y]KšYOOHX‹šY
+HOOH[™^
+BˆœÛXÙJÌŠNÂˆÛÛœÝØY™UXœÈH›Ü›X[^™YXœË›[™ÝÈ›Ü›X[^™YXœÈˆY˜][™ZQ˜]›Üš]\Ô›Ùš[KXœÎÂˆÛÛœÝXÝ]™UX’YHØY™UXœËœÛÛYJ
+XŠHOˆX‹šYOOH›Ùš[OË˜XÝ]™UX’Y
+HÈÝš[™Ê›Ùš[OË˜XÝ]™UX’Y
+HˆØY™UXœÖÌKšYÂˆ™]\›ˆÂˆXÝ]™UX’Yˆ˜]›Üš]RÝÙ^NˆÝš[™Ê›Ùš[OË™˜]›Üš]RÝÙ^HY˜][™ZQ˜]›Üš]\Ô›Ùš[K™˜]›Üš]RÝÙ^JKš[J
+KœÛXÙJÌŠHY˜][™ZQ˜]›Üš]\Ô›Ùš[K™˜]›Üš]RÝÙ^KˆY[”]\›œÎˆ›Ü›X[^™S™ZRY[”]\›œÊ›Ùš[OËšY[”]\›œÈÏÈ×JKˆXœÎˆØY™UXœÂˆNÂŸB‚™[˜Ý[Ûˆ›Ü›X[^™S™ZRY[”]\›œÊ˜[YNˆÝš[™Ö×HÝš[™ÊNˆÝš[™Ö×HÂˆÛÛœÝ˜]Õ˜[Y\ÈH\œ˜^Kš\Ð\œ˜^J˜[YJHÈ˜[YHˆ˜[YKœ™\XÙJËÙË	×‰ÊKœÜ]
+××‹ÊNÂˆÛÛœÝÙY[ˆH™]ÈÙ]Ýš[™ÏŠ
+NÂˆÛÛœÝ]\›œÎˆÝš[™Ö×HH×NÂˆ˜]Õ˜[Y\Ë™›Ü‘XXÚ
+
+˜]ÊHOˆÂˆÛÛœÝ]\›ˆHÝš[™Ê˜]È	ÉÊKš[J
+KœÛXÙJMŠNÂˆYˆ
+\]\›ˆÙY[‹š\Ê]\›ŠJH™]\›ŽÂˆÙY[‹˜Y
+]\›ŠNÂˆ]\›œËœ\Ú
+]\›ŠNÂˆJNÂˆ™]\›ˆ]\›œËœÛXÙJŒ
+NÂŸB‚™[˜Ý[Ûˆ˜]Ð˜\ÙUÚ]Ý]˜
+˜]ÎˆÝš[™ÊNˆÝš[™ÈÂˆ™]\›ˆ˜]Ëœ™\XÙJ×Ú]Y×
+×××J—
+WÊ‰Ë	ÉÊKš[J
+NÂŸB‚™[˜Ý[Ûˆ\ØØ\T™YÑ^
+˜[YNˆÝš[™ÊNˆÝš[™ÈÂˆ™]\›ˆ˜[YKœ™\XÙJÖËŠŠÏ×‰ßJ
+_×WKÙË	×		‰ÊNÂŸB‚™[˜Ý[ÛˆÚ[Ø\™]\›“X]Ú\Ê]\›ŽˆÝš[™Ë˜[YNˆÝš[™ÊNˆ›ÛÛX[ˆÂˆÛÛœÝ›Ü›X[^™Y]\›ˆH]\›‹š[J
+KÓÝÙ\Ø\ÙJ
+NÂˆYˆ
+[›Ü›X[^™Y]\›ŠH™]\›ˆ˜[ÙNÂˆÛÛœÝ›Ü›X[^™Y˜[YHH˜[YKš[J
+KÓÝÙ\Ø\ÙJ
+NÂˆÛÛœÝ^™\ÜÚ[ÛˆH‰Û›Ü›X[^™Y]\›‹œÜ]
+	Ê‰ÊK›X\
+\ØØ\T™YÑ^
+Kš›Ú[Š	Ö×××J‰Ê_IÂˆ™]\›ˆ™]È™YÑ^
+^™\ÜÚ[ÛŠK\Ý
+›Ü›X[^™Y˜[YJNÂŸB‚™[˜Ý[Ûˆ[žSX]Ú\ÒY[”]\›Š[žNˆ][T[™[[žK]\›ŽˆÝš[™ÊNˆ›ÛÛX[ˆÂˆÛÛœÝ˜]ÈH][T[™[˜]Ê[žJNÂˆÛÛœÝ˜]Ð˜\ÙHH˜]Ð˜\ÙUÚ]Ý]˜
+˜]ÊNÂˆ™]\›ˆÚ[Ø\™]\›“X]Ú\Ê]\›‹˜]ÊBˆÚ[Ø\™]\›“X]Ú\Ê]\›‹˜]Ð˜\ÙJBˆÚ[Ø\™]\›“X]Ú\Ê]\›‹	Ù[žKšÙ^_IÙ[žK›Y]HˆÈ‰Ù[žK›Y]_Xˆ	ÉßO˜
+BˆÚ[Ø\™]\›“X]Ú\Ê]\›‹[žKšÙ^JBˆÚ[Ø\™]\›“X]Ú\Ê]\›‹[žK™\Ü^TJBˆÚ[Ø\™]\›“X]Ú\Ê]\›‹[žK™\Ü^Q[ŠNÂŸB‚\H˜]›Üš]RÝÙ^TÜXÈHÂˆÛÙNˆÝš[™ÎÂˆÙ^NˆÝš[™ÎÂˆÝ›Ù^Nˆ›ÛÛX[ŽÂˆ[Ù^Nˆ›ÛÛX[ŽÂˆÚYÙ^Nˆ›ÛÛX[ŽÂˆY]RÙ^Nˆ›ÛÛX[ŽÂŸNÂ‚™[˜Ý[Ûˆ\œÙQ˜]›Üš]RÝÙ^J˜[YNˆÝš[™ÊNˆ˜]›Üš]RÝÙ^TÜXÈÂˆÛÛœÝÚÙ[œÈHÝš[™Ê˜[YHY˜][™ZQ˜]›Üš]\Ô›Ùš[K™˜]›Üš]RÝÙ^JBˆœÜ]
+	ÊÉÊBˆ›X\
+
+ÚÙ[ŠHOˆÚÙ[‹š[J
+JBˆ™š[\Š›ÛÛX[ŠNÂˆÛÛœÝÙ^UÚÙ[ˆHÚÙ[œÖÝÚÙ[œË›[™ÝHWHY˜][™ZQ˜]›Üš]\Ô›Ùš[K™˜]›Üš]RÝÙ^NÂˆÛÛœÝ[ÙYšY\œÈH™]ÈÙ]
+ÚÙ[œËœÛXÙJLJK›X\
+
+ÚÙ[ŠHOˆÚÙ[‹ÓÝÙ\Ø\ÙJ
+JJNÂˆÛÛœÝ\\’Ù^HHÙ^UÚÙ[‹›[™ÝOOHHÈÙ^UÚÙ[‹Õ\\Ø\ÙJ
+HˆÙ^UÚÙ[ŽÂˆÛÛœÝÛÙHH×’Ù^VÐKV—IË\Ý
+\\’Ù^JBˆÈ\\’Ù^Bˆˆ×–ÐKV—IË\Ý
+\\’Ù^JBˆÈÙ^IÝ\\’Ù^_Xˆˆ×‘YÚ]ÌNWIË\Ý
+\\’Ù^JBˆÈ\\’Ù^Bˆˆ×–ÌNWIË\Ý
+\\’Ù^JBˆÈYÚ]	Ý\\’Ù^_Xˆˆ\\’Ù^NÂˆ™]\›ˆÂˆÛÙKˆÙ^NˆÙ^UÚÙ[‹ÓÝÙ\Ø\ÙJ
+KˆÝ›Ù^Nˆ[ÙYšY\œËš\Ê	ØÝ›	ÊH[ÙYšY\œËš\Ê	ØÛÛ›Û	ÊKˆ[Ù^Nˆ[ÙYšY\œËš\Ê	Ø[	ÊKˆÚYÙ^Nˆ[ÙYšY\œËš\Ê	ÜÚY	ÊKˆY]RÙ^Nˆ[ÙYšY\œËš\Ê	ÛY]IÊH[ÙYšY\œËš\Ê	ØÛY	ÊH[ÙYšY\œËš\Ê	ÝÚ[‰ÊBˆNÂŸB‚™[˜Ý[Ûˆ˜]›Üš]RÝÙ^SX]Ú\Ê]™[ˆÙ^X›Ø\™]™[ÝÙ^NˆÝš[™ÊNˆ›ÛÛX[ˆÂˆÛÛœÝÜXÈH\œÙQ˜]›Üš]RÝÙ^JÝÙ^JNÂˆYˆ
+]™[˜Ý›Ù^HOOHÜXË˜Ý›Ù^H]™[˜[Ù^HOOHÜXË˜[Ù^H]™[œÚYÙ^HOOHÜXËœÚYÙ^H]™[›Y]RÙ^HOOHÜXË›Y]RÙ^JHÂˆ™]\›ˆ˜[ÙNÂˆBˆ™]\›ˆ]™[˜ÛÙHOOHÜXË˜ÛÙH]™[šÙ^KÓÝÙ\Ø\ÙJ
+HOOHÜXËšÙ^NÂŸB‚™[˜Ý[Ûˆ™^˜]›Üš]UX’Y
+
+NˆÝš[™ÈÂˆ™]\›ˆX‹IÑ]K››ÝÊ
+KÔÝš[™ÊÍŠ_KIÓX]œ˜[™ÛJ
+KÔÝš[™ÊÍŠKœÛXÙJ‹Ê_XÂŸB‚™^ÜY˜][[˜Ý[Ûˆ\
+È]]\Ù\ˆH˜[˜XÚÐ]]\Ù\‹Û“ÙÛÝ]H\Þ[˜È
+
+HOˆ[™Yš[™YÛ”™\Ù]Ù\™\‹XÝ]™TÙ\™\’YNˆ\›ÜÊHÂˆÛÛœÝÜÚ\™YÜ˜Y˜Y[˜X›YÙ]Ú\™YÜ˜Y˜Y[˜X›YHH\ÙTÝ]J
+
+HOˆØYÚ\™YÜ˜Y˜Y[˜X›Y
+
+JNÂˆÛÛœÝØØ[˜YÝÜ˜YÙRÙ^PÝ\œ™[HÙ\™\“ØØ[˜YÝÜ˜YÙRÙ^J]]\Ù\‹™[XZ[XÝ]™TÙ\™\’YÚ\™YÜ˜Y˜Y[˜X›Y
+NÂˆÛÛœÝ][T[™[ØXÚRÙ^HHÙ\™\”ØÛÜYÝÜ˜YÙRÙ^JUSTS‘SÐÐPÒWÒÑVKXÝ]™TÙ\™\’Y
+NÂˆÛÛœÝ][P\ÜÙ]ØXÚTØÛÜHHZ[][P\ÜÙ]ØXÚTØÛÜJXÝ]™TÙ\™\’Y]]\Ù\‹™[XZ[
+NÂˆÛÛœÝ›ÛÝÝ˜\ØXÚTØÛÜHHZ[›ÛÝÝ˜\ØXÚTØÛÜJXÝ]™TÙ\™\’Y]]\Ù\‹™[XZ[
+NÂˆÛÛœÝ][TÙX\˜ÚXÛÛØXÚRÙ^HHÙ\™\”ØÛÜYÝÜ˜YÙRÙ^JUSWÔÑPTÒÒPÓÓ—ÐÐPÒWÒÑVKXÝ]™TÙ\™\’Y
+NÂˆÛÛœÝØØ[˜Y™YˆH\ÙT™YØØ[˜Y^[ØY[[™Yš[™YŠ[™Yš[™Y
+NÂˆYˆ
+ØØ[˜Y™Y‹˜Ý\œ™[OOH[™Yš[™Y
+HÂˆØØ[˜Y™Y‹˜Ý\œ™[HØYØØ[˜Y^[ØY
+]]\Ù\‹™[XZ[ØØ[˜YÝÜ˜YÙRÙ^PÝ\œ™[
+NÂˆBˆÛÛœÝ™\ÝÜ™Y˜YHØØ[˜Y™Y‹˜Ý\œ™[ËœÝ]HÏÈ[ÂˆÛÛœÝ[š]X[™ZQ˜]›Üš]\Ô™YˆH\ÙT™Y™ZQ˜]›Üš]\Ô›Ùš[H[[™Yš[™YŠ[™Yš[™Y
+NÂˆYˆ
+[š]X[™ZQ˜]›Üš]\Ô™Y‹˜Ý\œ™[OOH[™Yš[™Y
+HÂˆ[š]X[™ZQ˜]›Üš]\Ô™Y‹˜Ý\œ™[H™XYØXÚY™ZQ˜]›Üš]\Ê›ÛÝÝ˜\ØXÚTØÛÜJNÂˆBˆÛÛœÝ[š]X[™ZQ˜]›Üš]\ÈH[š]X[™ZQ˜]›Üš]\Ô™Y‹˜Ý\œ™[ÏÈY˜][™ZQ˜]›Üš]\Ô›Ùš[NÂ‚ˆÛÛœÝÚ[œ]Ù][œ]HH\ÙTÝ]J™\ÝÜ™Y˜YËš[œ]ÏÈ	ÉÊNÂˆÛÛœÝÛX]š^Ù]X]š^HH\ÙTÝ]OÙ[˜[YV×V×OŠ
+
+HOˆ™\ÝÜ™Y˜YÈÛÛ™SX]š^
+™\ÝÜ™Y˜Y›X]š^
+HˆÛÛ™SX]š^
+Y˜][X]š^
+JNÂˆÛÛœÝÜÙ\™\œÓ\ÝÙ]Ù\™\œÓ\ÝHH\ÙTÝ]O\œ˜^OÈYˆÝš[™ÎÈ˜[YNˆÝš[™ÈOŠ×JNÂˆˆ\ÙQY™™XÝ
+
+
+HOˆÂˆ\ÝÙ\™\œÊ
+K[Š™\ÈOˆÙ]Ù\™\œÓ\Ý
+™\ËœÙ\™\œÊJK˜Ø]Ú
+
+
+HOˆßJNÂˆK×JNÂˆÛÛœÝÜÝ]\ËÙ]Ý]\×HH\ÙTÝ]J	ô$ô/´`´/´,´/‰ÊNÂˆÛÛœÝÜÝšXÝš[™[™ËÙ]ÝšXÝš[™[™×HH\ÙTÝ]J™\ÝÜ™Y˜YËœÝšXÝš[™[™ÈÏÈY˜][™XÚ\K˜š[™[™×Û[ÙHOOH	ÜÝšXÝ	ÊNÂˆÛÛœÝÛY]S[ÙKÙ]Y]S[ÙWHH\ÙTÝ]J™\ÝÜ™Y˜YË›Y]S[ÙHÏÈ	ÜÝšXÝ	ÊNÂˆÛÛœÝÜ™XÚ\KÙ]™XÚ\WHH\ÙTÝ]O™XÚ\UšY]ÏŠ™\ÝÜ™Y˜YËœ™XÚ\HÏÈY˜][™XÚ\JNÂˆÛÛœÝÛÝ]]˜]ËÙ]Ý]]˜]×HH\ÙTÝ]J™\ÝÜ™Y˜YË›Ý]]˜]ÈÏÈY˜][™XÚ\K›Ý]]œ˜]ÊNÂˆÛÛœÝØÜ˜Y›ÙU[\]KÙ]Ü˜Y›ÙU[\]WHH\ÙTÝ]OÜ˜Y›ÙU[\]H[Š
+
+HOˆØYÜ˜Y›ÙU[\]J
+JNÂˆÛÛœÝÚ\Ó^[Ý]Ù][™ÜÓÜ[‹Ù]\Ó^[Ý]Ù][™ÜÓÜ[—HH\ÙTÝ]J˜[ÙJNÂˆÛÛœÝÚ\ÐÜ˜YY]Ü“Ü[‹Ù]\ÐÜ˜YY]Ü“Ü[—HH\ÙTÝ]J˜[ÙJNÂˆÛÛœÝÚ\Ó˜Y]Ü“Ü[‹Ù]\Ó˜Y]Ü“Ü[—HH\ÙTÝ]J˜[ÙJNÂˆÛÛœÝÚ\ÓØØ[Ø]™S[Ù[Ü[‹Ù]\ÓØØ[Ø]™S[Ù[Ü[—HH\ÙTÝ]J˜[ÙJNÂˆÛÛœÝÚ\ÐÛÝYØ]™S[Ù[Ü[‹Ù]\ÐÛÝYØ]™S[Ù[Ü[—HH\ÙTÝ]J˜[ÙJNÂˆÛÛœÝÚ\ÔØ]™PÛÛ™›XÝ[Ù[Ü[‹Ù]\ÔØ]™PÛÛ™›XÝ[Ù[Ü[—HH\ÙTÝ]J˜[ÙJNÂˆÛÛœÝÜØ]™PÛÛ™›XÝX]Ú\ËÙ]Ø]™PÛÛ™›XÝX]Ú\×HH\ÙTÝ]O™XÚ\UšY]Ö×OŠ×JNÂˆÛÛœÝØÛÝY\ØYÛÛ™›XÝÙ]ÛÝY\ØYÛÛ™›XÝHH\ÙTÝ]OÛÝY\ØYÛÛ™›XÝÝ]H[Š[
+NÂˆÛÛœÝØÛÝYØ]™S˜[YQ˜YÙ]ÛÝYØ]™S˜[YQ˜YHH\ÙTÝ]J	ÉÊNÂˆÛÛœÝØÛÝYØ]™Q\œ›Ü‹Ù]ÛÝYØ]™Q\œ›Ü—HH\ÙTÝ]J	ÉÊNÂˆÛÛœÝØÜ˜YY]Ü•\™Ù]Ù]Ü˜YY]Ü•\™Ù]HH\ÙTÝ]OÜ˜YY]Ü•\™Ù]Š™\ÝÜ™Y˜YË˜Ü˜YY]Ü•\™Ù]ÏÈÈÚ[™ˆ	ÛÝ]]	ÈJNÂˆÛÛœÝØÜ˜YÛÝ\˜ÙQ˜YÙ]Ü˜YÛÝ\˜ÙQ˜YHH\ÙTÝ]J™\ÝÜ™Y˜YË˜Ü˜YÛÝ\˜ÙQ˜YÏÈ	ÉÊNÂˆÛÛœÝØÜ˜YÛÝ\˜ÙS[ÙKÙ]Ü˜YÛÝ\˜ÙS[ÙWHH\ÙTÝ]O	ÜÝXÝ\™Y	È	Ü˜]ÉÏŠ	ÜÝXÝ\™Y	ÊNÂˆÛÛœÝÚ][S[Ù˜YÙ]][S[Ù˜YHH\ÙTÝ]J™\ÝÜ™Y˜YËš][S[Ù˜YÏÈ	ÛZ[™XÜ˜Y	ÊNÂˆÛÛœÝÚ][S˜[YQ˜YÙ]][S˜[YQ˜YHH\ÙTÝ]J™\ÝÜ™Y˜YËš][S˜[YQ˜YÏÈ	ÜÝÛ™IÊNÂˆÛÛœÝÚ][SY]Q˜YÙ]][SY]Q˜YHH\ÙTÝ]J™\ÝÜ™Y˜YËš][SY]Q˜YÏÈ	Ì	ÊNÂˆÛÛœÝÛ˜›ÛÝ˜YÙ]˜›ÛÝ˜YHH\ÙTÝ]O˜ÛÛ\Ý[™›ÙOŠ™\ÝÜ™Y˜YË›˜›ÛÝ˜YÏÈÈÚ[™ˆ	ØÛÛ\Ý[™	Ë[šY\Îˆ×HJNÂˆÛÛœÝØÛÛ\ÙY˜]ËÙ]ÛÛ\ÙY˜]×HH\ÙTÝ]O™XÛÜ™Ýš[™Ë›ÛÛX[Š™\ÝÜ™Y˜YË˜ÛÛ\ÙY˜]ÈÏÈßJNÂˆÛÛœÝÜØ]™TÝ]\ËÙ]Ø]™TÝ]\×HH\ÙTÝ]J	ô't-H4`t/´at`4,4/t-t/t/‰ÊNÂˆÛÛœÝÛ\Ý\TÝ]\ËÙ]\Ý\TÝ]\×HH\ÙTÝ]J	ÚYIÊNÂˆÛÛœÝÛ\Ý\œÙT™\Ý[Ù]\Ý\œÙT™\Ý[HH\ÙTÝ]J	ô%tbtdH4/t-H4,´bô/ô/´.ô/tcô.ô`tcÉÊNÂˆÛÛœÝÜÙ][™ÜËÙ]Ù][™Ü×HH\ÙTÝ]O›Ú™XÝÙ][™ÜÈ[Š[
+NÂˆÛÛœÝØ˜XÚÙ[™]˜Z[X›KÙ]˜XÚÙ[™]˜Z[X›WHH\ÙTÝ]JYJNÂˆÛÛœÝÝZT™Y™\™[˜Ù\ËÙ]ZT™Y™\™[˜Ù\×HH\ÙTÝ]OZT™Y™\™[˜Ù\ÏŠY˜][ZT™Y™\™[˜Ù\ÊNÂˆÛÛœÝXÛÛ”Ý\™˜XÙTÝ[HH\ÙRXÛÛ”Ý\™˜XÙPÜÜÕ˜\œÊZT™Y™\™[˜Ù\ËšXÛÛ—ÜÝ\™˜XÙ\ËZT™Y™\™[˜Ù\Ë›[Øš[WÚXÛÛ—ÜÝ\™˜XÙ\ÊNÂˆÛÛœÝÚXÛÛ”Ù][™ÜÔ›Ùš[KÙ]XÛÛ”Ù][™ÜÔ›Ùš[WHH\ÙTÝ]OXÛÛ”Ù][™ÜÔ›Ùš[OŠ
+
+HOˆ[š]X[XÛÛ”Ù][™ÜÔ›Ùš[J
+JNÂˆÛÛœÝÝÛÜšÜÜXÙUX‹Ù]ÛÜšÜÜXÙUX—HH\ÙTÝ]OÛÜšÜÜXÙUXŠ™\ÝÜ™Y˜YËÛÜšÜÜXÙUXˆÏÈ	ÙY]Ü‰ÊNÂˆÛÛœÝÚ][T[™[˜[œÛ][ÛœËÙ]][T[™[˜[œÛ][Ûœ×HH\ÙTÝ]O][T[™[˜[œÛ][ÛœÏŠÂˆžRÙ^Nˆ™]ÈX\
+
+KˆžRÙ^SY]Nˆ™]ÈX\
+
+KˆžQ\Ü^TNˆ™]ÈX\
+
+KˆžQ\Ü^Q[Žˆ™]ÈX\
+
+Kˆ[šY\Îˆ×Kˆ˜[˜XÚÕÑš\œÝY]NˆÙ]][T[™[˜[˜XÚÕÑš\œÝY]Q[˜X›Y
+
+BˆJNÂˆÛÛœÝÚ\Õ^\™S[ÙÓÜ[‹Ù]\Õ^\™S[ÙÓÜ[—HH\ÙTÝ]J˜[ÙJNÂˆÛÛœÝÜÙ[XÝY^\™S[ÙËÙ]Ù[XÝY^\™S[Ù×HH\ÙTÝ]O™XÛÜ™Ýš[™Ë›ÛÛX[Š™\ÝÜ™Y˜YËœÙ[XÝY^\™S[ÙÈÏÈßJNÂˆÛÛœÝÝ^\™SØYÝ]KÙ]^\™SØYÝ]WHH\ÙTÝ]O	ÚYIÈ	Ü[›š[™ÉÈ	Ü]\ÙY	ÏŠ	ÚYIÊNÂˆÛÛœÝÝ^\™SØYÝ]\ËÙ]^\™SØYÝ]\×HH\ÙTÝ]J	ÉÊNÂˆÛÛœÝÚ][TÙX\˜Ú]Y\žKÙ]][TÙX\˜Ú]Y\žWHH\ÙTÝ]J™\ÝÜ™Y˜YËš][TÙX\˜Ú]Y\žHÏÈ	ÉÊNÂˆÛÛœÝÛ™ZTÙX\˜Ú]Y\žKÙ]™ZTÙX\˜Ú]Y\žWHH\ÙTÝ]J™\ÝÜ™Y˜YË›™ZTÙX\˜Ú]Y\žHÏÈ	ÉÊNÂˆÛÛœÝÛ™ZTYÙKÙ]™ZTYÙWHH\ÙTÝ]J™\ÝÜ™Y˜YË›™ZTYÙHÏÈ
+NÂˆÛÛœÝÛ™ZPÛÛ[[ÛÝ[Ù]™ZPÛÛ[[ÛÝ[HH\ÙTÝ]J‘RWÑSPÒ×ÐÓÓSS”ÊNÂˆÛÛœÝÚ][T[™[]\ËÙ]][T[™[]\×HH\ÙTÝ]O][T[™[]\È[[™Yš[™YŠ[™Yš[™Y
+NÂˆÛÛœÝØ]\ÕŒ’[™^Ù]]\ÕŒ’[™^HH\ÙTÝ]O]\ÕŒ’[™^[Š[
+NÂˆÛÛœÝÛ[ÙXÛÛ“X[šY™\ÝÙ][ÙXÛÛ“X[šY™\ÝHH\ÙTÝ]O[ÙXÛÛ]\ÓX[šY™\Ý[Š[
+NÂˆÛÛœÝÚ[][T˜]ËÙ][][T˜]×HH\ÙTÝ]OÝš[™È[Š[
+NÂˆÛÛœÝÚ][TXÚÔ™]š\Ú[Û‹Ù]][TXÚÔ™]š\Ú[Û—HH\ÙTÝ]J
+NÂˆÛÛœÝÚÝ™\™Y][T˜]ËÙ]Ý™\™Y][T˜]×HH\ÙTÝ]OÝš[™È[Š[
+NÂˆÛÛœÝÝ\ØYY˜YËÙ]\ØYY˜Y×HH\ÙTÝ]O\ØYY˜Y×OŠ™\ÝÜ™Y˜YË\ØYY˜YÈÏÈ×JNÂˆÛÛœÝÜÙ[XÝY˜YYÙ]Ù[XÝY˜YYHH\ÙTÝ]OÝš[™È[Š™\ÝÜ™Y˜YËœÙ[XÝY˜YYÏÈ[
+NÂˆÛÛœÝÜÙ[XÝY\ØYY˜YYËÙ]Ù[XÝY\ØYY˜YY×HH\ÙTÝ]O™XÛÜ™Ýš[™Ë›ÛÛX[ŠßJNÂˆÛÛœÝÜ™XÚ\Q˜Y[\]\ËÙ]™XÚ\Q˜Y[\]\×HH\ÙTÝ]O™XÚ\Q˜Y[\]V×OŠ
+
+HOˆØY™XÚ\Q˜Y[\]\Ê]]\Ù\‹™[XZ[
+JNÂˆÛÛœÝØÝ\ÝÛT™[[Ý™U[\]\ËÙ]Ý\ÝÛT™[[Ý™U[\]\×HH\ÙTÝ]O™[[Ý™U[\]SÜ[Û–×OŠ
+
+HOˆØYÝ\ÝÛT™[[Ý™U[\]\Ê
+JNÂˆÛÛœÝÜ™[[Ý™U[\]TÙ[XÝ[Û‹Ù]™[[Ý™U[\]TÙ[XÝ[Û—HH\ÙTÝ]O™XÛÜ™Ýš[™ËÝš[™ÏŠ
+
+HOˆØY™[[Ý™U[\]TÙ[XÝ[ÛŠ
+JNÂˆÛÛœÝÜ™[[Ý™U[\]Q˜YÙ]™[[Ý™U[\]Q˜YHH\ÙTÝ]J	Ü™XÚ\\Ëœ™[[Ý™JÛÝ]]ÝÚ[Ø\™JNÉÊNÂˆÛÛœÝÜÙ[XÝY˜Y][T˜]ËÙ]Ù[XÝY˜Y][T˜]×HH\ÙTÝ]OÝš[™È[Š[
+NÂˆÛÛœÝÚ[YÜ˜]Y˜YÔÝ\™\ÜÙYÙ][YÜ˜]Y˜YÔÝ\™\ÜÙYHH\ÙTÝ]J˜[ÙJNÂˆÛÛœÝÙ˜Y][TÙX\˜Ú]Y\žKÙ]˜Y][TÙX\˜Ú]Y\žWHH\ÙTÝ]J	ÉÊNÂˆÛÛœÝÙ˜Y][TÛÜ[ÙKÙ]˜Y][TÛÜ[ÙWHH\ÙTÝ]O˜Y][TÛÜ[ÙOŠ
+
+HOˆØYØØ[™XÚ\Q˜Y™Y™\™[˜Ù\Ê]]\Ù\‹™[XZ[
+KœÛÜ[ÙJNÂˆÛÛœÝÙ˜Y][QÜ›Ý\[ÙKÙ]˜Y][QÜ›Ý\[ÙWHH\ÙTÝ]O˜Y][QÜ›Ý\[ÙOŠ
+
+HOˆØYØØ[™XÚ\Q˜Y™Y™\™[˜Ù\Ê]]\Ù\‹™[XZ[
+K™Ü›Ý\[ÙJNÂˆÛÛœÝÙ˜Y™Y™\™[˜Ù\ÔÝ]\ËÙ]˜Y™Y™\™[˜Ù\ÔÝ]\×HH\ÙTÝ]J	ÉÊNÂˆÛÛœÝØÛÛ\ÙY˜YÜ›Ý\ËÙ]ÛÛ\ÙY˜YÜ›Ý\×HH\ÙTÝ]O™XÛÜ™Ýš[™Ë›ÛÛX[ŠßJNÂˆÛÛœÝÙ˜Y][TYÙKÙ]˜Y][TYÙWHH\ÙTÝ]J
+NÂˆÛÛœÝÙ˜Y[\]PÛÛ^Y[KÙ]˜Y[\]PÛÛ^Y[WHH\ÙTÝ]O˜Y[\]PÛÛ^Y[TÝ]H[Š[
+NÂˆÛÛœÝÙ˜Y˜]ÚÛÝY[\]\ËÙ]˜Y˜]ÚÛÝY[\]\×HH\ÙTÝ]O™XÚ\Q˜Y[\]V×H[Š[
+NÂˆÛÛœÝÙ˜Y˜]ÚÛÝY˜[YQ˜YÙ]˜Y˜]ÚÛÝY˜[YQ˜YHH\ÙTÝ]J	Ù˜Y×Ù^ÜžœÉÊNÂˆÛÛœÝ˜Y\ØYØÚÈH\ÙT™YŠ˜[ÙJNÂˆÛÛœÝÙ˜Y\ØY[™ËÙ]˜Y\ØY[™×HH\ÙTÝ]J˜[ÙJNÂˆÛÛœÝÙ˜Y˜]ÚÛÝY\œ›Ü‹Ù]˜Y˜]ÚÛÝY\œ›Ü—HH\ÙTÝ]J	ÉÊNÂˆÛÛœÝÜ™XÚ\P]˜Z[Xš[]KÙ]™XÚ\P]˜Z[Xš[]WHH\ÙTÝ]O™XÛÜ™Ýš[™Ë›ÛÛX[ŠßJNÂˆÛÛœÝÜ™XÚ\U\Ù\Ó[Ù[Ù]™XÚ\U\Ù\Ó[Ù[HH\ÙTÝ]O™XÚ\U\Ù\Ó[Ù[Ý]H[Š[
+NÂˆÛÛœÝÜÚ[Z[\”™XÚ\\ËÙ]Ú[Z[\”™XÚ\\×HH\ÙTÝ]OÚ[Z[\”™XÚ\TÝ]H[Š[
+NÂˆÛÛœÝÜ™XÚ\P˜XÚÒ\ÝÜžKÙ]™XÚ\P˜XÚÒ\ÝÜžWHH\ÙTÝ]O™XÚ\R\ÝÜžQ[žV×OŠ™\ÝÜ™Y˜YËœ™XÚ\P˜XÚÒ\ÝÜžHÏÈ×JNÂˆÛÛœÝÜ™XÚ\Q›ÜØ\™\ÝÜžKÙ]™XÚ\Q›ÜØ\™\ÝÜžWHH\ÙTÝ]O™XÚ\R\ÝÜžQ[žV×OŠ™\ÝÜ™Y˜YËœ™XÚ\Q›ÜØ\™\ÝÜžHÏÈ×JNÂˆÛÛœÝÚ\ÒÝÙ^QXYÑ[˜X›YÙ]\ÒÝÙ^QXYÑ[˜X›YHH\ÙTÝ]J
+
+HOˆÂˆžHÂˆ™]\›ˆÚ[™ÝË›ØØ[ÝÜ˜YÙK™Ù]][JÕÑVWÑP•Q×ÑSP“QÔÕÔQÑWÒÑVJHOOH	ÝYIÎÂˆHØ]ÚÂˆ™]\›ˆ˜[ÙNÂˆBˆJNÂˆÛÛœÝÚÝÙ^QXYÑ]™[ËÙ]ÝÙ^QXYÑ]™[×HH\ÙTÝ]OÝÙ^QXYÑ]™[×OŠ×JNÂˆÛÛœÝÙXYÑš[\œËÙ]XYÑš[\œ×HH\ÙTÝ]OXYÑš[\œÏŠ
+
+HOˆØY›ÛÛX[”™XÛÜ™
+P•Q×Ñ’ST”×ÔÕÔQÑWÒÑVKY˜][XYÑš[\œÊJNÂˆÛÛœÝÙXYÓ]™[š[\œËÙ]XYÓ]™[š[\œ×HH\ÙTÝ]OXYÓ]™[š[\œÏŠ
+
+HOˆØY›ÛÛX[”™XÛÜ™
+P•Q×ÓU‘SÑ’ST”×ÔÕÔQÑWÒÑVKY˜][XYÓ]™[š[\œÊJNÂˆÛÛœÝÙXYÔÙXÝ[Û‹Ù]XYÔÙXÝ[Û—HH\ÙTÝ]OXYÔÙXÝ[ÛŠ	ÛÝ™\šY]ÉÊNÂˆÛÛœÝ™\XÙ[Y[ØØ[’YH\ÙT™YŠ
+NÂˆÛÛœÝÜÙ[XÝY™\XÙ[Y[[ÙÙ]Ù[XÝY™\XÙ[Y[[ÙHH\ÙTÝ]OÝš[™ÏŠ	ÉÊNÂˆÛÛœÝÜØØ[›™Y™\XÙ[Y[][\ËÙ]ØØ[›™Y™\XÙ[Y[][\×HH\ÙTÝ]O\œ˜^OÈ˜]ÎˆÝš[™ÎÈ\Ü^WÛ˜[YNˆÝš[™È[ÈXÛÛ—Ý\›ˆÝš[™È[È[š[X]Yˆ›ÛÛX[ˆOŠ×JNÂˆÛÛœÝÜ™\XÙ[Y[X\[™ÜËÙ]™\XÙ[Y[X\[™Ü×HH\ÙTÝ]O™XÛÜ™Ýš[™ËÝš[™ÏŠßJNÂˆÛÛœÝÜ™\XÙ[Y[ØY[™ËÙ]™\XÙ[Y[ØY[™×HH\ÙTÝ]O›ÛÛX[Š˜[ÙJNÂˆÛÛœÝÜ™\XÙ[Y[Ý]\ËÙ]™\XÙ[Y[Ý]\×HH\ÙTÝ]OÝš[™ÏŠ	ÉÊNÂˆÛÛœÝØÝ\ÝÛR][\ËÙ]Ý\ÝÛR][\×HH\ÙTÝ]OÝ\ÝÛR][V×OŠ
+
+HOˆØYØØ[Ý\ÝÛR][\Ê]]\Ù\‹™[XZ[
+JNÂˆÛÛœÝØÝ\ÝÛR][\ÔÝ]\ËÙ]Ý\ÝÛR][\ÔÝ]\×HH\ÙTÝ]J	ÉÊNÂˆÛÛœÝÛ™ZPÛÛ^Y[KÙ]™ZPÛÛ^Y[WHH\ÙTÝ]O™ZPÛÛ^Y[TÝ]H[Š[
+NÂˆÛÛœÝÝÝXÚ][R[œÜXÝ[Û‹Ù]ÝXÚ][R[œÜXÝ[Û—HH\ÙTÝ]OÝXÚ][R[œÜXÝ[Û”Ý]H[Š[
+NÂˆÛÛœÝÛÜ™QXÝÜ›Ý\ËÙ]Ü™QXÝÜ›Ý\×HH\ÙTÝ]O™XÛÜ™Ýš[™ËÝš[™Ö×OŠßJNÂˆÛÛœÝÛÜ™QXÝÝ™\œšY\ËÙ]Ü™QXÝÝ™\œšY\×HH\ÙTÝ]O™XÛÜ™Ýš[™ËÝš[™È[Š
+
+HOˆÂˆžHÂˆÛÛœÝ]HHÚ[™ÝË›ØØ[ÝÜ˜YÙK™Ù]][JÔ‘QPÕÓÕ‘T”’QT×ÔÕÔQÑWÒÑVJNÂˆ™]\›ˆ]HÈ”ÓÓ‹œ\œÙJ]JHˆßNÂˆHØ]ÚÂˆ™]\›ˆßNÂˆBˆJNÂˆÛÛœÝÛÜ™QXÝXÛÛ”š[Üš]KÙ]Ü™QXÝXÛÛ”š[Üš]WHH\ÙTÝ]O™XÛÜ™Ýš[™ËÝš[™ÏŠ
+
+HOˆÂˆžHÂˆÛÛœÝ]HHÚ[™ÝË›ØØ[ÝÜ˜YÙK™Ù]][JÔ‘QPÕÒPÓÓ—Ô’SÔ’UWÔÕÔQÑWÒÑVJNÂˆ™]\›ˆ]HÈ”ÓÓ‹œ\œÙJ]JHˆßNÂˆHØ]ÚÂˆ™]\›ˆßNÂˆBˆJNÂˆÛÛœÝÛ™ZQ˜]›Üš]\ËÙ]™ZQ˜]›Üš]\×HH\ÙTÝ]O™ZQ˜]›Üš]\Ô›Ùš[OŠ[š]X[™ZQ˜]›Üš]\ÊNÂˆÛÛœÝÛ™ZQ˜]›Üš]\ÔÝ]\ËÙ]™ZQ˜]›Üš]\ÔÝ]\×HH\ÙTÝ]J[š]X[™ZQ˜]›Üš]\Ô™Y‹˜Ý\œ™[È	ô'´,t/t/´,´.ôcôcˆ4.4-ô,t`4,4/t/t/´-K‹‹‰Èˆ	ÉÊNÂˆÛÛœÝÛ™]Ñ˜]›Üš]UX“˜[YKÙ]™]Ñ˜]›Üš]UX“˜[YWHH\ÙTÝ]J	ÉÊNÂˆÛÛœÝÛ™ZRY[”]\›œÑ˜YÙ]™ZRY[”]\›œÑ˜YHH\ÙTÝ]J	ÉÊNÂˆÛÛœÝÝ\ÚÔ˜]ÓÛÚÝ\Ù]\ÚÔ˜]ÓÛÚÝ\HH\ÙTÝ]OÙ]Ýš[™ÏŠ
+
+HOˆ™]ÈÙ]
+
+JNÂˆÛÛœÝÝ\ÚÓÛÚÝ\Ý]\ËÙ]\ÚÓÛÚÝ\Ý]\×HH\ÙTÝ]O	ÚYIÈ	ÛØY[™ÉÈ	Ü™XYIÈ	Ù\œ›Ü‰ÏŠ	ÚYIÊNÂˆÛÛœÝÝ\ÚÔ™Yš[][KÙ]\ÚÔ™Yš[][WHH\ÙTÝ]O™XÚ\U\ÚÔ™Yš[][H[Š[
+NÂˆÛÛœÝØÝ\ÝÛR][Q›Ü›KÙ]Ý\ÝÛR][Q›Ü›WHH\ÙTÝ]OÝ\ÝÛR][Q›Ü›TÝ]H[Š[
+NÂˆÛÛœÝØÝ\ÝÛR][S˜›ÛÝÙ]Ý\ÝÛR][S˜›ÛÝHH\ÙTÝ]O˜ÛÛ\Ý[™›ÙOŠÈÚ[™ˆ	ØÛÛ\Ý[™	Ë[šY\Îˆ×HJNÂˆÛÛœÝÝÚ[Ø\™ÞXÛUXÚËÙ]Ú[Ø\™ÞXÛUXÚ×HH\ÙTÝ]J
+NÂˆÛÛœÝØYZ[•\Ù\œËÙ]YZ[•\Ù\œ×HH\ÙTÝ]O]]\Ù\–×OŠ×JNÂˆÛÛœÝØYZ[•\Ù\œÔÝ]\ËÙ]YZ[•\Ù\œÔÝ]\×HH\ÙTÝ]J	ÉÊNÂˆÛÛœÝØXØÙ\ÜÐÛÛ›ÛÙ]XØÙ\ÜÐÛÛ›ÛHH\ÙTÝ]OXØÙ\ÜÐÛÛ›ÛÙ][™ÜÏŠÈÚ][\ÝÙ[˜X›Yˆ˜[ÙKÚ][\ÝÙ[XZ[Îˆ×HJNÂˆÛÛœÝØXØÙ\ÜÕÚ][\Ý˜YÙ]XØÙ\ÜÕÚ][\Ý˜YHH\ÙTÝ]J	ÉÊNÂˆÛÛœÝØXØÙ\ÜÔÝ]\ËÙ]XØÙ\ÜÔÝ]\×HH\ÙTÝ]J	ÉÊNÂˆÛÛœÝÛ[ÙXÛÛ”Ý]\ËÙ][ÙXÛÛ”Ý]\×HH\ÙTÝ]O[ÙXÛÛYZ[”Ý]\È[Š[
+NÂˆÛÛœÝÛ[ÙXÛÛ“Y\ÜØYÙKÙ][ÙXÛÛ“Y\ÜØYÙWHH\ÙTÝ]J	ÉÊNÂˆÛÛœÝÚ][T[™[ÜÝ“Y\ÜØYÙKÙ]][T[™[ÜÝ“Y\ÜØYÙWHH\ÙTÝ]J	ÉÊNÂˆÛÛœÝÚ][T[™[œÛÛ“Y\ÜØYÙKÙ]][T[™[œÛÛ“Y\ÜØYÙWHH\ÙTÝ]J	ÉÊNÂˆÛÛœÝÚ][PØ][ÙÔÝ[[X\žKÙ]][PØ][ÙÔÝ[[X\žWHH\ÙTÝ]O™XÛÜ™Ýš[™Ë[šÛ›ÝÛˆ[Š[
+NÂˆÛÛœÝÛÜ™QXÝ\ØY[™ËÙ]Ü™QXÝ\ØY[™×HH\ÙTÝ]J˜[ÙJNÂˆÛÛœÝÛÜ™QXÝY\ÜØYÙKÙ]Ü™QXÝY\ÜØYÙWHH\ÙTÝ]J	ÉÊNÂˆÛÛœÝÚ][T[™[ÜÝ•\ØY[™ËÙ]][T[™[ÜÝ•\ØY[™×HH\ÙTÝ]J˜[ÙJNÂˆÛÛœÝÚ][T[™[œÛÛ•\ØY[™ËÙ]][T[™[œÛÛ•\ØY[™×HH\ÙTÝ]J˜[ÙJNÂˆÛÛœÝÚ][T[™[Y\™Ú[™ËÙ]][T[™[Y\™Ú[™×HH\ÙTÝ]J˜[ÙJNÂˆÛÛœÝÛ[ÙXÛÛ•\ØY[™ËÙ][ÙXÛÛ•\ØY[™×HH\ÙTÝ]J˜[ÙJNÂˆÛÛœÝÛ[ÙXÛÛ‘Ù[™\˜][™ËÙ][ÙXÛÛ‘Ù[™\˜][™×HH\ÙTÝ]J˜[ÙJNÂˆÛÛœÝÛ[ÙXÛÛ\˜Ú]™PXÝ[Û‹Ù][ÙXÛÛ\˜Ú]™PXÝ[Û—HH\ÙTÝ]J	ÉÊNÂˆÛÛœÝÚ\ÕÚ\U\]SÜ[‹Ù]\ÕÚ\U\]SÜ[—HH\ÙTÝ]J˜[ÙJNÂˆÛÛœÝÚ][PØ\ÙP[X\Ô™\ÜÙ]][PØ\ÙP[X\Ô™\ÜHH\ÙTÝ]O][PØ\ÙP[X\Ô™\Ü[Š[
+NÂˆÛÛœÝÚ][PØ\ÙP[X\ÔÝ]\ËÙ]][PØ\ÙP[X\ÔÝ]\×HH\ÙTÝ]J	ÉÊNÂˆÛÛœÝÚ][PØ\ÙP[X\ÑÙ[™\˜][™ËÙ]][PØ\ÙP[X\ÑÙ[™\˜][™×HH\ÙTÝ]J˜[ÙJNÂˆÛÛœÝÚ][PØ\ÙP[X\ÓÙÕ\ØY[™ËÙ]][PØ\ÙP[X\ÓÙÕ\ØY[™×HH\ÙTÝ]J˜[ÙJNÂˆÛÛœÝÛX[X[[X\ÒÙ^KÙ]X[X[[X\ÒÙ^WHH\ÙTÝ]J	ÉÊNÂˆÛÛœÝÛX[X[[X\Õ˜[YKÙ]X[X[[X\Õ˜[YWHH\ÙTÝ]J	ÉÊNÂˆÛÛœÝÛX[X[[X\ÔØ]š[™ËÙ]X[X[[X\ÔØ]š[™×HH\ÙTÝ]J˜[ÙJNÂˆÛÛœÝØÛÝYš[\ËÙ]ÛÝYš[\×HH\ÙTÝ]OœÐÛÝYš[V×OŠ×JNÂˆÛÛœÝØÛÝYÝ]\ËÙ]ÛÝYÝ]\×HH\ÙTÝ]J	ÉÊNÂˆÛÛœÝØÛÝYÝÜ˜YÙU\][™ËÙ]ÛÝYÝÜ˜YÙU\][™×HH\ÙTÝ]J˜[ÙJNÂˆÛÛœÝØÛÝYÛÛ^Y[KÙ]ÛÝYÛÛ^Y[WHH\ÙTÝ]OÛÝYš[PÛÛ^Y[TÝ]H[Š[
+NÂˆÛÛœÝÚ\Ô›ÛÝ˜XÚÝ\Ü[‹Ù]\Ô›ÛÝ˜XÚÝ\Ü[—HH\ÙTÝ]J˜[ÙJNÂˆÛÛœÝØÛÝY˜XÚÝ\ËÙ]ÛÝY˜XÚÝ\×HH\ÙTÝ]OœÐÛÝY˜XÚÝ\×OŠ×JNÂˆÛÛœÝØÛÝY˜XÚÝ\Ý]\ËÙ]ÛÝY˜XÚÝ\Ý]\×HH\ÙTÝ]J	ÉÊNÂˆÛÛœÝÚ][TÙX\˜ÚXÛÛœËÙ]][TÙX\˜ÚXÛÛœ×HH\ÙTÝ]O™XÛÜ™Ýš[™ËÝš[™È[Š
+
+HOˆÂˆžHÂˆÛÛœÝ˜]ÈHÚ[™ÝË›ØØ[ÝÜ˜YÙK™Ù]][J][TÙX\˜ÚXÛÛØXÚRÙ^JNÂˆYˆ
+\˜]ÊH™]\›ˆßNÂˆÛÛœÝ\œÙYH”ÓÓ‹œ\œÙJ˜]ÊH\È™XÛÜ™Ýš[™ËÝš[™È[ŽÂˆ™]\›ˆ\œÙY	‰ˆ\[Ùˆ\œÙYOOH	ÛØš™XÝ	ÈÈ\œÙYˆßNÂˆHØ]ÚÂˆ™]\›ˆßNÂˆBˆJNÂˆÛÛœÝÛ[Ù[ØØ[\ËÙ][Ù[ØØ[\×HH\ÙTÝ]O™XÛÜ™[Ù[ØØ[RÙ^K[X™\Š™\ÝÜ™Y˜YË›[Ù[ØØ[\ÈÏÈÈ[ˆK^[Ý]ˆKÜ˜YˆK˜™YNˆKŒHJNÂˆÛÛœÝØXÝ]™TØØ[PÛÛ›ÛÙ]XÝ]™TØØ[PÛÛ›ÛHH\ÙTÝ]O[Ù[ØØ[RÙ^H[Š[
+NÂ‚ˆÛÛœÝ\œÚ\Ý[Y\”™YˆH\ÙT™Y[X™\ˆ[Š[
+NÂˆÛÛœÝØØ[˜Y\œÚ\Ý[Y\”™YˆH\ÙT™Y[X™\ˆ[Š[
+NÂˆÛÛœÝ\ÝØØ[˜Y\Ú™YˆH\ÙT™YŠØØ[˜Y™Y‹˜Ý\œ™[Ë˜Ü˜Y\ÚÏÈ	ÉÊNÂˆÛÛœÝ\ÝØØ[˜YÝÜ˜YÙRÙ^T™YˆH\ÙT™YŠØØ[˜YÝÜ˜YÙRÙ^PÝ\œ™[
+NÂˆÛÛœÝ]]Ô\œÙU[Y\”™YˆH\ÙT™Y[X™\ˆ[Š[
+NÂˆÛÛœÝÙ][™ÜÔ™]žU[Y\”™YˆH\ÙT™Y[X™\ˆ[Š[
+NÂˆÛÛœÝ™ZQ˜]›Üš]\ÔØ]™U[Y\”™YˆH\ÙT™Y[X™\ˆ[Š[
+NÂˆÛÛœÝ™ZQ˜]›Üš]\Ô™YˆH\ÙT™Y™ZQ˜]›Üš]\Ô›Ùš[OŠ[š]X[™ZQ˜]›Üš]\ÊNÂˆÛÛœÝ]\ÝZT™Y™\™[˜Ù\Ô™YˆH\ÙT™YZT™Y™\™[˜Ù\ÏŠY˜][ZT™Y™\™[˜Ù\ÊNÂˆÛÛœÝ\ÓØØ[ZPÚ[™Ù\Ô™YˆH\ÙT™YŠ˜[ÙJNÂˆÛÛœÝ\Ý™\]Y\ÝY\œÙT™YˆH\ÙT™YŠ	ÉÊNÂˆÛÛœÝ^\™T]\ÙT™YˆH\ÙT™YŠ˜[ÙJNÂˆÛÛœÝ^\™PØ[˜Ù[™YˆH\ÙT™YŠ˜[ÙJNÂˆÛÛœÝXÛÛ”™\]Y\Ý™YˆH\ÙT™YÙ]Ýš[™ÏŠ™]ÈÙ]
+
+JNÂˆÛÛœÝ][TÙX\˜ÚXÛÛØXÚRÙ^T™YˆH\ÙT™YŠ][TÙX\˜ÚXÛÛØXÚRÙ^JNÂˆÛÛœÝ™ZS\Ý™YˆH\ÙT™YS]‘[[Y[[Š[
+NÂˆÛÛœÝ˜\Ý[™[˜YÔ˜]Ô™YˆH\ÙT™YÝš[™È[Š[
+NÂˆÛÛœÝÝ\œÛÜ”Ú[™YˆH\ÙT™YŠÈˆNˆJNÂˆÛÛœÝ[Ý\œÛÜ”™YˆH\ÙT™YS]‘[[Y[[Š[
+NÂˆÛÛœÝÝ\œÛÜ‘œ˜[YT™YˆH\ÙT™Y[X™\ˆ[Š[
+NÂˆÛÛœÝÝ™\™Y][T˜]Ô™YˆH\ÙT™YÝš[™È[Š[
+NÂˆÛÛœÝÝÙ^QXYÐXÝ]™T™YˆH\ÙT™YŠ˜[ÙJNÂˆÛÛœÝÝÙ^QXYÐÛÝ[\”™YˆH\ÙT™YŠ
+NÂ‚ˆÛÛœÝHÜ™X]U˜[œÛ]ÜŠZT™Y™\™[˜Ù\Ë›[™ÝXYÙJNÂˆÛÛœÝ\™P[š[X][ÛœÑ[˜X›YHZT™Y™\™[˜Ù\Ë˜[š[X][Ûœ×Ù[˜X›YÂˆÛÛœÝØ[‘Y]™XÚ\\ÈHØ[Š]]\Ù\‹	Ü™XÚ\\Î™Y]	ÊNÂˆÛÛœÝØ[Ü™X]U[\]\ÈHØ[Š]]\Ù\‹	Ý[\]\Î˜Ü™X]IÊNÂˆÛÛœÝØ[“X[˜YÙTÙ][™ÜÈHØ[Š]]\Ù\‹	ÜÙ][™ÜÎ›X[˜YÙIÊNÂˆÛÛœÝØ[“X[˜YÙT›Û\ÈHØ[Š]]\Ù\‹	Ü›Û\Î›X[˜YÙIÊNÂˆÛÛœÝØ[•\ÙQXYÈHØ[Š]]\Ù\‹	ÙXYÎ›X[˜YÙIÊNÂˆÛÛœÝØ[“X[˜YÙS[ÙXÛÛœÈHØ[Š]]\Ù\‹	Û[ÙZXÛÛœÎ›X[˜YÙIÊNÂˆÛÛœÝØ[•\ÙS™ZQ˜]›Üš]\ÈHØ[Š]]\Ù\‹	Û™ZKY˜]›Üš]\Î›X[˜YÙIÊNÂˆÛÛœÝØ[“X[˜YÙPÛÝYš[\ÈHØ[Š]]\Ù\‹	Ùš[\Î›X[˜YÙIÊNÂˆÛÛœÝØ[“X[˜YÙU\ÚÜÈHØ[Š]]\Ù\‹	Ý\ÚÜÎ›X[˜YÙIÊNÂˆÛÛœÝØ[•\ÙP]XÝ[ÛœÈHØ[‘Y]™XÚ\\ÎÂˆÛÛœÝØ[•\ÙUXÚšXØ[[™[HØ[“X[˜YÙS[ÙXÛÛœÈØ[“X[˜YÙT›Û\ÈØ[•\ÙQXYÎÂˆÛÛœÝØ[•\ÙR][PØ\ÙP[X\Ù\ÈHØ[Ü™X]U[\]\ÈØ[‘Y]™XÚ\\ÈØ[“X[˜YÙS[ÙXÛÛœÎÂˆÛÛœÝØ[“Ü[”Ù][™ÜÈHØ[“X[˜YÙTÙ][™ÜÈØ[•\ÙS™ZQ˜]›Üš]\ÎÂˆÛÛœÝ][PØ\ÙP[X\Ù\ÈH][PØ\ÙP[X\Ô™\ÜËš][P[X\Ù\ÈÏÈSTWÒUSWÐÐTÑWÐSPTÑTÎÂˆÛÛœÝ\ÒÝÙ^QXYÐXÝ]™HHØ[“X[˜YÙTÙ][™ÜÈ	‰ˆ\ÒÝÙ^QXYÑ[˜X›YÂˆÝÙ^QXYÐXÝ]™T™Y‹˜Ý\œ™[H\ÒÝÙ^QXYÐXÝ]™NÂˆÛÛœÝÛÜšÜÜXÙUXœÈHZ[ÛÜšÜÜXÙS˜]šYØ][ÛŠZT™Y™\™[˜Ù\Ë›[™ÝXYÙKÂˆØ[Ü™X]U[\]\ËˆØ[‘Y]™XÚ\\ËˆØ[“X[˜YÙPÛÝYš[\ËˆØ[“X[˜YÙU\ÚÜËˆØ[•\ÙUXÚšXØ[[™[ˆJNÂ‚ˆ[˜Ý[ÛˆÙÐ\XYÊØ]YÛÜžNˆXYÐØ]YÛÜžKY\ÜØYÙNˆÝš[™Ë]Z[ÏÎˆÝÙ^QXYÑ]Z[Ë]™[ˆÝÙ^QXYÓ]™[H	Ú[™›ÉÊHÂˆYˆ
+ZÝÙ^QXYÐXÝ]™T™Y‹˜Ý\œ™[
+HÂˆ™]\›ŽÂˆBˆYˆ
+YXYÑš[\œÖØØ]YÛÜžWHYXYÓ]™[š[\œÖÛ]™[JHÂˆ™]\›ŽÂˆBˆÛÛœÝ[žNˆÝÙ^QXYÑ]™[HÂˆYˆÝÙ^QXYÐÛÝ[\”™Y‹˜Ý\œ™[
+ÈKˆ[Y\Ý[\ˆ™]È]J
+KÓØØ[U[YTÝš[™Ê×KÈÝ\ŒLŽˆ˜[ÙKÝ\Žˆ	Ì‹YYÚ]	ËZ[]Nˆ	Ì‹YYÚ]	ËÙXÛÛ™ˆ	Ì‹YYÚ]	ÈJKˆ]™[ˆØ]YÛÜžKˆY\ÜØYÙKˆ]Z[ÂˆNÂˆÝÙ^QXYÐÛÝ[\”™Y‹˜Ý\œ™[H[žKšYÂˆÙ]ÝÙ^QXYÑ]™[Ê
+Ý\œ™[
+HOˆÙ[žK‹‹˜Ý\œ™[KœÛXÙJ
+JNÂˆÛÛœÛÛKš[™›ÊÐÝXš^™XÚ\\ÈXYÎ‰ØØ]YÛÜž_WXY\ÜØYÙK]Z[ÈÏÈßJNÂˆB‚ˆ[˜Ý[ÛˆÙÒÝÙ^QXYÊY\ÜØYÙNˆÝš[™Ë]Z[ÏÎˆÝÙ^QXYÑ]Z[Ë]™[ˆÝÙ^QXYÓ]™[H	Ú[™›ÉÊHÂˆÙÐ\XYÊ	ÚÝÙ^\ÉËY\ÜØYÙK]Z[Ë]™[
+NÂˆB‚ˆ[˜Ý[ÛˆÙ]ÝÙ^QXYÑ[˜X›Y›ÜYZ[Š[˜X›Yˆ›ÛÛX[ŠHÂˆYˆ
+XØ[“X[˜YÙTÙ][™ÜÊHÂˆ™]\›ŽÂˆBˆÝÙ^QXYÐXÝ]™T™Y‹˜Ý\œ™[H[˜X›YÂˆÙ]\ÒÝÙ^QXYÑ[˜X›Y
+[˜X›Y
+NÂˆYˆ
+Y[˜X›Y
+HÂˆÙ]ÝÙ^QXYÑ]™[Ê×JNÂˆBˆžHÂˆÚ[™ÝË›ØØ[ÝÜ˜YÙKœÙ]][JÕÑVWÑP•Q×ÑSP“QÔÕÔQÑWÒÑVK[˜X›YÈ	ÝYIÈˆ	Ù˜[ÙIÊNÂˆHØ]ÚÂˆËÈØØ[XYÈ™Y™\™[˜Ù\È\™H™\ÝYY™›ÜÛ›K‚ˆBˆB‚ˆ[˜Ý[ÛˆÙ]Ú\™YÜ˜Y˜Y[ÙJ[˜X›Yˆ›ÛÛX[ŠHÂˆ\œÚ\ÝÚ\™YÜ˜Y˜Y[˜X›Y
+[˜X›Y
+NÂˆ\ÝØØ[˜Y\Ú™Y‹˜Ý\œ™[H	ÉÎÂˆÙ]Ú\™YÜ˜Y˜Y[˜X›Y
+[˜X›Y
+NÂˆÙ]Ø]™TÝ]\Ê[˜X›YÈ	ô&´`4,4a4`´/´,´bô.H4`t`´/´.È4/´,tbt.4.H4-4.ôcÈ4,´`t-taH4`t-t`4,´-t`4/´,‰Èˆ	ô&´`4,4a4`´/´,´bô.H4`t`´/´.È4`t/´at`4,4/tcô-t`´`tcÈ4/´`´-4-t.ôc4/t/ˆ4-4.ôcÈ4`t-t`4,´-t`4,	ÊNÂˆB‚ˆ[˜Ý[ÛˆÙÙÛQXYÑš[\ŠØ]YÛÜžNˆXYÐØ]YÛÜžK[˜X›Yˆ›ÛÛX[ŠHÂˆYˆ
+XØ[“X[˜YÙTÙ][™ÜÊH™]\›ŽÂˆÙ]XYÑš[\œÊ
+Ý\œ™[
+HOˆÂˆÛÛœÝ™^HÈ‹‹˜Ý\œ™[ØØ]YÛÜžWNˆ[˜X›YNÂˆ\œÚ\Ý›ÛÛX[”™XÛÜ™
+P•Q×Ñ’ST”×ÔÕÔQÑWÒÑVK™^
+NÂˆ™]\›ˆ™^ÂˆJNÂˆB‚ˆ[˜Ý[ÛˆÙÙÛQXYÓ]™[
+]™[ˆÝÙ^QXYÓ]™[[˜X›Yˆ›ÛÛX[ŠHÂˆYˆ
+XØ[“X[˜YÙTÙ][™ÜÊH™]\›ŽÂˆÙ]XYÓ]™[š[\œÊ
+Ý\œ™[
+HOˆÂˆÛÛœÝ™^HÈ‹‹˜Ý\œ™[Û]™[Nˆ[˜X›YNÂˆ\œÚ\Ý›ÛÛX[”™XÛÜ™
+P•Q×ÓU‘SÑ’ST”×ÔÕÔQÑWÒÑVK™^
+NÂˆ™]\›ˆ™^ÂˆJNÂˆB‚ˆ[˜Ý[Ûˆ\]RÝ™\™Y][T˜]Ê™^ˆÝš[™È[
+
+Ý\œ™[ˆÝš[™È[
+HOˆÝš[™È[
+JHÂˆÛÛœÝ™]š[Ý\ÈHÝ™\™Y][T˜]Ô™Y‹˜Ý\œ™[ÂˆÛÛœÝ˜[YHH\[Ùˆ™^OOH	Ù[˜Ý[Û‰ÈÈ™^
+Ý™\™Y][T˜]Ô™Y‹˜Ý\œ™[
+Hˆ™^ÂˆYˆ
+˜[YHOOH™]š[Ý\ÊHÂˆ™]\›ŽÂˆBˆÝ™\™Y][T˜]Ô™Y‹˜Ý\œ™[H˜[YNÂˆÙ]Ý™\™Y][T˜]Ê˜[YJNÂˆYˆ
+˜[YJHÂˆÙÒÝÙ^QXYÊ	ÚÝ™\ˆÙ]	ËÈ˜]Îˆ˜[YHK	Ú[™›ÉÊNÂˆH[ÙHYˆ
+™]š[Ý\ÊHÂˆÙÒÝÙ^QXYÊ	ÚÝ™\ˆÛX\™Y	ËÈ™]š[Ý\ÈK	Ú[™›ÉÊNÂˆBˆB‚ˆ[˜Ý[Ûˆ\]RÝ™\™Y][T˜]Ñ˜\Ý
+™^ˆÝš[™È[
+
+Ý\œ™[ˆÝš[™È[
+HOˆÝš[™È[
+JHÂˆÝ™\™Y][T˜]Ô™Y‹˜Ý\œ™[H\[Ùˆ™^OOH	Ù[˜Ý[Û‰ÈÈ™^
+Ý™\™Y][T˜]Ô™Y‹˜Ý\œ™[
+Hˆ™^ÂˆB‚ˆ[˜Ý[Ûˆ[Ý™R[Ý\œÛÜŠ
+HÂˆÛÛœÝÝ\œÛÜˆH[Ý\œÛÜ”™Y‹˜Ý\œ™[ÂˆYˆ
+XÝ\œÛÜŠH™]\›ŽÂˆÛÛœÝÚ[HÝ\œÛÜ”Ú[™Y‹˜Ý\œ™[ÂˆÝ\œÛÜ‹œÝ[K˜[œÙ›Ü›HH˜[œÛ]LÙ
+	ÜÚ[ž
+ÈM\	ÜÚ[žH
+ÈM\
+XÂˆB‚ˆ\Þ[˜È[˜Ý[Ûˆ™Yœ™\ÚYZ[•\Ù\œÊ
+HÂˆYˆ
+XØ[“X[˜YÙT›Û\ÊH™]\›ŽÂˆÙ]YZ[•\Ù\œÔÝ]\Ê	ÓØY[™È\Ù\œË‹‹‰ÊNÂˆžHÂˆÛÛœÝ^[ØYH]ØZ]\Ý\Ù\œÊ
+NÂˆÙ]YZ[•\Ù\œÊ^[ØY\Ù\œÊNÂˆÙ]YZ[•\Ù\œÔÝ]\Ê\Ù\œÎˆ	Ü^[ØY\Ù\œË›[™ÝX
+NÂˆHØ]Ú
+\œ›ÜŠHÂˆÙ]YZ[•\Ù\œÔÝ]\Ê\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆBˆB‚ˆ\Þ[˜È[˜Ý[ÛˆÚ[™ÙPYZ[•\Ù\”›ÛJ\Ù\’Yˆ[X™\‹›ÛNˆ\Ù\”›ÛJHÂˆÙ]YZ[•\Ù\œÔÝ]\Ê	ÔØ]š[™È›ÛK‹‹‰ÊNÂˆžHÂˆÛÛœÝ^[ØYH]ØZ]\]U\Ù\”›ÛJ\Ù\’Y›ÛJNÂˆÙ]YZ[•\Ù\œÊ
+Ý\œ™[
+HOˆÝ\œ™[›X\
+
+\Ù\ŠHOˆ\Ù\‹šYOOH^[ØY\Ù\‹šYÈ^[ØY\Ù\ˆˆ\Ù\ŠJNÂˆÙ]YZ[•\Ù\œÔÝ]\Ê	Ô›ÛHØ]™Y	ÊNÂˆHØ]Ú
+\œ›ÜŠHÂˆÙ]YZ[•\Ù\œÔÝ]\Ê\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆBˆB‚ˆ\Þ[˜È[˜Ý[Ûˆ™Yœ™\ÚXØÙ\ÜÐÛÛ›Û
+
+HÂˆYˆ
+XØ[“X[˜YÙT›Û\ÊH™]\›ŽÂˆÙ]XØÙ\ÜÔÝ]\Ê	ô%ô,4,ô`4`ô-´,4cˆÚ][\Ý‹‹‰ÊNÂˆžHÂˆÛÛœÝ^[ØYH]ØZ]Ù]XØÙ\ÜÐÛÛ›ÛÙ][™ÜÊ
+NÂˆÙ]XØÙ\ÜÐÛÛ›Û
+^[ØY
+NÂˆÙ]XØÙ\ÜÕÚ][\Ý˜Y
+^[ØYÚ][\ÝÙ[XZ[Ëš›Ú[Š	×‰ÊJNÂˆÙ]XØÙ\ÜÔÝ]\Ê^[ØYÚ][\ÝÙ[˜X›YÈ	ÕÚ][\Ý4,´.´.ôc´aô-t/IÈˆ	ÕÚ][\Ý4,´bô.´.ôc´aô-t/IÊNÂˆHØ]Ú
+\œ›ÜŠHÂˆÙ]XØÙ\ÜÔÝ]\Ê\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆBˆB‚ˆ\Þ[˜È[˜Ý[ÛˆØ]™PXØÙ\ÜÐÛÛ›Û
+™^[˜X›YHXØÙ\ÜÐÛÛ›ÛÚ][\ÝÙ[˜X›Y
+HÂˆYˆ
+XØ[“X[˜YÙT›Û\ÊH™]\›ŽÂˆÛÛœÝ[XZ[ÈHXØÙ\ÜÕÚ][\Ý˜YœÜ]
+Ö×‹KÊK›X\
+
+][JHOˆ][Kš[J
+JK™š[\Š›ÛÛX[ŠNÂˆÙ]XØÙ\ÜÔÝ]\Ê	ô(t/´at`4,4/tcôcˆÚ][\Ý‹‹‰ÊNÂˆžHÂˆÛÛœÝ^[ØYH]ØZ]\]PXØÙ\ÜÐÛÛ›ÛÙ][™ÜÊÈÚ][\ÝÙ[˜X›Yˆ™^[˜X›YÚ][\ÝÙ[XZ[Îˆ[XZ[ÈJNÂˆÙ]XØÙ\ÜÐÛÛ›Û
+^[ØY
+NÂˆÙ]XØÙ\ÜÕÚ][\Ý˜Y
+^[ØYÚ][\ÝÙ[XZ[Ëš›Ú[Š	×‰ÊJNÂˆÙ]XØÙ\ÜÔÝ]\Ê^[ØYÚ][\ÝÙ[˜X›YÈ	ÕÚ][\Ý4,´.´.ôc´aô-t/IÈˆ	ÕÚ][\Ý4,´bô.´.ôc´aô-t/IÊNÂˆHØ]Ú
+\œ›ÜŠHÂˆÙ]XØÙ\ÜÔÝ]\Ê\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆBˆB‚ˆ\Þ[˜È[˜Ý[Ûˆ™Yœ™\Ú\ÚÔ˜]ÓÛÚÝ\
+
+HÂˆYˆ
+XØ[“X[˜YÙU\ÚÜÊH™]\›ˆ™]ÈÙ]Ýš[™ÏŠ
+NÂˆÙ]\ÚÓÛÚÝ\Ý]\Ê	ÛØY[™ÉÊNÂˆžHÂˆÛÛœÝ›Ø\™H]ØZ]\Ý™XÚ\U\ÚÜÊ
+NÂˆÛÛœÝ™^H™]ÈÙ]Ýš[™ÏŠ
+NÂˆ›Ø\™\ÚÜË™›Ü‘XXÚ
+
+\ÚÊHOˆÂˆYˆ
+\ÚËš][T˜]ÊH™^˜Y
+\ÚËš][T˜]ÊNÂˆJNÂˆÙ]\ÚÔ˜]ÓÛÚÝ\
+™^
+NÂˆÙ]\ÚÓÛÚÝ\Ý]\Ê	Ü™XYIÊNÂˆ™]\›ˆ™^ÂˆHØ]Ú
+\œ›ÜŠHÂˆÙ]\ÚÓÛÚÝ\Ý]\Ê	Ù\œ›Ü‰ÊNÂˆ™]\›ˆ\ÚÔ˜]ÓÛÚÝ\ÂˆBˆB‚ˆ[˜Ý[Ûˆ˜]Ò\Õ\ÚÊ˜]ÎˆÝš[™ÊNˆ›ÛÛX[ˆÂˆYˆ
+\ÚÔ˜]ÓÛÚÝ\š\Ê˜]ÊJH™]\›ˆYNÂˆÛÛœÝ\™Ù]Ù^\ÈH™]ÈÙ]
+™XÚ\SÛÚÝ\Ù^\Ñ›Ü”˜]Ê˜]ÊJNÂˆ›Üˆ
+ÛÛœÝ\ÚÔ˜]ÈÙˆ\ÚÔ˜]ÓÛÚÝ\
+HÂˆYˆ
+™XÚ\SÛÚÝ\Ù^\Ñ›Ü”˜]Ê\ÚÔ˜]ÊKœÛÛYJ
+Ù^JHOˆ\™Ù]Ù^\Ëš\ÊÙ^JJJHÂˆ™]\›ˆYNÂˆBˆBˆ™]\›ˆ˜[ÙNÂˆB‚ˆ[˜Ý[ÛˆZ[\ÚÔ^[ØYœ›ÛQY˜][[\]J˜]ÎˆÝš[™ÊNˆ™XÚ\U\ÚÔ^[ØY[ÂˆÛÛœÝ[\]HHØY\ÚÑY˜][[\]J
+NÂˆYˆ
+][\]K™[˜X›Y
+H™]\›ˆ[ÂˆÛÛœÝ][T˜]ÈH\R][PØ\ÙP[X\Ê˜]ÊNÂˆÛÛœÝ][U]HH™\ÛÛ™PÙ[]J][T˜]ÊH™\ÛÛ™PÙ[]J˜]ÊH][T˜]ÎÂˆ™]\›ˆÂˆ][T˜]Ëˆ][U]Kˆ]Nˆ\U\ÚÕ^[\]J[\]K]U[\]K][U]K][T˜]ÊH][U]H][T˜]Ëˆ\ØÜš\[ÛŽˆ\U\ÚÕ^[\]J[\]K™\ØÜš\[Û•[\]K][U]K][T˜]ÊKˆÝ]\Îˆ[\]KœÝ]\Ëˆš[Üš]Nˆ[\]Kœš[Üš]Kˆ\Ý[X]Y^\Îˆ[\]K™XY[™Q^\ËˆXY[™Q]Nˆ\ÚÕ[\]Q]R[œ]˜[YJ[\]K™XY[™Q^\ÊKˆ\ÜÚYÛ™YQ[XZ[ˆ[\]K˜\ÜÚYÛ™YQ[XZ[]]\Ù\‹™[XZ[ˆ[\‘[XZ[Îˆ\ÚÕ[\]Q[XZ[Ê[\]Kš[\‘[XZ[Õ^
+BˆNÂˆB‚ˆ\Þ[˜È[˜Ý[Ûˆ[™S™ZR][U[\]U\ÚÊ˜]ÎˆÝš[™ÊHÂˆÛÛœÝ^[ØYHZ[\ÚÔ^[ØYœ›ÛQY˜][[\]J˜]ÊNÂˆYˆ
+\^[ØY
+HÂˆÙ]Ý]\Ê	ô$´.´.ôc´aô.4`´-H4b4,4,t.ô/´/H4-ô,4-4,4aÈ4,ˆ4/t,4`t`´`4/´.t.´,4aH4,´.´.ô,4-4.´.´%ô,4-4,4aô.‹‰ÊNÂˆ™]\›ŽÂˆBˆžHÂˆÛÛœÝ™\Ý[H]ØZ]Ü™X]T™XÚ\U\ÚÊ^[ØY
+NÂˆÙ]\ÚÔ˜]ÓÛÚÝ\
+
+Ý\œ™[
+HOˆ™]ÈÙ]
+Ë‹‹˜Ý\œ™[™\Ý[\ÚËš][T˜]×JJNÂˆÙ]\ÚÓÛÚÝ\Ý]\Ê	Ü™XYIÊNÂˆÙ]™ZPÛÛ^Y[J[
+NÂˆÙ]Ý]\Ê4%ô,4-4,4aô,4/ô/ˆ4b4,4,t.ô/´/t`È4`t/´-ô-4,4/t,ˆ	Ü™\Ý[\ÚË]_X
+NÂˆHØ]Ú
+\œ›ÜŠHÂˆÙ]Ý]\Ê\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆBˆB‚ˆ[˜Ý[Ûˆ\R][T[™[[šY\Ê[šY\Îˆ][T[™[[žV×KÝ[[X\žOÎˆ™XÛÜ™Ýš[™Ë[šÛ›ÝÛŠHÂˆÛÛœÝ˜[˜XÚÕÑš\œÝY]HHÙ]][T[™[˜[˜XÚÕÑš\œÝY]Q[˜X›Y
+
+NÂˆÛÛœÝ[š\]YQ[šY\ÈHY\R][T[™[[šY\Ê[šY\ÊNÂˆÙ]][T[™[˜[œÛ][ÛœÊZ[][T[™[˜[œÛ][ÛœÑœ›ÛQ[šY\Ê[š\]YQ[šY\Ë˜[˜XÚÕÑš\œÝY]JJNÂˆÛÛœÝXÛÛ•\]\Îˆ™XÛÜ™Ýš[™ËÝš[™ÏˆHßNÂˆ[š\]YQ[šY\Ë™›Ü‘XXÚ
+
+[žJHOˆÂˆYˆ
+Y[žKšXÛÛ•\›
+H™]\›ŽÂˆÛÛœÝ˜]ÈH][T[™[˜]Ê[žJNÂˆXÛÛ•\]\ÖÜ˜]×HH[žKšXÛÛ•\›ÂˆXÛÛ•\]\ÖØZ[][T˜]Õ˜[YJ[žKšÙ^K[žK›Y]JWHH[žKšXÛÛ•\›ÂˆJNÂˆYˆ
+Øš™XÝšÙ^\ÊXÛÛ•\]\ÊK›[™Ýˆ
+HÂˆÙ]][TÙX\˜ÚXÛÛœÊ
+Ý\œ™[
+HOˆ
+È‹‹˜Ý\œ™[‹‹šXÛÛ•\]\ÈJJNÂˆBˆYˆ
+Ý[[X\žJHÂˆÙ]][PØ][ÙÔÝ[[X\žJÝ[[X\žJNÂˆBˆžHÂˆÚ[™ÝË›ØØ[ÝÜ˜YÙKœÙ]][J][T[™[ØXÚRÙ^K”ÓÓ‹œÝš[™ÚYžJÈ[šY\Îˆ[š\]YQ[šY\ËÝ[[X\žNˆÝ[[X\žHÏÈ[JJNÂˆHØ]ÚÂˆËÈØXÚH\œÚ\Ý[˜ÙH\È™\ÝYY™›Ü‚ˆBˆYˆ
+Ý[[X\žOË˜Ø][Ù×Ùš[™Ù\œš[[š\]YQ[šY\Ë›[™ÝHL
+HÂˆÜš]PØXÚY][T[™[Ø][ÙÊ›ÛÝÝ˜\ØXÚTØÛÜK[š\]YQ[šY\ËÝ[[X\žHÏÈ[
+NÂˆBˆB‚ˆ\Þ[˜È[˜Ý[Ûˆ™Yœ™\Ú][PØ][ÙÕ˜[œÛ][ÛœÊ
+Nˆ›ÛZ\ÙO™XÛÜ™Ýš[™Ë[šÛ›ÝÛˆÂˆÛÛœÝ^[ØYH]ØZ]Ù]][PØ][ÙÊ
+NÂˆÛÛœÝ[šY\ÈH^[ØY™[šY\Ë›X\
+][PØ][ÙÑ[žUÔ[™[[žJNÂˆ\R][T[™[[šY\Ê[šY\Ë^[ØYœÝ[[X\žJNÂˆ™]\›ˆ^[ØYœÝ[[X\žNÂˆB‚ˆ\Þ[˜È[˜Ý[Ûˆ™Yœ™\Ú[ÙXÛÛ”Ý]\Ê
+HÂˆYˆ
+XØ[“X[˜YÙS[ÙXÛÛœÊH™]\›ŽÂˆÙ][ÙXÛÛ“Y\ÜØYÙJ	ô%ô,4,ô`4`ô-´,4cˆ4`t`´,4`´`ô`H4.4.´/´/t/´.‹‹‹‰ÊNÂˆžHÂˆÛÛœÝ^[ØYH]ØZ]Ù][ÙXÛÛYZ[”Ý]\Ê
+NÂˆÙ][ÙXÛÛ”Ý]\Ê^[ØY
+NÂˆÙ][ÙXÛÛ“X[šY™\Ý
+^[ØY›X[šY™\Ý
+NÂˆÙ][ÙXÛÛ“Y\ÜØYÙJ4$4`4at.4,´/´,Žˆ	Ü^[ØY˜\˜Ú]™\Ë›[™ÝKˆ4$4`´.ô,4`t/´,Žˆ	Ü^[ØY›X[šY™\ÝË˜]\Ù\Ë›[™ÝÏÈK˜
+NÂˆHØ]Ú
+\œ›ÜŠHÂˆÙ][ÙXÛÛ“Y\ÜØYÙJ\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆBˆB‚ˆ\Þ[˜È[˜Ý[Ûˆ[™S[ÙXÛÛ\˜Ú]™Qš[\Êš[\Îˆš[S\Ýš[V×JHÂˆYˆ
+XØ[“X[˜YÙS[ÙXÛÛœÊH™]\›ŽÂˆÛÛœÝš[HH\œ˜^K™œ›ÛJš[\ÊVÌNÂˆYˆ
+Yš[JH™]\›ŽÂˆYˆ
+Yš[K›˜[YKÓÝÙ\Ø\ÙJ
+K™[™ÕÚ]
+	Ëžš\	ÊJHÂˆÙ][ÙXÛÛ“Y\ÜØYÙJ	ô'4/´-´/t/ˆ4-ô,4,ô`4`ô-ô.4`´c4`´/´.ôc4.´/ˆžš\4,4`4at.4,‹‰ÊNÂˆ™]\›ŽÂˆBˆÙ][ÙXÛÛ•\ØY[™ÊYJNÂˆÙ][ÙXÛÛ“Y\ÜØYÙJ4%ô,4,ô`4`ô-´,4cˆ	Ùš[K›˜[Y_K‹‹˜
+NÂˆžHÂˆÛÛœÝ^[ØYH]ØZ]\ØY[ÙXÛÛ\˜Ú]™Jš[K˜[ÙJNÂˆÙ][ÙXÛÛ”Ý]\Ê^[ØY
+NÂˆÙ][ÙXÛÛ“X[šY™\Ý
+^[ØY›X[šY™\Ý
+NÂˆÙ][ÙXÛÛ“Y\ÜØYÙJ4$4`4at.4,ˆ4-ô,4,ô`4`ô-´-t/Nˆ	Ùš[K›˜[Y_X
+NÂˆHØ]Ú
+\œ›ÜŠHÂˆYˆ
+\œ›Üˆ[œÝ[˜Ù[Ùˆ\PÛÛ™›XÝ\œ›ÜŠHÂˆÛÛœÝ™\XÙHHÚ[™ÝË˜ÛÛ™š\›J4$4`4at.4,ˆ	Ùš[K›˜[Y_H4`ô-´-H4-t`t`´cˆ4%ô,4/4-t/t.4`´c4-t,ô/Ø
+NÂˆYˆ
+™\XÙJHÂˆžHÂˆÛÛœÝ^[ØYH]ØZ]\ØY[ÙXÛÛ\˜Ú]™Jš[KYJNÂˆÙ][ÙXÛÛ”Ý]\Ê^[ØY
+NÂˆÙ][ÙXÛÛ“X[šY™\Ý
+^[ØY›X[šY™\Ý
+NÂˆÙ][ÙXÛÛ“Y\ÜØYÙJ4$4`4at.4,ˆ4-ô,4/4-t/tdt/Nˆ	Ùš[K›˜[Y_X
+NÂˆHØ]Ú
+™\XÙQ\œ›ÜŠHÂˆÙ][ÙXÛÛ“Y\ÜØYÙJ™\XÙQ\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ™\XÙQ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê™\XÙQ\œ›ÜŠJNÂˆBˆH[ÙHÂˆÙ][ÙXÛÛ“Y\ÜØYÙJ	ô%ô,4,ô`4`ô-ô.´,4/´`´/4-t/t-t/t,ˆ4,4`4at.4,ˆ4`ô-´-H4`t`ôbt-t`t`´,´`ô-t`‹‰ÊNÂˆBˆH[ÙHÂˆÙ][ÙXÛÛ“Y\ÜØYÙJ\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆBˆHš[˜[HÂˆÙ][ÙXÛÛ•\ØY[™Ê˜[ÙJNÂˆBˆB‚ˆ[˜Ý[Ûˆ[™QÝÛ›ØY[ÙXÛÛ\˜Ú]™Jš[[˜[YNˆÝš[™ÊHÂˆYˆ
+XØ[“X[˜YÙS[ÙXÛÛœÊH™]\›ŽÂˆÚ[™ÝË›Ü[ŠÙ][ÙXÛÛ\˜Ú]™QÝÛ›ØY\›
+š[[˜[YJK	×Ø›[šÉË	Û›ÛÜ[™\‹›Ü™Y™\œ™\‰ÊNÂˆB‚ˆ\Þ[˜È[˜Ý[Ûˆ[™PÛX[“[ÙXÛÛ\˜Ú]™Jš[[˜[YNˆÝš[™ÊHÂˆYˆ
+XØ[“X[˜YÙS[ÙXÛÛœÈ[ÙXÛÛ\˜Ú]™PXÝ[ÛŠH™]\›ŽÂˆÙ][ÙXÛÛ\˜Ú]™PXÝ[ÛŠÛX[Ž‰Ùš[[˜[Y_X
+NÂˆÙ][ÙXÛÛ“Y\ÜØYÙJ4'´aô.4bt,4cˆ	Ùš[[˜[Y_K‹‹˜
+NÂˆžHÂˆÛÛœÝ^[ØYH]ØZ]ÛX[“[ÙXÛÛ\˜Ú]™Jš[[˜[YJNÂˆÙ][ÙXÛÛ”Ý]\Ê^[ØYœÝ]\ÊNÂˆÙ][ÙXÛÛ“X[šY™\Ý
+^[ØYœÝ]\Ë›X[šY™\Ý
+NÂˆÙ][ÙXÛÛ“Y\ÜØYÙJ^[ØY˜ÛX[\œ™[[Ý™YˆÈ4&4-È	Ùš[[˜[Y_H4`ô-4,4.ô-t/t/ˆ4.ô.4b4/t.4aH4a4,4.t.ô/´,Žˆ	Ü^[ØY˜ÛX[\œ™[[Ý™YKˆ4'ô-t`4-t`t/´,t-t`4.4`´-H4,4`´.ô,4`tbË˜ˆˆ	Ùš[[˜[Y_Nˆ4.ô.4b4/t.4aH4a4,4.t.ô/´,ˆ4/t-H4/t,4.t-4-t/t/‹˜
+NÂˆHØ]Ú
+\œ›ÜŠHÂˆÙ][ÙXÛÛ“Y\ÜØYÙJ\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆHš[˜[HÂˆÙ][ÙXÛÛ\˜Ú]™PXÝ[ÛŠ	ÉÊNÂˆBˆB‚ˆ\Þ[˜È[˜Ý[Ûˆ[™Q[]S[ÙXÛÛ\˜Ú]™Jš[[˜[YNˆÝš[™ÊHÂˆYˆ
+XØ[“X[˜YÙS[ÙXÛÛœÈ[ÙXÛÛ\˜Ú]™PXÝ[ÛŠH™]\›ŽÂˆÛÛœÝÛÛ™š\›YYHÚ[™ÝË˜ÛÛ™š\›J4(ô-4,4.ô.4`´c4,4`4at.4,ˆ	Ùš[[˜[Y_OØ
+NÂˆYˆ
+XÛÛ™š\›YY
+H™]\›ŽÂˆÙ][ÙXÛÛ\˜Ú]™PXÝ[ÛŠ[]N‰Ùš[[˜[Y_X
+NÂˆÙ][ÙXÛÛ“Y\ÜØYÙJ4(ô-4,4.ôcôcˆ	Ùš[[˜[Y_K‹‹˜
+NÂˆžHÂˆÛÛœÝ^[ØYH]ØZ][]S[ÙXÛÛ\˜Ú]™Jš[[˜[YJNÂˆÙ][ÙXÛÛ”Ý]\Ê^[ØY
+NÂˆÙ][ÙXÛÛ“X[šY™\Ý
+^[ØY›X[šY™\Ý
+NÂˆÙ][ÙXÛÛ“Y\ÜØYÙJ4$4`4at.4,ˆ4`ô-4,4.ôdt/Nˆ	Ùš[[˜[Y_Kˆ4'ô-t`4-t`t/´,t-t`4.4`´-H4,4`´.ô,4`tbË˜
+NÂˆHØ]Ú
+\œ›ÜŠHÂˆÙ][ÙXÛÛ“Y\ÜØYÙJ\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆHš[˜[HÂˆÙ][ÙXÛÛ\˜Ú]™PXÝ[ÛŠ	ÉÊNÂˆBˆB‚ˆ\Þ[˜È[˜Ý[Ûˆ[™R][T[™[ÜÝ‘š[\Êš[\Îˆš[S\Ýš[V×JHÂˆYˆ
+XØ[“X[˜YÙS[ÙXÛÛœÊH™]\›ŽÂˆÛÛœÝš[HH\œ˜^K™œ›ÛJš[\ÊVÌNÂˆYˆ
+Yš[JH™]\›ŽÂˆYˆ
+Yš[K›˜[YKÓÝÙ\Ø\ÙJ
+K™[™ÕÚ]
+	Ë˜ÜÝ‰ÊJHÂˆÙ]][T[™[ÜÝ“Y\ÜØYÙJ	ô'4/´-´/t/ˆ4-ô,4,ô`4`ô-ô.4`´c4`´/´.ôc4.´/ˆ][\[™[˜ÜÝ‹‰ÊNÂˆ™]\›ŽÂˆBˆÙ]][T[™[ÜÝ•\ØY[™ÊYJNÂˆÙ]][T[™[ÜÝ“Y\ÜØYÙJ4%ô,4,ô`4`ô-´,4cˆ	Ùš[K›˜[Y_K‹‹˜
+NÂˆžHÂˆÛÛœÝ^[ØYH]ØZ]\ØY][T[™[ÜÝŠš[JNÂˆÙ]][T[™[]\Ê^[ØY˜]\ÊNÂˆÛÛœÝÝ[[X\žHH]ØZ]™Yœ™\Ú][PØ][ÙÕ˜[œÛ][ÛœÊ
+NÂˆÙ]][T[™[ÜÝ“Y\ÜØYÙJÔÕˆ4-ô,4,ô`4`ô-´-t/Kˆ4(t`´`4/´.Žˆ	ÔÝš[™Ê^[ØYœØØ[‹œ›ÝÜÈÏÈ
+_K4/t,4.t-4-t/t/ˆ4.4.´/´/t/´.Žˆ	ÔÝš[™Ê^[ØYœØØ[‹›X]ÚYÏÈ
+_K4.´,4`´,4.ô/´,Îˆ	ÔÝš[™ÊÝ[[X\žK™[šY\ÈÏÈ
+_K˜
+NÂˆHØ]Ú
+\œ›ÜŠHÂˆÙ]][T[™[ÜÝ“Y\ÜØYÙJ\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆHš[˜[HÂˆÙ]][T[™[ÜÝ•\ØY[™Ê˜[ÙJNÂˆBˆB‚ˆ\Þ[˜È[˜Ý[Ûˆ[™R][T[™[œÛÛ‘š[\Êš[\Îˆš[S\Ýš[V×JHÂˆYˆ
+XØ[“X[˜YÙS[ÙXÛÛœÊH™]\›ŽÂˆÛÛœÝš[HH\œ˜^K™œ›ÛJš[\ÊVÌNÂˆYˆ
+Yš[JH™]\›ŽÂˆYˆ
+Yš[K›˜[YKÓÝÙ\Ø\ÙJ
+K™[™ÕÚ]
+	ËšœÛÛ‰ÊJHÂˆÙ]][T[™[œÛÛ“Y\ÜØYÙJ	ô'4/´-´/t/ˆ4-ô,4,ô`4`ô-ô.4`´c4`´/´.ôc4.´/ˆ][\[™[šœÛÛ‹‰ÊNÂˆ™]\›ŽÂˆBˆÙ]][T[™[œÛÛ•\ØY[™ÊYJNÂˆÙ]][T[™[œÛÛ“Y\ÜØYÙJ4%ô,4,ô`4`ô-´,4cˆ	Ùš[K›˜[Y_K‹‹˜
+NÂˆžHÂˆÛÛœÝ^[ØYH]ØZ]\ØY][T[™[œÛÛŠš[JNÂˆÛÛœÝÝ[[X\žHH]ØZ]™Yœ™\Ú][PØ][ÙÕ˜[œÛ][ÛœÊ
+NÂˆÙ]][T[™[œÛÛ“Y\ÜØYÙJ”ÓÓˆ4-ô,4,ô`4`ô-´-t/KˆÓ•4`t`´`4/´.Žˆ	ÔÝš[™Ê^[ØYœÝ[[X\žK\ØYYÜÛ˜Ü›ÝÜÈÏÈÝ[[X\žKœÛ˜Ü›ÝÜÈÏÈ
+_Kˆ4%4.ôcÈ4/ô`4.4/4-t/t-t/t.4cÈ4/t,4-´/4.4`´-H´'´,tb´-t-4.4/t.4`´c4a4,4.t.ôbÈ‹˜
+NÂˆHØ]Ú
+\œ›ÜŠHÂˆÙ]][T[™[œÛÛ“Y\ÜØYÙJ\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆHš[˜[HÂˆÙ]][T[™[œÛÛ•\ØY[™Ê˜[ÙJNÂˆBˆB‚ˆ\Þ[˜È[˜Ý[Ûˆ[™SÜ™QXÝš[Jš[\Îˆš[S\Ýš[V×JHÂˆÛÛœÝš[HH\œ˜^K™œ›ÛJš[\ÊVÌNÂˆYˆ
+Yš[JH™]\›ŽÂˆYˆ
+Yš[K›˜[YKÓÝÙ\Ø\ÙJ
+K™[™ÕÚ]
+	Ë	ÊJHÂˆÙ]Ü™QXÝY\ÜØYÙJ	ô(´/´.ôc4.´/ˆÜ™YXÝ4/ô/´-4-4-t`4-´.4,´,4-t`´`tcË‰ÊNÂˆ™]\›ŽÂˆBˆÙ]Ü™QXÝ\ØY[™ÊYJNÂˆÙ]Ü™QXÝY\ÜØYÙJ4%ô,4,ô`4`ô-´,4cˆ	Ùš[K›˜[Y_K‹‹˜
+NÂˆžHÂˆÛÛœÝ^H]ØZ]š[K^
+
+NÂˆÛÛœÝ^[ØYH]ØZ]\ØYÜ™QXÝš[J^
+NÂˆÙ]Ü™QXÝY\ÜØYÙJ4(ô`t/ô-taNˆ	Ü^[ØY™Ü›Ý\ßH4,ô`4`ô/ô/Ë	Ü^[ØYœ™]™\œÙWÚÙ^\ßH4/ô`4-t-4/4-t`´/´,‹˜
+NÂˆ›ÚYÙ]Ü™QXÝÜ›Ý\Ê
+K[Š™\ÜOˆÂˆYˆ
+™\Ü˜]˜Z[X›JHÙ]Ü™QXÝÜ›Ý\Ê™\Ü™Ü›Ý\ÊNÂˆJNÂˆHØ]Ú
+\œ›ÜŠHÂˆÙ]Ü™QXÝY\ÜØYÙJ\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆHš[˜[HÂˆÙ]Ü™QXÝ\ØY[™Ê˜[ÙJNÂˆBˆB‚ˆ\Þ[˜È[˜Ý[Ûˆ[™SY\™ÙR][T[™[š[\Ê
+HÂˆYˆ
+XØ[“X[˜YÙS[ÙXÛÛœÊH™]\›ŽÂˆÙ]][T[™[Y\™Ú[™ÊYJNÂˆÙ]][T[™[œÛÛ“Y\ÜØYÙJ	ô'´,tb´-t-4.4/tcôcˆ][\[™[˜ÜÝˆ4.][\[™[šœÛÛ‹‹‹‰ÊNÂˆžHÂˆÛÛœÝ^[ØYH]ØZ]Y\™ÙR][T[™[š[\Ê
+NÂˆÛÛœÝØ][ÙÔÝ[[X\žHH]ØZ]™Yœ™\Ú][PØ][ÙÕ˜[œÛ][ÛœÊ
+NÂˆÛÛœÝÝ[[X\žHH^[ØYœÝ[[X\žNÂˆÛÛœÝØ][ÙÈH
+Ý[[X\žK˜Ø][ÙÈ	‰ˆ\[ÙˆÝ[[X\žK˜Ø][ÙÈOOH	ÛØš™XÝ	ÊHÈÝ[[X\žK˜Ø][ÙÈ\È™XÛÜ™Ýš[™Ë[šÛ›ÝÛˆˆØ][ÙÔÝ[[X\žNÂˆÙ]][T[™[œÛÛ“Y\ÜØYÙJ4)4,4.t.ôbÈ4/´,tb´-t-4.4/t-t/tbËˆ4(t`´`4/´.Žˆ	ÔÝš[™ÊÝ[[X\žK›Y\™ÙYÜ›ÝÜÈÏÈ
+_K4`H•ˆ	ÔÝš[™ÊÝ[[X\žK›Y\™ÙYÛ˜Ü›ÝÜÈÏÈ
+_K4.´,4`´,4.ô/´,Îˆ	ÔÝš[™ÊØ][ÙË™[šY\ÈÏÈØ][ÙÔÝ[[X\žK™[šY\ÈÏÈ
+_K˜
+NÂˆHØ]Ú
+\œ›ÜŠHÂˆÙ]][T[™[œÛÛ“Y\ÜØYÙJ\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆHš[˜[HÂˆÙ]][T[™[Y\™Ú[™Ê˜[ÙJNÂˆBˆB‚ˆ\Þ[˜È[˜Ý[Ûˆ[™QÙ[™\˜]S[ÙXÛÛ]\Ù\Ê
+HÂˆYˆ
+XØ[“X[˜YÙS[ÙXÛÛœÊH™]\›ŽÂˆÙ][ÙXÛÛ‘Ù[™\˜][™ÊYJNÂˆÙ][ÙXÛÛ“Y\ÜØYÙJ	ô$ô-t/t-t`4.4`4`ôcˆ4,4`´.ô,4`tbË‹‹‰ÊNÂˆžHÂˆÛÛœÝX[šY™\ÝH]ØZ]Ù[™\˜]S[ÙXÛÛ]\Ù\Ê
+NÂˆÙ][ÙXÛÛ“X[šY™\Ý
+X[šY™\Ý
+NÂˆ›ÚYÜš]PØXÚY[ÙXÛÛ]\Ê][P\ÜÙ]ØXÚTØÛÜKX[šY™\ÝXÝ]™TÙ\™\’Y
+NÂˆÙ][ÙXÛÛ”Ý]\Ê
+Ý\œ™[
+HOˆ
+Âˆ\˜Ú]™\ÎˆX[šY™\Ý˜\˜Ú]™\ËˆX[šY™\Ýˆ[\ÎˆÝ\œ™[Ëœ[\ÈÏÈÈXØÙ\Y\˜Ú]™Nˆ	Ëžš\	ËXØÙ\Yš[\ÎˆÉÛ[ÙYÞÌ‹œ™ÉË	Û[ÙYÞM‹œ™É×KX^]\ÔÚ^™NˆMˆBˆJJNÂˆÙ][ÙXÛÛ“Y\ÜØYÙJ4$ô/´`´/´,´/Žˆ4/4/´-4/´,ˆ	ÛX[šY™\ÝÝ[[ÙßK4,4`´.ô,4`t/´,ˆ	ÛX[šY™\Ý˜]\Ù\Ë›[™ÝK˜
+NÂˆHØ]Ú
+\œ›ÜŠHÂˆÙ][ÙXÛÛ“Y\ÜØYÙJ\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆHš[˜[HÂˆÙ][ÙXÛÛ‘Ù[™\˜][™Ê˜[ÙJNÂˆBˆB‚ˆ\Þ[˜È[˜Ý[Ûˆ™Yœ™\Ú][PØ\ÙP[X\Ô™\Ü
+Ü[ÛœÏÎˆÈÚ[[Îˆ›ÛÛX[ˆJHÂˆYˆ
+XØ[•\ÙR][PØ\ÙP[X\Ù\ÊH™]\›ŽÂˆYˆ
+[Ü[ÛœÏËœÚ[[
+HÂˆÙ]][PØ\ÙP[X\ÔÝ]\Ê	ô%ô,4,ô`4`ô-´,4cˆ4/´`´aô-t`ˆ4`t.ô/´,´,4`4cË‹‹‰ÊNÂˆBˆžHÂˆÛÛœÝ™\ÜH]ØZ]Ù]][PØ\ÙP[X\Ô™\Ü
+
+NÂˆÙ]][PØ\ÙP[X\Ô™\Ü
+™\Ü
+NÂˆYˆ
+[Ü[ÛœÏËœÚ[[
+HÂˆÙ]][PØ\ÙP[X\ÔÝ]\Ê™\ÜÈ4'´`´aô-t`Žˆ	Ü™\ÜœÝ[[X\žK[š\]YR][RÙ^\ßH4.´.ôc´aô-t.K4/t-H4/t,4.t-4-t/t/ˆ	Ü™\ÜœÝ[[X\žK›Z\ÜÚ[™Ò][RÙ^\ßK˜ˆ	ô'´`´aô-t`ˆ4-tbt-H4/t-H4`t/´-ô-4,4/K‰ÊNÂˆBˆHØ]Ú
+\œ›ÜŠHÂˆYˆ
+[Ü[ÛœÏËœÚ[[
+HÂˆÙ]][PØ\ÙP[X\ÔÝ]\Ê\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆBˆBˆB‚ˆ\Þ[˜È[˜Ý[Ûˆ[™QÙ[™\˜]R][PØ\ÙP[X\Ô™\Ü
+
+HÂˆYˆ
+XØ[“X[˜YÙS[ÙXÛÛœÊH™]\›ŽÂˆÙ]][PØ\ÙP[X\ÑÙ[™\˜][™ÊYJNÂˆÙ]][PØ\ÙP[X\ÔÝ]\Ê	ô(t`´`4/´cˆ4`t.ô/´,´,4`4c4`4-t,ô.4`t`´`4,4.4-È4a4,4.t.ô/´,ˆ4'´,t.ô,4.´,‹‹‰ÊNÂˆžHÂˆÛÛœÝ™\ÜH]ØZ]Ù[™\˜]R][PØ\ÙP[X\Ô™\Ü
+
+NÂˆÙ]][PØ\ÙP[X\Ô™\Ü
+™\Ü
+NÂˆÙ]][PØ\ÙP[X\ÔÝ]\Ê4$ô/´`´/´,´/Žˆ4`t/´,´/ô,4.ô/ˆ	Ü™\ÜœÝ[[X\žK›X]ÚY][RÙ^\ßK4/t-H4/t,4.t-4-t/t/ˆ	Ü™\ÜœÝ[[X\žK›Z\ÜÚ[™Ò][RÙ^\ßKZ^YXØ\ÙH	Ü™\ÜœÝ[[X\žK›Z^YØ\ÙR][P[X\Ù\ßK˜
+NÂˆHØ]Ú
+\œ›ÜŠHÂˆÙ]][PØ\ÙP[X\ÔÝ]\Ê\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆHš[˜[HÂˆÙ]][PØ\ÙP[X\ÑÙ[™\˜][™Ê˜[ÙJNÂˆBˆB‚ˆ\Þ[˜È[˜Ý[Ûˆ[™R][PØ\ÙP[X\ÓÙÑš[\Êš[\Îˆš[S\Ýš[V×JHÂˆYˆ
+XØ[“X[˜YÙS[ÙXÛÛœÊH™]\›ŽÂˆÛÛœÝš[HH\œ˜^K™œ›ÛJš[\ÊVÌNÂˆYˆ
+Yš[JH™]\›ŽÂˆYˆ
+Yš[K›˜[YKÓÝÙ\Ø\ÙJ
+K™[™ÕÚ]
+	Ë›ÙÉÊJHÂˆÙ]][PØ\ÙP[X\ÔÝ]\Ê	ô'4/´-´/t/ˆ4-ô,4,ô`4`ô-ô.4`´c4`´/´.ôc4.´/ˆ›[XÛY[[]\Ý›ÙÈ4.4.ô.4-4`4`ô,ô/´.H›ÙÈ4a4,4.t.Ë‰ÊNÂˆ™]\›ŽÂˆBˆÙ]][PØ\ÙP[X\ÓÙÕ\ØY[™ÊYJNÂˆÙ]][PØ\ÙP[X\ÔÝ]\Ê4)ô.4`´,4cˆ“SÙÎˆ	Ùš[K›˜[Y_K‹‹˜
+NÂˆžHÂˆÛÛœÝ™\ÜH]ØZ]\ØY][PØ\ÙP[X\Ñ›[ÙÊš[JNÂˆÙ]][PØ\ÙP[X\Ô™\Ü
+™\Ü
+NÂˆÛÛœÝÙÔÝ[[X\žHH™\Ü™›[ÙÔÝ[[X\žNÂˆÙ]][PØ\ÙP[X\ÔÝ]\ÊÙÔÝ[[X\žBˆÈ“SÙÈ4`4,4-ô/´,t`4,4/Nˆ4`t`´`4/´.ˆ	ÛÙÔÝ[[X\žKÝ[X]Ú\ßK›ØÚÈ	ÛÙÔÝ[[X\žK˜›ØÚÓX]Ú\ßK][H	ÛÙÔÝ[[X\žKš][SX]Ú\ßK[X\È	ÛÙÔÝ[[X\žK˜[X\Ù\ßK˜ˆˆ	Ñ“SÙÈ4-ô,4,ô`4`ô-´-t/K4`t.ô/´,´,4`4c4/´,t/t/´,´.ô-t/K‰ÊNÂˆHØ]Ú
+\œ›ÜŠHÂˆÙ]][PØ\ÙP[X\ÔÝ]\Ê\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆHš[˜[HÂˆÙ]][PØ\ÙP[X\ÓÙÕ\ØY[™Ê˜[ÙJNÂˆBˆB‚ˆ\Þ[˜È[˜Ý[Ûˆ[™TØ]™SX[X[][PØ\ÙP[X\Ê
+HÂˆYˆ
+XØ[“X[˜YÙS[ÙXÛÛœÊH™]\›ŽÂˆÛÛœÝÝÙ\’Ù^HHX[X[[X\ÒÙ^Kš[J
+NÂˆÛÛœÝÜšYÚ[˜[HX[X[[X\Õ˜[YKš[J
+NÂˆYˆ
+[ÝÙ\’Ù^H[ÜšYÚ[˜[
+HÂˆÙ]][PØ\ÙP[X\ÔÝ]\Ê	ô%ô,4/ô/´.ô/t.4.´.ôc´aÈ4.4-ô/t,4aô-t/t.4-H4`4`ôaô/t/´,ô/ˆ4,4.ô.4,4`t,‰ÊNÂˆ™]\›ŽÂˆBˆÙ]X[X[[X\ÔØ]š[™ÊYJNÂˆÙ]][PØ\ÙP[X\ÔÝ]\Ê	ô(t/´at`4,4/tcôcˆ4`4`ôaô/t/´.H4,4.ô.4,4`K‹‹‰ÊNÂˆžHÂˆÛÛœÝ™\ÜH]ØZ]Ø]™SX[X[][PØ\ÙP[X\ÊÝÙ\’Ù^KÜšYÚ[˜[
+NÂˆÙ]][PØ\ÙP[X\Ô™\Ü
+™\Ü
+NÂˆÙ]X[X[[X\ÒÙ^J	ÉÊNÂˆÙ]X[X[[X\Õ˜[YJ	ÉÊNÂˆÙ]][PØ\ÙP[X\ÔÝ]\Ê4(4`ôaô/t/´.H4,4.ô.4,4`H4`t/´at`4,4/t-t/Kˆ4$´`t-t,ô/ˆ4,ˆ4`t.ô/´,´,4`4-Nˆ	ÓØš™XÝšÙ^\Ê™\Üš][P[X\Ù\ÊK›[™ÝK˜
+NÂˆHØ]Ú
+\œ›ÜŠHÂˆÙ]][PØ\ÙP[X\ÔÝ]\Ê\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆHš[˜[HÂˆÙ]X[X[[X\ÔØ]š[™Ê˜[ÙJNÂˆBˆB‚ˆ\Þ[˜È[˜Ý[Ûˆ™Yœ™\ÚÛÝYš[\Ê
+HÂˆYˆ
+XØ[“X[˜YÙPÛÝYš[\ÊH™]\›ŽÂˆÙ]ÛÝYÝ]\Ê	ô%ô,4,ô`4`ô-´,4cˆ4`t/ô.4`t/´.ˆžœË‹‹‰ÊNÂˆžHÂˆÛÛœÝ^[ØYH]ØZ]\ÝœÐÛÝYš[\Ê
+NÂˆÙ]ÛÝYš[\Ê^[ØY™š[\ÊNÂˆÙ]ÛÝYÝ]\Ê4)4,4.t.ô/´,Žˆ	Ü^[ØY™š[\Ë›[™ÝX
+NÂˆHØ]Ú
+\œ›ÜŠHÂˆÙ]ÛÝYÝ]\Ê\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆBˆB‚ˆ\Þ[˜È[˜Ý[ÛˆÝÚ]ÚÛÝYÝÜ˜YÙUÔ\œÚ\Ý[]
+
+HÂˆYˆ
+XØ[“X[˜YÙTÙ][™ÜÈ\Ù][™ÜÊH™]\›ŽÂˆÙ]ÛÝYÝÜ˜YÙU\][™ÊYJNÂˆÙ]ÛÝYÝ]\Ê4'ô-t`4-t.´.ôc´aô,4cˆØÜš\×Ù\ˆ4/t,	ÔT”ÒTÕS•ÔÐÔ’T×ÑTŸK‹‹˜
+NÂˆžHÂˆÛÛœÝ\]YH]ØZ]\]T›Ú™XÝÙ][™ÜÊÈ‹‹œÙ][™ÜËØÜš\×Ù\ŽˆT”ÒTÕS•ÔÐÔ’T×ÑTˆJNÂˆÙ]Ù][™ÜÊ\]Y
+NÂˆÙ]ÛÝYÝ]\ÊØÜš\×Ù\ˆ4`t/´at`4,4/t-t/Nˆ	Ý\]YœØÜš\×Ù\ŸX
+NÂˆ]ØZ]™Yœ™\ÚÛÝYš[\Ê
+NÂˆHØ]Ú
+\œ›ÜŠHÂˆÙ]ÛÝYÝ]\Ê\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆHš[˜[HÂˆÙ]ÛÝYÝÜ˜YÙU\][™Ê˜[ÙJNÂˆBˆB‚ˆ[˜Ý[ÛˆÝÛ›ØY›Ø‘š[Jš[[˜[YNˆÝš[™Ë›ØŽˆ›ØŠHÂˆÛÛœÝ\›HT“˜Ü™X]SØš™XÝT“
+›ØŠNÂˆÛÛœÝ[šÈHØÝ[Y[˜Ü™X]Q[[Y[
+	ØIÊNÂˆ[šËš™YˆH\›Âˆ[šË™ÝÛ›ØYHš[[˜[YNÂˆØÝ[Y[˜›ÙK˜\[™Ú[
+[šÊNÂˆ[šË˜ÛXÚÊ
+NÂˆ[šËœ™[[Ý™J
+NÂˆT“œ™]›ÚÙSØš™XÝT“
+\›
+NÂˆB‚ˆ\Þ[˜È[˜Ý[ÛˆÝÛ›ØYÛÝYš[J]ˆÝš[™ÊHÂˆÙ]ÛÝYÛÛ^Y[J[
+NÂˆžHÂˆÛÛœÝ^[ØYH]ØZ]ÝÛ›ØYœÐÛÝYš[J]
+NÂˆÛÛœÝ^XÝYš[[˜[YHH]œÜ]
+Ö××KÊKœÜ
+
+OËš[J
+H	Ü™XÚ\KžœÉÎÂˆÛÛœÝš[˜[š[[˜[YHH
+^[ØY™š[[˜[YH	‰ˆ^[ØY™š[[˜[YHOOH	ÙÝÛ›ØYžœÉÈÈ^[ØY™š[[˜[YKš[J
+Hˆ^XÝYš[[˜[YJH	Ü™XÚ\KžœÉÎÂˆÝÛ›ØY›Ø‘š[Jš[˜[š[[˜[YK^[ØY˜›ØŠNÂˆÙ]ÛÝYÝ]\Ê4)4,4.t.È4`t.´,4aô,4/Nˆ	Ùš[˜[š[[˜[Y_X
+NÂˆHØ]Ú
+\œ›ÜŠHÂˆÙ]ÛÝYÝ]\Ê\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆBˆB‚ˆ\Þ[˜È[˜Ý[Ûˆ™[˜[YPÛÝYš[J]ˆÝš[™ÊHÂˆÙ]ÛÝYÛÛ^Y[J[
+NÂˆÛÛœÝÝ\œ™[˜[YHH]œÜ]
+Ö××KÊKœÜ
+
+HÏÈ	Ü™XÚ\KžœÉÎÂˆÛÛœÝ™]Ó˜[YHHÚ[™ÝËœ›Û\
+	ô't/´,´/´-H4.4/4cÈžœÈ4a4,4.t.ô,	ËÝ\œ™[˜[YJNÂˆYˆ
+[™]Ó˜[YJH™]\›ŽÂˆÙ]ÛÝYÝ]\Ê	ô'ô-t`4-t.4/4-t/t/´,´bô,´,4cˆ4a4,4.t.Ë‹‹‰ÊNÂˆžHÂˆÛÛœÝ^[ØYH]ØZ]™[˜[YVœÐÛÝYš[J]™]Ó˜[YJNÂˆÙ]ÛÝYš[\Ê^[ØY™š[\ÊNÂˆÙ]ÛÝYÝ]\Ê4)4,4.t.È4/ô-t`4-t.4/4-t/t/´,´,4/Nˆ	Û™]Ó˜[YKÓÝÙ\Ø\ÙJ
+K™[™ÕÚ]
+	ËžœÉÊHÈ™]Ó˜[YHˆ	Û™]Ó˜[Y_KžœØX
+NÂˆÙ]ÛÝYÛÛ^Y[J[
+NÂˆHØ]Ú
+\œ›ÜŠHÂˆÙ]ÛÝYÝ]\Ê\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆBˆB‚ˆ\Þ[˜È[˜Ý[Ûˆ[]PÛÝYš[J]ˆÝš[™ÊHÂˆÙ]ÛÝYÛÛ^Y[J[
+NÂˆÛÛœÝ˜[YHH]œÜ]
+Ö××KÊKœÜ
+
+HÏÈ]ÂˆYˆ
+]Ú[™ÝË˜ÛÛ™š\›J4(ô-4,4.ô.4`´c	Û˜[Y_OÈ4(t-t.´`4-t`´/tbô.H˜XÚÝ\4-t`t.ô.4/´/H4-t`t`´c4/´`t`´,4/t-t`´`tcÈ4`´/´.ôc4.´/ˆ4`È“ÓÕ˜
+JH™]\›ŽÂˆÙ]ÛÝYÝ]\Ê	ô(ô-4,4.ôcôcˆ4a4,4.t.Ë‹‹‰ÊNÂˆžHÂˆÛÛœÝ^[ØYH]ØZ][]VœÐÛÝYš[J]
+NÂˆÙ]ÛÝYš[\Ê^[ØY™š[\ÊNÂˆÙ]ÛÝYÝ]\Ê4)4,4.t.È4`ô-4,4.ôdt/Nˆ	Û˜[Y_X
+NÂˆÙ]ÛÝYÛÛ^Y[J[
+NÂˆHØ]Ú
+\œ›ÜŠHÂˆÙ]ÛÝYÝ]\Ê\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆBˆB‚ˆ\Þ[˜È[˜Ý[Ûˆ™Yœ™\Ú›ÛÝ˜XÚÝ\Ê
+HÂˆYˆ
+X]]\Ù\‹š\×Ü›ÛÝØYZ[ŠH™]\›ŽÂˆÙ]ÛÝY˜XÚÝ\Ý]\Ê	ô'´`´.´`4bô,´,4cˆ4`t-t.´`4-t`´/tbô.H˜XÚÝ\‹‹‰ÊNÂˆžHÂˆÛÛœÝ^[ØYH]ØZ]\ÝœÐÛÝY˜XÚÝ\Ê
+NÂˆÙ]ÛÝY˜XÚÝ\Ê^[ØY˜˜XÚÝ\ÊNÂˆÙ]ÛÝY˜XÚÝ\Ý]\Ê˜XÚÝ\4a4,4.t.ô/´,Žˆ	Ü^[ØY˜˜XÚÝ\Ë›[™ÝX
+NÂˆHØ]Ú
+\œ›ÜŠHÂˆÙ]ÛÝY˜XÚÝ\Ý]\Ê\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆBˆB‚ˆ\Þ[˜È[˜Ý[ÛˆÝÛ›ØY›ÛÝ˜XÚÝ\
+˜XÚÝ\ˆœÐÛÝY˜XÚÝ\
+HÂˆžHÂˆÛÛœÝ^[ØYH]ØZ]ÝÛ›ØYœÐÛÝY˜XÚÝ\
+˜XÚÝ\šY
+NÂˆÝÛ›ØY›Ø‘š[J^[ØY™š[[˜[YK^[ØY˜›ØŠNÂˆÙ]ÛÝY˜XÚÝ\Ý]\Ê˜XÚÝ\4`t.´,4aô,4/Nˆ	Ü^[ØY™š[[˜[Y_X
+NÂˆHØ]Ú
+\œ›ÜŠHÂˆÙ]ÛÝY˜XÚÝ\Ý]\Ê\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆBˆB‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆØÝ[Y[™ØÝ[Y[[[Y[™]\Ù][YHHZT™Y™\™[˜Ù\Ë[YWÛ[ÙNÂˆKÝZT™Y™\™[˜Ù\Ë[YWÛ[ÙWJNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆYˆ
+Z\ÒÝÙ^QXYÐXÝ]™H	‰ˆÝÙ^QXYÑ]™[Ë›[™Ý
+HÂˆÙ]ÝÙ^QXYÑ]™[Ê×JNÂˆBˆKÚ\ÒÝÙ^QXYÐXÝ]™KÝÙ^QXYÑ]™[Ë›[™ÝJNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆYˆ
+Ø[“X[˜YÙT›Û\ÊHÂˆ›ÚY™Yœ™\ÚYZ[•\Ù\œÊ
+NÂˆ›ÚY™Yœ™\ÚXØÙ\ÜÐÛÛ›Û
+
+NÂˆH[ÙHÂˆÙ]YZ[•\Ù\œÊ×JNÂˆÙ]YZ[•\Ù\œÔÝ]\Ê	ÉÊNÂˆÙ]XØÙ\ÜÐÛÛ›Û
+ÈÚ][\ÝÙ[˜X›Yˆ˜[ÙKÚ][\ÝÙ[XZ[Îˆ×HJNÂˆÙ]XØÙ\ÜÕÚ][\Ý˜Y
+	ÉÊNÂˆÙ]XØÙ\ÜÔÝ]\Ê	ÉÊNÂˆBˆKØØ[“X[˜YÙT›Û\×JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆYˆ
+ÛÜšÜÜXÙUXˆOOH	ÝXÚšXØ[	È	‰ˆØ[“X[˜YÙS[ÙXÛÛœÊHÂˆ›ÚY™Yœ™\Ú[ÙXÛÛ”Ý]\Ê
+NÂˆ›ÚY™Yœ™\Ú][PØ\ÙP[X\Ô™\Ü
+
+NÂˆBˆKÝÛÜšÜÜXÙUX‹Ø[“X[˜YÙS[ÙXÛÛœ×JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆYˆ
+Ø[•\ÙR][PØ\ÙP[X\Ù\ÊHÂˆ›ÚY™Yœ™\Ú][PØ\ÙP[X\Ô™\Ü
+ÈÚ[[ˆYHJNÂˆBˆKØØ[•\ÙR][PØ\ÙP[X\Ù\×JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆYˆ
+ÛÜšÜÜXÙUXˆOOH	ÝXÚšXØ[	È	‰ˆXØ[•\ÙUXÚšXØ[[™[
+HÂˆÙ]ÛÜšÜÜXÙUXŠ	ÙY]Ü‰ÊNÂˆBˆKÝÛÜšÜÜXÙUX‹Ø[•\ÙUXÚšXØ[[™[JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆYˆ
+ÛÜšÜÜXÙUXˆOOH	ÙY]Ü‰ÊHÂˆÙ][YÜ˜]Y˜YÔÝ\™\ÜÙY
+˜[ÙJNÂˆBˆKÝÛÜšÜÜXÙUX—JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆYˆ
+ÛÜšÜÜXÙUXˆOOH	Ù˜\ÝY]Ü‰ÊH˜\Ý[™[˜YÔ˜]Ô™Y‹˜Ý\œ™[H[ÂˆKÝÛÜšÜÜXÙUX—JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆYˆ
+ÛÜšÜÜXÙUXˆOOH	Ø]XÝ[ÛœÉÈ	‰ˆXØ[•\ÙP]XÝ[ÛœÊHÂˆÙ]ÛÜšÜÜXÙUXŠ	ÙY]Ü‰ÊNÂˆBˆKÝÛÜšÜÜXÙUX‹Ø[•\ÙP]XÝ[Ûœ×JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆYˆ
+ÛÜšÜÜXÙUXˆOOH	ØÛÝY	È	‰ˆØ[“X[˜YÙPÛÝYš[\ÊHÂˆ›ÚY™Yœ™\ÚÛÝYš[\Ê
+NÂˆH[ÙHÂˆÙ]ÛÝYÛÛ^Y[J[
+NÂˆÙ]\Ô›ÛÝ˜XÚÝ\Ü[Š˜[ÙJNÂˆBˆKÝÛÜšÜÜXÙUX‹Ø[“X[˜YÙPÛÝYš[\×JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆ[˜Ý[Ûˆ[™T›ÛÝ˜XÚÝ\ÝÙ^J]™[ˆÙ^X›Ø\™]™[
+HÂˆYˆ
+X]]\Ù\‹š\×Ü›ÛÝØYZ[ˆÛÜšÜÜXÙUXˆOOH	ØÛÝY	ÈY]™[˜Ý›Ù^H]™[˜ÛÙHOOH	ÒÙ^P‰ÊHÂˆ™]\›ŽÂˆBˆ]™[œ™]™[Y˜][
+
+NÂˆÙ]\Ô›ÛÝ˜XÚÝ\Ü[Š
+Ý\œ™[
+HOˆÂˆÛÛœÝ™^HXÝ\œ™[ÂˆYˆ
+™^
+HÂˆ›ÚY™Yœ™\Ú›ÛÝ˜XÚÝ\Ê
+NÂˆBˆ™]\›ˆ™^ÂˆJNÂˆBˆÚ[™ÝË˜Y]™[\Ý[™\Š	ÚÙ^YÝÛ‰Ë[™T›ÛÝ˜XÚÝ\ÝÙ^JNÂˆ™]\›ˆ
+
+HOˆÚ[™ÝËœ™[[Ý™Q]™[\Ý[™\Š	ÚÙ^YÝÛ‰Ë[™T›ÛÝ˜XÚÝ\ÝÙ^JNÂˆKØ]]\Ù\‹š\×Ü›ÛÝØYZ[‹ÛÜšÜÜXÙUX—JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆYˆ
+XØ[Ü™X]U[\]\È	‰ˆXØ[‘Y]™XÚ\\ÊHÂˆÙ]™XÚ\Q˜Y[\]\Ê×JNÂˆ™]\›ˆ[™Yš[™YÂˆBˆ]Ø[˜Ù[YH˜[ÙNÂˆ\Þ[˜È[˜Ý[ÛˆØYÚ\™Y™XÚ\Q˜Y[\]\Ê
+HÂˆžHÂˆÛÛœÝ^[ØYH]ØZ]\Ý™XÚ\Q˜Y[\]\Ê
+NÂˆYˆ
+XØ[˜Ù[Y
+HÂˆÙ]™XÚ\Q˜Y[\]\Ê›Ü›X[^™T™XÚ\Q˜Y[\]\Ê^[ØY[\]\ÊJNÂˆBˆHØ]Ú
+\œ›ÜŠHÂˆÙÑœ›Û[™]™[
+Âˆ]™[ˆ	ÕÐT“‰ËˆØ]YÛÜžNˆ	Ô‘PÒTWÑQ•ÉËˆY\ÜØYÙNˆ	ÔÚ\™Y™XÚ\H˜Y[\]\È[˜]˜Z[X›NÈ\Ú[™ÈØØ[˜[˜XÚÉËˆ]Z[ÎˆÈ\œ›ÜŽˆ\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠHBˆJNÂˆYˆ
+XØ[˜Ù[Y
+HÂˆÙ]™XÚ\Q˜Y[\]\ÊØY™XÚ\Q˜Y[\]\Ê]]\Ù\‹™[XZ[
+JNÂˆBˆBˆBˆ›ÚYØYÚ\™Y™XÚ\Q˜Y[\]\Ê
+NÂˆ™]\›ˆ
+
+HOˆÂˆØ[˜Ù[YHYNÂˆNÂˆKØ]]\Ù\‹™[XZ[Ø[Ü™X]U[\]\ËØ[‘Y]™XÚ\\×JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆ\œÚ\Ý™XÚ\Q˜Y[\]\Ê]]\Ù\‹™[XZ[™XÚ\Q˜Y[\]\ÊNÂˆKØ]]\Ù\‹™[XZ[™XÚ\Q˜Y[\]\×JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆYˆ
+XØ[Ü™X]U[\]\È	‰ˆXØ[‘Y]™XÚ\\ÊHÂˆ™]\›ˆ[™Yš[™YÂˆBˆ]Ø[˜Ù[YH˜[ÙNÂˆ\Þ[˜È[˜Ý[ÛˆØY™XÚ\Q˜Y™Y™\™[˜Ù\Ê
+HÂˆžHÂˆÛÛœÝ™Y™\™[˜Ù\ÈH]ØZ]Ù]™XÚ\Q˜Y™Y™\™[˜Ù\Ê
+NÂˆYˆ
+XØ[˜Ù[Y
+HÂˆÙ]˜Y][TÛÜ[ÙJ™Y™\™[˜Ù\ËœÛÜ[ÙJNÂˆÙ]˜Y][QÜ›Ý\[ÙJ™Y™\™[˜Ù\Ë™Ü›Ý\[ÙJNÂˆ\œÚ\ÝØØ[™XÚ\Q˜Y™Y™\™[˜Ù\Ê]]\Ù\‹™[XZ[™Y™\™[˜Ù\ÊNÂˆBˆHØ]Ú
+\œ›ÜŠHÂˆÙÑœ›Û[™]™[
+Âˆ]™[ˆ	ÕÐT“‰ËˆØ]YÛÜžNˆ	Ô‘PÒTWÑQ•ÉËˆY\ÜØYÙNˆ	Ô™XÚ\H˜Y™Y™\™[˜Ù\È[˜]˜Z[X›NÈ\Ú[™ÈØØ[™Y™\™[˜ÙIËˆ]Z[ÎˆÈ\œ›ÜŽˆ\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠHBˆJNÂˆBˆBˆ›ÚYØY™XÚ\Q˜Y™Y™\™[˜Ù\Ê
+NÂˆ™]\›ˆ
+
+HOˆÂˆØ[˜Ù[YHYNÂˆNÂˆKØ]]\Ù\‹™[XZ[Ø[Ü™X]U[\]\ËØ[‘Y]™XÚ\\×JNÂ‚ˆ[˜Ý[Ûˆ\]T™XÚ\Q˜Y™Y™\™[˜Ù\Ê™^ˆ\X[™XÚ\Q˜Y™Y™\™[˜Ù\ÏŠHÂˆÛÛœÝ™Y™\™[˜Ù\Îˆ™XÚ\Q˜Y™Y™\™[˜Ù\ÈHÂˆÛÜ[ÙNˆ™^œÛÜ[ÙHÏÈ˜Y][TÛÜ[ÙKˆÜ›Ý\[ÙNˆ™^™Ü›Ý\[ÙHÏÈ˜Y][QÜ›Ý\[ÙBˆNÂˆÙ]˜Y][TÛÜ[ÙJ™Y™\™[˜Ù\ËœÛÜ[ÙJNÂˆÙ]˜Y][QÜ›Ý\[ÙJ™Y™\™[˜Ù\Ë™Ü›Ý\[ÙJNÂˆ\œÚ\ÝØØ[™XÚ\Q˜Y™Y™\™[˜Ù\Ê]]\Ù\‹™[XZ[™Y™\™[˜Ù\ÊNÂˆÙ]˜Y™Y™\™[˜Ù\ÔÝ]\Ê	ô(t/´at`4,4/tcôcˆ4/t,4`t`´`4/´.t.´.8 )‰ÊNÂˆ›ÚYØ]™T™XÚ\Q˜Y™Y™\™[˜Ù\Ê™Y™\™[˜Ù\ÊBˆ[Š
+
+HOˆÙ]˜Y™Y™\™[˜Ù\ÔÝ]\Ê	ÉÊJBˆ˜Ø]Ú
+
+
+HOˆÙ]˜Y™Y™\™[˜Ù\ÔÝ]\Ê	ô(t/´at`4,4/t-t/t/ˆ4.ô/´.´,4.ôc4/t/‰ÊJNÂˆB‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆ]Ø[˜Ù[YH˜[ÙNÂˆ\Þ[˜È[˜Ý[ÛˆØYÝ\ÝÛR][\Ê
+HÂˆžHÂˆÛÛœÝ^[ØYH]ØZ]\ÝÝ\ÝÛR][\Ê
+NÂˆYˆ
+XØ[˜Ù[Y
+HÂˆÛÛœÝ˜XÚÙ[™][\ÈH^[ØYš][\Ë›X\
+
+][JHOˆ
+È‹‹š][KÝÜ˜YÙNˆ	Ø˜XÚÙ[™	È\ÈÛÛœÝJJNÂˆÙ]Ý\ÝÛR][\Ê
+Ý\œ™[
+HOˆÂˆÛÛœÝØØ[][\ÈHÝ\œ™[™š[\Š
+][JHOˆ][KœÝÜ˜YÙHOOH	ÛØØ[	ÊNÂˆ™]\›ˆË‹‹›ØØ[][\Ë‹‹˜˜XÚÙ[™][\×NÂˆJNÂˆÙ]Ý\ÝÛR][\ÔÝ]\Ê4'ô`4-t-4/4-t`´/´,Žˆ	ÛØYØØ[Ý\ÝÛR][\Ê]]\Ù\‹™[XZ[
+K›[™Ý
+È˜XÚÙ[™][\Ë›[™ÝX
+NÂˆBˆHØ]Ú
+\œ›ÜŠHÂˆYˆ
+XØ[˜Ù[Y
+HÂˆÙ]Ý\ÝÛR][\ÔÝ]\Ê\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆBˆBˆBˆ›ÚYØYÝ\ÝÛR][\Ê
+NÂˆ™]\›ˆ
+
+HOˆÂˆØ[˜Ù[YHYNÂˆNÂˆKØ]]\Ù\‹™[XZ[JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆYˆ
+Ø[“X[˜YÙU\ÚÜÊHÂˆ›ÚY™Yœ™\Ú\ÚÔ˜]ÓÛÚÝ\
+
+NÂˆBˆKØØ[“X[˜YÙU\ÚÜ×JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆYˆ
+Ø[“X[˜YÙU\ÚÜÈ	‰ˆ™ZPÛÛ^Y[OËœ˜]ÊHÂˆ›ÚY™Yœ™\Ú\ÚÔ˜]ÓÛÚÝ\
+
+NÂˆBˆKØØ[“X[˜YÙU\ÚÜË™ZPÛÛ^Y[OËœ˜]×JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆÛÛœÝ[Y\ˆHÚ[™ÝËœÙ][\˜[
+
+
+HOˆÂˆÙ]Ú[Ø\™ÞXÛUXÚÊ
+Ý\œ™[
+HOˆÝ\œ™[
+ÈJNÂˆKL
+NÂˆ™]\›ˆ
+
+HOˆÚ[™ÝË˜ÛX\’[\˜[
+[Y\ŠNÂˆK×JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆYˆ
+]ÛÜšÜÜXÙUXœËœÛÛYJ
+XŠHOˆX‹šYOOHÛÜšÜÜXÙUXŠJHÂˆÙ]ÛÜšÜÜXÙUXŠ	ÙY]Ü‰ÊNÂˆBˆKÝÛÜšÜÜXÙUX‹Ø[Ü™X]U[\]\ËØ[‘Y]™XÚ\\ËØ[“X[˜YÙS[ÙXÛÛœËØ[“X[˜YÙPÛÝYš[\ËØ[“X[˜YÙU\ÚÜËØ[•\ÙQXY×JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆÛÛœÝ[™TÚ[\“[Ý™HH
+]™[ˆÚ[\‘]™[
+HOˆÂˆÝ\œÛÜ”Ú[™Y‹˜Ý\œ™[HÈˆ]™[˜ÛY[Nˆ]™[˜ÛY[HNÂˆYˆ
+Z[Ý\œÛÜ”™Y‹˜Ý\œ™[Ý\œÛÜ‘œ˜[YT™Y‹˜Ý\œ™[OOH[
+HÂˆ™]\›ŽÂˆBˆÝ\œÛÜ‘œ˜[YT™Y‹˜Ý\œ™[HÚ[™ÝËœ™\]Y\Ý[š[X][Û‘œ˜[YJ
+
+HOˆÂˆÝ\œÛÜ‘œ˜[YT™Y‹˜Ý\œ™[H[Âˆ[Ý™R[Ý\œÛÜŠ
+NÂˆJNÂˆNÂˆÚ[™ÝË˜Y]™[\Ý[™\Š	ÜÚ[\›[Ý™IË[™TÚ[\“[Ý™KÈ\ÜÚ]™NˆYHJNÂˆ™]\›ˆ
+
+HOˆÂˆÚ[™ÝËœ™[[Ý™Q]™[\Ý[™\Š	ÜÚ[\›[Ý™IË[™TÚ[\“[Ý™JNÂˆYˆ
+Ý\œÛÜ‘œ˜[YT™Y‹˜Ý\œ™[OOH[
+HÂˆÚ[™ÝË˜Ø[˜Ù[[š[X][Û‘œ˜[YJÝ\œÛÜ‘œ˜[YT™Y‹˜Ý\œ™[
+NÂˆÝ\œÛÜ‘œ˜[YT™Y‹˜Ý\œ™[H[ÂˆBˆNÂˆK×JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆÛÛœÝ\ÝH™ZS\Ý™Y‹˜Ý\œ™[ÂˆYˆ
+[\Ý
+H™]\›ŽÂ‚ˆÛÛœÝš[™][Q[[Y[H
+\™Ù]ˆ]™[\™Ù][
+HOˆÂˆYˆ
+J\™Ù][œÝ[˜Ù[Ùˆ[[Y[
+JH™]\›ˆ[Âˆ™]\›ˆ\™Ù]˜ÛÜÙ\ÝS[[Y[Š	ÖÙ]KZ][K\˜]×IÊNÂˆNÂˆÛÛœÝš[™][T˜]ÈH
+\™Ù]ˆ]™[\™Ù][
+HOˆÂˆ™]\›ˆš[™][Q[[Y[
+\™Ù]
+OË™]\Ù]š][T˜]ÈÏÈ[ÂˆNÂˆÛÛœÝÙ]œ›ÛU\™Ù]H
+\™Ù]ˆ]™[\™Ù][
+HOˆÂˆ\]RÝ™\™Y][T˜]Ñ˜\Ý
+š[™][T˜]Ê\™Ù]
+JNÂˆNÂˆÛÛœÝÛX\‘œ›ÛU\™Ù]H
+\™Ù]ˆ]™[\™Ù][™[]Y\™Ù]ˆ]™[\™Ù][
+HOˆÂˆÛÛœÝ][HHš[™][Q[[Y[
+\™Ù]
+NÂˆÛÛœÝ˜]ÈH][OË™]\Ù]š][T˜]ÈÏÈ[ÂˆYˆ
+\˜]ÊH™]\›ŽÂˆYˆ
+™[]Y\™Ù][œÝ[˜Ù[Ùˆ[[Y[	‰ˆ][OË˜ÛÛZ[œÊ™[]Y\™Ù]
+JHÂˆ™]\›ŽÂˆBˆ\]RÝ™\™Y][T˜]Ñ˜\Ý
+
+Ý\œ™[
+HOˆ
+Ý\œ™[OOH˜]ÈÈ[ˆÝ\œ™[
+JNÂˆNÂˆÛÛœÝ[™TÚ[\“Ý™\ˆH
+]™[ˆÚ[\‘]™[
+HOˆÙ]œ›ÛU\™Ù]
+]™[\™Ù]
+NÂˆÛÛœÝ[™TÚ[\“Ý]H
+]™[ˆÚ[\‘]™[
+HOˆÛX\‘œ›ÛU\™Ù]
+]™[\™Ù]]™[œ™[]Y\™Ù]
+NÂˆÛÛœÝ[™S[Ý\ÙSÝ™\ˆH
+]™[ˆ[Ý\ÙQ]™[
+HOˆÙ]œ›ÛU\™Ù]
+]™[\™Ù]
+NÂˆÛÛœÝ[™S[Ý\ÙSÝ]H
+]™[ˆ[Ý\ÙQ]™[
+HOˆÛX\‘œ›ÛU\™Ù]
+]™[\™Ù]]™[œ™[]Y\™Ù]
+NÂˆÛÛœÝ[™Q›ØÝ\Ò[ˆH
+]™[ˆ›ØÝ\Ñ]™[
+HOˆÙ]œ›ÛU\™Ù]
+]™[\™Ù]
+NÂˆÛÛœÝ[™Q›ØÝ\ÓÝ]H
+]™[ˆ›ØÝ\Ñ]™[
+HOˆÛX\‘œ›ÛU\™Ù]
+]™[\™Ù]]™[œ™[]Y\™Ù]
+NÂ‚ˆ\Ý˜Y]™[\Ý[™\Š	ÜÚ[\›Ý™\‰Ë[™TÚ[\“Ý™\‹È\ÜÚ]™NˆYHJNÂˆ\Ý˜Y]™[\Ý[™\Š	ÜÚ[\›Ý]	Ë[™TÚ[\“Ý]È\ÜÚ]™NˆYHJNÂˆ\Ý˜Y]™[\Ý[™\Š	Û[Ý\Ù[Ý™\‰Ë[™S[Ý\ÙSÝ™\‹È\ÜÚ]™NˆYHJNÂˆ\Ý˜Y]™[\Ý[™\Š	Û[Ý\Ù[Ý]	Ë[™S[Ý\ÙSÝ]È\ÜÚ]™NˆYHJNÂˆ\Ý˜Y]™[\Ý[™\Š	Ù›ØÝ\Ú[‰Ë[™Q›ØÝ\Ò[ŠNÂˆ\Ý˜Y]™[\Ý[™\Š	Ù›ØÝ\ÛÝ]	Ë[™Q›ØÝ\ÓÝ]
+NÂˆ™]\›ˆ
+
+HOˆÂˆ\Ýœ™[[Ý™Q]™[\Ý[™\Š	ÜÚ[\›Ý™\‰Ë[™TÚ[\“Ý™\ŠNÂˆ\Ýœ™[[Ý™Q]™[\Ý[™\Š	ÜÚ[\›Ý]	Ë[™TÚ[\“Ý]
+NÂˆ\Ýœ™[[Ý™Q]™[\Ý[™\Š	Û[Ý\Ù[Ý™\‰Ë[™S[Ý\ÙSÝ™\ŠNÂˆ\Ýœ™[[Ý™Q]™[\Ý[™\Š	Û[Ý\Ù[Ý]	Ë[™S[Ý\ÙSÝ]
+NÂˆ\Ýœ™[[Ý™Q]™[\Ý[™\Š	Ù›ØÝ\Ú[‰Ë[™Q›ØÝ\Ò[ŠNÂˆ\Ýœ™[[Ý™Q]™[\Ý[™\Š	Ù›ØÝ\ÛÝ]	Ë[™Q›ØÝ\ÓÝ]
+NÂˆNÂˆKÝÛÜšÜÜXÙUX‹XYÔÙXÝ[Û—JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆÛÛœÝ[[Y[H™ZS\Ý™Y‹˜Ý\œ™[ÂˆYˆ
+Y[[Y[
+H™]\›ˆ[™Yš[™YÂ‚ˆÛÛœÝ\]PÛÛ[[ÛÝ[H
+
+HOˆÂˆÛÛœÝÛÛ[[œÈHÚ[™ÝË™Ù]ÛÛ\]YÝ[J[[Y[
+K™ÜšY[\]PÛÛ[[œÂˆœÜ]
+	È	ÊBˆ™š[\Š
+\
+HOˆ\	‰ˆ\OOH	Û›Û™IÊK›[™ÝÂˆÙ]™ZPÛÛ[[ÛÝ[
+
+Ý\œ™[
+HOˆÂˆÛÛœÝ™^HX]›X^
+KÛÛ[[œÈ‘RWÑSPÒ×ÐÓÓSS”ÊNÂˆ™]\›ˆÝ\œ™[OOH™^ÈÝ\œ™[ˆ™^ÂˆJNÂˆNÂ‚ˆ\]PÛÛ[[ÛÝ[
+
+NÂˆYˆ
+\[Ùˆ™\Ú^™SØœÙ\™\ˆOOH	Ý[™Yš[™Y	ÊHÂˆÛÛœÝØœÙ\™\ˆH™]È™\Ú^™SØœÙ\™\Š\]PÛÛ[[ÛÝ[
+NÂˆØœÙ\™\‹›ØœÙ\™J[[Y[
+NÂˆ™]\›ˆ
+
+HOˆØœÙ\™\‹™\ØÛÛ›™XÝ
+
+NÂˆBˆÚ[™ÝË˜Y]™[\Ý[™\Š	Ü™\Ú^™IË\]PÛÛ[[ÛÝ[
+NÂˆ™]\›ˆ
+
+HOˆÚ[™ÝËœ™[[Ý™Q]™[\Ý[™\Š	Ü™\Ú^™IË\]PÛÛ[[ÛÝ[
+NÂˆKÝÛÜšÜÜXÙUX‹XYÔÙXÝ[Û—JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆYˆ
+[][T˜]ÊHÂˆ[Ý™R[Ý\œÛÜŠ
+NÂˆBˆKÚ[][T˜]×JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆÛÛœÝÛÜÙQ]Z[ÓÛ“Ý]ÚYTÚ[\ˆH
+]™[ˆ]™[
+HOˆÂˆÛÛœÝ\™Ù]H]™[\™Ù][œÝ[˜Ù[Ùˆ[[Y[È]™[\™Ù]ˆ[ÂˆØÝ[Y[œ]Y\žTÙ[XÝÜ[S]Z[Ñ[[Y[Š	Ù]Z[ÖÙ]KXÛÜÙK[Û‹\Ù[XÝVÛÜ[—IÊK™›Ü‘XXÚ
+
+]Z[ÊHOˆÂˆYˆ
+]\™Ù]Y]Z[Ë˜ÛÛZ[œÊ\™Ù]
+JHÂˆ]Z[Ë›Ü[ˆH˜[ÙNÂˆBˆJNÂˆNÂˆÛÛœÝÛÜÙQ]Z[ÐY\XÝ[ÛˆH
+]™[ˆ]™[
+HOˆÂˆÛÛœÝ\™Ù]H]™[\™Ù][œÝ[˜Ù[Ùˆ[[Y[È]™[\™Ù]ˆ[ÂˆÛÛœÝXÝ[ÛˆH\™Ù]Ë˜ÛÜÙ\Ý
+	Ø]Û‹KÜ›ÛOH›Y[Z][H—IÊNÂˆYˆ
+XXÝ[ÛˆXÝ[Û‹˜ÛÜÙ\Ý
+	ÖÙ]KZÙY\[Y[K[Ü[—IÊJHÂˆ™]\›ŽÂˆBˆÛÛœÝ]Z[ÈHXÝ[Û‹˜ÛÜÙ\ÝS]Z[Ñ[[Y[Š	Ù]Z[ÖÙ]KXÛÜÙK[Û‹\Ù[XÝIÊNÂˆYˆ
+Y]Z[ÊHÂˆ™]\›ŽÂˆBˆÚ[™ÝËœÙ][Y[Ý]
+
+
+HOˆÂˆ]Z[Ë›Ü[ˆH˜[ÙNÂˆK
+NÂˆNÂ‚ˆØÝ[Y[˜Y]™[\Ý[™\Š	ÜÚ[\™ÝÛ‰ËÛÜÙQ]Z[ÓÛ“Ý]ÚYTÚ[\ŠNÂˆØÝ[Y[˜Y]™[\Ý[™\Š	ØÛXÚÉËÛÜÙQ]Z[ÐY\XÝ[ÛŠNÂˆ™]\›ˆ
+
+HOˆÂˆØÝ[Y[œ™[[Ý™Q]™[\Ý[™\Š	ÜÚ[\™ÝÛ‰ËÛÜÙQ]Z[ÓÛ“Ý]ÚYTÚ[\ŠNÂˆØÝ[Y[œ™[[Ý™Q]™[\Ý[™\Š	ØÛXÚÉËÛÜÙQ]Z[ÐY\XÝ[ÛŠNÂˆNÂˆK×JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆÛÛœÝ[™RÙ^QÝÛˆH
+]™[ˆÙ^X›Ø\™]™[
+HOˆÂˆYˆ
+]™[šÙ^HOOH	Ñ\ØØ\IÊHÂˆÙ][][T˜]Ê[
+NÂˆÙ]ÝXÚ][R[œÜXÝ[ÛŠ[
+NÂˆÙ]™ZPÛÛ^Y[J[
+NÂˆBˆNÂˆÚ[™ÝË˜Y]™[\Ý[™\Š	ÚÙ^YÝÛ‰Ë[™RÙ^QÝÛŠNÂˆ™]\›ˆ
+
+HOˆÚ[™ÝËœ™[[Ý™Q]™[\Ý[™\Š	ÚÙ^YÝÛ‰Ë[™RÙ^QÝÛŠNÂˆK×JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆÛÛœÝ[™RÙ^QÝÛˆH
+]™[ˆÙ^X›Ø\™]™[
+HOˆÂˆÛÛœÝXÝ[ÛˆHØ[•\ÙS™ZQ˜]›Üš]\È	‰ˆ˜]›Üš]RÝÙ^SX]Ú\Ê]™[™ZQ˜]›Üš]\Ô™Y‹˜Ý\œ™[™˜]›Üš]RÝÙ^JBˆÈ	Ù˜]›Üš]IÂˆˆ™XÚ\RÝÙ^PXÝ[ÛŠ]™[
+NÂˆYˆ
+XXÝ[ÛŠHÂˆ™]\›ŽÂˆBˆYˆ
+]™[œ™\X]
+HÂˆÙÒÝÙ^QXYÊ	ÚÙ^YÝÛˆYÛ›Ü™Yˆ™\X]	ËÈÙ^Nˆ]™[šÙ^KÛÙNˆ]™[˜ÛÙHK	ÝØ\›š[™ÉÊNÂˆ™]\›ŽÂˆBˆÛÛœÝ\™Ù]H]™[\™Ù][œÝ[˜Ù[ÙˆS[[Y[È]™[\™Ù]ˆ[ÂˆÛÛœÝ[œÜXÝ[ÛˆH[œÜXÝXÝ]™R][T˜]Ê
+NÂˆÛÛœÝ˜]ÈHXÝ[ÛˆOOH	Ù˜]›Üš]IÈ	‰ˆ[œÜXÝ[Û‹œÛÝ\˜ÙHOOH	Ú[	ÈÈ[ˆ[œÜXÝ[Û‹œ˜]ÎÂˆÙÒÝÙ^QXYÊ	ÚÙ^YÝÛˆØ\\™Y	ËÂˆXÝ[Û‹ˆÙ^Nˆ]™[šÙ^KˆÛÙNˆ]™[˜ÛÙKˆ˜]ËˆÛÝ\˜ÙNˆ[œÜXÝ[Û‹œÛÝ\˜ÙKˆXÝ]™Q[[Y[ˆ\ØÜšX™Q[[Y[
+\™Ù]
+KˆÚ[[[Y[ˆ[œÜXÝ[Û‹œÚ[[[Y[ˆ][Q[[Y[ˆ[œÜXÝ[Û‹š][Q[[Y[ˆÝ™\™Y™YŽˆ[œÜXÝ[Û‹šÝ™\™Y™Y‹ˆÝ™\™YÝ]Nˆ[œÜXÝ[Û‹šÝ™\™YÝ]KˆÛT˜]Îˆ[œÜXÝ[Û‹™ÛT˜]Ëˆ[˜]Îˆ[œÜXÝ[Û‹š[˜]ËˆÝ\œÛÜŽˆ[œÜXÝ[Û‹˜Ý\œÛÜ‚ˆJNÂˆYˆ
+\˜]ÊHÂˆÙÒÝÙ^QXYÊ	ÚÙ^YÝÛˆÝÜYˆ›ÈXÝ]™H][H˜]ÉËÂˆXÝ[Û‹ˆÙ^Nˆ]™[šÙ^KˆÛÙNˆ]™[˜ÛÙKˆXÝ]™Q[[Y[ˆ\ØÜšX™Q[[Y[
+\™Ù]
+KˆÚ[[[Y[ˆ[œÜXÝ[Û‹œÚ[[[Y[ˆÝ\œÛÜŽˆ[œÜXÝ[Û‹˜Ý\œÛÜ‚ˆK	ÝØ\›š[™ÉÊNÂˆ™]\›ŽÂˆBˆYˆ
+\™Ù]Ë˜ÛÜÙ\Ý
+	Ú[œ]^\™XKÙ[XÝØÛÛ[Y]X›OHYH—IÊJHÂˆÛÛœÝÚ[\™Ù]H\[ÙˆØÝ[Y[™[[Y[œ›ÛTÚ[OOH	Ù[˜Ý[Û‰ÂˆÈØÝ[Y[™[[Y[œ›ÛTÚ[
+Ý\œÛÜ”Ú[™Y‹˜Ý\œ™[žÝ\œÛÜ”Ú[™Y‹˜Ý\œ™[žJBˆˆ[ÂˆYˆ
+\Ú[\™Ù]Ë˜ÛÜÙ\Ý
+	ÖÙ]KZ][K\˜]×IÊH	‰ˆZÝ™\™Y][T˜]Ô™Y‹˜Ý\œ™[
+HÂˆÙÒÝÙ^QXYÊ	ÚÙ^YÝÛˆÝÜYˆ›ØÝ\È\ÈY]X›H[™Ý\œÛÜˆ\È›ÝÝ™\ˆ][IËÂˆXÝ[Û‹ˆÙ^Nˆ]™[šÙ^KˆÛÙNˆ]™[˜ÛÙKˆ˜]ËˆXÝ]™Q[[Y[ˆ\ØÜšX™Q[[Y[
+\™Ù]
+KˆÚ[[[Y[ˆ\ØÜšX™Q[[Y[
+Ú[\™Ù]
+BˆK	ÝØ\›š[™ÉÊNÂˆ™]\›ŽÂˆBˆÙÒÝÙ^QXYÊ	ÙY]X›H›ØÝ\È[ÝÙY™XØ]\ÙH][H\ÈÝ™\™Y	ËÂˆXÝ[Û‹ˆ˜]ËˆÚ[[[Y[ˆ\ØÜšX™Q[[Y[
+Ú[\™Ù]
+KˆÝ™\™Y™YŽˆÝ™\™Y][T˜]Ô™Y‹˜Ý\œ™[ˆJNÂˆBˆ]™[œ™]™[Y˜][
+
+NÂˆÙÒÝÙ^QXYÊ	ÚÝÙ^HXØÙ\Y	ËÈXÝ[Û‹˜]ËÛÝ\˜ÙNˆ[œÜXÝ[Û‹œÛÝ\˜ÙHK	ÜÝXØÙ\ÜÉÊNÂˆYˆ
+XÝ[ÛˆOOH	Ù˜]›Üš]IÊHÂˆÙÙÛS™ZQ˜]›Üš]J˜]ÊNÂˆH[ÙHYˆ
+XÝ[ÛˆOOH	Ü™XÚ\IÊHÂˆ›ÚYÜ[”™XÚ\Q›Ü’][J˜]ÊNÂˆH[ÙHÂˆ›ÚYÜ[”™XÚ\U\Ù\Ñ›Ü’][J˜]ÊNÂˆBˆNÂˆÚ[™ÝË˜Y]™[\Ý[™\Š	ÚÙ^YÝÛ‰Ë[™RÙ^QÝÛŠNÂˆ™]\›ˆ
+
+HOˆÚ[™ÝËœ™[[Ý™Q]™[\Ý[™\Š	ÚÙ^YÝÛ‰Ë[™RÙ^QÝÛŠNÂˆKÚÝ™\™Y][T˜]Ë[][T˜]Ë™XÚ\P]˜Z[Xš[]K™XÚ\Q˜Y[\]\Ë\ØYY˜YËØ[•\ÙS™ZQ˜]›Üš]\×JNÂ‚ˆÛÛœÝÝ[[X\žHH\ÙSY[[Ê
+
+HOˆ	ÛX]š^›[™Ý^	ÛX]š^ÌOË›[™ÝÏÈXÛX]š^JNÂˆÛÛœÝ™XÚ\PÜ˜Y[ÙHHÜ˜Y[ÙQœ›ÛT™XÚ\U\J™XÚ\Kœ™XÚ\WÝ\JNÂˆÛÛœÝ™XÚ\Pš[™[™Ó[ÙNˆ™XÚ\Pš[™[™Ó[ÙHHÝšXÝš[™[™ÈÈ	ÜÝšXÝ	Èˆ	ÜÛÙ	ÎÂˆÛÛœÝÝXÝ\™YÜ˜Y˜]ÈH\ÙSY[[Êˆ
+
+HOˆ\R][PØ\ÙP[X\Ù\ÕÔ˜]ÊZ[ÝXÝ\™Y][T˜]Ê][S[Ù˜Y][S˜[YQ˜Y][SY]Q˜Y˜›ÛÝ˜Y
+K][PØ\ÙP[X\Ù\ÊKˆÚ][S[Ù˜Y][S˜[YQ˜Y][SY]Q˜Y˜›ÛÝ˜Y][PØ\ÙP[X\Ù\×Bˆ
+NÂˆÛÛœÝÝ]]\Ü^S˜[YQœ›ÛT™\ÛÛ™\ˆH™XÚ\K›Ý]]Ü™\ÛÛ][ÛË™\Ü^WÛ˜[YNÂˆÛÛœÝÝ\ÝÛR][Q[šY\ÈH\ÙSY[[Ê
+
+HOˆÝ\ÝÛR][\Ë›X\
+Ý\ÝÛR][UÑ[žJKØÝ\ÝÛR][\×JNÂˆÛÛœÝ™ZPØ][ÙÑ[šY\ÈH\ÙSY[[Ê
+
+HOˆË‹‹š][T[™[˜[œÛ][ÛœË™[šY\Ë‹‹˜Ý\ÝÛR][Q[šY\×KØÝ\ÝÛR][Q[šY\Ë][T[™[˜[œÛ][ÛœË™[šY\×JNÂˆÛÛœÝ][T[™[[žPžT˜]ÈH\ÙSY[[Ê
+
+HOˆÂˆÛÛœÝžT˜]ÈH™]ÈX\Ýš[™Ë][T[™[[žOŠ
+NÂˆ™ZPØ][ÙÑ[šY\Ë™›Ü‘XXÚ
+
+[žJHOˆÂˆÛÛœÝ˜]ÈH][T[™[˜]Ê[žJNÂˆžT˜]ËœÙ]
+˜]Ë[žJNÂˆžT˜]ËœÙ]
+][T˜]ÓÛÚÝ\Y[]J˜]ÊK[žJNÂˆJNÂˆ™]\›ˆžT˜]ÎÂˆKÛ™ZPØ][ÙÑ[šY\×JNÂˆÛÛœÝš[YÙ[ÈH\ÙSY[[Ê
+
+HOˆX]š^™›]
+
+K™š[\Š
+Ù[
+HOˆÙ[	‰ˆÙ[OOH	Û[	ÊK›[™ÝÛX]š^JNÂˆÛÛœÝ[Ù[ÈH\ÙSY[[Ê
+
+HOˆX]š^™›]
+
+K™š[\Š
+Ù[
+HOˆXÙ[Ù[OOH	Û[	ÊK›[™ÝÛX]š^JNÂˆÛÛœÝ[œ™\ÛÛ™YÙ[ÈH\ÙSY[[Ê
+
+HOˆX]š^™›]
+
+K™š[\Š
+Ù[
+HOˆÙ[	‰ˆTÝš[™ÊÙ[
+KœÝ\ÕÚ]
+	Ï	ÊJK›[™ÝÛX]š^JNÂˆÛÛœÝXÛÛœÔ™\ÛÛ™YH™XÚ\K›Ý]]Ü™\ÛÛ][ÛËšXÛÛ—Ý\›ÈHˆÂˆÛÛœÝXÛÛ•Ý[Hš[YÙ[È
+È
+Ý]]˜]ÈÈHˆ
+NÂˆÛÛœÝ[œ]Ý]\ÕÛ™HHX˜XÚÙ[™]˜Z[X›H\Ý\TÝ]\ÈOOH
+	Ý˜[Y\Ë™\œ›Ü‰ÊHÝ]\Ëš[˜ÛY\Ê	ô'´b4.4,t.´,	ÊHÝ]\Ëš[˜ÛY\Ê	Ð˜XÚÙ[™[˜]˜Z[X›IÊHÈ	ÝØ\›š[™ÉÈˆÝ]\ÈOOH
+	ÜÝ]\Ë›ØYY	ÊHÈ	ÜÝXØÙ\ÜÉÈˆ	ÙY˜][	ÎÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆYˆ
+\ÒÝÙ^QXYÐXÝ]™JHÂˆÙÐ\XYÊ	ÝZIË	ÙXYÈ[˜X›Y	ËÂˆØ]YÛÜšY\ÎˆØš™XÝ™[šY\ÊXYÑš[\œÊK™š[\Š
+Ë[˜X›YJHOˆ[˜X›Y
+K›X\
+
+ØØ]YÛÜžWJHOˆØ]YÛÜžJKš›Ú[Š	Ë	ÊKˆ]™[ÎˆØš™XÝ™[šY\ÊXYÓ]™[š[\œÊK™š[\Š
+Ë[˜X›YJHOˆ[˜X›Y
+K›X\
+
+Û]™[JHOˆ]™[
+Kš›Ú[Š	Ë	ÊBˆK	ÜÝXØÙ\ÜÉÊNÂˆBˆKÚ\ÒÝÙ^QXYÐXÝ]™WJNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆÙÐ\XYÊ	ÝZIË	ÝÛÜšÜÜXÙHÚ[™ÙY	ËÈXŽˆÛÜšÜÜXÙUXˆK	Ú[™›ÉÊNÂˆKÝÛÜšÜÜXÙUX—JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆÙÐ\XYÊ	ÝZIË	Ú[][HÚ[™ÙY	ËÈ˜]Îˆ[][T˜]ÈÏÈ	Û›Û™IÈK[][T˜]ÈÈ	Ú[™›ÉÈˆ	ÜÝXØÙ\ÜÉÊNÂˆKÚ[][T˜]×JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆÙÐ\XYÊ	Ü™XÚ\IË	Ü™XÚ\HÝ]HÚ[™ÙY	ËÂˆÝ]]ˆÝ]]˜]Ëˆ\Nˆ™XÚ\Kœ™XÚ\WÝ\KˆÚ^™NˆÝ[[X\žKˆš[Yˆš[YÙ[Ëˆ[\Nˆ[Ù[ÂˆK[œ™\ÛÛ™YÙ[ÈÈ	ÝØ\›š[™ÉÈˆ	Ú[™›ÉÊNÂˆKÙš[YÙ[Ë[Ù[ËÝ]]˜]Ë™XÚ\Kœ™XÚ\WÝ\KÝ[[X\žK[œ™\ÛÛ™YÙ[×JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆÙÐ\XYÊ	Ø\IË	Ø\HÝ]\ÈÚ[™ÙY	ËÈÝ]\Îˆ\Ý\TÝ]\Ë\œÙNˆ\Ý\œÙT™\Ý[˜XÚÙ[™ˆ˜XÚÙ[™]˜Z[X›HK˜XÚÙ[™]˜Z[X›HÈ	Ú[™›ÉÈˆ	ÝØ\›š[™ÉÊNÂˆKØ˜XÚÙ[™]˜Z[X›K\Ý\TÝ]\Ë\Ý\œÙT™\Ý[JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆÙÐ\XYÊ	ÜÝÜ˜YÙIË	Ý^\™HØY\ˆÚ[™ÙY	ËÈÝ]Nˆ^\™SØYÝ]KÝ]\Îˆ^\™SØYÝ]\È	ÚYIÈK^\™SØYÝ]HOOH	Ü[›š[™ÉÈÈ	Ú[™›ÉÈˆ	ÜÝXØÙ\ÜÉÊNÂˆKÝ^\™SØYÝ]K^\™SØYÝ]\×JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆYˆ
+ÛÝYÝ]\ÊHÂˆÙÐ\XYÊ	ÜÝÜ˜YÙIË	ØÛÝYÝ]\ÈÚ[™ÙY	ËÈÝ]\ÎˆÛÝYÝ]\ÈKÛÝYÝ]\Ëš[˜ÛY\Ê	ô'´b4.4,t.´,	ÊHÛÝYÝ]\ËÓÝÙ\Ø\ÙJ
+Kš[˜ÛY\Ê	Ù\œ›Ü‰ÊHÈ	Ù\œ›Ü‰Èˆ	Ú[™›ÉÊNÂˆBˆKØÛÝYÝ]\×JNÂ‚ˆÛÛœÝX]š^Ú]™\ÛÛ][ÛˆH\ÙSY[[Ê
+
+HOˆÂˆÛÛœÝ™\ÛÛ][ÛžT˜]ÈH™]ÈX\Ýš[™Ë™XÚ\UšY]ÖÉÛX]š^	×VÛ[X™\—VÛ[X™\—VÉÜ™\ÛÛ][Û‰×OŠ
+NÂˆ™XÚ\K›X]š^™›Ü‘XXÚ
+
+›ÝÊHOˆ›ÝË™›Ü‘XXÚ
+
+Ù[
+HOˆÂˆÛÛœÝ˜]ÈHÙ[œ˜]ÎÂˆYˆ
+\˜]È™\ÛÛ][ÛžT˜]Ëš\Ê˜]ÊJH™]\›ŽÂˆYˆ
+Ù[œ™\ÛÛ][ÛËšXÛÛ—Ý\›
+HÂˆ™\ÛÛ][ÛžT˜]ËœÙ]
+˜]ËÙ[œ™\ÛÛ][ÛŠNÂˆBˆJJNÂ‚ˆ™]\›ˆX]š^›X\
+
+›ÝË›ÝÒ[™^
+HOˆ›ÝË›X\
+
+Ù[ÛÛ[™^
+HOˆÂˆÛÛœÝ\œÙYÙ[H™XÚ\K›X]š^Ü›ÝÒ[™^OË–ØÛÛ[™^NÂˆÛÛœÝ\™XÝ™\ÛÛ][ÛˆH\œÙYÙ[Ëœ˜]ÈOOHÙ[È
+\œÙYÙ[Ëœ™\ÛÛ][ÛˆÏÈ[
+Hˆ[ÂˆÛÛœÝØXÚYXÛÛ•\›H\[ÙˆÙ[OOH	ÜÝš[™ÉÈÈÙ]ØXÚY][RXÛÛ•\›
+Ù[
+Hˆ[ÂˆÛÛœÝ˜[˜XÚÔ™\ÛÛ][ÛˆH\[ÙˆÙ[OOH	ÜÝš[™ÉÈÈ
+™\ÛÛ][ÛžT˜]Ë™Ù]
+Ù[
+HÏÈ
+ØXÚYXÛÛ•\›ÈÈ][WÜ˜]ÎˆÙ[XÛÛ—Ý\›ˆØXÚYXÛÛ•\›\Ü^WÛ˜[YNˆ™\ÛÛ™PÙ[]JÙ[
+KÝ˜]YÞNˆ	Ú][\[™[ØØXÚIÈHˆ[
+JHˆ[Âˆ™]\›ˆÂˆ˜]ÎˆÙ[ˆ™\ÛÛ][ÛŽˆ\™XÝ™\ÛÛ][ÛˆÏÈ˜[˜XÚÔ™\ÛÛ][Û‚ˆNÂˆJJNÂˆKÛX]š^™XÚ\K›X]š^][TÙX\˜ÚXÛÛœË][T[™[˜[œÛ][ÛœËÝ\ÝÛR][\×JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆYˆ
+Z\ÐÜ˜YY]Ü“Ü[ˆÜ˜YÛÝ\˜ÙS[ÙHOOH	ÜÝXÝ\™Y	ÊHÂˆ™]\›ŽÂˆBˆÙ]Ü˜YÛÝ\˜ÙQ˜Y
+ÝXÝ\™YÜ˜Y˜]ÊNÂˆKÚ\ÐÜ˜YY]Ü“Ü[‹Ü˜YÛÝ\˜ÙS[ÙKÝXÝ\™YÜ˜Y˜]×JNÂ‚ˆ[˜Ý[Ûˆ]Ú[Ù[ØØ[JÙ^Nˆ[Ù[ØØ[RÙ^K™^ØØ[Nˆ[X™\ŠHÂˆÙ][Ù[ØØ[\Ê
+Ý\œ™[
+HOˆ
+È‹‹˜Ý\œ™[ÚÙ^WNˆÛ[\
+™^ØØ[KŽKJHJJNÂˆB‚ˆ[˜Ý[ÛˆÙ][Ù[ØØ[TÝ[JÙ^Nˆ[Ù[ØØ[RÙ^JNˆÔÔÔ›Ü\Y\ÈÂˆ™]\›ˆÈ	ËK[[Ù[\ØØ[IÎˆ[Ù[ØØ[\ÖÚÙ^WHH\ÈÔÔÔ›Ü\Y\ÎÂˆB‚ˆ[˜Ý[ÛˆÙ]\Ú[Ý[J
+NˆÔÔÔ›Ü\Y\ÈÂˆ™]\›ˆÂˆ	ËK]ZK\ØØ[IÎˆZT™Y™\™[˜Ù\ËZWÜØØ[Kˆ‹‹šXÛÛ”Ý\™˜XÙTÝ[BˆH\ÈÔÔÔ›Ü\Y\ÎÂˆB‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆ]Ø[˜Ù[YH˜[ÙNÂ‚ˆ\Þ[˜È[˜Ý[ÛˆØY›Ú™XÝÙ][™ÜÊ
+HÂˆžHÂˆÛÛœÝ™^Ù][™ÜÈH]ØZ]Ù]›Ú™XÝÙ][™ÜÊ
+NÂˆYˆ
+Ø[˜Ù[Y
+HÂˆ™]\›ŽÂˆBˆÙ]Ù][™ÜÊ™^Ù][™ÜÊNÂˆÙ]˜XÚÙ[™]˜Z[X›JYJNÂˆÛÛœÝ›Ü›X[^™YH›Ü›X[^™UZT™Y™\™[˜Ù\Ê™^Ù][™ÜÊNÂˆYˆ
+Z\ÓØØ[ZPÚ[™Ù\Ô™Y‹˜Ý\œ™[
+HÂˆ]\ÝZT™Y™\™[˜Ù\Ô™Y‹˜Ý\œ™[H›Ü›X[^™YÂˆÙ]ZT™Y™\™[˜Ù\Ê›Ü›X[^™Y
+NÂˆBˆÙ]Ý]\Ê
+Ý\œ™[
+HOˆÝ\œ™[OOH	ô't-H4`ô-4,4.ô/´`tc4-ô,4,ô`4`ô-ô.4`´cRKt/t,4`t`´`4/´.t.´.4.4`t/ô/´.ôc4-ô`ôc´`´`tcÈ4-ô/t,4aô-t/t.4cÈ4/ô/ˆ4`ô/4/´.ôaô,4/t.4c‹‰ÈÈ	ô'ô/´-4.´.ôc´aô-t/t.4-H4.ˆ˜XÚÙ[™4,´/´`t`t`´,4/t/´,´.ô-t/t/‹RKt/t,4`t`´`4/´.t.´.4-ô,4,ô`4`ô-´-t/tbË‰ÈˆÝ\œ™[
+NÂˆYˆ
+Ù][™ÜÔ™]žU[Y\”™Y‹˜Ý\œ™[OOH[
+HÂˆÚ[™ÝË˜ÛX\•[Y[Ý]
+Ù][™ÜÔ™]žU[Y\”™Y‹˜Ý\œ™[
+NÂˆÙ][™ÜÔ™]žU[Y\”™Y‹˜Ý\œ™[H[ÂˆBˆHØ]ÚÂˆYˆ
+Ø[˜Ù[Y
+HÂˆ™]\›ŽÂˆBˆÙ]˜XÚÙ[™]˜Z[X›J˜[ÙJNÂˆÙ]Ý]\Ê	ô't-H4`ô-4,4.ô/´`tc4-ô,4,ô`4`ô-ô.4`´cRKt/t,4`t`´`4/´.t.´.4.4`t/ô/´.ôc4-ô`ôc´`´`tcÈ4-ô/t,4aô-t/t.4cÈ4/ô/ˆ4`ô/4/´.ôaô,4/t.4c‹‰ÊNÂˆYˆ
+Ù][™ÜÔ™]žU[Y\”™Y‹˜Ý\œ™[OOH[
+HÂˆÙ][™ÜÔ™]žU[Y\”™Y‹˜Ý\œ™[HÚ[™ÝËœÙ][Y[Ý]
+
+
+HOˆÂˆÙ][™ÜÔ™]žU[Y\”™Y‹˜Ý\œ™[H[Âˆ›ÚYØY›Ú™XÝÙ][™ÜÊ
+NÂˆKŒ
+NÂˆBˆBˆB‚ˆ›ÚYØY›Ú™XÝÙ][™ÜÊ
+NÂ‚ˆ™]\›ˆ
+
+HOˆÂˆØ[˜Ù[YHYNÂˆYˆ
+Ù][™ÜÔ™]žU[Y\”™Y‹˜Ý\œ™[OOH[
+HÂˆÚ[™ÝË˜ÛX\•[Y[Ý]
+Ù][™ÜÔ™]žU[Y\”™Y‹˜Ý\œ™[
+NÂˆÙ][™ÜÔ™]žU[Y\”™Y‹˜Ý\œ™[H[ÂˆBˆNÂˆK×JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆ]Ø[˜Ù[YH˜[ÙNÂˆYˆ
+XØ[•\ÙS™ZQ˜]›Üš]\ÊHÂˆ™ZQ˜]›Üš]\Ô™Y‹˜Ý\œ™[HY˜][™ZQ˜]›Üš]\Ô›Ùš[NÂˆÙ]™ZQ˜]›Üš]\ÊY˜][™ZQ˜]›Üš]\Ô›Ùš[JNÂˆÙ]™ZRY[”]\›œÑ˜Y
+	ÉÊNÂˆÙ]™ZQ˜]›Üš]\ÔÝ]\Ê	ÉÊNÂˆ™]\›ˆ
+
+HOˆÂˆØ[˜Ù[YHYNÂˆNÂˆB‚ˆ\Þ[˜È[˜Ý[ÛˆØY˜]›Üš]\Ê
+HÂˆ]™[[ÝP\YYH˜[ÙNÂˆ]^XÝY›Ùš[HH™ZQ˜]›Üš]\Ô™Y‹˜Ý\œ™[ÂˆÛÛœÝ\ÓØØ[ØXÚY›Ùš[HH›ÛÛX[Š[š]X[™ZQ˜]›Üš]\Ô™Y‹˜Ý\œ™[
+NÂˆÙ]™ZQ˜]›Üš]\ÔÝ]\Ê\ÓØØ[ØXÚY›Ùš[HÈ	ô'´,t/t/´,´.ôcôcˆ4.4-ô,t`4,4/t/t/´-K‹‹‰Èˆ	ô%ô,4,ô`4`ô-´,4cˆ4.4-ô,t`4,4/t/t/´-K‹‹‰ÊNÂˆ›ÚYY˜]PØXÚY™ZQ˜]›Üš]\Ê›ÛÝÝ˜\ØXÚTØÛÜJK[Š
+ØXÚY›Ùš[JHOˆÂˆYˆ
+Ø[˜Ù[Y™[[ÝP\YYXØXÚY›Ùš[H™ZQ˜]›Üš]\Ô™Y‹˜Ý\œ™[OOH^XÝY›Ùš[JH™]\›ŽÂˆÛÛœÝ›Ü›X[^™YØXÚYH›Ü›X[^™S™ZQ˜]›Üš]\Ô›Ùš[JØXÚY›Ùš[JNÂˆ^XÝY›Ùš[HH›Ü›X[^™YØXÚYÂˆ™ZQ˜]›Üš]\Ô™Y‹˜Ý\œ™[H›Ü›X[^™YØXÚYÂˆÙ]™ZQ˜]›Üš]\Ê›Ü›X[^™YØXÚY
+NÂˆÙ]™ZRY[”]\›œÑ˜Y
+›Ü›X[^™YØXÚYšY[”]\›œËš›Ú[Š	×‰ÊJNÂˆÙ]™ZQ˜]›Üš]\ÔÝ]\Ê	ô'´,t/t/´,´.ôcôcˆ4.4-ô,t`4,4/t/t/´-K‹‹‰ÊNÂˆJNÂˆžHÂˆÛÛœÝ›Ùš[HH›Ü›X[^™S™ZQ˜]›Üš]\Ô›Ùš[J]ØZ]Ù]™ZQ˜]›Üš]\Ê
+JNÂˆ™[[ÝP\YYHYNÂˆYˆ
+Ø[˜Ù[Y™ZQ˜]›Üš]\Ô™Y‹˜Ý\œ™[OOH^XÝY›Ùš[JH™]\›ŽÂˆ™ZQ˜]›Üš]\Ô™Y‹˜Ý\œ™[H›Ùš[NÂˆÙ]™ZQ˜]›Üš]\Ê›Ùš[JNÂˆÙ]™ZRY[”]\›œÑ˜Y
+›Ùš[KšY[”]\›œËš›Ú[Š	×‰ÊJNÂˆÜš]PØXÚY™ZQ˜]›Üš]\Ê›ÛÝÝ˜\ØXÚTØÛÜK›Ùš[JNÂˆÙ]™ZQ˜]›Üš]\ÔÝ]\Ê	ô&4-ô,t`4,4/t/t/´-H4-ô,4,ô`4`ô-´-t/t/‰ÊNÂˆHØ]Ú
+\œ›ÜŠHÂˆYˆ
+Ø[˜Ù[Y
+H™]\›ŽÂˆÙ]™ZQ˜]›Üš]\ÔÝ]\Ê\ÓØØ[ØXÚY›Ùš[HÈ	ô't-H4`ô-4,4.ô/´`tc4/´,t/t/´,´.4`´cˆ4.4`t/ô/´.ôc4-ô`ô-t`´`tcÈ4.´-tb	Èˆ\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆBˆB‚ˆ›ÚYØY˜]›Üš]\Ê
+NÂˆ™]\›ˆ
+
+HOˆÂˆØ[˜Ù[YHYNÂˆNÂˆKØ]]\Ù\‹™[XZ[›ÛÝÝ˜\ØXÚTØÛÜKØ[•\ÙS™ZQ˜]›Üš]\×JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆ
+
+HOˆÂˆYˆ
+\œÚ\Ý[Y\”™Y‹˜Ý\œ™[OOH[
+HÂˆÚ[™ÝË˜ÛX\•[Y[Ý]
+\œÚ\Ý[Y\”™Y‹˜Ý\œ™[
+NÂˆBˆYˆ
+ØØ[˜Y\œÚ\Ý[Y\”™Y‹˜Ý\œ™[OOH[
+HÂˆÚ[™ÝË˜ÛX\•[Y[Ý]
+ØØ[˜Y\œÚ\Ý[Y\”™Y‹˜Ý\œ™[
+NÂˆBˆYˆ
+]]Ô\œÙU[Y\”™Y‹˜Ý\œ™[OOH[
+HÂˆÚ[™ÝË˜ÛX\•[Y[Ý]
+]]Ô\œÙU[Y\”™Y‹˜Ý\œ™[
+NÂˆBˆYˆ
+Ù][™ÜÔ™]žU[Y\”™Y‹˜Ý\œ™[OOH[
+HÂˆÚ[™ÝË˜ÛX\•[Y[Ý]
+Ù][™ÜÔ™]žU[Y\”™Y‹˜Ý\œ™[
+NÂˆBˆYˆ
+™ZQ˜]›Üš]\ÔØ]™U[Y\”™Y‹˜Ý\œ™[OOH[
+HÂˆÚ[™ÝË˜ÛX\•[Y[Ý]
+™ZQ˜]›Üš]\ÔØ]™U[Y\”™Y‹˜Ý\œ™[
+NÂˆBˆK×JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆÛÛœÝ˜YÝ]NˆØØ[˜YÝ]HHÂˆ[œ]ˆX]š^ˆ™XÚ\KˆÝ]]˜]ËˆÝšXÝš[™[™ËˆY]S[ÙKˆÛÜšÜÜXÙUX‹ˆ][TÙX\˜Ú]Y\žKˆ™ZTÙX\˜Ú]Y\žKˆ™ZTYÙKˆÙ[XÝY^\™S[ÙËˆÜ˜YY]Ü•\™Ù]ˆÜ˜YÛÝ\˜ÙQ˜Yˆ][S[Ù˜Yˆ][S˜[YQ˜Yˆ][SY]Q˜Yˆ˜›ÛÝ˜YˆÛÛ\ÙY˜]Ëˆ\ØYY˜YÎˆ›Ü›X[^™U\ØYY˜YÊ\ØYY˜YÊKˆÙ[XÝY˜YYˆ™XÚ\P˜XÚÒ\ÝÜžNˆ™XÚ\P˜XÚÒ\ÝÜžKœÛXÙJSÐÐSÑQ•ÓPVÒTÕÔ–JKˆ™XÚ\Q›ÜØ\™\ÝÜžNˆ™XÚ\Q›ÜØ\™\ÝÜžKœÛXÙJÐÐSÑQ•ÓPVÒTÕÔ–JKˆ[Ù[ØØ[\ÂˆNÂˆÛÛœÝÜ˜Y\ÚH\ÚØØ[˜YÝ]J˜YÝ]JNÂˆYˆ
+Ü˜Y\ÚOOH\ÝØØ[˜Y\Ú™Y‹˜Ý\œ™[	‰ˆØØ[˜YÝÜ˜YÙRÙ^PÝ\œ™[OOH\ÝØØ[˜YÝÜ˜YÙRÙ^T™Y‹˜Ý\œ™[
+HÂˆ™]\›ˆ[™Yš[™YÂˆB‚ˆYˆ
+ØØ[˜Y\œÚ\Ý[Y\”™Y‹˜Ý\œ™[OOH[
+HÂˆÚ[™ÝË˜ÛX\•[Y[Ý]
+ØØ[˜Y\œÚ\Ý[Y\”™Y‹˜Ý\œ™[
+NÂˆBˆØØ[˜Y\œÚ\Ý[Y\”™Y‹˜Ý\œ™[HÚ[™ÝËœÙ][Y[Ý]
+
+
+HOˆÂˆÛÛœÝ\Ù\’\ÚHØØ[˜Y\Ù\’\Ú
+]]\Ù\‹™[XZ[
+NÂˆÛÛœÝ^[ØYˆØØ[˜Y^[ØYHÂˆØÚ[XU™\œÚ[ÛŽˆÐÐSÑQ•ÔÐÒSPWÕ‘T”ÒSÓ‹ˆ\Ù\’\ÚˆÜ˜Y\ÚˆØ]™Y]ˆ]K››ÝÊ
+KˆÝ]Nˆ˜YÝ]BˆNÂˆžHÂˆÚ[™ÝË›ØØ[ÝÜ˜YÙKœÙ]][JØØ[˜YÝÜ˜YÙRÙ^PÝ\œ™[”ÓÓ‹œÝš[™ÚYžJ^[ØY
+JNÂˆ\ÝØØ[˜Y\Ú™Y‹˜Ý\œ™[HÜ˜Y\ÚÂˆ\ÝØØ[˜YÝÜ˜YÙRÙ^T™Y‹˜Ý\œ™[HØØ[˜YÝÜ˜YÙRÙ^PÝ\œ™[ÂˆHØ]Ú
+\œ›ÜŠHÂˆÙÑœ›Û[™]™[
+Âˆ]™[ˆ	ÕÐT“‰ËˆØ]YÛÜžNˆ	ÓÐÐSÑQ•	ËˆY\ÜØYÙNˆ	ÓØØ[˜Y]]ÜØ]™H˜Z[Y	Ëˆ]Z[ÎˆÈ\œ›ÜŽˆ\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠHBˆJNÂˆBˆKÐÐSÑQ•ÔÐU‘WÑSVWÓTÊNÂ‚ˆ™]\›ˆ
+
+HOˆÂˆYˆ
+ØØ[˜Y\œÚ\Ý[Y\”™Y‹˜Ý\œ™[OOH[
+HÂˆÚ[™ÝË˜ÛX\•[Y[Ý]
+ØØ[˜Y\œÚ\Ý[Y\”™Y‹˜Ý\œ™[
+NÂˆBˆNÂˆKÂˆ]]\Ù\‹™[XZ[ˆØØ[˜YÝÜ˜YÙRÙ^PÝ\œ™[ˆ[œ]ˆX]š^ˆ™XÚ\KˆÝ]]˜]ËˆÝšXÝš[™[™ËˆY]S[ÙKˆÛÜšÜÜXÙUX‹ˆ][TÙX\˜Ú]Y\žKˆ™ZTÙX\˜Ú]Y\žKˆ™ZTYÙKˆÙ[XÝY^\™S[ÙËˆÜ˜YY]Ü•\™Ù]ˆÜ˜YÛÝ\˜ÙQ˜Yˆ][S[Ù˜Yˆ][S˜[YQ˜Yˆ][SY]Q˜Yˆ˜›ÛÝ˜YˆÛÛ\ÙY˜]Ëˆ\ØYY˜YËˆÙ[XÝY˜YYˆ™XÚ\P˜XÚÒ\ÝÜžKˆ™XÚ\Q›ÜØ\™\ÝÜžKˆ[Ù[ØØ[\ÂˆJNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆ\ÝØØ[˜Y\Ú™Y‹˜Ý\œ™[H	ÉÎÂˆKÛØØ[˜YÝÜ˜YÙRÙ^PÝ\œ™[JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆ\œÚ\ÝÝ\ÝÛT™[[Ý™U[\]\ÊÝ\ÝÛT™[[Ý™U[\]\ÊNÂˆKØÝ\ÝÛT™[[Ý™U[\]\×JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆ\œÚ\Ý™[[Ý™U[\]TÙ[XÝ[ÛŠ™[[Ý™U[\]TÙ[XÝ[ÛŠNÂˆKÜ™[[Ý™U[\]TÙ[XÝ[Û—JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆžHÂˆÚ[™ÝË›ØØ[ÝÜ˜YÙKœÙ]][JÔ‘QPÕÓÕ‘T”’QT×ÔÕÔQÑWÒÑVK”ÓÓ‹œÝš[™ÚYžJÜ™QXÝÝ™\œšY\ÊJNÂˆHØ]ÚÂˆËÈYÛ›Ü™YˆBˆKÛÜ™QXÝÝ™\œšY\×JNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆžHÂˆÚ[™ÝË›ØØ[ÝÜ˜YÙKœÙ]][JÔ‘QPÕÒPÓÓ—Ô’SÔ’UWÔÕÔQÑWÒÑVK”ÓÓ‹œÝš[™ÚYžJÜ™QXÝXÛÛ”š[Üš]JJNÂˆHØ]ÚÂˆËÈYÛ›Ü™YˆBˆKÛÜ™QXÝXÛÛ”š[Üš]WJNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆ]Ø[˜Ù[YH˜[ÙNÂˆÛÛœÝØY]\ÕŒ’[™^H\Þ[˜È
+
+HOˆÂˆžHÂˆÛÛœÝ[™^H]ØZ]Ù]]\ÕŒ’[™^
+XÝ]™TÙ\™\’Y
+NÂˆYˆ
+XØ[˜Ù[Y
+HÙ]]\ÕŒ’[™^
+[™^Ëœ™]š\Ú[ÛˆÈ[™^ˆ[
+NÂˆHØ]ÚÂˆYˆ
+XØ[˜Ù[Y
+HÙ]]\ÕŒ’[™^
+[
+NÂˆBˆNÂˆÙ]]\ÕŒ’[™^
+[
+NÂˆ›ÚYØY]\ÕŒ’[™^
+
+NÂˆÛÛœÝ™]žU[Y\ˆHÚ[™ÝËœÙ][Y[Ý]
+ØY]\ÕŒ’[™^L
+NÂˆ™]\›ˆ
+
+HOˆÂˆØ[˜Ù[YHYNÂˆÚ[™ÝË˜ÛX\•[Y[Ý]
+™]žU[Y\ŠNÂˆNÂˆKØXÝ]™TÙ\™\’YJNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆ]Ø[˜Ù[YH˜[ÙNÂˆ\Þ[˜È[˜Ý[ÛˆØY][T[™[˜[œÛ][ÛœÊ
+HÂˆÛÛœÝ˜[˜XÚÕÑš\œÝY]HHÙ]][T[™[˜[˜XÚÕÑš\œÝY]Q[˜X›Y
+
+NÂˆ]ØXÚY[šY\ÓØYYH˜[ÙNÂˆ]ØXÚY[žPÛÝ[HÂˆ]™[[ÝPØ][ÙÐ\YYH˜[ÙNÂˆ]ØXÚYØ][ÙÑš[™Ù\œš[ˆÝš[™È[H[ÂˆžHÂˆÛÛœÝØXÚYHÚ[™ÝË›ØØ[ÝÜ˜YÙK™Ù]][J][T[™[ØXÚRÙ^JNÂˆYˆ
+ØXÚY
+HÂˆÛÛœÝ\œÙYH”ÓÓ‹œ\œÙJØXÚY
+H\ÈÈ[šY\ÏÎˆ][T[™[[žV×NÈÝ[[X\žOÎˆ™XÛÜ™Ýš[™Ë[šÛ›ÝÛˆ[NÂˆØXÚYØ][ÙÑš[™Ù\œš[H\[Ùˆ\œÙYœÝ[[X\žOË˜Ø][Ù×Ùš[™Ù\œš[OOH	ÜÝš[™ÉÂˆÈ\œÙYœÝ[[X\žK˜Ø][Ù×Ùš[™Ù\œš[ˆˆ[ÂˆYˆ
+XØ[˜Ù[Y	‰ˆ\œ˜^Kš\Ð\œ˜^J\œÙY™[šY\ÊH	‰ˆ\œÙY™[šY\Ë›[™Ý
+HÂˆØXÚY[šY\ÓØYYHYNÂˆØXÚY[žPÛÝ[H\œÙY™[šY\Ë›[™ÝÂˆÙ]][T[™[˜[œÛ][ÛœÊZ[][T[™[˜[œÛ][ÛœÑœ›ÛQ[šY\Ê\œÙY™[šY\Ë˜[˜XÚÕÑš\œÝY]JJNÂˆÙ]][PØ][ÙÔÝ[[X\žJ\œÙYœÝ[[X\žHÏÈ[
+NÂˆBˆBˆHØ]ÚÂˆËÈYÛ›Ü™HÛÜœ\YØXÚBˆB‚ˆžHÂˆÛÛœÝØXÚYØ][ÙÈH]ØZ]Y˜]PØXÚY][T[™[Ø][ÙÊ›ÛÝÝ˜\ØXÚTØÛÜJNÂˆÛÛœÝØXÚY[šY\ÈHØXÚYØ][ÙÏË™[šY\Ë™š[\Š\ÐØXÚY][T[™[[žJHÏÈ×NÂˆÛÛœÝØXÚYØ][ÙÑš[™Ù\œš[œ›ÛR[™^YˆH\[ÙˆØXÚYØ][ÙÏËœÝ[[X\žOË˜Ø][Ù×Ùš[™Ù\œš[OOH	ÜÝš[™ÉÂˆÈØXÚYØ][ÙËœÝ[[X\žK˜Ø][Ù×Ùš[™Ù\œš[ˆˆ[ÂˆÛÛœÝÚÝ[\ÙR[™^YØ][ÙÈHXØXÚY[šY\ÓØYYˆØXÚY[šY\Ë›[™ÝˆØXÚY[žPÛÝ[ˆ
+XØXÚYØ][ÙÑš[™Ù\œš[	‰ˆ›ÛÛX[ŠØXÚYØ][ÙÑš[™Ù\œš[œ›ÛR[™^YŠJNÂˆYˆ
+XØ[˜Ù[Y	‰ˆØXÚY[šY\Ë›[™Ý	‰ˆÚÝ[\ÙR[™^YØ][ÙÊHÂˆØXÚY[šY\ÓØYYHYNÂˆØXÚY[žPÛÝ[HØXÚY[šY\Ë›[™ÝÂˆØXÚYØ][ÙÑš[™Ù\œš[HØXÚYØ][ÙÑš[™Ù\œš[œ›ÛR[™^YŽÂˆÙ]][T[™[˜[œÛ][ÛœÊZ[][T[™[˜[œÛ][ÛœÑœ›ÛQ[šY\ÊØXÚY[šY\Ë˜[˜XÚÕÑš\œÝY]JJNÂˆÙ]][PØ][ÙÔÝ[[X\žJØXÚYØ][ÙÏËœÝ[[X\žHÏÈ[
+NÂˆBˆHØ]ÚÂˆËÈ[™^Yˆ\È[ˆÜ[Û˜[XØÙ[\˜][Ûˆ^Y\ŽÈÛÛ[YHÚ]HTH[™[™Y˜[˜XÚË‚ˆB‚ˆYˆ
+ØXÚY[šY\ÓØYY	‰ˆØXÚYØ][ÙÑš[™Ù\œš[
+HÂˆžHÂˆÛÛœÝ™\œÚ[ÛˆH]ØZ]Ù]][PØ][ÙÕ™\œÚ[ÛŠXÝ]™TÙ\™\’Y
+NÂˆYˆ
+XØ[˜Ù[Y	‰ˆ™\œÚ[Û‹™š[™Ù\œš[OOHØXÚYØ][ÙÑš[™Ù\œš[
+HÂˆ™]\›ŽÂˆBˆHØ]ÚÂˆËÈÙY\HÝ[HØØ[Ø][ÙÈYˆHYÚÙZYÚ™\œÚ[ÛˆÚXÚÈ\È[˜]˜Z[X›K‚ˆ™]\›ŽÂˆBˆB‚ˆ\Þ[˜È[˜Ý[ÛˆØY[™Y][T[™[[šY\Ê
+Nˆ›ÛZ\ÙO][T[™[[žV×OˆÂˆÛÛœÝ™\ÜÛœÙHH]ØZ]™]Ú
+	ËÚ][\[™[˜ÜÝ‰ÊNÂˆYˆ
+\™\ÜÛœÙK›ÚÊH™]\›ˆ×NÂˆÛÛœÝž]\ÈH]ØZ]™\ÜÛœÙK˜\œ˜^PY™™\Š
+NÂˆ]^H	ÉÎÂˆžHÂˆ^H™]È^XÛÙ\Š	Ý]‹N	ËÈ˜][ˆYHJK™XÛÙJž]\ÊNÂˆHØ]ÚÂˆ^H™]È^XÛÙ\Š	ÝÚ[™ÝÜËLLLIÊK™XÛÙJž]\ÊNÂˆBˆÛÛœÝ[™\ÈH^œÜ]
+××‹ÊKœÛXÙJJNÂˆÛÛœÝ[šY\Îˆ][T[™[[žV×HH×NÂˆ[™\Ë™›Ü‘XXÚ
+
+[™JHOˆÂˆYˆ
+[[™Kš[J
+JH™]\›ŽÂˆÛÛœÝ\ÈH[™KœÜ]
+	Ë	ÊNÂˆYˆ
+\Ë›[™ÝJH™]\›ŽÂˆÛÛœÝØ[›ÛšXØ[Ù^HH\ÖÌOËš[J
+NÂˆÛÛœÝÙ^HHØ[›ÛšXØ[Ù^OËÓÝÙ\Ø\ÙJ
+NÂˆÛÛœÝYØXÞRY˜]ÈH\ÖÌWOËš[J
+NÂˆÛÛœÝY]T˜]ÈH\ÖÌ—OËš[J
+NÂˆÛÛœÝ\Ó˜˜]ÈH\ÖÌ×OËš[J
+KÓÝÙ\Ø\ÙJ
+NÂˆÛÛœÝ\Ü^THH
+\ÖÍHÏÈ	ÉÊKœ™\XÙJ×‹ÙË	ÉÊKœ™\XÙJ×‹ÙË	ÉÊKš[J
+NÂˆÛÛœÝ\Ü^Q[ˆH
+\ÖÍWHÏÈ	ÉÊKœ™\XÙJ×‹ÙË	ÉÊKœ™\XÙJ×‹ÙË	ÉÊKš[J
+NÂˆÛÛœÝš[X\žQ\Ü^HH\Ü^TH\Ü^Q[ŽÂˆYˆ
+XØ[›ÛšXØ[Ù^HZÙ^H\š[X\žQ\Ü^Hš[X\žQ\Ü^HOOH	ËIÈš[X\žQ\Ü^HOOH	ËH	ÊH™]\›ŽÂˆÛÛœÝY]HH[X™\‹œ\œÙR[
+Y]T˜]È	Ì	ËL
+NÂˆYˆ
+[X™\‹š\Ó˜SŠY]JJH™]\›ŽÂˆÛÛœÝYØXÞRYHYØXÞRY˜]ÈÈ[X™\‹œ\œÙR[
+YØXÞRY˜]ËL
+Hˆ[ÂˆÛÛœÝ\Ó˜H\Ó˜˜]ÈOOH	ÝYIÈ\Ó˜˜]ÈOOH	ÌIÈ\Ó˜˜]ÈOOH	ÞY\ÉÎÂˆ[šY\Ëœ\Ú
+ÂˆÙ^KˆYØXÞRYˆ[X™\‹š\Ó˜SŠYØXÞRYÏÈ[X™\‹“˜SŠHÈ[ˆYØXÞRYˆY]Kˆ\Ó˜ˆ\Ü^TNˆ\Ü^THš[X\žQ\Ü^Kˆ\Ü^Q[‹ˆ˜]ÎˆZ[][T˜]Õ˜[YJØ[›ÛšXØ[Ù^KY]JBˆJNÂˆJNÂˆ™]\›ˆ[šY\ÎÂˆB‚ˆYˆ
+XØXÚY[šY\ÓØYY
+HÂˆ›ÚYØY[™Y][T[™[[šY\Ê
+K[Š
+[šY\ÊHOˆÂˆYˆ
+XØ[˜Ù[Y	‰ˆ\™[[ÝPØ][ÙÐ\YY	‰ˆ[šY\Ë›[™Ý
+HÂˆ\R][T[™[[šY\Ê[šY\ÊNÂˆBˆJK˜Ø]Ú
+
+
+HOˆÂˆËÈH[™YØ][ÙÈ\ÈÜ[Û˜[Ú[ˆH˜XÚÙ[™Ø][ÙÈ\È]˜Z[X›K‚ˆJNÂˆB‚ˆžHÂˆÛÛœÝ^[ØYH]ØZ]Ù]][PØ][ÙÊ
+NÂˆYˆ
+XØ[˜Ù[Y	‰ˆ^[ØY™[šY\Ë›[™Ý
+HÂˆ™[[ÝPØ][ÙÐ\YYHYNÂˆ\R][T[™[[šY\Ê^[ØY™[šY\Ë›X\
+][PØ][ÙÑ[žUÔ[™[[žJK^[ØYœÝ[[X\žJNÂˆBˆHØ]ÚÂˆËÈH[™YØ][ÙÈÛÛ[Y\ÈØY[™È[™\[™[K‚ˆBˆBˆ›ÚYØY][T[™[˜[œÛ][ÛœÊ
+NÂˆ™]\›ˆ
+
+HOˆÂˆØ[˜Ù[YHYNÂˆNÂˆKØXÝ]™TÙ\™\’Y][T[™[ØXÚRÙ^WJNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆ]Ø[˜Ù[YH˜[ÙNÂˆ]œ™\Ú]\Ð\YYH˜[ÙNÂˆ]ØXÚY]\Îˆ][T[™[]\È[H[ÂˆÛÛœÝØXÚY]\Ô›ÛZ\ÙHH™XYØXÚY][T[™[]\Ê][P\ÜÙ]ØXÚTØÛÜJNÂˆÛÛœÝœ™\Ú]\Ô›ÛZ\ÙHHÙ]][T[™[]\ÊXÝ]™TÙ\™\’Y
+NÂ‚ˆ›ÚY
+\Þ[˜È
+
+HOˆÂˆÛÛœÝØXÚYH]ØZ]ØXÚY]\Ô›ÛZ\ÙNÂˆYˆ
+Ø[˜Ù[Yœ™\Ú]\Ð\YYXØXÚYË™[šY\ÊHÂˆ™[X\ÙPØXÚY][T[™[]\ÊØXÚY
+NÂˆ™]\›ŽÂˆBˆØXÚY]\ÈHØXÚYÂˆYˆ
+Øš™XÝšÙ^\ÊØXÚY™[šY\ÊK›[™Ýˆ
+HÂˆ]ØZ]™[ØY[XYÙJ›Ü›X[^™P]\Ò[XYÙU\›
+ØXÚYš[XYÙWÝ\›
+JNÂˆBˆYˆ
+XØ[˜Ù[Y	‰ˆYœ™\Ú]\Ð\YY
+HÂˆÙ]][T[™[]\ÊØXÚY
+NÂˆBˆJJ
+NÂ‚ˆ›ÚY
+\Þ[˜È
+
+HOˆÂˆžHÂˆÛÛœÝ]\ÈH]ØZ]œ™\Ú]\Ô›ÛZ\ÙNÂˆœ™\Ú]\Ð\YYHYNÂˆYˆ
+XØ[˜Ù[Y	‰ˆ]\Ë™[šY\ÊHÂˆYˆ
+Øš™XÝšÙ^\Ê]\Ë™[šY\ÊK›[™Ýˆ
+HÂˆ]ØZ]™[ØY[XYÙJ›Ü›X[^™P]\Ò[XYÙU\›
+]\Ëš[XYÙWÝ\›
+JNÂˆBˆYˆ
+XØ[˜Ù[Y
+HÂˆÙ]][T[™[]\Ê]\ÊNÂˆBˆYˆ
+XØ[˜Ù[Y	‰ˆØXÚY]\ÊHÂˆ™[X\ÙPØXÚY][T[™[]\ÊØXÚY]\ÊNÂˆØXÚY]\ÈH[ÂˆBˆ›ÚYÜš]PØXÚY][T[™[]\Ê][P\ÜÙ]ØXÚTØÛÜK]\ËXÝ]™TÙ\™\’Y
+NÂˆBˆHØ]ÚÂˆYˆ
+XØ[˜Ù[Y	‰ˆXØXÚY]\ÊHÂˆÙ]][T[™[]\Ê[
+NÂˆBˆBˆJJ
+NÂˆ™]\›ˆ
+
+HOˆÂˆØ[˜Ù[YHYNÂˆ™[X\ÙPØXÚY][T[™[]\ÊØXÚY]\ÊNÂˆNÂˆKØXÝ]™TÙ\™\’Y][P\ÜÙ]ØXÚTØÛÜWJNÂ‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆ]Ø[˜Ù[YH˜[ÙNÂˆ]ØXÚY]\Îˆ]ØZ]Y™]\›•\O\[Ùˆ™XYØXÚY[ÙXÛÛ]\ÏˆH[Âˆ]œ™\Ú]\Îˆ[ÙXÛÛ]\ÓX[šY™\Ý[H[Âˆ]œ™\Ú\YYH˜[ÙNÂˆÛÛœÝØXÚY›ÛZ\ÙHH™XYØXÚY[ÙXÛÛ]\Ê][P\ÜÙ]ØXÚTØÛÜJNÂˆÛÛœÝœ™\Ú›ÛZ\ÙHHÙ][ÙXÛÛ]\ÓX[šY™\Ý
+XÝ]™TÙ\™\’Y
+NÂ‚ˆ›ÚY
+\Þ[˜È
+
+HOˆÂˆÛÛœÝØXÚYH]ØZ]ØXÚY›ÛZ\ÙNÂˆYˆ
+XØXÚY
+H™]\›ŽÂˆYˆ
+Ø[˜Ù[Yœ™\Ú\YY
+HÂˆ™[X\ÙPØXÚY[ÙXÛÛ]\ÊØXÚY›X[šY™\Ý
+NÂˆ™]\›ŽÂˆBˆØXÚY]\ÈHØXÚYÂˆÙ][ÙXÛÛ“X[šY™\Ý
+ØXÚY›X[šY™\Ý
+NÂˆJJ
+NÂ‚ˆ›ÚY
+\Þ[˜È
+
+HOˆÂˆžHÂˆÛÛœÝX[šY™\ÝH]ØZ]œ™\Ú›ÛZ\ÙNÂˆYˆ
+[X[šY™\Ý
+HÂˆœ™\Ú\YYHYNÂˆYˆ
+ØXÚY]\ÊHÂˆ™[X\ÙPØXÚY[ÙXÛÛ]\ÊØXÚY]\Ë›X[šY™\Ý
+NÂˆØXÚY]\ÈH[ÂˆBˆ]ØZ]ÛX\ØXÚY[ÙXÛÛ]\Ê][P\ÜÙ]ØXÚTØÛÜJNÂˆYˆ
+XØ[˜Ù[Y
+HÙ][ÙXÛÛ“X[šY™\Ý
+[
+NÂˆ™]\›ŽÂˆBˆÛÛœÝ™]š\Ú[ÛˆHÙ][ÙXÛÛ]\Ô™]š\Ú[ÛŠX[šY™\Ý
+NÂˆYˆ
+ØXÚY]\È	‰ˆ™]š\Ú[Ûˆ	‰ˆ™]š\Ú[ÛˆOOHØXÚY]\Ëœ™]š\Ú[ÛŠHÂˆœ™\Ú\YYHYNÂˆ™]\›ŽÂˆBˆÛÛœÝY˜]YH]ØZ]Üš]PØXÚY[ÙXÛÛ]\Ê][P\ÜÙ]ØXÚTØÛÜKX[šY™\ÝXÝ]™TÙ\™\’Y
+NÂˆœ™\Ú\YYHYNÂˆYˆ
+Ø[˜Ù[Y
+HÂˆYˆ
+Y˜]Y
+H™[X\ÙPØXÚY[ÙXÛÛ]\ÊY˜]Y›X[šY™\Ý
+NÂˆ™]\›ŽÂˆBˆœ™\Ú]\ÈHY˜]YË›X[šY™\ÝÏÈ[ÂˆÙ][ÙXÛÛ“X[šY™\Ý
+œ™\Ú]\ÈÏÈX[šY™\Ý
+NÂˆYˆ
+ØXÚY]\ÊHÂˆ™[X\ÙPØXÚY[ÙXÛÛ]\ÊØXÚY]\Ë›X[šY™\Ý
+NÂˆØXÚY]\ÈH[ÂˆBˆHØ]ÚÂˆYˆ
+XØXÚY]\È	‰ˆXØ[˜Ù[Y
+HÙ][ÙXÛÛ“X[šY™\Ý
+[
+NÂˆBˆJJ
+NÂˆ™]\›ˆ
+
+HOˆÂˆØ[˜Ù[YHYNÂˆYˆ
+ØXÚY]\ÊH™[X\ÙPØXÚY[ÙXÛÛ]\ÊØXÚY]\Ë›X[šY™\Ý
+NÂˆYˆ
+œ™\Ú]\ÊH™[X\ÙPØXÚY[ÙXÛÛ]\Êœ™\Ú]\ÊNÂˆNÂˆKØXÝ]™TÙ\™\’Y][P\ÜÙ]ØXÚTØÛÜWJNÂ‚ˆ[˜Ý[Ûˆ\œÚ\ÝZT™Y™\™[˜Ù\Ê™^ˆZT™Y™\™[˜Ù\ÊHÂˆ\ÓØØ[ZPÚ[™Ù\Ô™Y‹˜Ý\œ™[HYNÂˆ]\ÝZT™Y™\™[˜Ù\Ô™Y‹˜Ý\œ™[H™^ÂˆÙ]ZT™Y™\™[˜Ù\Ê™^
+NÂˆYˆ
+\œÚ\Ý[Y\”™Y‹˜Ý\œ™[OOH[
+HÂˆÚ[™ÝË˜ÛX\•[Y[Ý]
+\œÚ\Ý[Y\”™Y‹˜Ý\œ™[
+NÂˆBˆ\œÚ\Ý[Y\”™Y‹˜Ý\œ™[HÚ[™ÝËœÙ][Y[Ý]
+
+
+HOˆÂˆYˆ
+X˜XÚÙ[™]˜Z[X›JHÂˆ™]\›ŽÂˆBˆ›ÚY
+\Þ[˜È
+
+HOˆÂˆžHÂˆÛÛœÝ™\ÜÛœÙHH]ØZ]\]T›Ú™XÝZT™Y™\™[˜Ù\Ê]\ÝZT™Y™\™[˜Ù\Ô™Y‹˜Ý\œ™[
+NÂˆÙ]˜XÚÙ[™]˜Z[X›JYJNÂˆÙ]Ù][™ÜÊ
+Ý\œ™[
+HOˆ
+È‹‹ŠÝ\œ™[ÏÈ™\ÜÛœÙJK‹‹œ™\ÜÛœÙHJJNÂˆÙ]Ø]™TÝ]\ÊÜ™X]U˜[œÛ]ÜŠ]\ÝZT™Y™\™[˜Ù\Ô™Y‹˜Ý\œ™[›[™ÝXYÙJJ	ÙšY[Ë›^[Ý]Ø]™Y	ÊJNÂˆÙÑœ›Û[™]™[
+È]™[ˆ	ÒS‘“ÉËØ]YÛÜžNˆ	ÓVSÕU	ËY\ÜØYÙNˆ	ÕÛÜšÜÜXÙH\œÚ\ÝY	Ë]Z[ÎˆÈÛÛ[[œÎˆ]\ÝZT™Y™\™[˜Ù\Ô™Y‹˜Ý\œ™[ÛÜšÜÜXÙWÛ^[Ý]˜ÛÛ[[œËÛÛ\XÝÚXY\Žˆ]\ÝZT™Y™\™[˜Ù\Ô™Y‹˜Ý\œ™[ÛÜšÜÜXÙWÛ^[Ý]˜ÛÛ\XÝÚXY\ˆHJNÂˆHØ]Ú
+\œ›ÜŠHÂˆÛÛœÝY\ÜØYÙHH\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆ	Õ[šÛ›ÝÛˆ\œ›Ü‰ÎÂˆYˆ
+Y\ÜØYÙKš[˜ÛY\Ê	Ð˜XÚÙ[™[˜]˜Z[X›IÊJHÂˆÙ]˜XÚÙ[™]˜Z[X›J˜[ÙJNÂˆÙ]Ý]\ÊY\ÜØYÙJNÂˆ™]\›ŽÂˆBˆÙ]Ý]\Ê	ØÜ™X]U˜[œÛ]ÜŠ]\ÝZT™Y™\™[˜Ù\Ô™Y‹˜Ý\œ™[›[™ÝXYÙJJ	ÜÝ]\ËœØ]™Q\œ›Ü‰Ê_Nˆ	ÛY\ÜØYÙ_X
+NÂˆBˆJJ
+NÂˆKN
+NÂˆB‚ˆ[˜Ý[Ûˆ]ÚZT™Y™\™[˜Ù\Ê]Úˆ\X[ZT™Y™\™[˜Ù\ÏŠHÂˆ\œÚ\ÝZT™Y™\™[˜Ù\ÊÈ‹‹›]\ÝZT™Y™\™[˜Ù\Ô™Y‹˜Ý\œ™[‹‹œ]ÚJNÂˆB‚ˆ[˜Ý[Ûˆ\RXÛÛ”Ý\™˜XÙS]™J›Ùš[NˆXÛÛ”Ù][™ÜÔ›Ùš[KÝ\™˜XÙ\Îˆ™XÛÜ™Ýš[™ËXÛÛ”Ý\™˜XÙTÙ][™ÜÏŠHÂˆÛÛœÝ™^ˆZT™Y™\™[˜Ù\ÈH›Ùš[HOOH	Û[Øš[IÂˆÈÈ‹‹›]\ÝZT™Y™\™[˜Ù\Ô™Y‹˜Ý\œ™[[Øš[WÚXÛÛ—ÜÝ\™˜XÙ\ÎˆÝ\™˜XÙ\ÈBˆˆÈ‹‹›]\ÝZT™Y™\™[˜Ù\Ô™Y‹˜Ý\œ™[XÛÛ—ÜÝ\™˜XÙ\ÎˆÝ\™˜XÙ\ÈNÂˆ]\ÝZT™Y™\™[˜Ù\Ô™Y‹˜Ý\œ™[H™^ÂˆÙ]ZT™Y™\™[˜Ù\Ê™^
+NÂˆB‚ˆ\Þ[˜È[˜Ý[ÛˆØ]™RXÛÛ”Ý\™˜XÙT›Ùš[J›Ùš[NˆXÛÛ”Ù][™ÜÔ›Ùš[KÝ\™˜XÙ\Îˆ™XÛÜ™Ýš[™ËXÛÛ”Ý\™˜XÙTÙ][™ÜÏŠHÂˆYˆ
+\œÚ\Ý[Y\”™Y‹˜Ý\œ™[OOH[
+HÂˆÚ[™ÝË˜ÛX\•[Y[Ý]
+\œÚ\Ý[Y\”™Y‹˜Ý\œ™[
+NÂˆ\œÚ\Ý[Y\”™Y‹˜Ý\œ™[H[ÂˆBˆÛÛœÝ™^ˆZT™Y™\™[˜Ù\ÈH›Ùš[HOOH	Û[Øš[IÂˆÈÈ‹‹›]\ÝZT™Y™\™[˜Ù\Ô™Y‹˜Ý\œ™[[Øš[WÚXÛÛ—ÜÝ\™˜XÙ\ÎˆÝ\™˜XÙ\ÈBˆˆÈ‹‹›]\ÝZT™Y™\™[˜Ù\Ô™Y‹˜Ý\œ™[XÛÛ—ÜÝ\™˜XÙ\ÎˆÝ\™˜XÙ\ÈNÂˆ]\ÝZT™Y™\™[˜Ù\Ô™Y‹˜Ý\œ™[H™^ÂˆÙ]ZT™Y™\™[˜Ù\Ê™^
+NÂˆÛÛœÝ™\ÜÛœÙHH]ØZ]\]T›Ú™XÝZT™Y™\™[˜Ù\Ê™^
+NÂˆÛÛœÝ›Ü›X[^™YH›Ü›X[^™UZT™Y™\™[˜Ù\Ê™\ÜÛœÙJNÂˆ]\ÝZT™Y™\™[˜Ù\Ô™Y‹˜Ý\œ™[H›Ü›X[^™YÂˆÙ]ZT™Y™\™[˜Ù\Ê›Ü›X[^™Y
+NÂˆÙ]Ù][™ÜÊ
+Ý\œ™[
+HOˆ
+È‹‹ŠÝ\œ™[ÏÈ™\ÜÛœÙJK‹‹œ™\ÜÛœÙHJJNÂˆÙ]˜XÚÙ[™]˜Z[X›JYJNÂˆÙ]Ø]™TÝ]\Ê	ô't,4`t`´`4/´.t.´.4.4.´/´/t/´.ˆ4`t/´at`4,4/t-t/tbÉÊNÂˆÙ]Ý]\Ê	ô't,4`t`´`4/´.t.´.4.4.´/´/t/´.ˆ4`t/´at`4,4/t-t/tbÈ4,ô.ô/´,t,4.ôc4/t/‰ÊNÂˆB‚ˆ[˜Ý[Ûˆ]ÚXÛÛ”Ý\™˜XÙJÝ\™˜XÙRYˆXÛÛ”Ý\™˜XÙRY™^ˆXÛÛ”Ý\™˜XÙTÙ][™ÜÊHÂˆYˆ
+XÛÛ”Ù][™ÜÔ›Ùš[HOOH	Û[Øš[IÊHÂˆ]ÚZT™Y™\™[˜Ù\ÊÂˆ[Øš[WÚXÛÛ—ÜÝ\™˜XÙ\Îˆ]ÚXÛÛ”Ý\™˜XÙTÙ][™ÜÊ]\ÝZT™Y™\™[˜Ù\Ô™Y‹˜Ý\œ™[›[Øš[WÚXÛÛ—ÜÝ\™˜XÙ\ËÝ\™˜XÙRY™^Y˜][[Øš[RXÛÛ”Ý\™˜XÙTÙ][™ÜÊBˆJNÂˆ™]\›ŽÂˆBˆ]ÚZT™Y™\™[˜Ù\ÊÂˆXÛÛ—ÜÝ\™˜XÙ\Îˆ]ÚXÛÛ”Ý\™˜XÙTÙ][™ÜÊ]\ÝZT™Y™\™[˜Ù\Ô™Y‹˜Ý\œ™[šXÛÛ—ÜÝ\™˜XÙ\ËÝ\™˜XÙRY™^
+BˆJNÂˆB‚ˆ[˜Ý[Ûˆ™\Ù]XÛÛ”Ý\™˜XÙ\Ê
+HÂˆ]ÚZT™Y™\™[˜Ù\ÊXÛÛ”Ù][™ÜÔ›Ùš[HOOH	Û[Øš[IÂˆÈÈ[Øš[WÚXÛÛ—ÜÝ\™˜XÙ\ÎˆY˜][[Øš[RXÛÛ”Ý\™˜XÙTÙ][™ÜÈBˆˆÈXÛÛ—ÜÝ\™˜XÙ\ÎˆY˜][XÛÛ”Ý\™˜XÙTÙ][™ÜÈJNÂˆB‚ˆ[˜Ý[Ûˆ]Ú[™[^[Ý]
+™^^[Ý]ˆ[™[^[Ý]][V×JHÂˆ\œÚ\ÝZT™Y™\™[˜Ù\ÊÈ‹‹›]\ÝZT™Y™\™[˜Ù\Ô™Y‹˜Ý\œ™[[™[Û^[Ý]ˆ›Ü›X[^™T[™[^[Ý]
+™^^[Ý]
+HJNÂˆB‚ˆ[˜Ý[Ûˆ\œÚ\Ý™ZQ˜]›Üš]\Ô›Ùš[J™^›Ùš[Nˆ™ZQ˜]›Üš]\Ô›Ùš[JHÂˆÛÛœÝ›Ü›X[^™YH›Ü›X[^™S™ZQ˜]›Üš]\Ô›Ùš[J™^›Ùš[JNÂˆ™ZQ˜]›Üš]\Ô™Y‹˜Ý\œ™[H›Ü›X[^™YÂˆÙ]™ZQ˜]›Üš]\Ê›Ü›X[^™Y
+NÂˆYˆ
+XØ[•\ÙS™ZQ˜]›Üš]\ÊHÂˆ™]\›ŽÂˆBˆÜš]PØXÚY™ZQ˜]›Üš]\Ê›ÛÝÝ˜\ØXÚTØÛÜK›Ü›X[^™Y
+NÂˆYˆ
+™ZQ˜]›Üš]\ÔØ]™U[Y\”™Y‹˜Ý\œ™[OOH[
+HÂˆÚ[™ÝË˜ÛX\•[Y[Ý]
+™ZQ˜]›Üš]\ÔØ]™U[Y\”™Y‹˜Ý\œ™[
+NÂˆBˆ™ZQ˜]›Üš]\ÔØ]™U[Y\”™Y‹˜Ý\œ™[HÚ[™ÝËœÙ][Y[Ý]
+
+
+HOˆÂˆ™ZQ˜]›Üš]\ÔØ]™U[Y\”™Y‹˜Ý\œ™[H[Âˆ›ÚYØ]™S™ZQ˜]›Üš]\Ê›Ü›X[^™Y
+Bˆ[Š
+Ø]™Y
+HOˆÂˆYˆ
+™ZQ˜]›Üš]\Ô™Y‹˜Ý\œ™[OOH›Ü›X[^™Y
+H™]\›ŽÂˆÛÛœÝ›Ü›X[^™YØ]™YH›Ü›X[^™S™ZQ˜]›Üš]\Ô›Ùš[JØ]™Y
+NÂˆ™ZQ˜]›Üš]\Ô™Y‹˜Ý\œ™[H›Ü›X[^™YØ]™YÂˆÙ]™ZQ˜]›Üš]\Ê›Ü›X[^™YØ]™Y
+NÂˆÙ]™ZRY[”]\›œÑ˜Y
+›Ü›X[^™YØ]™YšY[”]\›œËš›Ú[Š	×‰ÊJNÂˆÜš]PØXÚY™ZQ˜]›Üš]\Ê›ÛÝÝ˜\ØXÚTØÛÜK›Ü›X[^™YØ]™Y
+NÂˆÙ]™ZQ˜]›Üš]\ÔÝ]\Ê	ÉÊNÂˆJBˆ˜Ø]Ú
+
+\œ›ÜŠHOˆÂˆÙ]™ZQ˜]›Üš]\ÔÝ]\Ê\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆJNÂˆK‘RWÑU“Ô’UT×ÔÐU‘WÑSVWÓTÊNÂˆB‚ˆ[˜Ý[Ûˆ\]S™ZQ˜]›Üš]\Ô›Ùš[J\]\Žˆ
+Ý\œ™[ˆ™ZQ˜]›Üš]\Ô›Ùš[JHOˆ™ZQ˜]›Üš]\Ô›Ùš[JHÂˆ\œÚ\Ý™ZQ˜]›Üš]\Ô›Ùš[J\]\Š™ZQ˜]›Üš]\Ô™Y‹˜Ý\œ™[
+JNÂˆB‚ˆ[˜Ý[ÛˆXÝ]™S™ZQ˜]›Üš]UXŠ›Ùš[HH™ZQ˜]›Üš]\ÊNˆ™ZQ˜]›Üš]\Ô›Ùš[VÉÝXœÉ×VÛ[X™\—HÂˆ™]\›ˆ›Ùš[KXœË™š[™
+
+XŠHOˆX‹šYOOH›Ùš[K˜XÝ]™UX’Y
+HÏÈ›Ùš[KXœÖÌHÏÈY˜][™ZQ˜]›Üš]\Ô›Ùš[KXœÖÌNÂˆB‚ˆ[˜Ý[ÛˆÙ]XÝ]™Q˜]›Üš]UXŠX’YˆÝš[™ÊHÂˆ\œÚ\Ý™ZQ˜]›Üš]\Ô›Ùš[JÈ‹‹›™ZQ˜]›Üš]\Ô™Y‹˜Ý\œ™[XÝ]™UX’YˆX’YJNÂˆB‚ˆ[˜Ý[Ûˆ\ÜÚYÛ‘˜]›Üš]UX’XÛÛŠX’YˆÝš[™Ë˜]ÎˆÝš[™È[
+HÂˆÛÛœÝ›Ü›X[^™Y˜]ÈH˜]ÏËš[J
+H[Âˆ\]S™ZQ˜]›Üš]\Ô›Ùš[J
+Ý\œ™[
+HOˆ
+Âˆ‹‹˜Ý\œ™[ˆXœÎˆÝ\œ™[XœË›X\
+
+XŠHOˆX‹šYOOHX’YÈÈ‹‹X‹XÛÛ”˜]Îˆ›Ü›X[^™Y˜]ÈHˆXŠBˆJJNÂˆB‚ˆ[˜Ý[Ûˆ™[˜[YPXÝ]™Q˜]›Üš]UXŠ˜[YNˆÝš[™ÊHÂˆ™[˜[YQ˜]›Üš]UXŠ™ZQ˜]›Üš]\Ô™Y‹˜Ý\œ™[˜XÝ]™UX’Y˜[YJNÂˆB‚ˆ[˜Ý[Ûˆ™[˜[YQ˜]›Üš]UXŠX’YˆÝš[™Ë˜[YNˆÝš[™ÊHÂˆ\]S™ZQ˜]›Üš]\Ô›Ùš[J
+Ý\œ™[
+HOˆ
+Âˆ‹‹˜Ý\œ™[ˆXœÎˆÝ\œ™[XœË›X\
+
+XŠHOˆX‹šYOOHX’YÈÈ‹‹X‹˜[YNˆ˜[YKœÛXÙJ
+HHˆXŠBˆJJNÂˆB‚ˆ[˜Ý[ÛˆY˜]›Üš]UXŠ
+HÂˆYˆ
+™ZQ˜]›Üš]\Ô™Y‹˜Ý\œ™[XœË›[™ÝHÌŠHÂˆÙ]™ZQ˜]›Üš]\ÔÝ]\ÊZT™Y™\™[˜Ù\Ë›[™ÝXYÙHOOH	ÜIÈÈ	ô'4,4.´`t.4/4`ô/Ìˆ4,´.´.ô,4-4.´.	Èˆ	ÓX^[][HÙˆÌˆXœÉÊNÂˆ™]\›ŽÂˆBˆÛÛœÝ˜[YHH™]Ñ˜]›Üš]UX“˜[YKš[J
+KœÛXÙJ
+H4$´.´.ô,4-4.´,	Û™ZQ˜]›Üš]\Ô™Y‹˜Ý\œ™[XœË›[™Ý
+È_XÂˆÛÛœÝXˆHÈYˆ™^˜]›Üš]UX’Y
+
+K˜[YKXÛÛ”˜]Îˆ[][\Îˆ×HNÂˆÙ]™]Ñ˜]›Üš]UX“˜[YJ	ÉÊNÂˆ\]S™ZQ˜]›Üš]\Ô›Ùš[J
+Ý\œ™[
+HOˆ
+Âˆ‹‹˜Ý\œ™[ˆXÝ]™UX’YˆX‹šYˆXœÎˆË‹‹˜Ý\œ™[XœËX—KœÛXÙJÌŠBˆJJNÂˆB‚ˆ[˜Ý[Ûˆ[]PXÝ]™Q˜]›Üš]UXŠ
+HÂˆ\]S™ZQ˜]›Üš]\Ô›Ùš[J
+Ý\œ™[
+HOˆÂˆYˆ
+Ý\œ™[XœË›[™ÝHJHÂˆ™]\›ˆÝ\œ™[ÂˆBˆÛÛœÝXœÈHÝ\œ™[XœË™š[\Š
+XŠHOˆX‹šYOOHÝ\œ™[˜XÝ]™UX’Y
+NÂˆ™]\›ˆÂˆ‹‹˜Ý\œ™[ˆXÝ]™UX’YˆXœÖÌOËšYÏÈY˜][™ZQ˜]›Üš]\Ô›Ùš[K˜XÝ]™UX’YˆXœÎˆXœË›[™ÝÈXœÈˆY˜][™ZQ˜]›Üš]\Ô›Ùš[KXœÂˆNÂˆJNÂˆB‚ˆ[˜Ý[ÛˆÙÙÛS™ZQ˜]›Üš]J˜]ÎˆÝš[™ÊHÂˆÛÛœÝ˜]›Üš]T˜]ÈH\R][PØ\ÙP[X\Ê˜]ÊNÂˆ\]S™ZQ˜]›Üš]\Ô›Ùš[J
+Ý\œ™[
+HOˆÂˆÛÛœÝXÝ]™UXˆHXÝ]™S™ZQ˜]›Üš]UXŠÝ\œ™[
+NÂˆÛÛœÝ\Ò][HHXÝ]™UX‹š][\ËœÛÛYJ
+][JHOˆ][Kœ˜]ÈOOH˜]›Üš]T˜]ÊNÂˆ™]\›ˆÂˆ‹‹˜Ý\œ™[ˆXœÎˆÝ\œ™[XœË›X\
+
+XŠHOˆÂˆYˆ
+X‹šYOOHXÝ]™UX‹šY
+H™]\›ˆXŽÂˆ™]\›ˆÂˆ‹‹X‹ˆ][\Îˆ\Ò][BˆÈX‹š][\Ë™š[\Š
+][JHOˆ][Kœ˜]ÈOOH˜]›Üš]T˜]ÊBˆˆÞÈ˜]Îˆ˜]›Üš]T˜]ËYY]ˆ]K››ÝÊ
+HK‹‹X‹š][\×KœÛXÙJLLŠBˆNÂˆJBˆNÂˆJNÂˆÙ]Ý]\Ê4&4-ô,t`4,4/t/t/´-Nˆ	Ü™\ÛÛ™PÙ[]J˜]›Üš]T˜]ÊH˜]›Üš]T˜]ßX
+NÂˆB‚ˆ[˜Ý[Ûˆ\]Q˜]›Üš]RÝÙ^J˜[YNˆÝš[™ÊHÂˆ\]S™ZQ˜]›Üš]\Ô›Ùš[J
+Ý\œ™[
+HOˆ
+È‹‹˜Ý\œ™[˜]›Üš]RÝÙ^Nˆ˜[YKœÛXÙJÌŠHJJNÂˆB‚ˆ[˜Ý[Ûˆ\]S™ZRY[”]\›œÊ˜[YNˆÝš[™ÊHÂˆÙ]™ZRY[”]\›œÑ˜Y
+˜[YJNÂˆ\]S™ZQ˜]›Üš]\Ô›Ùš[J
+Ý\œ™[
+HOˆ
+È‹‹˜Ý\œ™[Y[”]\›œÎˆ›Ü›X[^™S™ZRY[”]\›œÊ˜[YJHJJNÂˆB‚ˆ\Þ[˜È[˜Ý[ÛˆØ]™PÝ\œ™[Ú[™ÝÓ^[Ý]
+
+HÂˆÛÛœÝ™^™Y™\™[˜Ù\ÎˆZT™Y™\™[˜Ù\ÈHÂˆ‹‹›]\ÝZT™Y™\™[˜Ù\Ô™Y‹˜Ý\œ™[ˆ[™[Û^[Ý]ˆ›Ü›X[^™T[™[^[Ý]
+]\ÝZT™Y™\™[˜Ù\Ô™Y‹˜Ý\œ™[œ[™[Û^[Ý]
+KˆÛÜšÜÜXÙWÛ^[Ý]ˆ›Ü›X[^™UÛÜšÜÜXÙS^[Ý]
+]\ÝZT™Y™\™[˜Ù\Ô™Y‹˜Ý\œ™[ÛÜšÜÜXÙWÛ^[Ý]
+BˆNÂ‚ˆYˆ
+\œÚ\Ý[Y\”™Y‹˜Ý\œ™[OOH[
+HÂˆÚ[™ÝË˜ÛX\•[Y[Ý]
+\œÚ\Ý[Y\”™Y‹˜Ý\œ™[
+NÂˆ\œÚ\Ý[Y\”™Y‹˜Ý\œ™[H[ÂˆB‚ˆžHÂˆ]\ÝZT™Y™\™[˜Ù\Ô™Y‹˜Ý\œ™[H™^™Y™\™[˜Ù\ÎÂˆÙ]ZT™Y™\™[˜Ù\Ê™^™Y™\™[˜Ù\ÊNÂˆÛÛœÝ™\ÜÛœÙHH]ØZ]\]T›Ú™XÝZT™Y™\™[˜Ù\Ê™^™Y™\™[˜Ù\ÊNÂˆÛÛœÝ›Ü›X[^™YH›Ü›X[^™UZT™Y™\™[˜Ù\Ê™\ÜÛœÙJNÂˆ]\ÝZT™Y™\™[˜Ù\Ô™Y‹˜Ý\œ™[H›Ü›X[^™YÂˆÙ]ZT™Y™\™[˜Ù\Ê›Ü›X[^™Y
+NÂˆÙ]Ù][™ÜÊ
+Ý\œ™[
+HOˆ
+È‹‹ŠÝ\œ™[ÏÈ™\ÜÛœÙJK‹‹œ™\ÜÛœÙHJJNÂˆÙ]Ø]™TÝ]\Ê
+	Û^[Ý]Ù][™ÜËœØ]™Y	ÊJNÂˆÙ]Ý]\Ê
+	Û^[Ý]Ù][™ÜËœØ]™Y	ÊJNÂˆÙ]\Ó^[Ý]Ù][™ÜÓÜ[Š˜[ÙJNÂˆHØ]Ú
+\œ›ÜŠHÂˆÛÛœÝY\ÜØYÙHH\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆ	Õ[šÛ›ÝÛˆ\œ›Ü‰ÎÂˆÙ]Ý]\Ê	Ý
+	ÜÝ]\ËœØ]™Q\œ›Ü‰Ê_Nˆ	ÛY\ÜØYÙ_X
+NÂˆBˆB‚ˆ[˜Ý[ÛˆÜ™X]T™XÚ\R\ÝÜžQ[žJ
+Nˆ™XÚ\R\ÝÜžQ[žHÂˆ™]\›ˆÈ™XÚ\K[œ]NÂˆB‚ˆ[˜Ý[Ûˆ™[Y[X™\”™XÚ\P™Y›Ü™S˜]šYØ][ÛŠ™^™XÚ\Nˆ™XÚ\UšY]ÊHÂˆYˆ
+™XÚ\Kœ™XÚ\WÝZYOOH™^™XÚ\Kœ™XÚ\WÝZY	‰ˆ™XÚ\KœÛÝ\˜ÙKœ]OOH™^™XÚ\KœÛÝ\˜ÙKœ]
+HÂˆ™]\›ŽÂˆBˆÙ]™XÚ\P˜XÚÒ\ÝÜžJ
+Ý\œ™[
+HOˆË‹‹˜Ý\œ™[Ü™X]T™XÚ\R\ÝÜžQ[žJ
+WKœÛXÙJM
+JNÂˆÙ]™XÚ\Q›ÜØ\™\ÝÜžJ×JNÂˆB‚ˆ[˜Ý[Ûˆ\T™XÚ\J™^™XÚ\Nˆ™XÚ\UšY]Ë™^[œ]ÎˆÝš[™ËÜ[ÛœÏÎˆÈ™[Y[X™\Ý\œ™[Îˆ›ÛÛX[ˆJHÂˆYˆ
+Ü[ÛœÏËœ™[Y[X™\Ý\œ™[
+HÂˆ™[Y[X™\”™XÚ\P™Y›Ü™S˜]šYØ][ÛŠ™^™XÚ\JNÂˆBˆYˆ
+™^™XÚ\Kœ™[[Ý™WÝ[\]JHÂˆÛÛœÝÛ›ÝÛˆH™[[Ý™U[\]SÜ[ÛœÊ
+K™š[™
+
+Ü[ÛŠHOˆÜ[Û‹[\]HOOH™^™XÚ\Kœ™[[Ý™WÝ[\]JNÂˆÛÛœÝÙ^HH™[[Ý™U[\]RÙ^Q›Ü”˜]Ê™^™XÚ\K›Ý]]œ˜]ÊNÂˆYˆ
+Û›ÝÛŠHÂˆÙ]™[[Ý™U[\]TÙ[XÝ[ÛŠ
+Ý\œ™[
+HOˆ
+È‹‹˜Ý\œ™[ÚÙ^WNˆÛ›ÝÛ‹šYJJNÂˆH[ÙHÂˆÛÛœÝYHÝ\ÝÛKIÜÝX›R\Ú
+™^™XÚ\Kœ™[[Ý™WÝ[\]J_XÂˆÙ]Ý\ÝÛT™[[Ý™U[\]\Ê
+Ý\œ™[
+HOˆÝ\œ™[œÛÛYJ
+][JHOˆ][KšYOOHY
+BˆÈÝ\œ™[ˆˆÞÈYX™[ˆ™^™XÚ\Kœ™[[Ý™WÝ[\]HÏÈY[\]Nˆ™^™XÚ\Kœ™[[ö÷ß9¶‰žËkºwµç]™Nˆ™XÚ\Kœ™XÚ\WÝ\HOOH	ØÝÜÚ\[\ÜÉÈBˆNÂˆ™]\›ˆ
+ˆ]ˆÛ\ÜÓ˜[YOHÛÜšÜÜXÙK\[™[\Ú[[™[\™XÚ\KXZ[\ˆ‚ˆ[™[ˆ]OH´(t/´-ô-4,4`´c4`4-ta´-t/ô`ˆ‚ˆÝX]OH´(t-t`´.´,4,´at/´-4/tbô-H4/ô`4-t-4/4-t`´bÈ4.4`4-t-ô`ô.ôc4`´,4`ˆ‚ˆÛ\ÜÓ˜[YOHœ™XÚ\KXZ[\‹\[™[‚ˆXÝ[ÛœÏ^Êˆ]ˆÛ\ÜÓ˜[YOHœ™XÚ\K\[™[XXÝ[ÛœÈ‚ˆÜ[ˆÛ\ÜÓ˜[YOH›[Øš[KXÜ˜YYÜšY\Ú^™Hˆ\šXK[X™[H´(´-t.´`ôbt.4.H4`4,4-ô/4-t`4`t-t`´.´.žÙÜšYÚ^™_påÞÙÜšYÚ^™_OÜÜ[‚ˆ]ˆÛ\ÜÓ˜[YOHš\ÝÜžK[˜]ˆˆ\šXK[X™[Hœ™XÚ\KZ\ÝÜžK[˜]šYØ][Ûˆ‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH™ÚÜÝX]Ûˆ\ÝÜžKX]Ûˆˆ\šXK[X™[Hœ™XÚ\KZ\ÝÜžKX˜XÚÈˆ]OH´&4`t`´/´`4.4cÈ4/t,4-ô,4-ˆ\ØX›Y^È\™XÚ\P˜XÚÒ\ÝÜžK›[™ÝHÛÛXÚÏ^Ê
+HOˆ™\ÝÜ™T™XÚ\Qœ›ÛR\ÝÜžJLJ_O¸¡¤4&4`t`´/´`4.4cÈ4/t,4-ô,4-Ø]Û‚ˆÜ[ˆÛ\ÜÓ˜[YOHš\ÝÜžK\Ý]\È´&4`t`´/´`4.4cÎˆ4/t,4-ô,4-Ü™XÚ\P˜XÚÒ\ÝÜžK›[™ÝK4,´/ô-t`4-t-Ü™XÚ\Q›ÜØ\™\ÝÜžK›[™ÝOÜÜ[‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH™ÚÜÝX]Ûˆ\ÝÜžKX]Ûˆˆ\šXK[X™[Hœ™XÚ\KZ\ÝÜžKY›ÜØ\™ˆ]OH´&4`t`´/´`4.4cÈ4,´/ô-t`4-t-ˆ\ØX›Y^È\™XÚ\Q›ÜØ\™\ÝÜžK›[™ÝHÛÛXÚÏ^Ê
+HOˆ™\ÝÜ™T™XÚ\Qœ›ÛR\ÝÜžJJ_O´&4`t`´/´`4.4cÈ4,´/ô-t`4-t-8¡¤Ø]Û‚ˆÙ]‚ˆ]Z[ÈÛ\ÜÓ˜[YOHœ™XÚ\KXXÝ[ÛœË[Y[Hˆ]KXÛÜÙK[Û‹\Ù[XÝ‚ˆÝ[[X\žO´%4-t.t`t`´,´.4cÏÜÝ[[X\žO‚ˆ]ˆÛ\ÜÓ˜[YOHœ™XÚ\KXXÝ[ÛœË\ÜÝ™\ˆ‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]Ûˆˆ\šXK[X™[HœØ]™K[ØØ[ˆ\ØX›Y^ÈXØ[”Ø]™PXÝ[ÛœßHÛÛXÚÏ^ÙÝÛ›ØYÝ\œ™[™XÚ\_O´(t/´at`4,4/t.4`´c4.ô/´.´,4.ôc4/t/Ø]Û‚ˆ]Ûˆ\OH˜]Ûˆˆ\šXK[X™[HœØ]™KXÛÝYˆ\ØX›Y^ÈXØ[”Ø]™PXÝ[ÛœßHÛÛXÚÏ^Ê
+HOˆ›ÚY[™TØ]™UÐÛÝY
+
+_O´(t/´at`4,4/t.4`´c4,ˆ4/´,t.ô,4.´/Ø]Û‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]Ûˆˆ\šXK[X™[HœØ]™KY˜Y][\]Hˆ\ØX›Y^ÈXØ[”Ø]™PXÝ[ÛœßHÛÛXÚÏ^Ê
+HOˆ›ÚY[™TØ]™Q˜Y[\]J
+_O´(t/´at`4,4/t.4`´c4,ˆ4aô-t`4/t/´,´.4.Ø]Û‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH™ÚÜÝX]Ûˆˆ\ØX›Y^ÈXØ[Ü™X]U[\]\È	‰ˆXØ[‘Y]™XÚ\\ßHÛÛXÚÏ^ØÛX\‘Y]ÜŸO´'´aô.4`t`´.4`´cØ]Û‚ˆÙ]‚ˆÙ]Z[Ï‚ˆÙ]‚ˆ
+_Bˆ‚ˆ]ˆÛ\ÜÓ˜[YOHœ™XÚ\KXZ[\‹XÛÛ›ÛÈ‚ˆX™[Û\ÜÓ˜[YOH™šY[X›ØÚÈ‚ˆÜ[´(4,4-ô/4-t`4`t-t`´.´.ÜÜ[‚ˆÙ[XÝ\šXK[X™[Hœ™XÚ\KYÜšY\Ú^™Hˆ˜[YO^ÙÜšYÚ^™_HÛÚ[™ÙO^Ê]™[
+HOˆÙ]ÜšYÚ^™J[X™\Š]™[\™Ù]˜[YJJ_O‚ˆÖÌ‹ËWK›X\
+
+Ú^™JHOˆÜ[ÛˆÙ^O^ÜÚ^™_H˜[YO^ÜÚ^™_OžÜÚ^™_^ÜÚ^™_OÛÜ[ÛŠ_BˆÜÙ[XÝ‚ˆÛX™[‚ˆX™[Û\ÜÓ˜[YOH™šY[X›ØÚÈ‚ˆÜ[´(´.4/È4`4-ta´-t/ô`´,ÜÜ[‚ˆÙ[XÝ\šXK[X™[Hœ™XÚ\KXÜ˜Y[[ÙHˆ˜[YO^Ü™XÚ\PÜ˜Y[Ù_HÛÚ[™ÙO^Ê]™[
+HOˆÙ]™XÚ\PÜ˜Y[ÙJ]™[\™Ù]˜[YH\È™XÚ\PÜ˜Y[ÙJ_O‚ˆÜ[Ûˆ˜[YOHœÚ\Y´)4/´`4/4-t/t/tbô.OÛÜ[Û‚ˆÜ[Ûˆ˜[YOHœÚ\[\ÜÈˆ\ØX›Y^ÙÜšYÚ^™HOOH_O´$t-t`ta4/´`4/4-t/t/tbô.OÛÜ[Û‚ˆÜÙ[XÝ‚ˆÛX™[‚ˆX™[Û\ÜÓ˜[YOH™šY[X›ØÚÈ‚ˆÜ[´'ô/´-ô.4a´.4cÏÜÜ[‚ˆÙ[XÝ\šXK[X™[Hœ™XÚ\KXš[™[™Ë[[ÙHˆ˜[YO^Ü™XÚ\Pš[™[™Ó[Ù_H\ØX›Y^Ü™XÚ\Kœ™XÚ\WÝ\HOOH	ØÝÜÚ\[\ÜÉßHÛÚ[™ÙO^Ê]™[
+HOˆÙ]™XÚ\Pš[™[™Ó[ÙJ]™[\™Ù]˜[YH\È™XÚ\Pš[™[™Ó[ÙJ_O‚ˆÜ[Ûˆ˜[YOHœÛÙ´(t,´/´,t/´-4/t,4cÏÛÜ[Û‚ˆÜ[Ûˆ˜[YOHœÝšXÝ´(´/´aô/t,4cÏÛÜ[Û‚ˆÜÙ[XÝ‚ˆÛX™[‚ˆÙ]‚‚ˆ]ˆÛ\ÜÓ˜[YOH™ÜšY[Y]HÜ[žÝ
+	ÜÝ]\ËœÚ^™IÊ_OÜÜ[Ý›Û™ÏžÜÝ[[X\ž_OÜÝ›Û™ÏÜ[žÝ
+	ÙšY[Ëœ\œÙYÙ[ÉÊ_OÜÜ[Ý›Û™ÏžÙš[YÙ[ßOÜÝ›Û™ÏÜ[žÝ
+	ÙšY[Ë›[Ù[ÉÊ_OÜÜ[Ý›Û™ÏžÛ[Ù[ßOÜÝ›Û™ÏÙ]‚ˆÚ[][T˜]ÈÈ
+ˆXÛÛ”Ý\™˜XÙTÙ][™ÜÒÜÝÝ\™˜XÙRYHÝXÚ[ˆ]OH´'t,4`t`´`4/´.4`´c4/ô`4-t-4/4-t`ˆ4/ô/´-4/ô,4.ôc4a´-t/‚ˆ]ˆÛ\ÜÓ˜[YOHÝXÚZ[Z][KX˜\ˆˆ\šXK[X™[HÝXÚZ[Z][H‚ˆÜ[ˆÛ\ÜÓ˜[YOHÝXÚZ[Z][KZXÛÛˆˆ\šXKZY[HYH‚ˆÜ™[™\’[][RXÛÛŠ[][T˜]Ê_BˆÜÜ[‚ˆÜ[ˆÛ\ÜÓ˜[YOHÝXÚZ[Z][K]^‚ˆÝ›Û™ÏžÚ[][U]HÏÈ[][T˜]ßOÜÝ›Û™Ï‚ˆÛÙOžÚ[][T˜]ßOØÛÙO‚ˆÜÜ[‚ˆ]Û‚ˆ\OH˜]Ûˆ‚ˆÛ\ÜÓ˜[YOH™ÚÜÝX]ÛˆÝXÚZ[Z][KXÛX\ˆ‚ˆ\šXK[X™[H˜ÛX\‹Z[Z][H‚ˆÛÛXÚÏ^Ê
+HOˆÙ][][T˜]Ê[
+_Bˆ‚ˆˆØ]Û‚ˆÙ]‚ˆÒXÛÛ”Ý\™˜XÙTÙ][™ÜÒÜÝ‚ˆ
+Hˆ[BˆXÛÛ”Ý\™˜XÙTÙ][™ÜÒÜÝÝ\™˜XÙRY^ÙÜšYÚ^™HOOHHÈ	ØÜ˜YÜšYIÈˆ	ØÜ˜YÜšY	ßH]OH´'t,4`t`´`4/´.4`´c4`t-t`´.´`È4.´`4,4a4`´,‚ˆ]ˆÛ\ÜÓ˜[YOH™ÜšY\ØÜ›Û^›Û™H™XÚ\KXZ[\‹YÜšY‚ˆ]ˆÛ\ÜÓ˜[YOHœ™XÚ\KXÜ˜YX›Ø\™‚ˆ]Z[ÈÛ\ÜÓ˜[YOH˜Ü˜YX›Ø\™[Y[Hˆ]KXÛÜÙK[Û‹\Ù[XÝ‚ˆÝ[[X\žH\šXK[X™[H˜Ü˜YX›Ø\™[Y[H‚ˆÜ[ˆÛ\ÜÓ˜[YOH˜Ü˜YX›Ø\™[Y[K\Ý]Hˆ\šXKZY[HYH‚ˆØÜ˜YÝ]\ÔÞ[X›ÛË›X\
+
+][JHOˆ
+ˆÜ[ˆÙ^O^Ú][KšÙ^_HÛ\ÜÓ˜[YO^ØÜ˜Y\Ý]K\Þ[X›Û	Ú][K˜XÝ]™HÈ	Ú\ËXXÝ]™IÈˆ	Ú\ËZ[˜XÝ]™IßXOžÚ][KœÞ[X›ÛOÜÜ[‚ˆ
+J_BˆÜ[ˆÛ\ÜÓ˜[YOH˜Ü˜Y\Ý]K\Þ[X›Û\Ë\Ù][™ÜÈ¸¦¦OÜÜ[‚ˆÜÜ[‚ˆÜÝ[[X\žO‚ˆ]ˆÛ\ÜÓ˜[YOH˜Ü˜YX›Ø\™[Y[K\ÜÝ™\ˆ‚ˆ]ˆÛ\ÜÓ˜[YOH˜Ü˜YX›Ø\™\Ù][™ÜÈˆ\šXK[X™[H˜Ü˜YX›Ø\™\Ù][™ÜÈ‚ˆ]ˆÛ\ÜÓ˜[YOH˜Ü˜YX›Ø\™\Ù][™ËYÜ›Ý\‚ˆÜ[ˆÛ\ÜÓ˜[YOH˜Ü˜YX›Ø\™\Ù][™Ë]]H´(4,4-ô/4-t`4`t-t`´.´.ÜÜ[‚ˆ]ˆÛ\ÜÓ˜[YOH˜Ü˜YX›Ø\™\Ù][™Ë[Ü[ÛœÈ‚ˆØÜ˜YÜšYÜ[ÛœË›X\
+
+Ü[ÛŠHOˆÂˆÛÛœÝXÝ]™HHÜšYÚ^™HOOHÜ[Û‹˜[YNÂˆ™]\›ˆ
+ˆ]Û‚ˆÙ^O^ÛÜ[Û‹˜[Y_Bˆ\OH˜]Ûˆ‚ˆÛ\ÜÓ˜[YO^ØÜ˜Y\Ù][™Ë[Ü[Ûˆ	ØXÝ]™HÈ	Ú\ËXXÝ]™IÈˆ	Ú\ËZ[˜XÝ]™IßXBˆ\šXK[X™[^ØÜ˜YYÜšYIÛÜ[Û‹˜[Y_XBˆ]KZÙY\[Y[K[Ü[‚ˆÛÛXÚÏ^Ê
+HOˆÙ]ÜšYÚ^™JÜ[Û‹˜[YJ_Bˆ‚ˆÜ[ˆÛ\ÜÓ˜[YOH˜Ü˜Y\Ù][™Ë\Þ[X›ÛžÛÜ[Û‹œÞ[X›ÛOÜÜ[‚ˆÜ[žÛÜ[Û‹›X™[OÜÜ[‚ˆØ]Û‚ˆ
+NÂˆJ_BˆÙ]‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOH˜Ü˜YX›Ø\™\Ù][™ËYÜ›Ý\‚ˆÜ[ˆÛ\ÜÓ˜[YOH˜Ü˜YX›Ø\™\Ù][™Ë]]H´(´.4/È4`4-ta´-t/ô`´,ÜÜ[‚ˆ]ˆÛ\ÜÓ˜[YOH˜Ü˜YX›Ø\™\Ù][™Ë[Ü[ÛœÈ‚ˆØÜ˜Y[ÙSÜ[ÛœË›X\
+
+Ü[ÛŠHOˆÂˆÛÛœÝXÝ]™HH™XÚ\PÜ˜Y[ÙHOOHÜ[Û‹˜[YNÂˆ™]\›ˆ
+ˆ]Û‚ˆÙ^O^ÛÜ[Û‹˜[Y_Bˆ\OH˜]Ûˆ‚ˆÛ\ÜÓ˜[YO^ØÜ˜Y\Ù][™Ë[Ü[Ûˆ	ØXÝ]™HÈ	Ú\ËXXÝ]™IÈˆ	Ú\ËZ[˜XÝ]™IßXBˆ\šXK[X™[^ØÜ˜Y[[ÙKIÛÜ[Û‹˜[Y_XBˆ\ØX›Y^ÛÜ[Û‹™\ØX›YBˆ]KZÙY\[Y[K[Ü[‚ˆÛÛXÚÏ^Ê
+HOˆÙ]™XÚ\PÜ˜Y[ÙJÜ[Û‹˜[YJ_Bˆ‚ˆÜ[ˆÛ\ÜÓ˜[YOH˜Ü˜Y\Ù][™Ë\Þ[X›ÛžÛÜ[Û‹œÞ[X›ÛOÜÜ[‚ˆÜ[žÛÜ[Û‹›X™[OÜÜ[‚ˆØ]Û‚ˆ
+NÂˆJ_BˆÙ]‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOH˜Ü˜YX›Ø\™\Ù][™ËYÜ›Ý\‚ˆÜ[ˆÛ\ÜÓ˜[YOH˜Ü˜YX›Ø\™\Ù][™Ë]]H´'ô/´-ô.4a´.4cÏÜÜ[‚ˆ]ˆÛ\ÜÓ˜[YOH˜Ü˜YX›Ø\™\Ù][™Ë[Ü[ÛœÈ‚ˆØÜ˜Yš[™[™ÓÜ[ÛœË›X\
+
+Ü[ÛŠHOˆÂˆÛÛœÝXÝ]™HH™XÚ\Pš[™[™Ó[ÙHOOHÜ[Û‹˜[YH	‰ˆ™XÚ\Kœ™XÚ\WÝ\HOOH	ØÝÜÚ\[\ÜÉÎÂˆ™]\›ˆ
+ˆ]Û‚ˆÙ^O^ÛÜ[Û‹˜[Y_Bˆ\OH˜]Ûˆ‚ˆÛ\ÜÓ˜[YO^ØÜ˜Y\Ù][™Ë[Ü[Ûˆ	ØXÝ]™HÈ	Ú\ËXXÝ]™IÈˆ	Ú\ËZ[˜XÝ]™IßXBˆ\šXK[X™[^ØÜ˜YXš[™[™ËIÛÜ[Û‹˜[Y_XBˆ\ØX›Y^ÛÜ[Û‹™\ØX›YBˆ]KZÙY\[Y[K[Ü[‚ˆÛÛXÚÏ^Ê
+HOˆÙ]™XÚ\Pš[™[™Ó[ÙJÜ[Û‹˜[YJ_Bˆ‚ˆÜ[ˆÛ\ÜÓ˜[YOH˜Ü˜Y\Ù][™Ë\Þ[X›ÛžÛÜ[Û‹œÞ[X›ÛOÜÜ[‚ˆÜ[žÛÜ[Û‹›X™[OÜÜ[‚ˆØ]Û‚ˆ
+NÂˆJ_BˆÙ]‚ˆÙ]‚ˆÙ]‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]ÛˆˆÛÛXÚÏ^Ê
+HOˆÜ[Ü˜YY]Ü“[Ù[
+ÈÚ[™ˆ	ÛÝ]]	ÈJ_H\ØX›Y^ÈXØ[Ü™X]U[\]\È	‰ˆXØ[‘Y]™XÚ\\ßO´%4-t`´,4.ôc4/tbô-H4/t,4`t`´`4/´.t.´.Ý]]Ø]Û‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]Ûˆˆ\šXK[X™[H˜ÛÜKXÜ˜YX›ÙHˆÛÛXÚÏ^ØÛÜPÝ\œ™[Ü˜Y›Ù_O´(t.´/´/ô.4`4/´,´,4`´c4`´-t.´`ôbt-t-H4`´-t.ô/ˆ4.´`4,4a4`´,Ø]Û‚ˆ]Ûˆ\OH˜]Ûˆˆ\šXK[X™[Hœ\ÝKXÜ˜YX›ÙHˆ\ØX›Y^ÈXÜ˜Y›ÙU[\]H
+XØ[Ü™X]U[\]\È	‰ˆXØ[‘Y]™XÚ\\Ê_HÛÛXÚÏ^Ü\ÝPÜ˜Y›Ù_O´$´`t`´,4,´.4`´c4`´-t.ô/ˆ4.´`4,4a4`´,Ø]Û‚ˆÙ]‚ˆÙ]Z[Ï‚ˆ™XÚ\QÜšYˆX]š^^ÛX]š^Ú]™\ÛÛ][ÛŸBˆ]\Ï^Ú][T[™[]\ßBˆ]\Ò[XYÙU\›^Ú][T[™[]\ÈÈ›Ü›X[^™P]\Ò[XYÙU\›
+][T[™[]\Ëš[XYÙWÝ\›
+Hˆ	ÉßBˆ\Ü^S[ÙO^ÝZT™Y™\™[˜Ù\Ë™\Ü^WÛ[Ù_Bˆ[š[X][ÛœÑ[˜X›Y^Ø\™P[š[X][ÛœÑ[˜X›YBˆY]Ü“[ÙO^ÊØ[Ü™X]U[\]\ÈØ[‘Y]™XÚ\\ÊHÈZT™Y™\™[˜Ù\Ë™Y]Ü—Û[ÙHˆ	ÝšY]ÉßBˆ^™[YQÜ›Ý\Ø\^ÝZT™Y™\™[˜Ù\ËÛÜšÜÜXÙWÛ^[Ý]™^™[YWÙÜšYÙØ\ÏÈBˆ[][T˜]Ï^Ú[][T˜]ßBˆÛÛ\Ñ\ØX›Y^Ú\Ó^[Ý]Ù][™ÜÓÜ[ˆ\ÐÜ˜YY]Ü“Ü[ˆ\Ó˜Y]Ü“Ü[ˆ›ÛÛX[ŠÝ\ÝÛR][Q›Ü›J_Bˆ™\ÛÛ™PÙ[]O^Ü™\ÛÛ™PÙ[]_Bˆ™\ÛÛ™RXÛÛ”Ý[O^Ü™\ÛÛ™T™XÚ\QÜšYXÛÛ”Ý[_Bˆ™[™\’][UÛÛ\^Ü™[™\’][UÛÛ\BˆÛ’][RÝ™\^Ý\]RÝ™\™Y][T˜]ßBˆÛÙ[ÛXÚÏ^Ú[™PÜ˜YÙ[ÛXÚßBˆÛÙ[ÛÛ^Y[O^Ú[™PÜ˜YÙ[ÛÛ^Y[_BˆÛÙ[›Ü^Ê›ÝËÛÛ˜[YJHOˆ[™T™XÚ\R][Q›Ü
+ÈÚ[™ˆ	ØÙ[	Ë›ÝËÛÛK˜[YJ_BˆÛÙ[Ú[™ÙO^Ê›ÝËÛÛ˜[YJHOˆÂˆÙ]X]š^Ù[
+›ÝËÛÛ˜[YJNÂˆ_BˆÏ‚ˆ]ˆÛ\ÜÓ˜[YOH˜Ü˜YX\œ›ÝÈˆ\šXKZY[HYHˆÏ‚ˆXÛÛ”Ý\™˜XÙTÙ][™ÜÒÜÝÝ\™˜XÙRYH˜Ü˜YÝ]]ˆ]OH´'t,4`t`´`4/´.4`´c4`t.ô/´`ˆ4`4-t-ô`ô.ôc4`´,4`´,‚ˆ]Û‚ˆ\OH˜]Ûˆ‚ˆÛ\ÜÓ˜[YOH›Ý]]ZXÛÛ‹\ÛÝÝ]]ZXÛÛ‹X]ÛˆÜ˜Y[Ý]]\ÛÝ‚ˆ]KZ][K\˜]Ï^ÛÝ]]˜]È[™Yš[™YBˆ\šXK[X™[H˜Ü˜Y[Ý]]\ÛÝ‚ˆ\šXKY\ØX›Y^ÈXØ[Ü™X]U[\]\È	‰ˆXØ[‘Y]™XÚ\\ßBˆÛ“[Ý\ÙQ[\^Ê
+HOˆ\]RÝ™\™Y][T˜]ÊÝ]]˜]È[
+_BˆÛ“[Ý\ÙSX]™O^Ê
+HOˆ\]RÝ™\™Y][T˜]Ê
+Ý\œ™[
+HOˆ
+Ý\œ™[OOHÝ]]˜]ÈÈ[ˆÝ\œ™[
+J_BˆÛ‘›ØÝ\Ï^Ê
+HOˆ\]RÝ™\™Y][T˜]ÊÝ]]˜]È[
+_BˆÛ›\^Ê
+HOˆ\]RÝ™\™Y][T˜]Ê
+Ý\œ™[
+HOˆ
+Ý\œ™[OOHÝ]]˜]ÈÈ[ˆÝ\œ™[
+J_BˆÛÛXÚÏ^Ê
+HOˆÂˆYˆ
+XØ[Ü™X]U[\]\È	‰ˆXØ[‘Y]™XÚ\\ÊH™]\›ŽÂˆ[™PÜ˜YÝ]]ÛXÚÊ
+NÂˆ_BˆÛÛÛ^Y[O^Ê]™[
+HOˆÂˆ]™[œ™]™[Y˜][
+
+NÂˆYˆ
+XØ[Ü™X]U[\]\È	‰ˆXØ[‘Y]™XÚ\\ÊH™]\›ŽÂˆYˆ
+]™[˜Ý›Ù^H	‰ˆÝ]]˜]ÊHÂˆÜ[Ý\ÝÛR][QY]ÜŠÝ]]˜]Ë	Ý\Ù\‰Ë	ÛØØ[	ËÈÚ[™ˆ	ÛÝ]]	ÈJNÂˆ™]\›ŽÂˆBˆÙ]Ù[˜]ÊÈÚ[™ˆ	ÛÝ]]	ÈK	ÉÊNÂˆ_BˆÛ‘˜YÓÝ™\^Ê]™[
+HOˆÂˆYˆ
+Ø[Ü™X]U[\]\ÈØ[‘Y]™XÚ\\ÊHÂˆ]™[œ™]™[Y˜][
+
+NÂˆBˆ_BˆÛ‘›Ü^Ê]™[
+HOˆÂˆ]™[œ™]™[Y˜][
+
+NÂˆYˆ
+XØ[Ü™X]U[\]\È	‰ˆXØ[‘Y]™XÚ\\ÊH™]\›ŽÂˆ[™T™XÚ\R][Q›Ü
+ÈÚ[™ˆ	ÛÝ]]	ÈK]™[™]U˜[œÙ™\‹™Ù]]J	Ý^ÜZ[‰ÊJNÂˆ_Bˆ‚ˆÜ™[™\Ü˜Y][RXÛÛŠÝ]]˜]Ë™XÚ\K›Ý]]Ü™\ÛÛ][ÛËšXÛÛ—Ý\›™XÚ\K›Ý]]Ü™\ÛÛ][ÛË˜[š[X]Y™XÚ\K›Ý]]Ü™\ÛÛ][ÛË˜[š[X][Û—ÛY]OË™œ˜[Y][YKÝ]]\Ü^S˜[YHÏÈÝ]]˜]Ê_BˆÛÝ]]˜]ÈÈ™[™\’][UÛÛ\
+Ý]]˜]ÊHˆ[BˆØ]Û‚ˆÒXÛÛ”Ý\™˜XÙTÙ][™ÜÒÜÝ‚ˆ]ˆÛ\ÜÓ˜[YOH˜Ü˜Y\™XÚ\K[˜]ˆˆ\šXK[X™[H˜Ü˜Y\™XÚ\K[˜]šYØ][Ûˆ‚ˆ]Û‚ˆ\OH˜]Ûˆ‚ˆÛ\ÜÓ˜[YOH˜Ü˜Y[˜]‹X\œ›ÝÈ‚ˆ\šXK[X™[HœÚ[Z[\‹\™XÚ\K\™]ˆ‚ˆ\ØX›Y^È\Ú[Z[\”™XÚ\\ÈÚ[Z[\”™XÚ\\Ë›X]Ú\Ë›[™ÝHHÚ[Z[\”™XÚ\\Ëš[™^HBˆÛÛXÚÏ^Ê
+HOˆÚ[™ÙTÚ[Z[\”™XÚ\JLJ_BˆžÉÏ	ßOØ]Û‚ˆÜ[ˆÛ\ÜÓ˜[YOH˜Ü˜Y[˜]‹XÛÝ[\ˆ‚ˆÜÚ[Z[\”™XÚ\\ÈÈ	ÜÚ[Z[\”™XÚ\\Ëš[™^
+È_KÉÜÚ[Z[\”™XÚ\\Ë›X]Ú\Ë›[™ÝXˆ	ÌKÌIßBˆÜÜ[‚ˆ]Û‚ˆ\OH˜]Ûˆ‚ˆÛ\ÜÓ˜[YOH˜Ü˜Y[˜]‹X\œ›ÝÈ‚ˆ\šXK[X™[HœÚ[Z[\‹\™XÚ\K[™^‚ˆ\ØX›Y^È\Ú[Z[\”™XÚ\\ÈÚ[Z[\”™XÚ\\Ë›X]Ú\Ë›[™ÝHHÚ[Z[\”™XÚ\\Ëš[™^HÚ[Z[\”™XÚ\\Ë›X]Ú\Ë›[™ÝH_BˆÛÛXÚÏ^Ê
+HOˆÚ[™ÙTÚ[Z[\”™XÚ\JJ_BˆžÉÏ‰ßOØ]Û‚ˆÙ]‚ˆÙ]‚ˆÙ]‚ˆÒXÛÛ”Ý\™˜XÙTÙ][™ÜÒÜÝ‚ˆÔ[™[‚ˆÙ]‚ˆ
+NÂˆB‚ˆ[˜Ý[ÛˆÙ]™XÚ\P]˜Z[Xš[]J˜]ÎˆÝš[™ÊNˆ	Ø]˜Z[X›IÈ	ÛZ\ÜÚ[™ÉÈ	Ý[šÛ›ÝÛ‰ÈÂˆÛÛœÝÙ^\ÈH™XÚ\SÛÚÝ\Ù^\Ñ›Ü”˜]Ê˜]ÊNÂˆYˆ
+Ù^\ËœÛÛYJ
+Ù^JHOˆ\ØYY˜YÝ]]Ù^\Ëš\ÊÙ^JJJHÂˆ™]\›ˆ	Ø]˜Z[X›IÎÂˆBˆÛÛœÝÛ›ÝÛ•˜[Y\ÈHÙ^\Ë›X\
+
+Ù^JHOˆ™XÚ\P]˜Z[Xš[]VÚÙ^WJK™š[\Š
+˜[YJHOˆ˜[YHOOH[™Yš[™Y
+NÂˆYˆ
+Û›ÝÛ•˜[Y\ËœÛÛYJ
+˜[YJHOˆ˜[YHOOHYJJH™]\›ˆ	Ø]˜Z[X›IÎÂˆYˆ
+Û›ÝÛ•˜[Y\ËœÛÛYJ
+˜[YJHOˆ˜[YHOOH˜[ÙJJH™]\›ˆ	ÛZ\ÜÚ[™ÉÎÂˆ™]\›ˆ	Ý[šÛ›ÝÛ‰ÎÂˆB‚ˆ[˜Ý[Ûˆ˜]ÕÚ]Ý]˜
+˜]ÎˆÝš[™ÊNˆÝš[™ÈÂˆ™]\›ˆ˜]Ëœ™\XÙJ×Ú]Y×
+×××J—
+WÊ‰Ë	ÉÊKš[J
+NÂˆB‚ˆ[˜Ý[ÛˆÙ]][T[™[[Ù˜[YJ˜]ÎˆÝš[™Ë˜[˜XÚÒÙ^NˆÝš[™ÊNˆÝš[™ÈÂˆÛÛœÝ\œÙYH\œÙR][T˜]Ê˜]ÕÚ]Ý]˜
+˜]ÊJNÂˆ™]\›ˆ
+\œÙYËšÙ^HÏÈ˜[˜XÚÒÙ^JKœÜ]
+	Î‰ÊVÌH	Ý[šÛ›ÝÛ‰ÎÂˆB‚ˆ[˜Ý[Ûˆš[™][T[™[[žQ›Ü”˜]Ê˜]ÎˆÝš[™ÊNˆ][T[™[[žH[ÂˆÛÛœÝ\™XÝH][T[™[[žPžT˜]Ë™Ù]
+˜]ÊNÂˆYˆ
+\™XÝ
+H™]\›ˆ\™XÝÂˆÛÛœÝ\œÙYH\œÙR][T˜]Ê˜]ÕÚ]Ý]˜
+˜]ÊJNÂˆYˆ
+\\œÙY
+H™]\›ˆ[ÂˆÛÛœÝY]SX\H][T[™[˜[œÛ][ÛœË˜žRÙ^SY]K™Ù]
+\œÙYšÙ^JNÂˆYˆ
+\œÙY›Y]HOOH[
+HÂˆÛÛœÝ^XÝHY]SX\Ë™Ù]
+\œÙY›Y]JNÂˆYˆ
+^XÝ
+H™]\›ˆ^XÝÂˆBˆYˆ
+Y]SX\ËœÚ^™JHÂˆÛÛœÝš\œÝY]HHË‹‹›Y]SX\šÙ^\Ê
+WKœÛÜ
+
+YšYÚ
+HOˆYHšYÚ
+VÌNÂˆ™]\›ˆY]SX\™Ù]
+š\œÝY]JHÏÈ[ÂˆBˆ™]\›ˆ][T[™[˜[œÛ][ÛœË™[šY\Ë™š[™
+
+[žJHOˆ[žKšÙ^HOOH\œÙYšÙ^JHÏÈ[ÂˆB‚ˆ[˜Ý[Ûˆ™[™\’][UÛÛ\
+˜]ÎˆÝš[™Ë[žSÝ™\œšYOÎˆ][T[™[[žH[
+HÂˆÛÛœÝ[žHH[žSÝ™\œšYHÏÈš[™][T[™[[žQ›Ü”˜]Ê˜]ÊNÂˆÛÛœÝ]HH[žOË™\Ü^TH[žOË™\Ü^Q[ˆ™\ÛÛ™PÙ[]J˜]ÊKœ™\XÙJ×
+‰Ë	ÉÊH˜]ÎÂˆÛÛœÝ][RYX™[H[žOË›YØXÞRYOH[È	Ù[žK›YØXÞRYN‰Ù[žK›Y]_Xˆ˜]ÕÚ]Ý]˜
+˜]ÊNÂˆÛÛœÝ[Ù˜[YHHÙ]][T[™[[Ù˜[YJ˜]Ë[žOËšÙ^HÏÈ˜]ÕÚ]Ý]˜
+˜]ÊJNÂˆÛÛœÝ\Ô™XÚ\HHÙ]™XÚ\P]˜Z[Xš[]J˜]ÊHOOH	Ø]˜Z[X›IÎÂˆÛÛœÝ\Ó˜YÈH[žHÈ][T[™[[žR\Ó˜YÊ[žJH˜]Ò\Ó˜YÊ˜]ÊHˆ˜]Ò\Ó˜YÊ˜]ÊNÂˆ™]\›ˆ
+ˆÜ[ˆÛ\ÜÓ˜[YOHš][K]ÛÛ\][K]ÛÛ\Z[›[™H™ZK]ÛÛ\ˆ\šXKZY[HYH‚ˆÜ[ˆÛ\ÜÓ˜[YOH›™ZK]ÛÛ\]]H‚ˆÜ[žÝ]_OÜÜ[‚ˆÜ[ˆÛ\ÜÓ˜[YOH›™ZK]ÛÛ\ZYžÚ][RYX™[OÜÜ[‚ˆÜÜ[‚ˆÜ[ˆÛ\ÜÓ˜[YOH›™ZK]ÛÛ\\›ÝÈ‚ˆÜ[´'4/´-ÜÜ[‚ˆÝ›Û™ÏžÛ[Ù˜[Y_OÜÝ›Û™Ï‚ˆÜÜ[‚ˆÜ[ˆÛ\ÜÓ˜[YOH›™ZK]ÛÛ\\›ÝÈ‚ˆÜ[´(4-ta´-t/ô`ÜÜ[‚ˆÝ›Û™ÈÛ\ÜÓ˜[YO^Ú\Ô™XÚ\HÈ	Ú\Ë^Y\ÉÈˆ	Ú\Ë[›ÉßOžÚ\Ô™XÚ\HÈ	ô-4,	Èˆ	ô/t-t`‰ßOÜÝ›Û™Ï‚ˆÜÜ[‚ˆÜ[ˆÛ\ÜÓ˜[YOH›™ZK]ÛÛ\\›ÝÈ‚ˆÜ[“•ÜÜ[‚ˆÝ›Û™ÈÛ\ÜÓ˜[YO^Ú\Ó˜YÈÈ	Ú\Ë^Y\ÉÈˆ	Ú\Ë[›ÉßOžÚ\Ó˜YÈÈ	ô-4,	Èˆ	ô/t-t`‰ßOÜÝ›Û™Ï‚ˆÜÜ[‚ˆÜÜ[‚ˆ
+NÂˆB‚ˆ[˜Ý[ÛˆÜ[Ý\ÝÛR][QY]ÜŠ˜]ÎˆÝš[™ËØÛÜNˆ	ÙÛØ˜[	È	Ý\Ù\‰ËÝÜ˜YÙNˆ	ÛØØ[	È	Ø˜XÚÙ[™	ÈH	ÛØØ[	Ë\™Ù]ˆÜ˜YY]Ü•\™Ù][H[
+HÂˆÛÛœÝY™™XÝ]™TÝÜ˜YÙHHØÛÜHOOH	ÙÛØ˜[	ÈÈ	Ø˜XÚÙ[™	ÈˆÝÜ˜YÙNÂˆÛÛœÝ^\Ý[™ÈHÝ\ÝÛR][\Ë™š[™
+
+][JHOˆ][Kš][WÜ˜]ÈOOH˜]È	‰ˆ][KœØÛÜHOOHØÛÜH	‰ˆ
+][KœÝÜ˜YÙHÏÈ	Ø˜XÚÙ[™	ÊHOOHY™™XÝ]™TÝÜ˜YÙJNÂˆÛÛœÝÛÝ\˜ÙT˜]ÈH^\Ý[™ÏËœÛÝ\˜ÙWÜ˜]ÈÏÈ˜]ÎÂˆÛÛœÝ][T˜]ÈH^\Ý[™ÏËš][WÜ˜]ÈÏÈ˜]ÎÂˆÛÛœÝ\œÙYH\œÙT˜]Ñ›Ü‘Y]ÜŠ][T˜]ÊNÂˆÛÛœÝ˜˜]ÈH^\Ý[™ÏË›˜Ü˜]ÈÏÈ	ÉÎÂˆÙ]Ý\ÝÛR][S˜›ÛÝ
+˜˜]ÈÈ
+\œÙS˜›ÙJ˜˜]ÊKšÚ[™OOH	ØÛÛ\Ý[™	ÈÈ\œÙS˜›ÙJ˜˜]ÊH\È˜ÛÛ\Ý[™›ÙHˆÈÚ[™ˆ	ØÛÛ\Ý[™	Ë[šY\ÎˆÞÈÙ^Nˆ	Ý˜[YIË˜[YNˆ\œÙS˜›ÙJ˜˜]ÊHWHJHˆ\œÙY›˜›ÛÝ
+NÂˆÙ]ÛÛ\ÙY˜]ÊßJNÂˆÙ]Ý\ÝÛR][Q›Ü›JÂˆ[ÙNˆ\™Ù]È	ØÜ˜Y	Èˆ	Û™ZIËˆ\™Ù]ˆYˆ^\Ý[™ÏËšYÏÈ[ˆØÛÜKˆÝÜ˜YÙNˆY™™XÝ]™TÝÜ˜YÙKˆÛÝ\˜ÙT˜]Ëˆ][T˜]Ëˆ\Ü^S˜[YNˆ^\Ý[™ÏË™\Ü^WÛ˜[YHÏÈ™\ÛÛ™PÙ[]J˜]ÊKœ™\XÙJ×
+‰Ë	ÉÊHÏÈ˜]Ëˆ˜˜]ËˆÛÛ[Y[ˆ^\Ý[™ÏË˜ÛÛ[Y[ÏÈ	ÉÂˆJNÂˆÙ]™ZPÛÛ^Y[J[
+NÂˆÙ]\ÐÜ˜YY]Ü“Ü[Š˜[ÙJNÂˆÙ]\Ó˜Y]Ü“Ü[Š˜[ÙJNÂˆB‚ˆ\Þ[˜È[˜Ý[ÛˆØ]™PÝ\ÝÛR][Q›Ü›J
+HÂˆYˆ
+XÝ\ÝÛR][Q›Ü›JH™]\›ŽÂˆÛÛœÝ˜˜]ÈHZ[˜˜]Ñœ›ÛT›ÛÝ
+Ý\ÝÛR][S˜›ÛÝ
+NÂˆÛÛœÝ][T˜]Ð˜\ÙHH˜]ÕÚ]Ý]˜
+Ý\ÝÛR][Q›Ü›Kš][T˜]ÊNÂˆÛÛœÝ][T˜]ÈH˜˜]ÈÈ	Ú][T˜]Ð˜\Ù_KÚ]YÊ	Û˜˜]ßJXˆ][T˜]Ð˜\ÙNÂˆYˆ
+Ý\ÝÛR][Q›Ü›K›[ÙHOOH	ØÜ˜Y	È	‰ˆÝ\ÝÛR][Q›Ü›K\™Ù]
+HÂˆÙ]Ù[˜]ÊÝ\ÝÛR][Q›Ü›K\™Ù]][T˜]ÊNÂˆÙ]Ý\ÝÛR][\ÔÝ]\Ê	ô'ô`4-t-4/4-t`ˆ4/ô`4.4/4-t/t-t/H4.ˆ4`4-ta´-t/ô`´`ÉÊNÂˆÙ]Ý\ÝÛR][Q›Ü›J[
+NÂˆ™]\›ŽÂˆBˆYˆ
+Ý\ÝÛR][Q›Ü›KœÝÜ˜YÙHOOH	ÛØØ[	ÊHÂˆÛÛœÝ›ÝÈH™]È]J
+KÒTÓÔÝš[™Ê
+NÂˆÛÛœÝØ]™YˆÝ\ÝÛR][HHÂˆYˆÝ\ÝÛR][Q›Ü›KšYÏÈØØ[Ý\ÝÛR][RY
+]]\Ù\‹™[XZ[][T˜]ÊKˆØÛÜNˆ	Ý\Ù\‰ËˆÝÜ˜YÙNˆ	ÛØØ[	ËˆÝÛ™\—Ù[XZ[ˆ]]\Ù\‹™[XZ[š[J
+KÓÝÙ\Ø\ÙJ
+KˆÜ™X]YØžWÙ[XZ[ˆ]]\Ù\‹™[XZ[š[J
+KÓÝÙ\Ø\ÙJ
+KˆÛÝ\˜ÙWÜ˜]ÎˆÝ\ÝÛR][Q›Ü›KœÛÝ\˜ÙT˜]Ëˆ][WÜ˜]Îˆ][T˜]Ëˆ\Ü^WÛ˜[YNˆÝ\ÝÛR][Q›Ü›K™\Ü^S˜[YKš[J
+H][T˜]Ëˆ˜Ü˜]Îˆ˜˜]È[ˆÛÛ[Y[ˆÝ\ÝÛR][Q›Ü›K˜ÛÛ[Y[š[J
+KˆÜ™X]YØ]ˆÝ\ÝÛR][Q›Ü›KšYÈ[™Yš[™Yˆ›ÝËˆ\]YØ]ˆ›ÝÂˆNÂˆÙ]Ý\ÝÛR][\Ê
+Ý\œ™[
+HOˆÂˆÛÛœÝÚ]Ý]Ø]™YHÝ\œ™[™š[\Š
+][JHOˆ][KšYOOHØ]™YšY	‰ˆJ][KœÝÜ˜YÙHOOH	ÛØØ[	È	‰ˆ][Kš][WÜ˜]ÈOOHØ]™Yš][WÜ˜]ÊJNÂˆÛÛœÝ™^HÜØ]™Y‹‹Ú]Ý]Ø]™YNÂˆ\œÚ\ÝØØ[Ý\ÝÛR][\Ê]]\Ù\‹™[XZ[™^
+NÂˆ™]\›ˆ™^ÂˆJNÂˆÙ]Ý\ÝÛR][\ÔÝ]\Ê	ô&ô/´.´,4.ôc4/tbô.H4/ô`4-t-4/4-t`ˆ4`t/´at`4,4/t-t/H4,ˆ4.´ctb4-H4,t`4,4`ô-ô-t`4,	ÊNÂˆÙ]Ý\ÝÛR][Q›Ü›J[
+NÂˆ™]\›ŽÂˆBˆžHÂˆÛÛœÝ^[ØYH]ØZ]Ø]™PÝ\ÝÛR][JÂˆYˆÝ\ÝÛR][Q›Ü›KšY	‰ˆÝ\ÝÛR][Q›Ü›KšYˆÈÝ\ÝÛR][Q›Ü›KšYˆ[ˆØÛÜNˆÝ\ÝÛR][Q›Ü›KœØÛÜKˆÛÝ\˜ÙWÜ˜]ÎˆÝ\ÝÛR][Q›Ü›KœÛÝ\˜ÙT˜]Ëˆ][WÜ˜]Îˆ][T˜]Ëˆ\Ü^WÛ˜[YNˆÝ\ÝÛR][Q›Ü›K™\Ü^S˜[YKš[J
+H][T˜]Ëˆ˜Ü˜]Îˆ˜˜]È[ˆÛÛ[Y[ˆÝ\ÝÛR][Q›Ü›K˜ÛÛ[Y[š[J
+BˆJNÂˆÙ]Ý\ÝÛR][\Ê
+Ý\œ™[
+HOˆÂˆÛÛœÝØ]™YHÈ‹‹œ^[ØYš][KÝÜ˜YÙNˆ	Ø˜XÚÙ[™	È\ÈÛÛœÝNÂˆÛÛœÝÚ]Ý]Ø]™YHÝ\œ™[™š[\Š
+][JHOˆ][KšYOOHØ]™YšY
+][KœÝÜ˜YÙHÏÈ	Ø˜XÚÙ[™	ÊHOOH	Ø˜XÚÙ[™	ÊNÂˆ™]\›ˆÜØ]™Y‹‹Ú]Ý]Ø]™YNÂˆJNÂˆÙ]Ý\ÝÛR][\ÔÝ]\Ê	ô'ô`4-t-4/4-t`ˆ4`t/´at`4,4/t-t/H4,ˆ˜XÚÙ[™Ý\ÝÛWÚ][\ÉÊNÂˆÙ]Ý\ÝÛR][Q›Ü›J[
+NÂˆHØ]Ú
+\œ›ÜŠHÂˆÙ]Ý\ÝÛR][\ÔÝ]\Ê\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆBˆB‚ˆ\Þ[˜È[˜Ý[Ûˆ™[[Ý™PÝ\ÝÛR][J][NˆÝ\ÝÛR][JHÂˆYˆ
+][KœÝÜ˜YÙHOOH	ÛØØ[	ÊHÂˆÙ]Ý\ÝÛR][\Ê
+Ý\œ™[
+HOˆÂˆÛÛœÝ™^HÝ\œ™[™š[\Š
+Ý\œ™[][JHOˆÝ\œ™[][KšYOOH][KšY
+NÂˆ\œÚ\ÝØØ[Ý\ÝÛR][\Ê]]\Ù\‹™[XZ[™^
+NÂˆ™]\›ˆ™^ÂˆJNÂˆÙ]Ý\ÝÛR][\ÔÝ]\Ê	ô&ô/´.´,4.ôc4/tbô.H4/ô`4-t-4/4-t`ˆ4`ô-4,4.ô-t/IÊNÂˆÙ]™ZPÛÛ^Y[J[
+NÂˆ™]\›ŽÂˆBˆžHÂˆ]ØZ][]PÝ\ÝÛR][J][KšY
+NÂˆÙ]Ý\ÝÛR][\Ê
+Ý\œ™[
+HOˆÝ\œ™[™š[\Š
+Ý\œ™[][JHOˆÝ\œ™[][KšYOOH][KšY
+JNÂˆÙ]Ý\ÝÛR][\ÔÝ]\Ê	ô'ô`4-t-4/4-t`ˆ4`ô-4,4.ô-t/IÊNÂˆÙ]™ZPÛÛ^Y[J[
+NÂˆHØ]Ú
+\œ›ÜŠHÂˆÙ]Ý\ÝÛR][\ÔÝ]\Ê\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆBˆB‚ˆ[˜Ý[Ûˆ™[™\“™ZQ˜]›Üš]R][J˜]ÎˆÝš[™ÊHÂˆÛÛœÝ]HH™\ÛÛ™PÙ[]J˜]ÊH˜]ÎÂˆÛÛœÝ™XÚ\T˜]ÈH›Ü›X[^™T™XÚ\R[™Ü™YY[˜]Ê˜]ÊNÂˆÛÛœÝ]˜Z[Xš[]HHÙ]™XÚ\P]˜Z[Xš[]J˜]ÊNÂˆ™]\›ˆ
+ˆ™ZRXÛÛ’][BˆÙ^O^Ü˜]ßBˆ˜]Ï^Ü˜]ßBˆ\šXSX™[™Yš^H™˜]›Üš]KZ][H‚ˆÛ\ÜÓ˜[YO^Ø™ZKZ][H˜]›Üš]KZ][H™XÚ\KIØ]˜Z[Xš[]_H	Ü˜]Ò\Ó˜YÊ˜]ÊHÈ	Ú\Ë[˜	Èˆ	Û›Ë[˜	ßH	Ú[][T˜]ÈOOH™XÚ\T˜]ÈÈ	Ú\ËZ[	Èˆ	ÉßXš[J
+_BˆXÛÛ^ÊˆÜ[ˆÛ\ÜÓ˜[YOH›™ZKZXÛÛˆ˜]›Üš]KZXÛÛˆˆ\šXKZY[HYH‚ˆÜ™[™\Ü˜Y][RXÛÛŠ˜]ËÙ]ØXÚY][RXÛÛ•\›
+˜]ÊK˜[ÙK[™Yš[™Y]J_BˆÜÜ[‚ˆ
+_BˆÛÛ\^Ü™[™\’][UÛÛ\
+˜]Ê_BˆÛ’Ý™\^Ê™^˜]ÊHOˆ\]RÝ™\™Y][T˜]Ê
+Ý\œ™[
+HOˆÂˆYˆ
+™^˜]ÊHÂˆ™]\›ˆ™^˜]ÎÂˆBˆ™]\›ˆÝ\œ™[OOH˜]ÈÈ[ˆÝ\œ™[ÂˆJ_BˆÛ”XÚÏ^Ú[™S™ZR][TXÚßBˆÛ“Ý]]XÚÏ^Ê™^˜]ÊHOˆ[™T™XÚ\R][Q›Ü
+ÈÚ[™ˆ	ÛÝ]]	ÈK™^˜]Ê_BˆÛ“Ü[XÝ[ÛœÏ^ÛÜ[“™ZR][PXÝ[ÛœßBˆÛ’[œÜXÝ^Ê™^˜]ËJHOˆ[œÜXÝ™ZR][J™^˜]ËJ_BˆÛ‘˜YÔÝ\^Ê]™[™^˜]ÊHOˆÂˆÛÛœÝ›Ü›X[^™YH›Ü›X[^™T™XÚ\R[™Ü™YY[˜]Ê™^˜]ÊNÂˆ]™[™]U˜[œÙ™\‹œÙ]]J	Ý^ÜZ[‰Ë›Ü›X[^™Y
+NÂˆ]™[™]U˜[œÙ™\‹™Y™™XÝ[ÝÙYH	ØÛÜIÎÂˆÙ][][T˜]Ê›Ü›X[^™Y
+NÂˆ_BˆÛ‘˜YÑ[™^Ê™^˜]ÊHOˆÂˆÛÛœÝ›Ü›X[^™YH›Ü›X[^™T™XÚ\R[™Ü™YY[˜]Ê™^˜]ÊNÂˆÙ][][T˜]Ê
+Ý\œ™[
+HOˆ
+Ý\œ™[OOH›Ü›X[^™YÈ[ˆÝ\œ™[
+JNÂˆ_BˆÏ‚ˆ
+NÂˆB‚ˆ[˜Ý[Ûˆ™[™\“™ZQ˜]›Üš]\Ô[™[
+
+HÂˆYˆ
+XØ[•\ÙS™ZQ˜]›Üš]\ÊHÂˆ™]\›ˆ[ÂˆBˆÛÛœÝXÝ]™UXˆHXÝ]™S™ZQ˜]›Üš]UXŠ
+NÂˆ™]\›ˆ
+ˆXÛÛ”Ý\™˜XÙTÙ][™ÜÒÜÝÝ\™˜XÙRYH™˜]›Üš]\Èˆ]OH´'t,4`t`´`4/´.4`´c4.4.´/´/t.´.4.4-ô,t`4,4/t/t/´,ô/ˆ‚ˆ™ZQ˜]›Üš]\Ô[™[ˆ›Ùš[O^Û™ZQ˜]›Üš]\ßBˆXÝ]™UX^ØXÝ]™UXŸBˆÝ]\Ï^Û™ZQ˜]›Üš]\ÔÝ]\ßBˆY[”]\›œÑ˜Y^Û™ZRY[”]\›œÑ˜YBˆ™]ÕX“˜[YO^Û™]Ñ˜]›Üš]UX“˜[Y_Bˆ™[™\‘˜]›Üš]R][O^Ü™[™\“™ZQ˜]›Üš]R][_Bˆ™[™\‘˜]›Üš]UX’XÛÛ^Ê˜]ÊHOˆ™[™\Ü˜Y][RXÛÛŠ˜]Ë[™Yš[™Y˜[ÙK[™Yš[™Y™\ÛÛ™PÙ[]J˜]ÊJ_Bˆ]˜Z[X›Q˜]›Üš]T˜]ÜÏ^Ù˜]›Üš]RXÛÛÚÚXÙ\ßBˆÛ”Ù[XÝX^ÜÙ]XÝ]™Q˜]›Üš]UXŸBˆÛ”™[˜[YPXÝ]™UX^Ü™[˜[YPXÝ]™Q˜]›Üš]UXŸBˆÛ”™[˜[YUX^Ü™[˜[YQ˜]›Üš]UXŸBˆÛ“™]ÕX“˜[YPÚ[™ÙO^ÜÙ]™]Ñ˜]›Üš]UX“˜[Y_BˆÛYX^ØY˜]›Üš]UXŸBˆÛ‘[]PXÝ]™UX^Ù[]PXÝ]™Q˜]›Üš]UXŸBˆÛ‘˜]›Üš]RÝÙ^PÚ[™ÙO^Ý\]Q˜]›Üš]RÝÙ^_BˆÛ’Y[”]\›œÐÚ[™ÙO^Ý\]S™ZRY[”]\›œßBˆÛ\ÜÚYÛ•X’XÛÛ”˜]Ï^Ø\ÜÚYÛ‘˜]›Üš]UX’XÛÛŸBˆÏ‚ˆÒXÛÛ”Ý\™˜XÙTÙ][™ÜÒÜÝ‚ˆ
+NÂˆB‚ˆ[˜Ý[Ûˆ™[™\“™ZQ[žJ[žNˆ][T[™[[žJHÂˆÛÛœÝ˜]ÈH][T[™[˜]Ê[žJNÂˆ][œÙ\˜]ÈH›Ü›X[^™T™XÚ\R[™Ü™YY[˜]Ê\R][PØ\ÙP[X\Ê˜]ÊJNÂˆÛÛœÝÝ™\œšYQÜ›Ý\HÜ™QXÝÝ™\œšY\ÖÜ˜]×NÂˆYˆ
+Ý™\œšYQÜ›Ý\
+HÂˆ[œÙ\˜]ÈH	ÛÝ™\œšYQÜ›Ý\O˜ÂˆBˆÛÛœÝ™\ÛÛ™YXÛÛˆH]\ÓÛÚÝ\œ™\ÛÛ™J˜]ËÈÝ\™˜XÙNˆ	Û™ZIË™Y™\œ™YÚ^™NˆÌ‹Ú[Ø\™XÚÎˆÚ[Ø\™ÞXÛUXÚÈJNÂˆÛÛœÝ]\ÔÝ[HH™\ÛÛ™YXÛÛËœÝ[H	‰ˆ™\ÛÛ™YXÛÛ‹˜Ø[™Y]KœÛÝ\˜ÙHOOH	Ù˜[˜XÚÉÈÈ™\ÛÛ™YXÛÛ‹œÝ[Hˆ[™Yš[™YÂˆÛÛœÝXÛÛ•\›H™\ÛÛ™YXÛÛË˜Ø[™Y]KœÛÝ\˜ÙHOOH	Ù˜[˜XÚÉÈÈ™\ÛÛ™YXÛÛ‹˜Ø[™Y]Kš[XYÙU\›ˆ][TÙX\˜ÚXÛÛœÖÜ˜]×NÂˆÛÛœÝ]˜Z[Xš[]HHÙ]™XÚ\P]˜Z[Xš[]J˜]ÊNÂˆÛÛœÝ˜Û\ÜÈH][T[™[[žR\Ó˜YÊ[žJHÈ	Ú\Ë[˜	Èˆ	Û›Ë[˜	ÎÂˆÛÛœÝÝ\ÝÛQ›Ü”˜]ÈHÝ\ÝÛR][\Ë™š[™
+
+][JHOˆ][Kš][WÜ˜]ÈOOH˜]ÊNÂˆÛÛœÝ\Ñ˜]›Üš]HHXÝ]™Q˜]›Üš]T˜]ÔÙ]š\Ê[œÙ\˜]ÊHXÝ]™Q˜]›Üš]T˜]ÔÙ]š\Ê˜]ÊNÂˆ™]\›ˆ
+ˆ™ZRXÛÛ’][BˆÙ^O^Ú][T[™[[žRY[]J[žJ_Bˆ˜]Ï^Ü˜]ßBˆXÚÔ˜]Ï^Ú[œÙ\˜]ßBˆ\šXSX™[™Yš^H›™ZKZ][H‚ˆÛ\ÜÓ˜[YO^Ø™ZKZ][H™XÚ\KIØ]˜Z[Xš[]_H	Û˜Û\ÜßH	Ù[žK˜Ý\ÝÛR][RYÈ	Ú\ËXÝ\ÝÛIÈˆ	ÉßH	Ú\Ñ˜]›Üš]HÈ	Ú\ËY˜]›Üš]IÈˆ	ÉßH	Ú[][T˜]ÈOOH[œÙ\˜]ÈÈ	Ú\ËZ[	Èˆ	ÉßXš[J
+_BˆXÛÛ^ÊˆÜ[ˆÛ\ÜÓ˜[YO^Ø™ZKZXÛÛˆ	Ø]\ÔÝ[HXÛÛ•\›È	Ú\ËZXÛÛ‰Èˆ	Ú\Ë[ØY[™ÉßXO‚ˆØ]\ÔÝ[HÈÜ[ˆÛ\ÜÓ˜[YOH›™ZKX]\ËZXÛÛˆˆÝ[O^Ø]\ÔÝ[_HÏˆˆ[BˆÈX]\ÔÝ[H	‰ˆXÛÛ•\›È
+ˆ[YÂˆÜ˜Ï^ÚXÛÛ•\›Bˆ[Hˆ‚ˆÛ‘\œ›Ü^Ê
+HOˆÂˆÙ]][TÙX\˜ÚXÛÛœÊ
+Ý\œ™[
+HOˆ
+È‹‹˜Ý\œ™[Ü˜]×Nˆ[JJNÂˆ_BˆÏ‚ˆ
+Hˆ[BˆÜÜ[‚ˆ
+_BˆÛÛ\^Ü™[™\’][UÛÛ\
+˜]Ë[žJ_BˆÛ’Ý™\^Ê™^˜]ÊHOˆ\]RÝ™\™Y][T˜]Ê
+Ý\œ™[
+HOˆÂˆYˆ
+™^˜]ÊHÂˆ™]\›ˆ™^˜]ÎÂˆBˆ™]\›ˆÝ\œ™[OOH˜]ÈÈ[ˆÝ\œ™[ÂˆJ_BˆÛ”XÚÏ^Ú[™S™ZR][TXÚßBˆÛ“Ý]]XÚÏ^Ê™^˜]ÊHOˆ[™T™XÚ\R][Q›Ü
+ÈÚ[™ˆ	ÛÝ]]	ÈK™^˜]Ê_BˆÛ“Ü[XÝ[ÛœÏ^Ê™^˜]ËK]™[
+HOˆÂˆYˆ
+]™[Ë˜Ý›Ù^JHÂˆÜ[Ý\ÝÛR][QY]ÜŠ˜]Ë	Ý\Ù\‰Ë	ÛØØ[	ÊNÂˆ™]\›ŽÂˆBˆÜ[“™ZR][PXÝ[ÛœÊ™^˜]ËJNÂˆ_BˆÛ’[œÜXÝ^Ê™^˜]ËJHOˆ[œÜXÝ™ZR][J™^˜]ËK[žJ_BˆÛ‘˜YÔÝ\^Ê]™[™^˜]ÊHOˆÂˆ]™[™]U˜[œÙ™\‹œÙ]]J	Ý^ÜZ[‰Ë™^˜]ÊNÂˆ]™[™]U˜[œÙ™\‹™Y™™XÝ[ÝÙYH	ØÛÜIÎÂˆÙ][][T˜]Ê™^˜]ÊNÂˆ_BˆÛ‘˜YÑ[™^Ê™^˜]ÊHOˆÂˆÙ][][T˜]Ê
+Ý\œ™[
+HOˆ
+Ý\œ™[OOH™^˜]ÈÈ[ˆÝ\œ™[
+JNÂˆ_Bˆ‚ˆÜ[ˆÛ\ÜÓ˜[YOH›™ZK[˜[YHˆ\šXKZY[HYHžÙ[žK™\Ü^TH[žK™\Ü^Q[ˆ[žKšÙ^_OÜÜ[‚ˆÜ[ˆÛ\ÜÓ˜[YOH›™ZK\˜]Èˆ\šXKZY[HYHžÜ˜]ßOÜÜ[‚ˆØÝ\ÝÛQ›Ü”˜]ÈÈÜ[ˆÛ\ÜÓ˜[YOH›™ZKXÝ\ÝÛKYÝˆ\šXKZY[HYHˆÏˆˆ[BˆÛÝ™\œšYQÜ›Ý\ÈÜ[ˆÛ\ÜÓ˜[YOH›™ZK[Ü™YXÝYÝˆ\šXKZY[HYH¸¢¥OÜÜ[ˆˆ[BˆÚ\Ñ˜]›Üš]HÈÜ[ˆÛ\ÜÓ˜[YOH›™ZKY˜]›Üš]KYÝˆ\šXKZY[HYHOÜÜ[ˆˆ[BˆÓ™ZRXÛÛ’][O‚ˆ
+NÂˆB‚ˆ[˜Ý[Ûˆ™[™\“™ZT[™[
+
+HÂˆÛÛœÝ[™Û\ÚHZT™Y™\™[˜Ù\Ë›[™ÝXYÙHOOH	Ù[‰ÎÂˆÛÛœÝ›Ó[ÙÔÙ[XÝYHš\ÚX›S™ZPØ][ÙÑ[šY\Ë›[™Ýˆˆ	‰ˆ™ZS[Ùš[\‹š\Ñš[\XÝ]™Bˆ	‰ˆ™ZS[Ùš[\‹œÙ[XÝYÛÝ[OOHÂˆÛÛœÝ›Ò][\Ò[”Ù[XÝY[ÙÈH[›Ó[ÙÔÙ[XÝYˆ	‰ˆ™ZTÙX\˜Ú[™Âˆ	‰ˆ™ZS[Ùš[\‹š\Ñš[\XÝ]™Bˆ	‰ˆš[\™Y™ZR][\Ë›[™ÝOOHÂ‚ˆ™]\›ˆ
+ˆ]ˆÛ\ÜÓ˜[YOHÛÜšÜÜXÙK\[™[\Ú[[™[[™ZH‚ˆ[™[]OH“‘RH4/ô`4-t-4/4-t`´bÈˆÝX]OH´'ô/´.4`t.ˆ4.4/ô-t`4-t`´,4`t.´.4,´,4/t.4-H4,ˆ4`4-ta´-t/ô`ˆˆÛ\ÜÓ˜[YOH›™ZK\[™[‚ˆXÛÛ”Ý\™˜XÙTÙ][™ÜÒÜÝÝ\™˜XÙRYH›™ZHˆ]OH´'t,4`t`´`4/´.4`´c4`t-t`´.´`È‘RH‚ˆ[œ]\šXK[X™[H›™ZK\ÙX\˜Úˆ\OHœÙX\˜Úˆ˜[YO^Û™ZTÙX\˜Ú]Y\ž_HÛÚ[™ÙO^Ê]™[
+HOˆÙ]™ZTÙX\˜Ú]Y\žJ]™[\™Ù]˜[YJ_HXÙZÛ\H´'ô/´.4`t.ˆ4/ô`4-t-4/4-t`´,[Ùš][H4.4.ô.QˆÏ‚ˆ™ZS[Ùš[\‚ˆ]˜Z[X›S[ÙÏ^Û™ZS[Ùš[\‹˜]˜Z[X›S[ÙßBˆš[\™Y[ÙÏ^Û™ZS[Ùš[\‹™š[\™Y[ÙßBˆ[Ùš[\”]Y\žO^Û™ZS[Ùš[\‹›[Ùš[\”]Y\ž_BˆÙ][Ùš[\”]Y\žO^Û™ZS[Ùš[\‹œÙ][Ùš[\”]Y\ž_BˆÙ[XÝ[Û^Û™ZS[Ùš[\‹œÙ[XÝ[ÛŸBˆÙ[XÝYYÏ^Û™ZS[Ùš[\‹œÙ[XÝYYßBˆÙ[XÝYÛÝ[^Û™ZS[Ùš[\‹œÙ[XÝYÛÝ[Bˆ\Ñš[\XÝ]™O^Û™ZS[Ùš[\‹š\Ñš[\XÝ]™_BˆÙÙÛS[Ù^Û™ZS[Ùš[\‹ÙÙÛS[ÙBˆÙ[XÝÛ›O^Û™ZS[Ùš[\‹œÙ[XÝÛ›_BˆÙ[XÝ[^Û™ZS[Ùš[\‹œÙ[XÝ[BˆÛX\[^Û™ZS[Ùš[\‹˜ÛX\[Bˆ[™\Ù[XÝ[Û^Û™ZS[Ùš[\‹š[™\Ù[XÝ[ÛŸBˆ™\Ù]š[\^Û™ZS[Ùš[\‹œ™\Ù]š[\ŸBˆ[™Û\Ú^Ù[™Û\ÚBˆ™[™\’XÛÛ^Ê[žJHOˆÂˆÛÛœÝXÛÛˆH]\ÓÛÚÝ\œ™\ÛÛ™J][T[™[˜]Ê[žJKÈÝ\™˜XÙNˆ	Û™ZIË™Y™\œ™YÚ^™NˆÌˆJNÂˆYˆ
+XÛÛËœÝ[H	‰ˆXÛÛ‹˜Ø[™Y]KœÛÝ\˜ÙHOOH	Ù˜[˜XÚÉÊHÂˆ™]\›ˆÜ[ˆÛ\ÜÓ˜[YOH›™ZK[[ÙX]\ÈˆÝ[O^ÚXÛÛ‹œÝ[_HÏŽÂˆBˆÛÛœÝ\›HXÛÛË˜Ø[™Y]KœÛÝ\˜ÙHOOH	Ù˜[˜XÚÉÈÈXÛÛ‹˜Ø[™Y]Kš[XYÙU\›ˆ[žKšXÛÛ•\›Âˆ™]\›ˆ\›È[YÈØY[™ÏH›^žHˆÜ˜Ï^Ý\›H[HˆˆÏˆˆ[Âˆ_BˆÏ‚ˆÛ™ZTÙX\˜Ú[™ÈÈ]ˆÛ\ÜÓ˜[YOH›™ZK\YÙ\ˆˆ\šXK[X™[H›™ZK\YÚ[˜][Ûˆ‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH™ÚÜÝX]ÛˆXÛÛ‹X]Ûˆˆ\šXK[X™[H›™ZK\™]‹\YÙHˆ\ØX›Y^Û™ZTYÙHHHÛÛXÚÏ^Ê
+HOˆÚ[™ÙS™ZTYÙJLJ_O¸ .OØ]Û‚ˆÝ›Û™ÏžÛ™ZTYÙH
+È_KÞÛ™ZTYÙPÛÝ[OÜÝ›Û™Ï‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH™ÚÜÝX]ÛˆXÛÛ‹X]Ûˆˆ\šXK[X™[H›™ZK[™^\YÙHˆ\ØX›Y^Û™ZTYÙHH™ZTYÙPÛÝ[H_HÛÛXÚÏ^Ê
+HOˆÚ[™ÙS™ZTYÙJJ_O¸ .Ø]Û‚ˆÙ]ˆˆ[Ùœ›ÝÜÙ\‹™Ü›Ý\ËœÛÛYJÜ›Ý\OˆÜ›Ý\™^[™Y
+H	‰ˆ
+ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH›™ZKXÛÛ\ÙHˆÛÛXÚÏ^Û[Ùœ›ÝÜÙ\‹˜ÛÛ\ÙP[O‚ˆÙ[™Û\ÚÈ	ÐÛÛ\ÙH[	Èˆ	ô(t,´-t`4/t`ô`´c4,´`tdIßBˆØ]Û‚ˆ
+_Bˆ]‚ˆ™Y^Û™ZS\Ý™YŸBˆÛ\ÜÓ˜[YOH›™ZK[\Ý‚ˆ\šXK[X™[H›™ZKZ][\È‚ˆ‚ˆÛ›Ó[ÙÔÙ[XÝYÈ
+ˆ]ˆÛ\ÜÓ˜[YOH›™ZKY[\K\Ý]H‚ˆÝ›Û™ÏžÙ[™Û\ÚÈ	Ó›È[ÙÈÙ[XÝY	Èˆ	ô'4/´-4bÈ4/t-H4,´bô,t`4,4/tbÉßOÜÝ›Û™Ï‚ˆÜ[žÙ[™Û\ÚÈ	ÔÙ[XÝ]X\ÝÛ™H[ÙÈ\Ü^H][\ÉÈˆ	ô$´bô,t-t`4.4`´-H4at/´`´cÈ4,tbÈ4/´-4.4/H4/4/´-4-4.ôcÈ4/´`´/´,t`4,4-´-t/t.4cÈ4/ô`4-t-4/4-t`´/´,‰ßOÜÜ[‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]ÛˆˆÛÛXÚÏ^Û™ZS[Ùš[\‹œ™\Ù]š[\ŸO‚ˆÙ[™Û\ÚÈ	ÔÚÝÈ[[ÙÉÈˆ	ô'ô/´.´,4-ô,4`´c4,´`t-H4/4/´-4bÉßBˆØ]Û‚ˆÙ]‚ˆ
+Hˆ›Ò][\Ò[”Ù[XÝY[ÙÈÈ
+ˆ]ˆÛ\ÜÓ˜[YOH›™ZKY[\K\Ý]H‚ˆÝ›Û™ÏžÙ[™Û\ÚÈ	Ó›È][\È›Ý[™[ˆÙ[XÝY[ÙÉÈˆ	ô$ˆ4,´bô,t`4,4/t/tbôaH4/4/´-4,4aH4/ô`4-t-4/4-t`´bÈ4/t-H4/t,4.t-4-t/tbÉßOÜÝ›Û™Ï‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]ÛˆˆÛÛXÚÏ^Û™ZS[Ùš[\‹œ™\Ù]š[\ŸO‚ˆÙ[™Û\ÚÈ	ÔÙX\˜Ú[[ÙÉÈˆ	ô&4`t.´,4`´c4,´/ˆ4,´`t-taH4/4/´-4,4aIßBˆØ]Û‚ˆÙ]‚ˆ
+Hˆ™ZTÙX\˜Ú[™ÈÈ™ZR][\Ë›X\
+™[™\“™ZQ[žJHˆ
+ˆ™ZS[ÙÜ›Ý\ÈË‹‹›[Ùœ›ÝÜÙ\ŸH[™Û\Ú^ÝZT™Y™\™[˜Ù\Ë›[™ÝXYÙHOOH	Ù[‰ßH™[™\’][O^Ü™[™\“™ZQ[ž_Bˆ™[™\’XÛÛ^Ê[žJHOˆÂˆÛÛœÝXÛÛˆH]\ÓÛÚÝ\œ™\ÛÛ™J][T[™[˜]Ê[žJKÈÝ\™˜XÙNˆ	Û™ZIË™Y™\œ™YÚ^™NˆÌˆJNÂˆYˆ
+XÛÛËœÝ[H	‰ˆXÛÛ‹˜Ø[™Y]KœÛÝ\˜ÙHOOH	Ù˜[˜XÚÉÊHÂˆ™]\›ˆÜ[ˆÛ\ÜÓ˜[YOH›™ZK[[ÙX]\ÈˆÝ[O^ÚXÛÛ‹œÝ[_HÏŽÂˆBˆÛÛœÝ\›HXÛÛË˜Ø[™Y]KœÛÝ\˜ÙHOOH	Ù˜[˜XÚÉÈÈXÛÛ‹˜Ø[™Y]Kš[XYÙU\›ˆ[žKšXÛÛ•\›Âˆ™]\›ˆ\›È[YÈØY[™ÏH›^žHˆÜ˜Ï^Ý\›H[HˆˆÏˆˆ[Âˆ_HÏ‚ˆ
+_BˆÙ]‚ˆÒXÛÛ”Ý\™˜XÙTÙ][™ÜÒÜÝ‚ˆÔ[™[‚ˆÙ]‚ˆ
+NÂˆB‚ˆ[˜Ý[Ûˆ™XY˜\Ý[™[][T˜]Ê]™[ˆ˜YÑ]™[S[[Y[ŠNˆÝš[™È[ÂˆÛÛœÝ\™Ù]H]™[\™Ù][œÝ[˜Ù[Ùˆ[[Y[ˆÈ]™[\™Ù]˜ÛÜÙ\ÝS[[Y[Š	Ë™˜\ÝZ][K\[™[×Ú][IÊBˆˆ[ÂˆÛÛœÝ˜]ÈH\™Ù]Ë™]\Ù]š][T˜]È]™[™]U˜[œÙ™\‹™Ù]]J	Ý^ÜZ[‰ÊNÂˆÛÛœÝ›Ü›X[^™YH˜]ÈÈ›Ü›X[^™T™XÚ\R[™Ü™YY[˜]Ê˜]ÊHˆ	ÉÎÂˆ™]\›ˆ›Ü›X[^™Y[ÂˆB‚ˆ[˜Ý[Ûˆ[™Q˜\Ý[™[˜YÔÝ\
+]™[ˆ˜YÑ]™[S]‘[[Y[ŠHÂˆÛÛœÝ˜]ÈH™XY˜\Ý[™[][T˜]Ê]™[
+NÂˆ˜\Ý[™[˜YÔ˜]Ô™Y‹˜Ý\œ™[H˜]ÎÂˆYˆ
+˜]ÊHÙ][][T˜]Ê˜]ÊNÂˆB‚ˆ[˜Ý[Ûˆ[™Q˜\Ý[™[˜YÑ[™
+]™[ˆ˜YÑ]™[S]‘[[Y[ŠHÂˆÛÛœÝ˜]ÈH˜\Ý[™[˜YÔ˜]Ô™Y‹˜Ý\œ™[ÏÈ™XY˜\Ý[™[][T˜]Ê]™[
+NÂˆ˜\Ý[™[˜YÔ˜]Ô™Y‹˜Ý\œ™[H[ÂˆYˆ
+\˜]ÊH™]\›ŽÂˆÙ][][T˜]Ê
+Ý\œ™[
+HOˆ
+Ý\œ™[OOH˜]ÈÈ[ˆÝ\œ™[
+JNÂˆB‚ˆ[˜Ý[Ûˆ™[™\‘˜\Ý][T[™[
+
+HÂˆ™]\›ˆ
+ˆ]‚ˆÛ\ÜÓ˜[YOHÛÜšÜÜXÙK\[™[\Ú[[™[[™ZH[™[Y˜\ÝZ][K\[™[‚ˆÛ‘˜YÔÝ\^Ú[™Q˜\Ý[™[˜YÔÝ\BˆÛ‘˜YÑ[™^Ú[™Q˜\Ý[™[˜YÑ[™Bˆ‚ˆ˜\Ý][T[™[ˆÙ\™\’Y^ØXÝ]™TÙ\™\’YBˆÛ”XÚÏ^Ú[™S™ZR][TXÚßBˆÛ’Ý™\^Ý\]RÝ™\™Y][T˜]ßBˆÏ‚ˆÙ]‚ˆ
+NÂˆB‚ˆ[˜Ý[Ûˆ™[™\•ÝXÚ][R[œÜXÝ[ÛŠ
+HÂˆYˆ
+]ÝXÚ][R[œÜXÝ[ÛŠH™]\›ˆ[ÂˆÛÛœÝ˜]ÈHÝXÚ][R[œÜXÝ[Û‹œ˜]ÎÂˆ™]\›ˆ
+ˆ]‚ˆÛ\ÜÓ˜[YOH›[Øš[KZ][KZ[œÜXÝ[Ûˆ‚ˆÝ[O^ÙÙ]ÛÛ^Y[TÝ[JÝXÚ][R[œÜXÝ[Û‹žÝXÚ][R[œÜXÝ[Û‹žKÈÚYˆÌZYÚˆŒLJ_BˆÛ“[Ý\ÙQÝÛ^Ê]™[
+HOˆ]™[œÝÜ›ÜYØ][ÛŠ
+_BˆÛ”Ú[\‘ÝÛ^Ê]™[
+HOˆ]™[œÝÜ›ÜYØ][ÛŠ
+_BˆÛÛÛ^Y[O^Ê]™[
+HOˆ]™[œ™]™[Y˜][
+
+_Bˆ‚ˆ]ˆÛ\ÜÓ˜[YOH›[Øš[KZ][KZ[œÜXÝ[Û‹]ÛÛ\‚ˆÜ™[™\’][UÛÛ\
+˜]ËÝXÚ][R[œÜXÝ[Û‹™[žJ_BˆÙ]‚ˆ]Û‚ˆ\OH˜]Ûˆ‚ˆÛ\ÜÓ˜[YOH›[Øš[KZ][KZ[œÜXÝ[Û‹[[Ü™H‚ˆ\šXK[X™[^ØÝXÚZ][KXXÝ[ÛœËIÜ˜]ßXBˆÛÛXÚÏ^Ê
+HOˆÜ[“™ZR][PXÝ[ÛœÊ˜]ËÝXÚ][R[œÜXÝ[Û‹žÝXÚ][R[œÜXÝ[Û‹žJ_Bˆ‚ˆ‹‹‚ˆØ]Û‚ˆÙ]‚ˆ
+NÂˆB‚ˆ[˜Ý[Ûˆ™[™\“™ZPÛÛ^Y[J
+HÂˆYˆ
+[™ZPÛÛ^Y[JH™]\›ˆ[ÂˆÛÛœÝ˜]ÈH™ZPÛÛ^Y[Kœ˜]ÎÂˆÛÛœÝÝ\ÝÛHHÝ\ÝÛR][\Ë™š[™
+
+][JHOˆ][Kš][WÜ˜]ÈOOH˜]ÊNÂˆÛÛœÝXÚÙ\“Ü[ˆH›ÛÛX[Š™ZPÛÛ^Y[K˜Ý\ÝÛTXÚÙ\“Ü[ˆ	‰ˆÝ\ÝÛR][\Ë›[™Ý
+NÂˆÛÛœÝYYÕ\ÚÈH˜]Ò\Õ\ÚÊ˜]ÊNÂˆÛÛœÝ\ÚÔÝ]\Õ^H\ÚÓÛÚÝ\Ý]\ÈOOH	ÛØY[™ÉÈÈ	ô/ô`4/´,´-t`4côc‰ÈˆYYÕ\ÚÈÈ	ô-4,	Èˆ	ô/t-t`‰ÎÂˆÛÛœÝ[\]Q[˜X›YHØY\ÚÑY˜][[\]J
+K™[˜X›YÂˆÛÛœÝ˜]›Üš]T˜]ÈH\R][PØ\ÙP[X\Ê˜]ÊNÂˆÛÛœÝ\Ñ˜]›Üš]HHXÝ]™Q˜]›Üš]T˜]ÔÙ]š\Ê˜]›Üš]T˜]ÊHXÝ]™Q˜]›Üš]T˜]ÔÙ]š\Ê˜]ÊNÂˆ™]\›ˆ
+ˆ]‚ˆÛ\ÜÓ˜[YOH˜ÛÛ^[Y[H™ZKXÛÛ^[Y[H‚ˆÝ[O^ÙÙ]ÛÛ^Y[TÝ[J™ZPÛÛ^Y[Kž™ZPÛÛ^Y[KžKÈÚYˆÍZYÚˆXÚÙ\“Ü[ˆÈÌŒˆ
+Ý\ÝÛHÈLÌˆL
+HJ_BˆÛ“[Ý\ÙQÝÛ^Ê]™[
+HOˆ]™[œÝÜ›ÜYØ][ÛŠ
+_Bˆ‚ˆÝ›Û™ÏžÜ˜]ßOÜÝ›Û™Ï‚ˆ]Ûˆ\OH˜]ÛˆˆÛÛXÚÏ^Ê
+HOˆÜ[“™ZPÛÛ^™XÚ\J˜]Ê_O´'ô/´`t/4/´`´`4-t`´c4.´`4,4a4`Ø]Û‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]ÛˆˆÛÛXÚÏ^Ê
+HOˆÜ[“™ZPÛÛ^\Ù\Ê˜]Ê_O´'ô/´`t/4/´`´`4-t`´c4,ô-4-H4.4`t/ô/´.ôc4-ô`ô-t`´`tcÏØ]Û‚ˆØØ[“X[˜YÙU\ÚÜÈÈ
+ˆ]ˆÛ\ÜÓ˜[YOH˜ÛÛ^[Y[K\Ý]\È‚ˆÜ[´%4/´,t,4,´.ô-t/t/ˆ4,ˆ4-ô,4-4,4aô`ÏÜÜ[‚ˆÝ›Û™ÈÛ\ÜÓ˜[YO^ØYYÕ\ÚÈÈ	Ú\Ë^Y\ÉÈˆ	Ú\Ë[›ÉßOžÝ\ÚÔÝ]\Õ^OÜÝ›Û™Ï‚ˆÙ]‚ˆ
+Hˆ[BˆØØ[•\ÙS™ZQ˜]›Üš]\ÈÈ
+ˆ]Û‚ˆ\OH˜]Ûˆ‚ˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]Ûˆ‚ˆÛÛXÚÏ^Ê
+HOˆÂˆÙÙÛS™ZQ˜]›Üš]J˜]ÊNÂˆÙ]™ZPÛÛ^Y[J[
+NÂˆ_Bˆ‚ˆÚ\Ñ˜]›Üš]HÈ	ô(ô,t`4,4`´c4.4-È4.4-ô,t`4,4/t/t/´,ô/‰Èˆ	ô%4/´,t,4,´.4`´c4,ˆ4.4-ô,t`4,4/t/t/´-IßBˆØ]Û‚ˆ
+Hˆ[BˆˆÊ
+
+HOˆÂˆÛÛœÝ˜]ÒÙ^HH\œÙR][T˜]Ê˜]ÊOËšÙ^KÓÝÙ\Ø\ÙJ
+HÏÈ˜]ËÓÝÙ\Ø\ÙJ
+NÂˆÛÛœÝÜ›Ý\ÈHÜ™QXÝÜ›Ý\ÖÜ˜]ÒÙ^WH×NÂˆYˆ
+YÜ›Ý\Ë›[™Ý
+H™]\›ˆ[Âˆ™]\›ˆ
+ˆ]ˆÛ\ÜÓ˜[YOH˜ÛÛ^[Y[K\ÙXÝ[ÛˆˆÝ[O^ÞÈY[™Îˆ	Î	Ë˜XÚÙÜ›Ý[™ˆ	Ý˜\ŠK\Ý\™˜XÙK\Ý[šÙ[ŠIË›Ü™\”˜Y]\Îˆ	Í	ËX\™Ú[Žˆ	Î	È_O‚ˆ]ˆÝ[O^ÞÈ›ÛÚ^™Nˆ	ÌLœ	ËÛÛÜŽˆ	Ý˜\ŠK]^[]]Y
+IËX\™Ú[›ÝÛNˆ	Í	È_O“Ü™QXÝ4,ô`4`ô/ô/ôbÎÙ]‚ˆ]ˆÝ[O^ÞÈ\Ü^Nˆ	Ù›^	Ë›^\™XÝ[ÛŽˆ	ØÛÛ[[‰ËØ\ˆ	Í	È_O‚ˆÙÜ›Ý\Ë›X\
+Ü›Ý\OˆÂˆÛÛœÝ\ÐXÝ]™HHÜ™QXÝÝ™\œšY\ÖÜ˜]×HOOHÜ›Ý\Âˆ™]\›ˆ
+ˆ]ÛˆˆÙ^O^ÙÜ›Ý\Bˆ\OH˜]ÛˆˆˆÛ\ÜÓ˜[YO^Ú\ÐXÝ]™HÈ	Üš[X\žKX]Û‰Èˆ	ÙÚÜÝX]Û‰ßBˆÝ[O^ÞÈ^[YÛŽˆ	ÛY	ËY[™Îˆ	Í	Ë›ÛÚ^™Nˆ	ÌLÜ	È_BˆÛÛXÚÏ^Ê
+HOˆÂˆÙ]Ü™QXÝÝ™\œšY\ÊÝ\œˆOˆ
+È‹‹˜Ý\œ‹Ü˜]×Nˆ\ÐXÝ]™HÈ[ˆÜ›Ý\JJNÂˆÙ]™ZPÛÛ^Y[J[
+NÂˆ_Bˆ‚ˆÚ\ÐXÝ]™HÈ	ø§$È	Èˆ	ÉßI›ÛÜ™NžÙÜ›Ý\I™ÝÂˆØ]Û‚ˆ
+NÂˆJ_BˆÙ]‚ˆÙ]‚ˆ
+NÂˆJJ
+_B‚ˆØØ[“X[˜YÙU\ÚÜÈÈ]Ûˆ\OH˜]ÛˆˆÛÛXÚÏ^Ê
+HOˆ[™S™ZR][U\ÚÔ™Yš[
+˜]Ê_O´%4/´,t,4,´.4`´c4,ˆ4-ô,4-4,4aô`ÏØ]Ûˆˆ[BˆØØ[“X[˜YÙU\ÚÜÈÈ
+ˆ]Û‚ˆ\OH˜]Ûˆ‚ˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]Ûˆ‚ˆ\ØX›Y^È][\]Q[˜X›YBˆÛÛXÚÏ^Ê
+HOˆ›ÚY[™S™ZR][U[\]U\ÚÊ˜]Ê_Bˆ‚ˆ4%4/´,t,4,´.4`´c4-ô,4-4,4aô`È4/ô/ˆ4b4,4,t.ô/´/t`ÂˆØ]Û‚ˆ
+Hˆ[Bˆ]Ûˆ\OH˜]ÛˆˆÛÛXÚÏ^Ê
+HOˆÜ[Ý\ÝÛR][QY]ÜŠ˜]Ë	Ý\Ù\‰Ë	ÛØØ[	Ê_O´&ô/´.´,4.ôc4/tbô.HÝ\ÝÛH][OØ]Û‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]ÛˆˆÛÛXÚÏ^Ê
+HOˆÜ[Ý\ÝÛR][QY]ÜŠ˜]Ë	Ý\Ù\‰Ë	Ø˜XÚÙ[™	Ê_O˜XÚÙ[™Ý\ÝÛH][OØ]Û‚ˆØØ[“X[˜YÙTÙ][™ÜÈÈ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]ÛˆˆÛÛXÚÏ^Ê
+HOˆÜ[Ý\ÝÛR][QY]ÜŠ˜]Ë	ÙÛØ˜[	Ë	Ø˜XÚÙ[™	Ê_O˜XÚÙ[™4-4.ôcÈ4,´`t-taOØ]Ûˆˆ[Bˆ]Û‚ˆ\OH˜]Ûˆ‚ˆÛ\ÜÓ˜[YOH™ÚÜÝX]Ûˆ‚ˆ\ØX›Y^ÈXÝ\ÝÛR][\Ë›[™ÝBˆÛÛXÚÏ^Ê
+HOˆÙ]™ZPÛÛ^Y[J
+Ý\œ™[
+HOˆÝ\œ™[ÈÈ‹‹˜Ý\œ™[Ý\ÝÛTXÚÙ\“Ü[ŽˆXÝ\œ™[˜Ý\ÝÛTXÚÙ\“Ü[ˆHˆÝ\œ™[
+_Bˆ‚ˆ4$´bô,t`4,4`´cÝ\ÝÛH][BˆØ]Û‚ˆÜXÚÙ\“Ü[ˆÈ
+ˆ]ˆÛ\ÜÓ˜[YOH˜Ý\ÝÛK\XÚÙ\‹[\Ýˆ\šXK[X™[H˜Ý\ÝÛKZ][K\XÚÙ\ˆ‚ˆØÝ\ÝÛR][\Ë›X\
+
+][JHOˆ
+ˆ]Û‚ˆÙ^O^Ø	Ú][KœÝÜ˜YÙHÏÈ	Ø˜XÚÙ[™	ßKIÚ][KšYXBˆ\OH˜]Ûˆ‚ˆÛ\ÜÓ˜[YOH˜Ý\ÝÛK\XÚÙ\‹Z][H‚ˆÛÛXÚÏ^Ê
+HOˆÂˆ[™S™ZR][TXÚÊ][Kš][WÜ˜]ÊNÂˆÙ]Ý]\Ê4$´bô,t`4,4/HÝ\ÝÛH][Nˆ	Ú][K™\Ü^WÛ˜[Y_X
+NÂˆÙ]™ZPÛÛ^Y[J[
+NÂˆ_Bˆ‚ˆÜ[žÚ][KœÝÜ˜YÙHOOH	ÛØØ[	ÈÈ	ÛØØ[	Èˆ][KœØÛÜHOOH	ÙÛØ˜[	ÈÈ	Ø˜XÚÙ[™ÙÛØ˜[	Èˆ	Ø˜XÚÙ[™Ý\Ù\‰ßOÜÜ[‚ˆÝ›Û™ÏžÚ][K™\Ü^WÛ˜[Y_OÜÝ›Û™Ï‚ˆÛÙOžÚ][Kš][WÜ˜]ßOØÛÙO‚ˆÚ][K˜ÛÛ[Y[ÈÛX[žÚ][K˜ÛÛ[Y[OÜÛX[ˆˆ[BˆØ]Û‚ˆ
+J_BˆÙ]‚ˆ
+Hˆ[BˆØÝ\ÝÛHÈ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH™[™Ù\‹X]ÛˆˆÛÛXÚÏ^Ê
+HOˆ›ÚY™[[Ý™PÝ\ÝÛR][JÝ\ÝÛJ_O´(ô-4,4.ô.4`´c4`t/´-ô-4,4/t/tbô.H4/ô`4-t-4/4-t`Ø]Ûˆˆ[Bˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH™ÚÜÝX]ÛˆˆÛÛXÚÏ^Ê
+HOˆÙ]™ZPÛÛ^Y[J[
+_O´%ô,4.´`4bô`´cØ]Û‚ˆÙ]‚ˆ
+NÂˆB‚ˆ[˜Ý[Ûˆ™[™\‘˜Y[\]PÛÛ^Y[J
+HÂˆYˆ
+Y˜Y[\]PÛÛ^Y[JH™]\›ˆ[ÂˆÛÛœÝ˜YH™XÚ\Q˜Y[\]\Ë™š[™
+
+][JHOˆ][KšYOOH˜Y[\]PÛÛ^Y[K™˜YY
+NÂˆYˆ
+Y˜Y
+H™]\›ˆ[Âˆ™]\›ˆ
+ˆ]‚ˆÛ\ÜÓ˜[YOH˜ÛÛ^[Y[H˜Y][\]KXÛÛ^[Y[H‚ˆÝ[O^ÙÙ]ÛÛ^Y[TÝ[J˜Y[\]PÛÛ^Y[Kž˜Y[\]PÛÛ^Y[KžKÈZYÚˆMLJ_BˆÛ“[Ý\ÙQÝÛ^Ê]™[
+HOˆ]™[œÝÜ›ÜYØ][ÛŠ
+_Bˆ‚ˆÝ›Û™ÏžÙ˜Y›˜[Y_OÜÝ›Û™Ï‚ˆ]Ûˆ\OH˜]Ûˆˆ\šXK[X™[H›Ü[‹Y˜Y][\]HˆÛÛXÚÏ^Ê
+HOˆÜ[”™XÚ\Q˜Y[\]J˜Y
+_O´(4-t-4,4.´`´.4`4/´,´,4`´c4`4-ta´-t/ô`Ø]Û‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH™[™Ù\‹X]Ûˆˆ\šXK[X™[H™[]KY˜Y][\]HˆÛÛXÚÏ^Ê
+HOˆ›ÚY™[[Ý™T™XÚ\Q˜Y[\]J˜YšY
+_O´(ô-4,4.ô.4`´c4b4,4,t.ô/´/OØ]Û‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH™ÚÜÝX]ÛˆˆÛÛXÚÏ^Ê
+HOˆÙ]˜Y[\]PÛÛ^Y[J[
+_O´%ô,4.´`4bô`´cØ]Û‚ˆÙ]‚ˆ
+NÂˆB‚ˆ[˜Ý[Ûˆ™[™\ÛÝYÛÛ^Y[J
+HÂˆYˆ
+XÛÝYÛÛ^Y[JH™]\›ˆ[ÂˆÛÛœÝš[HHÛÝYš[\Ë™š[™
+
+][JHOˆ][Kœ]OOHÛÝYÛÛ^Y[Kœ]
+NÂˆYˆ
+Yš[JH™]\›ˆ[Âˆ™]\›ˆ
+ˆ]‚ˆÛ\ÜÓ˜[YOH˜ÛÛ^[Y[HÛÝYYš[KXÛÛ^[Y[H‚ˆÝ[O^ÙÙ]ÛÛ^Y[TÝ[JÛÝYÛÛ^Y[KžÛÝYÛÛ^Y[KžKÈZYÚˆNLJ_BˆÛ“[Ý\ÙQÝÛ^Ê]™[
+HOˆ]™[œÝÜ›ÜYØ][ÛŠ
+_Bˆ‚ˆÝ›Û™ÏžÙš[K›˜[Y_OÜÝ›Û™Ï‚ˆ]Ûˆ\OH˜]ÛˆˆÛÛXÚÏ^Ê
+HOˆ›ÚYÝÛ›ØYÛÝYš[Jš[Kœ]
+_O´(t.´,4aô,4`´cØ]Û‚ˆ]Ûˆ\OH˜]ÛˆˆÛÛXÚÏ^Ê
+HOˆ›ÚY™[˜[YPÛÝYš[Jš[Kœ]
+_O´'ô-t`4-t.4/4-t/t/´,´,4`´cØ]Û‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH™[™Ù\‹X]ÛˆˆÛÛXÚÏ^Ê
+HOˆ›ÚY[]PÛÝYš[Jš[Kœ]
+_O´(ô-4,4.ô.4`´cØ]Û‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH™ÚÜÝX]ÛˆˆÛÛXÚÏ^Ê
+HOˆÙ]ÛÝYÛÛ^Y[J[
+_O´%ô,4.´`4bô`´cØ]Û‚ˆÙ]‚ˆ
+NÂˆB‚ˆ[˜Ý[Ûˆ™[™\”™XÚ\U\Ù\Ó[Ù[
+
+HÂˆYˆ
+\™XÚ\U\Ù\Ó[Ù[
+H™]\›ˆ[ÂˆÛÛœÝYÙPÛÝ[HX]›X^
+K™XÚ\U\Ù\Ó[Ù[›X]Ú\Ë›[™Ý
+NÂˆÛÛœÝØY™TYÙHHÛ[\
+™XÚ\U\Ù\Ó[Ù[œYÙKYÙPÛÝ[HJNÂˆÛÛœÝÙ[XÝY™XÚ\HH™XÚ\U\Ù\Ó[Ù[›X]Ú\ÖÜØY™TYÙWHÏÈ[ÂˆÛÛœÝÙ[XÝY]HHÙ[XÝY™XÚ\BˆÈ
+™\ÛÛ™PÙ[]JÙ[XÝY™XÚ\K›Ý]]œ˜]ÊHÙ[XÝY™XÚ\K›Ý]]œ˜]ÊBˆˆ™XÚ\U\Ù\Ó[Ù[œ˜]ÎÂˆ™]\›ˆ
+ˆ]ˆÛ\ÜÓ˜[YOH›[Ù[X˜XÚÙ›Üˆ›ÛOHœ™\Ù[][ÛˆˆÛÛXÚÏ^Ê
+HOˆÙ]™XÚ\U\Ù\Ó[Ù[
+[
+_O‚ˆ]ˆÛ\ÜÓ˜[YOH›[Ù[[Ù[\™XÚ\K]\Ù\Èˆ›ÛOH™X[ÙÈˆ\šXK[[Ù[HYHˆ\šXK[X™[H´&4`t/ô/´.ôc4-ô/´,´,4/t.4cÈ4/ô`4-t-4/4-t`´,ˆÛÛXÚÏ^Ê]™[
+HOˆ]™[œÝÜ›ÜYØ][ÛŠ
+_O‚ˆ]ˆÛ\ÜÓ˜[YOH›[Ù[ZXY\ˆ‚ˆ]‚ˆ´&4`t/ô/´.ôc4-ô/´,´,4/t.4cÈ4/ô`4-t-4/4-t`´,Ú‚ˆÜ[ˆÛ\ÜÓ˜[YOH›[Ù[\ÝX]HžÜ™XÚ\U\Ù\Ó[Ù[œ˜]ßOÜÜ[‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOHš[›[™KXXÝ[ÛœÈ‚ˆ]Ûˆ\OH˜]ÛˆˆÛÛXÚÏ^Ê
+HOˆÙ]™XÚ\U\Ù\Ó[Ù[
+[
+_O´%ô,4.´`4bô`´cØ]Û‚ˆÙ]‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOHœÙ][™ÜË[[Ù[X›ÙH‚ˆÜ™XÚ\U\Ù\Ó[Ù[œÝ]\ÈOOH	ÛØY[™ÉÈÈ]ˆÛ\ÜÓ˜[YOHš[›[™K\Ý]\È[›[™K\Ý]\ËYY˜][´&4bt`È4`4-ta´-t/ô`´bË‹‹Ù]ˆˆ[BˆÜ™XÚ\U\Ù\Ó[Ù[œÝ]\ÈOOH	Ù\œ›Ü‰ÈÈ]ˆÛ\ÜÓ˜[YOHš[›[™K\Ý]\È[›[™K\Ý]\Ë]Ø\›š[™ÈžÜ™XÚ\U\Ù\Ó[Ù[™\œ›ÜˆÏÈ	ô't-H4`ô-4,4.ô/´`tc4-ô,4,ô`4`ô-ô.4`´c4/ô`4.4/4-t/t-t/t.4cË‰ßOÙ]ˆˆ[BˆÜ™XÚ\U\Ù\Ó[Ù[œÝ]\ÈOOH	Ü™XYIÈ	‰ˆ\™XÚ\U\Ù\Ó[Ù[›X]Ú\Ë›[™ÝÈ
+ˆ]ˆÛ\ÜÓ˜[YOHš[›[™KZ[[›[™KZ[]Ø\›š[™È´+t`´/´`ˆ4/ô`4-t-4/4-t`ˆ4/t-H4/t,4.t-4-t/H4,ˆ4.4/t,ô`4-t-4.4-t/t`´,4aH4`4-ta´-t/ô`´/´,‹Ù]‚ˆ
+Hˆ[BˆÜÙ[XÝY™XÚ\HÈ
+ˆ]ˆÛ\ÜÓ˜[YOHœ™XÚ\K]\Ù\Ë]šY]È‚ˆ]ˆÛ\ÜÓ˜[YOHœ™XÚ\K]\Ù\Ë[Ý]]‚ˆ]Û‚ˆ\OH˜]Ûˆ‚ˆÛ\ÜÓ˜[YOH›Ý]]ZXÛÛ‹\ÛÝÝ]]ZXÛÛ‹X]Ûˆ‚ˆ]KZ][K\˜]Ï^ÜÙ[XÝY™XÚ\K›Ý]]œ˜]ßBˆÛ“[Ý\ÙQ[\^Ê
+HOˆ\]RÝ™\™Y][T˜]ÊÙ[XÝY™XÚ\K›Ý]]œ˜]Ê_BˆÛ“[Ý\ÙSX]™O^Ê
+HOˆ\]RÝ™\™Y][T˜]Ê
+Ý\œ™[
+HOˆ
+Ý\œ™[OOHÙ[XÝY™XÚ\K›Ý]]œ˜]ÈÈ[ˆÝ\œ™[
+J_BˆÛ‘›ØÝ\Ï^Ê
+HOˆ\]RÝ™\™Y][T˜]ÊÙ[XÝY™XÚ\K›Ý]]œ˜]Ê_BˆÛ›\^Ê
+HOˆ\]RÝ™\™Y][T˜]Ê
+Ý\œ™[
+HOˆ
+Ý\œ™[OOHÙ[XÝY™XÚ\K›Ý]]œ˜]ÈÈ[ˆÝ\œ™[
+J_BˆÛÛXÚÏ^Ê
+HOˆÜ[”™XÚ\Qœ›ÛU\Ù\ÊÙ[XÝY™XÚ\J_Bˆ‚ˆÜ™[™\Ü˜Y][RXÛÛŠÙ[XÝY™XÚ\K›Ý]]œ˜]ËÙ[XÝY™XÚ\K›Ý]]Ü™\ÛÛ][ÛËšXÛÛ—Ý\›Ù[XÝY™XÚ\K›Ý]]Ü™\ÛÛ][ÛË˜[š[X]YÙ[XÝY™XÚ\K›Ý]]Ü™\ÛÛ][ÛË˜[š[X][Û—ÛY]OË™œ˜[Y][YKÙ[XÝY]J_BˆÜ™[™\’][UÛÛ\
+Ù[XÝY™XÚ\K›Ý]]œ˜]Ê_BˆØ]Û‚ˆ]‚ˆÝ›Û™ÏžÜÙ[XÝY]_OÜÝ›Û™Ï‚ˆÜ[žÜÙ[XÝY™XÚ\K›Ý]]œ˜]ßOÜÜ[‚ˆÜ[žÜÙ[XÝY™XÚ\KœÛÝ\˜ÙKœ]ÏÈ	Ô™XÚ\\ÉßOÜÜ[‚ˆÙ]‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOH™ÜšY\ØÜ›Û^›Û™H™XÚ\K]\Ù\ËYÜšY‚ˆ™XÚ\QÜšYˆX]š^^ÜÙ[XÝY™XÚ\K›X]š^Bˆ]\Ï^Ú][T[™[]\ßBˆ]\Ò[XYÙU\›^Ú][T[™[]\ÈÈ›Ü›X[^™P]\Ò[XYÙU\›
+][T[™[]\Ëš[XYÙWÝ\›
+Hˆ	ÉßBˆ\Ü^S[ÙO^ÝZT™Y™\™[˜Ù\Ë™\Ü^WÛ[Ù_Bˆ[š[X][ÛœÑ[˜X›Y^Ø\™P[š[X][ÛœÑ[˜X›YBˆY]Ü“[ÙOHšY]È‚ˆ^™[YQÜ›Ý\Ø\^ÝZT™Y™\™[˜Ù\ËÛÜšÜÜXÙWÛ^[Ý]™^™[YWÙÜšYÙØ\ÏÈBˆ[][T˜]Ï^Û[BˆÛÛ\Ñ\ØX›Y^Ù˜[Ù_Bˆ™\ÛÛ™PÙ[]O^Ü™\ÛÛ™PÙ[]_Bˆ™\ÛÛ™RXÛÛ”Ý[O^Ü™\ÛÛ™T™XÚ\QÜšYXÛÛ”Ý[_Bˆ™[™\’][UÛÛ\^Ü™[™\’][UÛÛ\BˆÛ’][RÝ™\^Ý\]RÝ™\™Y][T˜]ßBˆÛÙ[ÛXÚÏ^Ê
+HOˆ[™Yš[™YBˆÛÙ[ÛÛ^Y[O^Ê
+HOˆ[™Yš[™YBˆÛÙ[Ú[™ÙO^Ê
+HOˆ[™Yš[™YBˆÏ‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOHœ™XÚ\K]\Ù\ËXXÝ[ÛœÈ‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH™ÚÜÝX]ÛˆXÛÛ‹X]Ûˆˆ\šXK[X™[H\Ù\Ë\™]‹\YÙHˆ\ØX›Y^ÜØY™TYÙHHHÛÛXÚÏ^Ê
+HOˆÚ[™ÙT™XÚ\U\Ù\ÔYÙJLJ_O¸ .OØ]Û‚ˆÝ›Û™ÏžÜØY™TYÙH
+È_KÞÜYÙPÛÝ[OÜÝ›Û™Ï‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH™ÚÜÝX]ÛˆXÛÛ‹X]Ûˆˆ\šXK[X™[H\Ù\Ë[™^\YÙHˆ\ØX›Y^ÜØY™TYÙHHYÙPÛÝ[H_HÛÛXÚÏ^Ê
+HOˆÚ[™ÙT™XÚ\U\Ù\ÔYÙJJ_O¸ .Ø]Û‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]ÛˆˆÛÛXÚÏ^Ê
+HOˆÜ[”™XÚ\Qœ›ÛU\Ù\ÊÙ[XÝY™XÚ\J_O´'´`´.´`4bô`´c4`4-ta´-t/ô`Ø]Û‚ˆÙ]‚ˆÙ]‚ˆ
+Hˆ[BˆÙ]‚ˆÙ]‚ˆÙ]‚ˆ
+NÂˆB‚ˆ[˜Ý[Ûˆ™[™\’ÝÙ^QXYÔ[™[
+
+HÂˆYˆ
+Z\ÒÝÙ^QXYÐXÝ]™HZÝÙ^QXYÑ]™[Ë›[™Ý
+H™]\›ˆ[Âˆ™]\›ˆ
+ˆ\ÚYHÛ\ÜÓ˜[YOHšÝÙ^KYXYË\[™[ˆ\šXK[X™[Hœ™XÚ\KZÝÙ^KYXYÈ‚ˆ]ˆÛ\ÜÓ˜[YOHšÝÙ^KYXYËZXY\ˆ‚ˆÝ›Û™Ï\XYÏÜÝ›Û™Ï‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH™ÚÜÝX]ÛˆˆÛÛXÚÏ^Ê
+HOˆÙ]ÝÙ^QXYÑ]™[Ê×J_O˜ÛX\Ø]Û‚ˆÙ]‚ˆÛÛ\ÜÓ˜[YOHšÝÙ^KYXYË[\Ý‚ˆÚÝÙ^QXYÑ]™[Ë›X\
+
+[žJHOˆ
+ˆHÙ^O^Ù[žKšYHÛ\ÜÓ˜[YO^ØÝÙ^KYXYËY]™[ÝÙ^KYXYËIÙ[žK›]™[XO‚ˆ]ˆÛ\ÜÓ˜[YOHšÝÙ^KYXYË[[™H‚ˆÜ[žÙ[žK[Y\Ý[\OÜÜ[‚ˆÝ›Û™ÏžÙ[žK›Y\ÜØYÙ_OÜÝ›Û™Ï‚ˆ[OžÙXYÐØ]YÛÜžSX™[ÖÙ[žK˜Ø]YÛÜžW_OÙ[O‚ˆÙ]‚ˆÙ[žK™]Z[ÈÈ
+ˆ‚ˆÓØš™XÝ™[šY\Ê[žK™]Z[ÊK›X\
+
+ÚÙ^K˜[YWJHOˆ
+ˆ]ˆÙ^O^ÚÙ^_O‚ˆžÚÙ^_OÙ‚ˆžÙ›Ü›X]ÝÙ^QXYÕ˜[YJ˜[YJ_OÙ‚ˆÙ]‚ˆ
+J_BˆÙ‚ˆ
+Hˆ[BˆÛO‚ˆ
+J_BˆÛÛ‚ˆØ\ÚYO‚ˆ
+NÂˆB‚ˆ[˜Ý[Ûˆ™[™\Ý\ÝÛR][S[Ù[
+
+HÂˆYˆ
+XÝ\ÝÛR][Q›Ü›JH™]\›ˆ[ÂˆÛÛœÝØ[•\ÙQÛØ˜[ØÛÜHHØ[“X[˜YÙTÙ][™ÜÎÂˆÛÛœÝ\ÐÜ˜Y[ÙHHÝ\ÝÛR][Q›Ü›K›[ÙHOOH	ØÜ˜Y	ÎÂˆÛÛœÝ˜˜]Ô™]šY]ÈHZ[˜˜]Ñœ›ÛT›ÛÝ
+Ý\ÝÛR][S˜›ÛÝ
+NÂˆÛÛœÝ][T˜]Ð˜\ÙHH˜]ÕÚ]Ý]˜
+Ý\ÝÛR][Q›Ü›Kš][T˜]ÊNÂˆÛÛœÝš[˜[˜]Ô™]šY]ÈH˜˜]Ô™]šY]ÈÈ	Ú][T˜]Ð˜\Ù_KÚ]YÊ	Û˜˜]Ô™]šY]ßJXˆ][T˜]Ð˜\ÙNÂˆ™]\›ˆ
+ˆ]ˆÛ\ÜÓ˜[YOH›[Ù[X˜XÚÙ›Üˆ›ÛOHœ™\Ù[][ÛˆˆÛÛXÚÏ^Ê
+HOˆÙ]Ý\ÝÛR][Q›Ü›J[
+_O‚ˆ]ˆÛ\ÜÓ˜[YOH›[Ù[[Ù[\ØØ[X›H[Ù[XÝ\ÝÛKZ][Hˆ›ÛOH™X[ÙÈˆ\šXK[[Ù[HYHˆ\šXK[X™[H´(4-t-4,4.´`´/´`4/ô`4-t-4/4-t`´,ˆÛÛXÚÏ^Ê]™[
+HOˆ]™[œÝÜ›ÜYØ][ÛŠ
+_O‚ˆ]ˆÛ\ÜÓ˜[YOH›[Ù[ZXY\ˆ‚ˆ]‚ˆžÚ\ÐÜ˜Y[ÙHÈ	ô(4-t-4,4.´`´/´`4/ô`4-t-4/4-t`´,4,ˆ4`4-ta´-t/ô`´-IÈˆ	ÐÝ\ÝÛH][IßOÚ‚ˆÜ[ˆÛ\ÜÓ˜[YOH›[Ù[\ÝX]HžÚ\ÐÜ˜Y[ÙHÈ	ô&4-ô/4-t/t-t/t.4cÈ4/ô`4.4/4-t/tcô`´`tcÈ4`´/´.ôc4.´/ˆ4.ˆ4,´bô,t`4,4/t/t/´.H4côaô-t.t.´-H4.4.ô.Ý]]‰Èˆ	ô(t/´-ô-4,4/t.4-H4.4at`4,4/t-t/t.4-H4/ô/´.ôc4-ô/´,´,4`´-t.ôc4`t.´/´,ô/ˆ4,´,4`4.4,4/t`´,4/ô`4-t-4/4-t`´,‰ßOÜÜ[‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOHš[›[™KXXÝ[ÛœÈ‚ˆ]Ûˆ\OH˜]ÛˆˆÛÛXÚÏ^Ê
+HOˆÙ]Ý\ÝÛR][Q›Ü›J[
+_O´%ô,4.´`4bô`´cØ]Û‚ˆÙ]‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOHœÙ][™ÜË[[Ù[X›ÙHÝ\ÝÛKZ][KYY]Ü‹X›ÙH‚ˆÙXÝ[ÛˆÛ\ÜÓ˜[YOH˜Ý\ÝÛKZ][K\Ý[[X\žH‚ˆ]‚ˆÜ[´&4`tat/´-4/tbô.H˜]ÏÜÜ[‚ˆÛÙOžØÝ\ÝÛR][Q›Ü›KœÛÝ\˜ÙT˜]ßOØÛÙO‚ˆÙ]‚ˆ]‚ˆÜ[´&4`´/´,ô/´,´bô.H˜]ÏÜÜ[‚ˆÛÙOžÙš[˜[˜]Ô™]šY]È	ÏÉßOØÛÙO‚ˆÙ]‚ˆÜÙXÝ[Û‚‚ˆÙXÝ[ÛˆÛ\ÜÓ˜[YOHœÙ][™ÜË\ÙXÝ[ÛˆÝ\ÝÛK[˜\ÙXÝ[Ûˆ‚ˆ]ˆÛ\ÜÓ˜[YOHœÙ][™ÜË\ÙXÝ[Û‹]]H‚ˆÏ“•ÚÏ‚ˆÜ[žÛ˜˜]Ô™]šY]ÈÈ˜˜]Ô™]šY]Èˆ	Ó•4/t-H4-ô,4-4,4/K‰ßOÜÜ[‚ˆÙ]‚ˆ˜™YQY]Ü‚ˆ›ÛÝ^ØÝ\ÝÛR][S˜›ÛÝBˆÛÛ\ÙY]Ï^ØÛÛ\ÙY˜]ßBˆX™[™Yš^H˜Ý\ÝÛK[˜‚ˆ[\U^H“•4/t-H4-ô,4-4,4/Kˆ4%4/´,t,4,´c4`´-H4/ô/´.ô-K4/´,tb´-t.´`ˆ4.4.ô.4`t/ô.4`t/´.‹ˆ‚ˆÛÚ[™ÙO^ÜÙ]Ý\ÝÛR][S˜›ÛÝBˆÛÛÛ\ÙY]ÐÚ[™ÙO^ÜÙ]ÛÛ\ÙY˜]ßBˆÏ‚ˆÜÙXÝ[Û‚‚ˆ]ˆÛ\ÜÓ˜[YO^ØÝ\ÝÛKZ][KXÛÛ™šYËYÜšY	Ú\ÐÜ˜Y[ÙHÈ	Ú\ËXÜ˜Y[[ÙIÈˆ	ÉßXO‚ˆÙXÝ[ÛˆÛ\ÜÓ˜[YOHœÙ][™ÜË\ÙXÝ[ÛˆÝ\ÝÛK[XZ[‹\ÙXÝ[Ûˆ‚ˆ]ˆÛ\ÜÓ˜[YOHœÙ][™ÜË\ÙXÝ[Û‹]]HÛÛ\XÝ‚ˆÏ´'´/ô.4`t,4/t.4-H4/ô`4-t-4/4-t`´,ÚÏ‚ˆÜ[žÚ\ÐÜ˜Y[ÙHÈ	ô(´/´.ôc4.´/ˆ4-4.ôcÈ4`´-t.´`ôbt-t,ô/ˆ4`4-ta´-t/ô`´,	Èˆ	ô't,4-ô,´,4/t.4-K˜]È4.4-ô,4/4-t`´.´,	ßOÜÜ[‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOHœÙ][™ÜËYÜšY‚ˆX™[Û\ÜÓ˜[YOH™šY[X›ØÚÈ‚ˆÜ[´'t,4-ô,´,4/t.4-OÜÜ[‚ˆ[œ]\šXK[X™[H˜Ý\ÝÛKZ][K[˜[YHˆ\OH^ˆ˜[YO^ØÝ\ÝÛR][Q›Ü›K™\Ü^S˜[Y_HÛÚ[™ÙO^Ê]™[
+HOˆÙ]Ý\ÝÛR][Q›Ü›J
+Ý\œ™[
+HOˆÝ\œ™[ÈÈ‹‹˜Ý\œ™[\Ü^S˜[YNˆ]™[\™Ù]˜[YHHˆÝ\œ™[
+_HÏ‚ˆÛX™[‚ˆX™[Û\ÜÓ˜[YOH™šY[X›ØÚÈ‚ˆÜ[”˜]È4/ô`4-t-4/4-t`´,ÜÜ[‚ˆ[œ]\šXK[X™[H˜Ý\ÝÛKZ][K\˜]Èˆ\OH^ˆ˜[YO^ØÝ\ÝÛR][Q›Ü›Kš][T˜]ßHÛÚ[™ÙO^Ê]™[
+HOˆÙ]Ý\ÝÛR][Q›Ü›J
+Ý\œ™[
+HOˆÝ\œ™[ÈÈ‹‹˜Ý\œ™[][T˜]Îˆ]™[\™Ù]˜[YHHˆÝ\œ™[
+_HÏ‚ˆÛX™[‚ˆÙ]‚ˆX™[Û\ÜÓ˜[YOH™šY[X›ØÚÈ‚ˆÜ[´&´/´/4/4-t/t`´,4`4.4.OÜÜ[‚ˆ^\™XHÛ\ÜÓ˜[YOH˜ÛÛ\XÝ]^\™XHˆ\šXK[X™[H˜Ý\ÝÛKZ][KXÛÛ[Y[ˆ˜[YO^ØÝ\ÝÛR][Q›Ü›K˜ÛÛ[Y[HÛÚ[™ÙO^Ê]™[
+HOˆÙ]Ý\ÝÛR][Q›Ü›J
+Ý\œ™[
+HOˆÝ\œ™[ÈÈ‹‹˜Ý\œ™[ÛÛ[Y[ˆ]™[\™Ù]˜[YHHˆÝ\œ™[
+_HXÙZÛ\H´)ô`´/ˆ4ct`´/ˆ4-ô,4/ô`4-t-4/4-t`ˆ4.4-ô,4aô-t/4/´/H4/t`ô-´-t/Hˆ›ÝÜÏ^ÌßHÏ‚ˆÛX™[‚ˆ]ˆÛ\ÜÓ˜[YOHš[›[™KZ[´%4.ôcÈ4/ô-t`4-t.ô.4,´,4c´bt.4at`tcÈ4,´,4`4.4,4/t`´/´,ˆ4`ô.´,4-´.4`´-HY]H
+˜4/t,4/ô`4.4/4-t`	›ÛZ[™XÜ˜YÛÛÛŠ‰™ÝØÙ]‚ˆÜÙXÝ[Û‚‚ˆÈZ\ÐÜ˜Y[ÙHÈ
+ˆÙXÝ[ÛˆÛ\ÜÓ˜[YOHœÙ][™ÜË\ÙXÝ[ÛˆÝ\ÝÛK\Ø]™K\ÙXÝ[Ûˆ‚ˆ]ˆÛ\ÜÓ˜[YOHœÙ][™ÜË\ÙXÝ[Û‹]]HÛÛ\XÝ‚ˆÏ´$ô-4-H4`t/´at`4,4/t.4`´cÚÏ‚ˆÜ[žØÝ\ÝÛR][Q›Ü›KœÝÜ˜YÙHOOH	ÛØØ[	ÈÈ	ÛØØ[\Ú	Èˆ	Ë˜ÝXš^™XÚ\\×ØYZ[‹ØÝ\ÝÛWÚ][\ÉßOÜÜ[‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOH˜Ý\ÝÛK\Ø]™K[Ü[ÛœÈˆ›ÛOH™Ü›Ý\ˆ\šXK[X™[H˜Ý\ÝÛKZ][K\ÝÜ˜YÙH‚ˆX™[Û\ÜÓ˜[YO^ØÝ\ÝÛK\Ø]™K[Ü[Ûˆ	ØÝ\ÝÛR][Q›Ü›KœÝÜ˜YÙHOOH	ÛØØ[	ÈÈ	ØXÝ]™IÈˆ	ÉßXO‚ˆ[œ]ˆ\OHœ˜Y[È‚ˆ˜[YOH˜Ý\ÝÛKZ][K\ÝÜ˜YÙH‚ˆÚXÚÙY^ØÝ\ÝÛR][Q›Ü›KœÝÜ˜YÙHOOH	ÛØØ[	ßBˆÛÚ[™ÙO^Ê
+HOˆÙ]Ý\ÝÛR][Q›Ü›J
+Ý\œ™[
+HOˆÝ\œ™[ÈÈ‹‹˜Ý\œ™[ÝÜ˜YÙNˆ	ÛØØ[	ËØÛÜNˆ	Ý\Ù\‰ÈHˆÝ\œ™[
+_BˆÏ‚ˆÝ›Û™Ï´(´/´.ôc4.´/ˆ4-4.ôcÈ4/4-t/tcÏÜÝ›Û™Ï‚ˆÜ[“ØØ[ÝÜ˜YÙH4/ô/ˆ\Ú4/ô/´.ôc4-ô/´,´,4`´-t.ôcËÜÜ[‚ˆÛX™[‚ˆX™[Û\ÜÓ˜[YO^ØÝ\ÝÛK\Ø]™K[Ü[Ûˆ	ØÝ\ÝÛR][Q›Ü›KœÝÜ˜YÙHOOH	Ø˜XÚÙ[™	ÈÈ	ØXÝ]™IÈˆ	ÉßXO‚ˆ[œ]ˆ\OHœ˜Y[È‚ˆ˜[YOH˜Ý\ÝÛKZ][K\ÝÜ˜YÙH‚ˆÚXÚÙY^ØÝ\ÝÛR][Q›Ü›KœÝÜ˜YÙHOOH	Ø˜XÚÙ[™	ßBˆÛÚ[™ÙO^Ê
+HOˆÙ]Ý\ÝÛR][Q›Ü›J
+Ý\œ™[
+HOˆÝ\œ™[ÈÈ‹‹˜Ý\œ™[ÝÜ˜YÙNˆ	Ø˜XÚÙ[™	ÈHˆÝ\œ™[
+_BˆÏ‚ˆÝ›Û™Ï˜XÚÙ[™ÜÝ›Û™Ï‚ˆÜ[´'´`´-4-t.ôc4/t,4cÈ4/ô,4/ô.´,Ý\ÝÛH][\Ë4/t-HØÜš\ËÜÜ[‚ˆÛX™[‚ˆÙ]‚ˆØÝ\ÝÛR][Q›Ü›KœÝÜ˜YÙHOOH	ÛØØ[	ÈÈ
+ˆ]ˆÛ\ÜÓ˜[YOHš[›[™KZ[[›[™KZ[]Ø\›š[™È´&ô/´.´,4.ôc4/tbô.HÝ\ÝÛH][H4at`4,4/t.4`´`tcÈ4,ˆ4.´ctb4-H4,t`4,4`ô-ô-t`4,ˆ4'ô/´`t.ô-H4/´aô.4`t`´.´.ØØ[ÝÜ˜YÙKô.´ctb4,4/´/H4.4`taô-t-ô/t-t`‹Ù]‚ˆ
+Hˆ
+ˆ]ˆÛ\ÜÓ˜[YOHš[›[™KZ[˜XÚÙ[™Ý\ÝÛH][\È4`t/´at`4,4/tcôc´`´`tcÈ4/´`´-4-t.ôc4/t/ˆ4/´`ˆ4`4-ta´-t/ô`´/´,ŽˆÛÙO‹˜ÝXš^™XÚ\\×ØYZ[‹ØÝ\ÝÛWÚ][\ËÚ][\ËšœÛÛØÛÙO‹Ù]‚ˆ
+_BˆØÝ\ÝÛR][Q›Ü›KœÝÜ˜YÙHOOH	Ø˜XÚÙ[™	ÈÈ
+ˆX™[Û\ÜÓ˜[YOH™šY[X›ØÚÈ‚ˆÜ[´'´,t.ô,4`t`´c˜XÚÙ[™ÜÜ[‚ˆÙ[XÝˆ\šXK[X™[H˜Ý\ÝÛKZ][K\ØÛÜH‚ˆ˜[YO^ØÝ\ÝÛR][Q›Ü›KœØÛÜ_Bˆ\ØX›Y^ÈXØ[•\ÙQÛØ˜[ØÛÜ_BˆÛÚ[™ÙO^Ê]™[
+HOˆÙ]Ý\ÝÛR][Q›Ü›J
+Ý\œ™[
+HOˆÝ\œ™[ÈÈ‹‹˜Ý\œ™[ØÛÜNˆ]™[\™Ù]˜[YH\È	ÙÛØ˜[	È	Ý\Ù\‰ÈHˆÝ\œ™[
+_Bˆ‚ˆÜ[Ûˆ˜[YOH\Ù\ˆ´(´/´.ôc4.´/ˆ4/4/´.H˜XÚÙ[™t/ô`4-t-4/4-t`ÛÜ[Û‚ˆÜ[Ûˆ˜[YOH™ÛØ˜[´%4.ôcÈ4,´`t-taOÛÜ[Û‚ˆÜÙ[XÝ‚ˆÛX™[‚ˆ
+Hˆ[BˆÜÙXÝ[Û‚ˆ
+Hˆ[BˆÙ]‚ˆØÝ\ÝÛR][\ÔÝ]\ÈÈ]ˆÛ\ÜÓ˜[YOHš[›[™K\Ý]\È[›[™K\Ý]\ËYY˜][žØÝ\ÝÛR][\ÔÝ]\ßOÙ]ˆˆ[Bˆ]ˆÛ\ÜÓ˜[YOHš[›[™KXXÝ[ÛœÈ‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]ÛˆˆÛÛXÚÏ^Ê
+HOˆ›ÚYØ]™PÝ\ÝÛR][Q›Ü›J
+_OžÚ\ÐÜ˜Y[ÙHÈ	ô'ô`4.4/4-t/t.4`´c4.ˆ4`4-ta´-t/ô`´`ÉÈˆ	ô(t/´at`4,4/t.4`´c4/ô`4-t-4/4-t`‰ßOØ]Û‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH™ÚÜÝX]ÛˆˆÛÛXÚÏ^Ê
+HOˆÙ]Ý\ÝÛR][Q›Ü›J[
+_O´'´`´/4-t/t,Ø]Û‚ˆÙ]‚ˆÙ]‚ˆÙ]‚ˆÙ]‚ˆ
+NÂˆB‚ˆ[˜Ý[Ûˆ™[™\•Ú\U\]S[Ù[
+
+HÂˆYˆ
+Z\ÕÚ\U\]SÜ[ŠH™]\›ˆ[ÂˆÛÛœÝÝ[[X\žHH][PØ][ÙÔÝ[[X\žHÏÈßNÂˆ™]\›ˆ
+ˆ]ˆÛ\ÜÓ˜[YOH›[Ù[X˜XÚÙ›Üˆ›ÛOHœ™\Ù[][ÛˆˆÛÛXÚÏ^Ê
+HOˆÙ]\ÕÚ\U\]SÜ[Š˜[ÙJ_O‚ˆ]ˆÛ\ÜÓ˜[YOH›[Ù[Ú\K]\]K[[Ù[ˆ›ÛOH™X[ÙÈˆ\šXK[[Ù[HYHˆ\šXK[X™[H´'´,t/t/´,´.ô-t/t.4-H4,´,4.t/ô,ˆÛÛXÚÏ^Ê]™[
+HOˆ]™[œÝÜ›ÜYØ][ÛŠ
+_O‚ˆ]ˆÛ\ÜÓ˜[YOH›[Ù[ZXY\ˆ‚ˆ]‚ˆ´'´,t/t/´,´.ô-t/t.4-H4,´,4.t/ô,Ú‚ˆÜ[ˆÛ\ÜÓ˜[YOH›[Ù[\ÝX]HÔÕ‹4.4.´/´/t.´.4,4`´.ô,4`tbÈ4.4/ô/´`t`´`4/´aô/tbô.H][\[™[šœÛÛˆ4,ˆ4/´-4.4/H4/´,tbt.4.H4.´,4`´,4.ô/´,ÏÜÜ[‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOHš[›[™KXXÝ[ÛœÈ‚ˆ]Ûˆ\OH˜]ÛˆˆÛÛXÚÏ^Ê
+HOˆÙ]\ÕÚ\U\]SÜ[Š˜[ÙJ_O´%ô,4.´`4bô`´cØ]Û‚ˆÙ]‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOHœÙ][™ÜË[[Ù[X›ÙHÚ\K]\]K\Ý\È‚ˆÙXÝ[ÛˆÛ\ÜÓ˜[YOHœÙ][™ÜË\ÙXÝ[Ûˆ‚ˆ]ˆÛ\ÜÓ˜[YOHœÙ][™ÜË\ÙXÝ[Û‹]]H‚ˆÏŒKˆ][\[™[˜ÜÝÚÏ‚ˆÜ[´(t/ô.4`t/´.ˆ4/ô`4-t-4/4-t`´/´,‹YØXÞHQY]H4.4.ô/´.´,4.ô.4-ô/´,´,4/t/tbô-H4/t,4-ô,´,4/t.4cËÜÜ[‚ˆÙ]‚ˆX™[ˆÛ\ÜÓ˜[YOH™š[KY›Ü^›Û™HÛÛ\XÝY›Ü^›Û™H‚ˆÛ‘˜YÓÝ™\^Ê]™[
+HOˆ]™[œ™]™[Y˜][
+
+_BˆÛ‘›Ü^Ê]™[
+HOˆÂˆ]™[œ™]™[Y˜][
+
+NÂˆ›ÚY[™R][T[™[ÜÝ‘š[\Ê]™[™]U˜[œÙ™\‹™š[\ÊNÂˆ_Bˆ‚ˆ[œ]ˆ\OH™š[H‚ˆXØÙ\H‹˜ÜÝ‹^ØÜÝˆ‚ˆÛÚ[™ÙO^Ê]™[
+HOˆÂˆYˆ
+]™[\™Ù]™š[\ÊHÂˆ›ÚY[™R][T[™[ÜÝ‘š[\Ê]™[\™Ù]™š[\ÊNÂˆ]™[˜Ý\œ™[\™Ù]˜[YHH	ÉÎÂˆBˆ_BˆÏ‚ˆÝ›Û™Ï´%ô,4,ô`4`ô-ô.4`´c][\[™[˜ÜÝÜÝ›Û™Ï‚ˆÜ[žÚ][T[™[ÜÝ•\ØY[™ÈÈ	ô%ô,4,ô`4`ô-ô.´,‹‹‰Èˆ][T[™[ÜÝ“Y\ÜØYÙH	ô'´-´.4-4,4-t`ˆÔÕˆ4.4-È‘RH[\‰ßOÜÜ[‚ˆÛX™[‚ˆÜÙXÝ[Û‚ˆÙXÝ[ÛˆÛ\ÜÓ˜[YOHœÙ][™ÜË\ÙXÝ[Ûˆ‚ˆ]ˆÛ\ÜÓ˜[YOHœÙ][™ÜË\ÙXÝ[Û‹]]H‚ˆÏŒ‹ˆ4&4.´/´/t.´.ÚÏ‚ˆÜ[–’T4,4`4at.4,´bÈ[ÙYÞÌ‹žš\4.4.ô.[ÙYÞM‹žš\4`H‘ËÜÜ[‚ˆÙ]‚ˆX™[ˆÛ\ÜÓ˜[YOH™š[KY›Ü^›Û™HÛÛ\XÝY›Ü^›Û™H‚ˆÛ‘˜YÓÝ™\^Ê]™[
+HOˆ]™[œ™]™[Y˜][
+
+_BˆÛ‘›Ü^Ê]™[
+HOˆÂˆ]™[œ™]™[Y˜][
+
+NÂˆ›ÚY[™S[ÙXÛÛ\˜Ú]™Qš[\Ê]™[™]U˜[œÙ™\‹™š[\ÊNÂˆ_Bˆ‚ˆ[œ]ˆ\OH™š[H‚ˆXØÙ\H‹žš\\XØ][Û‹Þš\‚ˆÛÚ[™ÙO^Ê]™[
+HOˆÂˆYˆ
+]™[\™Ù]™š[\ÊHÂˆ›ÚY[™S[ÙXÛÛ\˜Ú]™Qš[\Ê]™[\™Ù]™š[\ÊNÂˆ]™[˜Ý\œ™[\™Ù]˜[YHH	ÉÎÂˆBˆ_BˆÏ‚ˆÝ›Û™Ï´%ô,4,ô`4`ô-ô.4`´c’T4.4.´/´/t/´.ÜÝ›Û™Ï‚ˆÜ[žÛ[ÙXÛÛ•\ØY[™ÈÈ	ô%ô,4,ô`4`ô-ô.´,‹‹‰Èˆ[ÙXÛÛ“Y\ÜØYÙH	ô'4/´-´/t/ˆ4-ô,4,ô`4`ô-ô.4`´c4/t-t`t.´/´.ôc4.´/ˆ4,4`4at.4,´/´,ˆ4/ô/ˆ4/´aô-t`4-t-4.‰ßOÜÜ[‚ˆÛX™[‚ˆÜÙXÝ[Û‚ˆÙXÝ[ÛˆÛ\ÜÓ˜[YOHœÙ][™ÜË\ÙXÝ[Ûˆ‚ˆ]ˆÛ\ÜÓ˜[YOHœÙ][™ÜË\ÙXÝ[Û‹]]H‚ˆÏŒËˆ4$4`´.ô,4`tbÏÚÏ‚ˆÜ[´'ô/´`t.ô-H4-ô,4,ô`4`ô-ô.´.’T4/ô-t`4-t`t/´,t-t`4.4`´-H4,4`´.ô,4`tbÈ4-4.ôcÈ4/´`´/´,t`4,4-´-t/t.4cÈ4.4.´/´/t/´.‹ÜÜ[‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOHš[›[™KXXÝ[ÛœÈ‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]Ûˆˆ\ØX›Y^Û[ÙXÛÛ‘Ù[™\˜][™ÈJ[ÙXÛÛ”Ý]\ÏË˜\˜Ú]™\Ë›[™Ý
+_HÛÛXÚÏ^Ê
+HOˆ›ÚY[™QÙ[™\˜]S[ÙXÛÛ]\Ù\Ê
+_O´(t,ô-t/t-t`4.4`4/´,´,4`´c4,4`´.ô,4`tbÏØ]Û‚ˆÜ[žÛ[ÙXÛÛ‘Ù[™\˜][™ÈÈ	ô$ô-t/t-t`4,4a´.4cË‹‹‰Èˆ4$4`´.ô,4`t/´,Žˆ	Û[ÙXÛÛ“X[šY™\ÝË˜]\Ù\Ë›[™ÝÏÈ[ÙXÛÛ”Ý]\ÏË›X[šY™\ÝË˜]\Ù\Ë›[™ÝÏÈXOÜÜ[‚ˆÙ]‚ˆÜÙXÝ[Û‚ˆÙXÝ[ÛˆÛ\ÜÓ˜[YOHœÙ][™ÜË\ÙXÝ[Ûˆ‚ˆ]ˆÛ\ÜÓ˜[YOHœÙ][™ÜË\ÙXÝ[Û‹]]H‚ˆÏˆ][\[™[šœÛÛÚÏ‚ˆÜ[´'ô/´`t`´`4/´aô/tbô.HÓ•4a4,4.t.È4-4/´.ô-´-t/H4`t/´,´/ô,4-4,4`´c4`H][\[™[˜ÜÝˆ4/ô/ˆ4.´/´.ô.4aô-t`t`´,´`È4`t`´`4/´.ˆ4.4/ô/´`4cô-4.´`ËÜÜ[‚ˆÙ]‚ˆX™[ˆÛ\ÜÓ˜[YOH™š[KY›Ü^›Û™HÛÛ\XÝY›Ü^›Û™H‚ˆÛ‘˜YÓÝ™\^Ê]™[
+HOˆ]™[œ™]™[Y˜][
+
+_BˆÛ‘›Ü^Ê]™[
+HOˆÂˆ]™[œ™]™[Y˜][
+
+NÂˆ›ÚY[™R][T[™[œÛÛ‘š[\Ê]™[™]U˜[œÙ™\‹™š[\ÊNÂˆ_Bˆ‚ˆ[œ]ˆ\OH™š[H‚ˆXØÙ\H‹šœÛÛ‹\XØ][Û‹ÚœÛÛ‹^ÜZ[ˆ‚ˆÛÚ[™ÙO^Ê]™[
+HOˆÂˆYˆ
+]™[\™Ù]™š[\ÊHÂˆ›ÚY[™R][T[™[œÛÛ‘š[\Ê]™[\™Ù]™š[\ÊNÂˆ]™[˜Ý\œ™[\™Ù]˜[YHH	ÉÎÂˆBˆ_BˆÏ‚ˆÝ›Û™Ï´%ô,4,ô`4`ô-ô.4`´c][\[™[šœÛÛÜÝ›Û™Ï‚ˆÜ[žÚ][T[™[œÛÛ•\ØY[™ÈÈ	ô%ô,4,ô`4`ô-ô.´,‹‹‰Èˆ][T[™[œÛÛ“Y\ÜØYÙH	ô)4,4.t.È4`HÓ•4`t`´`4/´.´,4/4.4.4-È‘RH[\‰ßOÜÜ[‚ˆÛX™[‚ˆÜÙXÝ[Û‚ˆÙXÝ[ÛˆÛ\ÜÓ˜[YOHœÙ][™ÜË\ÙXÝ[Ûˆ‚ˆ]ˆÛ\ÜÓ˜[YOHœÙ][™ÜË\ÙXÝ[Û‹]]H‚ˆÏKˆÜ™YXÝ
+4/´/ôa´.4/´/t,4.ôc4/t/ŠOÚÏ‚ˆÜ[´+t.´`t/ô/´`4`ˆ›Ü™ÙHÜ™HXÝ[Û˜\žK4.4`t/ô/´.ôc4-ô`ô-t`´`tcÈ4-4.ôcÈ4-ô,4/4-t/H	›ÛÜ™N™Ü›Ý\	™ÝËÜÜ[‚ˆÙ]‚ˆX™[ˆÛ\ÜÓ˜[YOH™š[KY›Ü^›Û™HÛÛ\XÝY›Ü^›Û™H‚ˆÛ‘˜YÓÝ™\^Ê]™[
+HOˆ]™[œ™]™[Y˜][
+
+_BˆÛ‘›Ü^Ê]™[
+HOˆÂˆ]™[œ™]™[Y˜][
+
+NÂˆ›ÚY[™SÜ™QXÝš[J]™[™]U˜[œÙ™\‹™š[\ÊNÂˆ_Bˆ‚ˆ[œ]ˆ\OH™š[H‚ˆXØÙ\H‹^ÜZ[ˆ‚ˆÛÚ[™ÙO^Ê]™[
+HOˆÂˆYˆ
+]™[\™Ù]™š[\ÊHÂˆ›ÚY[™SÜ™QXÝš[J]™[\™Ù]™š[\ÊNÂˆ]™[˜Ý\œ™[\™Ù]˜[YHH	ÉÎÂˆBˆ_BˆÏ‚ˆÝ›Û™Ï´%ô,4,ô`4`ô-ô.4`´cÜ™YXÝÜÝ›Û™Ï‚ˆÜ[žÛÜ™QXÝ\ØY[™ÈÈ	ô%ô,4,ô`4`ô-ô.´,‹‹‰ÈˆÜ™QXÝY\ÜØYÙH	ô'´-´.4-4,4-t`ˆ4a4,4.t.ÈÜ™YXÝ‰ßOÜÜ[‚ˆÛX™[‚ˆÜÙXÝ[Û‚ˆÙXÝ[ÛˆÛ\ÜÓ˜[YOHœÙ][™ÜË\ÙXÝ[Ûˆ‚ˆ]ˆÛ\ÜÓ˜[YOHœÙ][™ÜË\ÙXÝ[Û‹]]H‚ˆÏ‹ˆ4'´,tb´-t-4.4/t-t/t.4-H4.4/ô`4/´,´-t`4.´,ÚÏ‚ˆÜ[´'ô/´`t.ô-H4/´,tb´-t-4.4/t-t/t.4cÈ‘RH4/ô/´.ô`ôaô,4-t`ˆ˜]Ët,´,4`4.4,4/t`´bÈ4`HÚ]YÊ‹‹ŠK4,4`4-t-4,4.´`´/´`4`t`´`4/´.4`ˆ4-4-t`4-t,´/ˆ•ÜÜ[‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOHšÝ‹YÜšY‚ˆ]Ü[´$´`t-t,ô/ÜÜ[Ý›Û™ÏžÔÝš[™ÊÝ[[X\žK™[šY\ÈÏÈ][T[™[˜[œÛ][ÛœË™[šY\Ë›[™Ý
+_OÜÝ›Û™ÏÙ]‚ˆ]Ü[ÔÕÜÜ[Ý›Û™ÏžÔÝš[™ÊÝ[[X\žK˜ÜÝ—Ù[šY\ÈÏÈ
+_OÜÝ›Û™ÏÙ]‚ˆ]Ü[”Ó•4`t`´`4/´.ÜÜ[Ý›Û™ÏžÔÝš[™ÊÝ[[X\žKœÛ˜Ü›ÝÜÈÏÈ
+_OÜÝ›Û™ÏÙ]‚ˆ]Ü[“•4,´,4`4.4,4/t`´bÏÜÜ[Ý›Û™ÏžÔÝš[™ÊÝ[[X\žK›˜Ù[šY\ÈÏÈ
+_OÜÝ›Û™ÏÙ]‚ˆ]Ü[“Y\™ÙYÔÕÜÜ[Ý›Û™ÏžÜÝ[[X\žK›Y\™ÙYØÜÝ—Ù^\ÝÈÈ	ô`t/´-ô-4,4/IÈˆ	ô/t-t`‰ßOÜÝ›Û™ÏÙ]‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOHš[›[™KXXÝ[ÛœÈ‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]Ûˆˆ\ØX›Y^Ú][T[™[Y\™Ú[™ßHÛÛXÚÏ^Ê
+HOˆ›ÚY[™SY\™ÙR][T[™[š[\Ê
+_OžÚ][T[™[Y\™Ú[™ÈÈ	ô'´,tb´-t-4.4/t-t/t.4-K‹‹‰Èˆ	ô'´,tb´-t-4.4/t.4`´c4a4,4.t.ôbÉßOØ]Û‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH™ÚÜÝX]ÛˆˆÛÛXÚÏ^Ê
+HOˆ›ÚY™Yœ™\Ú][PØ][ÙÕ˜[œÛ][ÛœÊ
+_O´'´,t/t/´,´.4`´c4.´,4`´,4.ô/´,ÏØ]Û‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH™ÚÜÝX]Ûˆˆ\ØX›Y^È\Ý[[X\žK›Y\™ÙYØÜÝ—Ù^\ÝßHÛÛXÚÏ^Ê
+HOˆÚ[™ÝË›Ü[ŠÙ]][T[™[Y\™ÙYÜÝ•\›
+
+K	×Ø›[šÉË	Û›ÛÜ[™\‹›Ü™Y™\œ™\‰Ê_O´'´`´.´`4bô`´c4/´,tb´-t-4.4/t-t/t/tbô.H4a4,4.t.ÏØ]Û‚ˆÙ]‚ˆÜÙXÝ[Û‚ˆÙ]‚ˆÙ]‚ˆÙ]‚ˆ
+NÂˆB‚ˆ[˜Ý[Ûˆ™[™\“[ÙXÛÛœÔ[™[
+
+HÂˆ™]\›ˆ
+ˆXYÛ›ÜÝXÜÓ[ÙXÛÛœÔ[™[ˆÝ]\Ï^Û[ÙXÛÛ”Ý]\ßBˆX[šY™\Ý^Û[ÙXÛÛ“X[šY™\ÝBˆY\ÜØYÙO^Û[ÙXÛÛ“Y\ÜØYÙ_Bˆ\ØY[™Ï^Û[ÙXÛÛ•\ØY[™ßBˆÙ[™\˜][™Ï^Û[ÙXÛÛ‘Ù[™\˜][™ßBˆ\˜Ú]™PXÝ[Û^Û[ÙXÛÛ\˜Ú]™PXÝ[ÛŸBˆ›Ü›X[^™R[XYÙU\›^Ü™\ÛÛ™P]\ÔYÙU\›BˆÛ\˜Ú]™Qš[\Ï^Êš[\ÊHOˆ›ÚY[™S[ÙXÛÛ\˜Ú]™Qš[\Êš[\Ê_BˆÛ”™Yœ™\ÚÝ]\Ï^Ê
+HOˆ›ÚY™Yœ™\Ú[ÙXÛÛ”Ý]\Ê
+_BˆÛ‘Ù[™\˜]P]\Ù\Ï^Ê
+HOˆ›ÚY[™QÙ[™\˜]S[ÙXÛÛ]\Ù\Ê
+_BˆÛ‘ÝÛ›ØY\˜Ú]™O^Ú[™QÝÛ›ØY[ÙXÛÛ\˜Ú]™_BˆÛÛX[\˜Ú]™O^Êš[[˜[YJHOˆ›ÚY[™PÛX[“[ÙXÛÛ\˜Ú]™Jš[[˜[YJ_BˆÛ‘[]P\˜Ú]™O^Êš[[˜[YJHOˆ›ÚY[™Q[]S[ÙXÛÛ\˜Ú]™Jš[[˜[YJ_BˆÏ‚ˆ
+NÂˆB‚ˆ[˜Ý[Ûˆ™[™\ÛÝYÝÜ˜YÙT[™[
+
+HÂˆÛÛœÝÝ\œ™[ØÜš\Ñ\ˆHÙ][™ÜÏËœØÜš\×Ù\ˆÏÈ	ÉÎÂˆÛÛœÝ\Õ›Û][TØÜš\Ñ\ˆHÝ\œ™[ØÜš\Ñ\ˆÈ\Õ›Û][TØÜš\Ñ\ŠÝ\œ™[ØÜš\Ñ\ŠHˆ˜[ÙNÂˆ™]\›ˆ
+ˆ]ˆÛ\ÜÓ˜[YOHÛÜšÜÜXÙK[^[Ý]ÛÜšÜÜXÙK[^[Ý]XYZ[ˆ‚ˆ]ˆÛ\ÜÓ˜[YOHÛÜšÜÜXÙKXÛÛ[[ˆÛÜšÜÜXÙK[Y‚ˆ]ˆÛ\ÜÓ˜[YOHÛÜšÜÜXÙK\[™[\Ú[[™[XYZ[‹XÛÝY‚ˆ[™[]OH´'´,t.ô,4aô/t/´-H4at`4,4/t.4.ô.4bt-HˆÝX]OH´$´`t-H4/t,4.t-4-t/t/tbô-HžœÈ4a4,4.t.ôbÈ‚ˆ]ˆÛ\ÜÓ˜[YOH˜YZ[‹]\Ù\œË]ÛÛ˜\ˆ‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]ÛˆˆÛÛXÚÏ^Ê
+HOˆ›ÚY™Yœ™\ÚÛÝYš[\Ê
+_O´'´,t/t/´,´.4`´cØ]Û‚ˆÜ[žØÛÝYÝ]\ßOÜÜ[‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YO^ØÛÝY\ÝÜ˜YÙK\]	Ú\Õ›Û][TØÜš\Ñ\ˆÈ	Ú\Ë]Ø\›š[™ÉÈˆ	Ú\Ë[ÚÉßXO‚ˆ]‚ˆÜ[´(´-t.´`ôbt.4.HØÜš\×Ù\ÜÜ[‚ˆÛÙOžØÝ\œ™[ØÜš\Ñ\ˆ	ô-ô,4,ô`4`ô-´,4-t`´`tcË‹‹‰ßOØÛÙO‚ˆÙ]‚ˆÝ›Û™ÏžÚ\Õ›Û][TØÜš\Ñ\ˆÈ	ô$´`4-t/4-t/t/tbô.H4/ô`ô`´cˆ4a4,4.t.ôbÈ4/4/´,ô`ô`ˆ4/ô`4/´/ô,4`t`´c4/ô/´`t.ô-H4-4-t/ô.ô/´cË‰Èˆ	Ô\œÚ\Ý[4/ô`ô`´c4-4.ôcÈ4,4.´`´.4,´/tbôaHžœË‰ßOÜÝ›Û™Ï‚ˆØØ[“X[˜YÙTÙ][™ÜÈ	‰ˆÝ\œ™[ØÜš\Ñ\ˆOOHT”ÒTÕS•ÔÐÔ’T×ÑTˆÈ
+ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]Ûˆˆ\šXK[X™[H\ÙK\\œÚ\Ý[\ØÜš\ËY\ˆˆ\ØX›Y^È\Ù][™ÜÈÛÝYÝÜ˜YÙU\][™ßHÛÛXÚÏ^Ê
+HOˆ›ÚYÝÚ]ÚÛÝYÝÜ˜YÙUÔ\œÚ\Ý[]
+
+_O‚ˆ4&4`t/ô/´.ôc4-ô/´,´,4`´cÙ]KÜØÜš\ÂˆØ]Û‚ˆ
+Hˆ[BˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOH˜YZ[‹Yš[K[\Ýˆ\šXK[X™[H˜ÛÝY^œËYš[\È‚ˆØÛÝYš[\Ë›X\
+
+š[JHOˆ
+ˆ]Û‚ˆÙ^O^Ùš[Kœ]Bˆ\OH˜]Ûˆ‚ˆÛ\ÜÓ˜[YOH˜YZ[‹Yš[K\›ÝÈYZ[‹Yš[KX]Ûˆ‚ˆ\šXK[X™[^ØÛÝYYš[KIÙš[K›˜[Y_XBˆ]O^Ùš[Kœ]BˆÛÛXÚÏ^Ê
+HOˆ›ÚYÝÛ›ØYÛÝYš[Jš[Kœ]
+_BˆÛÛÛ^Y[O^Ê]™[
+HOˆÂˆ]™[œ™]™[Y˜][
+
+NÂˆÙ]ÛÝYÛÛ^Y[JÈ]ˆš[Kœ]ˆ]™[˜ÛY[Nˆ]™[˜ÛY[HJNÂˆ_Bˆ‚ˆ]‚ˆÝ›Û™ÏžÙš[K›˜[Y_OÜÝ›Û™Ï‚ˆÜ[žÙš[Kœ]OÜÜ[‚ˆÙ]‚ˆ]‚ˆÜ[žÙ›Ü›X]š[TÚ^™Jš[KœÚ^™J_OÜÜ[‚ˆÜ[žÙš[Kœ™XÚ\PÛÝ[H™XÚ\\ÏÜÜ[‚ˆÙ]‚ˆØ]Û‚ˆ
+J_BˆÈXÛÝYš[\Ë›[™ÝÈ]ˆÛ\ÜÓ˜[YOHš[›[™KZ[[›[™KZ[]Ø\›š[™È´)4,4.t.ôbÈžœÈ4/t-H4/t,4.t-4-t/tbËÙ]ˆˆ[BˆÙ]‚ˆÔ[™[‚ˆÙ]‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOHÛÜšÜÜXÙKXÛÛ[[ˆÛÜšÜÜXÙK\šYÚ‚ˆØ]]\Ù\‹š\×Ü›ÛÝØYZ[ˆ	‰ˆ\Ô›ÛÝ˜XÚÝ\Ü[ˆÈ
+ˆ]ˆÛ\ÜÓ˜[YOHÛÜšÜÜXÙK\[™[\Ú[[™[\›ÛÝX˜XÚÝ\‚ˆ[™[]OH”“ÓÕ˜XÚÝ\ˆÝX]OH´(t.´`4bô`´bô-H4.´/´/ô.4.4/t-H4`ôaô,4`t`´,´`ôc´`ˆ4,ˆ4`4,4,t/´`´-H4`t,4.t`´,‚ˆ]ˆÛ\ÜÓ˜[YOH˜YZ[‹]\Ù\œË]ÛÛ˜\ˆ‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]ÛˆˆÛÛXÚÏ^Ê
+HOˆ›ÚY™Yœ™\Ú›ÛÝ˜XÚÝ\Ê
+_O´'´,t/t/´,´.4`´c˜XÚÝ\Ø]Û‚ˆÜ[žØÛÝY˜XÚÝ\Ý]\ßOÜÜ[‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOH˜YZ[‹Yš[K[\Ýˆ\šXK[X™[Hœ›ÛÝX˜XÚÝ\Yš[\È‚ˆØÛÝY˜XÚÝ\Ë›X\
+
+˜XÚÝ\
+HOˆ
+ˆ]ÛˆÙ^O^Ø˜XÚÝ\šYH\OH˜]ÛˆˆÛ\ÜÓ˜[YOH˜YZ[‹Yš[K\›ÝÈYZ[‹Yš[KX]ÛˆˆÛÛXÚÏ^Ê
+HOˆ›ÚYÝÛ›ØY›ÛÝ˜XÚÝ\
+˜XÚÝ\
+_O‚ˆ]‚ˆÝ›Û™ÏžØ˜XÚÝ\›˜[Y_OÜÝ›Û™Ï‚ˆÜ[žØ˜XÚÝ\›ÜšYÚ[˜[]OÜÜ[‚ˆÙ]‚ˆÜ[žÙ›Ü›X]š[TÚ^™J˜XÚÝ\œÚ^™J_OÜÜ[‚ˆØ]Û‚ˆ
+J_BˆÈXÛÝY˜XÚÝ\Ë›[™ÝÈ]ˆÛ\ÜÓ˜[YOHš[›[™KZ[[›[™KZ[]Ø\›š[™È˜XÚÝ\4/ô/´.´,4/ô`ô`t`‹Ù]ˆˆ[BˆÙ]‚ˆÔ[™[‚ˆÙ]‚ˆ
+Hˆ
+ˆ]ˆÛ\ÜÓ˜[YOHÛÜšÜÜXÙK\[™[\Ú[[™[XYZ[‹XÛÝY[›ÝH‚ˆ[™[]OH´%4-t.t`t`´,´.4cÈˆÝX]OH´&´/´/t`´-t.´`t`´/t/´-H4/4-t/tcˆ4a4,4.t.ô,‚ˆ]ˆÛ\ÜÓ˜[YOHš[›[™KZ[´'ô&´'4/ô/ˆ4a4,4.t.ô`Îˆ4`t.´,4aô,4`´c4/ô-t`4-t.4/4-t/t/´,´,4`´c4.4.ô.4`ô-4,4.ô.4`´cÙ]‚ˆÔ[™[‚ˆÙ]‚ˆ
+_BˆÙ]‚ˆÙ]‚ˆ
+NÂˆB‚ˆ[˜Ý[Ûˆ™[™\”™XÚ\Qš[\Ô[™[
+
+HÂˆÛÛœÝÙ[XÝY\ØYY˜YÈH\ØYY˜YË™š[\Š
+˜Y
+HOˆÙ[XÝY\ØYY˜YYÖÙ˜YšYJNÂˆÛÛœÝÙ[XÝY\ØYY˜YÛÝ[HÙ[XÝY\ØYY˜YË›[™ÝÂˆÛÛœÝ[\ØYY˜YÔÙ[XÝYH\ØYY˜YË›[™Ýˆ	‰ˆÙ[XÝY\ØYY˜YÛÝ[OOH\ØYY˜YË›[™ÝÂˆÛÛœÝXÝ]™U\ØYY˜YHÙ]XÝ]™U\ØYY˜Y
+
+NÂˆÛÛœÝš[PXÝ[Û‘˜YÈHÙ]˜YÑ›Ü‘š[PXÝ[ÛŠ
+NÂˆ™]\›ˆ
+ˆ]ˆÛ\ÜÓ˜[YOHÛÜšÜÜXÙK\[™[\Ú[[™[\™XÚ\KYš[\È‚ˆ[™[]OH´)4,4.t.ôbÈ4`4-ta´-t/ô`´/´,ˆˆÝX]OH´%ô,4,ô`4`ô-ô.´,4`4-t-4,4.´`´.4`4/´,´,4/t.4-H4.4`t.´,4aô.4,´,4/t.4-H‚ˆX™[ˆÛ\ÜÓ˜[YOH™š[KY›Ü^›Û™H‚ˆÛ‘˜YÓÝ™\^Ê]™[
+HOˆ]™[œ™]™[Y˜][
+
+_BˆÛ‘›Ü^Ê]™[
+HOˆÂˆ]™[œ™]™[Y˜][
+
+NÂˆ›ÚY[\Ü™XÚ\Qš[\Ê]™[™]U˜[œÙ™\‹™š[\ÊNÂˆ_Bˆ‚ˆ[œ]ˆ\OH™š[H‚ˆXØÙ\H‹žœË^ÜZ[ˆ‚ˆ][\BˆÛÚ[™ÙO^Ê]™[
+HOˆÂˆYˆ
+]™[\™Ù]™š[\ÊHÂˆ›ÚY[\Ü™XÚ\Qš[\Ê]™[\™Ù]™š[\ÊNÂˆ]™[˜Ý\œ™[\™Ù]˜[YHH	ÉÎÂˆBˆ_BˆÏ‚ˆÝ›Û™Ï´%ô,4.´.4/tc4`´-H4`t,´/´.4a4,4.t.ôbÈ4-4.ôcÈ4`4-t-4,4.´`´.4`4/´,´,4/t.4cÈ4`4-ta´-t/ô`´/´,ÜÝ›Û™Ï‚ˆÜ[‹žœÈ4a4,4.t.ôbÈ4/4/´-´/t/ˆ4/ô-t`4-t`´,4bt.4`´c4`tc´-4,4.4.ô.4,´bô,t`4,4`´c4aô-t`4-t-È4/´.´/t/ˆ4a4,4.t.ô,ÜÜ[‚ˆÛX™[‚ˆÝ\ØYY˜YË›[™ÝÈ
+ˆ]ˆÛ\ÜÓ˜[YOH\ØYYY˜YË[\Ýˆ\šXK[X™[H\ØYYY˜YÈ‚ˆ]ˆÛ\ÜÓ˜[YOH\ØYYY˜Y]ÛÛ˜\ˆ‚ˆX™[Û\ÜÓ˜[YOH\ØYYY˜Y\Ù[XÝX[‚ˆ[œ]ˆ\OH˜ÚXÚØ›Þ‚ˆÚXÚÙY^Ø[\ØYY˜YÔÙ[XÝYBˆÛÚ[™ÙO^Ê]™[
+HOˆÙ][\ØYY˜YÔÙ[XÝY
+]™[\™Ù]˜ÚXÚÙY
+_BˆÏ‚ˆÜ[´$´`t-H4a4,4.t.ôbÏÜÜ[‚ˆÛX™[‚ˆÜ[žÜÙ[XÝY\ØYY˜YÛÝ[È4$´bô,t`4,4/t/Žˆ	ÜÙ[XÝY\ØYY˜YÛÝ[Xˆ	Ý\ØYY˜YË›[™ÝH4a4,4.t.ô/´,˜OÜÜ[‚ˆÙ]‚ˆÝ\ØYY˜YË›X\
+
+˜Y
+HOˆ
+ˆ]‚ˆÙ^O^Ù˜YšYBˆ›ÛOH˜]Ûˆ‚ˆX’[™^^ÌBˆÛ\ÜÓ˜[YO^Ø\ØYYY˜Y\›ÝÈ	ÜÙ[XÝY˜YYOOH˜YšYÈ	ØXÝ]™IÈˆ	ÉßXš[J
+_Bˆ\šXK[X™[^Ø4'´`´.´`4bô`´c	Ù˜Y›˜[Y_XBˆÛÛXÚÏ^Ê
+HOˆÂˆÙ]Ù[XÝY˜YY
+˜YšY
+NÂˆ›ÚY[™T\œÙJ˜Y^
+NÂˆ_BˆÛ’Ù^QÝÛ^Ê]™[
+HOˆÂˆYˆ
+]™[šÙ^HOOH	Ñ[\‰È]™[šÙ^HOOH	È	ÊHÂˆ]™[œ™]™[Y˜][
+
+NÂˆÙ]Ù[XÝY˜YY
+˜YšY
+NÂˆ›ÚY[™T\œÙJ˜Y^
+NÂˆBˆ_Bˆ‚ˆ[œ]ˆ\OH˜ÚXÚØ›Þ‚ˆ\šXK[X™[^Ø4$´bô,t`4,4`´c	Ù˜Y›˜[Y_XBˆÚXÚÙY^Ð›ÛÛX[ŠÙ[XÝY\ØYY˜YYÖÙ˜YšYJ_BˆÛÛXÚÏ^Ê]™[
+HOˆ]™[œÝÜ›ÜYØ][ÛŠ
+_BˆÛ’Ù^QÝÛ^Ê]™[
+HOˆ]™[œÝÜ›ÜYØ][ÛŠ
+_BˆÛÚ[™ÙO^Ê]™[
+HOˆÙ]\ØYY˜YÙ[XÝ[ÛŠ˜YšY]™[\™Ù]˜ÚXÚÙY
+_BˆÏ‚ˆÜ[žÙ˜Y›˜[Y_OÜÜ[‚ˆÛX[žÓX]›X^
+KX]œ›Ý[™
+˜YœÚ^™HÈL
+J_HÐÜÛX[‚ˆÙ]‚ˆ
+J_BˆÙ]‚ˆ
+Hˆ[BˆØXÝ]™U\ØYY˜YÈ
+ˆX™[Û\ÜÓ˜[YOH™šY[X›ØÚÈØØ[\ØÜš\YY]Üˆ‚ˆÜ[´&ô/´.´,4.ôc4/tbô.H4`4-t-4,4.´`´/´`žœÏÜÜ[‚ˆ^\™XBˆ\šXK[X™[H›ØØ[\ØÜš\YY]Üˆ‚ˆ˜[YO^ØXÝ]™U\ØYY˜Y^BˆÛÚ[™ÙO^Ê]™[
+HOˆ\]U\ØYY˜Y^
+XÝ]™U\ØYY˜YšY]™[\™Ù]˜[YJ_BˆÏ‚ˆÛX™[‚ˆ
+Hˆ[Bˆ]ˆÛ\ÜÓ˜[YOH™š[KXXÝ[ÛœÈ‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]Ûˆˆ\šXK[X™[H™ÝÛ›ØYXXÝ]™KY˜Yˆ\ØX›Y^ÈXXÝ]™U\ØYY˜YHÛÛXÚÏ^ÙÝÛ›ØYXÝ]™U\ØYY˜YO´(t.´,4aô,4`´c4`´-t.´`ôbt.4.OØ]Û‚ˆ]Ûˆ\OH˜]Ûˆˆ\šXK[X™[H\ØYY˜YËXÛÝYˆ\ØX›Y^ÈYš[PXÝ[Û‘˜YË›[™ÝXØ[“X[˜YÙPÛÝYš[\ßHÛÛXÚÏ^Ê
+HOˆ›ÚY\ØY˜YÕÐÛÝY
+š[PXÝ[Û‘˜YÊ_O´$´bô,ô`4`ô-ô.4`´c4,ˆ4'´,t.ô,4.´/Ø]Û‚ˆÙ]‚ˆÜÙ[XÝY\ØYY˜YÛÝ[È
+ˆ]ˆÛ\ÜÓ˜[YOH\ØYYY˜Y\Ù[XÝ[Û‹XXÝ[ÛœÈ‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]ÛˆˆÛÛXÚÏ^Ê
+HOˆÝÛ›ØY\ØYY˜YÊÙ[XÝY\ØYY˜YÊ_O´(t.´,4aô,4`´c4,´bô,t`4,4/t/tbô-OØ]Û‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH™ÚÜÝX]ÛˆˆÛÛXÚÏ^Ê
+HOˆ[]U\ØYY˜YÊÙ[XÝY\ØYY˜YÊ_O´(ô-4,4.ô.4`´c4,´bô,t`4,4/t/tbô-OØ]Û‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH™ÚÜÝX]ÛˆˆÛÛXÚÏ^Ê
+HOˆÙ]Ù[XÝY\ØYY˜YYÊßJ_O´(t/tcô`´c4,´bô,t/´`Ø]Û‚ˆÙ]‚ˆ
+Hˆ[BˆÔ[™[‚ˆÙ]‚ˆ
+NÂˆB‚ˆ[˜Ý[Ûˆ™[™\ÛÝY\ØYÛÛ™›XÝ[Ù[
+
+HÂˆYˆ
+XÛÝY\ØYÛÛ™›XÝ
+H™]\›ˆ[Âˆ™]\›ˆ
+ˆ]ˆÛ\ÜÓ˜[YOH›[Ù[X˜XÚÙ›Üˆ›ÛOHœ™\Ù[][ÛˆˆÛÛXÚÏ^Ê
+HOˆ™\ÛÛ™PÛÝY\ØYÛÛ™›XÝ
+	ØØ[˜Ù[	Ê_O‚ˆ]‚ˆÛ\ÜÓ˜[YOH›[Ù[ÛÝY]\ØYXÛÛ™›XÝ[[Ù[‚ˆ›ÛOH™X[ÙÈ‚ˆ\šXK[[Ù[HYH‚ˆ\šXK[X™[H˜ÛÝY]\ØYXÛÛ™›XÝ‚ˆÛÛXÚÏ^Ê]™[
+HOˆ]™[œÝÜ›ÜYØ][ÛŠ
+_Bˆ‚ˆ]ˆÛ\ÜÓ˜[YOH›[Ù[ZXY\ˆ‚ˆ]‚ˆ´)4,4.t.È4`ô-´-H4-t`t`´c4,ˆ4'´,t.ô,4.´-OÚ‚ˆÜ[ˆÛ\ÜÓ˜[YOH›[Ù[\ÝX]H´$´bô,t-t`4.4`´-K4aô`´/ˆ4`t-4-t.ô,4`´c4`H4a4,4.t.ô/´/ØÛÝY\ØYÛÛ™›XÝ™š[[˜[Y_KÜÜ[‚ˆÙ]‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOHœÙ][™ÜË[[Ù[X›ÙH‚ˆ]ˆÛ\ÜÓ˜[YOH˜ÛÝY\Ø]™K\™]šY]È‚ˆÜ[´)4,4.t.ÏÜÜ[‚ˆÝ›Û™ÏžØÛÝY\ØYÛÛ™›XÝ™š[[˜[Y_OÜÝ›Û™Ï‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOH˜ÛÝYXÛÛ™›XÝXXÝ[ÛœÈ‚ˆ]Ûˆ\OH˜]Ûˆˆ\šXK[X™[H˜ÛÝY]\ØY[Ý™\Üš]HˆÛÛXÚÏ^Ê
+HOˆ™\ÛÛ™PÛÝY\ØYÛÛ™›XÝ
+	ÛÝ™\Üš]IÊ_O´'ô-t`4-t-ô,4/ô.4`t,4`´cØ]Û‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]Ûˆˆ\šXK[X™[H˜ÛÝY]\ØYX\[™ˆÛÛXÚÏ^Ê
+HOˆ™\ÛÛ™PÛÝY\ØYÛÛ™›XÝ
+	Ø\[™	Ê_O´'´,tb´-t-4.4/t.4`´cØ]Û‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH™ÚÜÝX]Ûˆˆ\šXK[X™[H˜ÛÝY]\ØYXØ[˜Ù[ˆÛÛXÚÏ^Ê
+HOˆ™\ÛÛ™PÛÝY\ØYÛÛ™›XÝ
+	ØØ[˜Ù[	Ê_O´'´`´/4-t/t,Ø]Û‚ˆÙ]‚ˆÙ]‚ˆÙ]‚ˆÙ]‚ˆ
+NÂˆB‚ˆ[˜Ý[Ûˆ™[™\“ØØ[Ø]™S[Ù[
+
+HÂˆYˆ
+Z\ÓØØ[Ø]™S[Ù[Ü[ŠH™]\›ˆ[ÂˆÛÛœÝXÝ]™Q˜YHÙ]XÝ]™U\ØYY˜Y
+
+NÂˆÛÛœÝØ[”™\XÙHH›ÛÛX[ŠXÝ]™Q˜Y	‰ˆš[™™XÚ\P›ØÚÒ[‘˜Y
+XÝ]™Q˜Y
+JNÂˆ™]\›ˆ
+ˆ]ˆÛ\ÜÓ˜[YOH›[Ù[X˜XÚÙ›Üˆ›ÛOHœ™\Ù[][ÛˆˆÛÛXÚÏ^Ê
+HOˆÙ]\ÓØØ[Ø]™S[Ù[Ü[Š˜[ÙJ_O‚ˆ]‚ˆÛ\ÜÓ˜[YOH›[Ù[ÛÝY\Ø]™K[[Ù[‚ˆ›ÛOH™X[ÙÈ‚ˆ\šXK[[Ù[HYH‚ˆ\šXK[X™[H›ØØ[\Ø]™KXÚÚXÙH‚ˆÛÛXÚÏ^Ê]™[
+HOˆ]™[œÝÜ›ÜYØ][ÛŠ
+_Bˆ‚ˆ]ˆÛ\ÜÓ˜[YOH›[Ù[ZXY\ˆ‚ˆ]‚ˆ´(t/´at`4,4/t.4`´c4.ô/´.´,4.ôc4/t/Ú‚ˆÜ[ˆÛ\ÜÓ˜[YOH›[Ù[\ÝX]HžØXÝ]™Q˜YÈXÝ]™Q˜Y›˜[YHˆ	ô&ô/´.´,4.ôc4/tbô.HžœÈ4a4,4.t.È4/t-H4,´bô,t`4,4/IßOÜÜ[‚ˆÙ]‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH™ÚÜÝX]ÛˆˆÛÛXÚÏ^Ê
+HOˆÙ]\ÓØØ[Ø]™S[Ù[Ü[Š˜[ÙJ_O´%ô,4.´`4bô`´cØ]Û‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOHœÙ][™ÜË[[Ù[X›ÙH‚ˆ]ˆÛ\ÜÓ˜[YOH˜ÛÝY\Ø]™K\™]šY]È‚ˆÜ[´(4-ta´-t/ô`ÜÜ[‚ˆÝ›Û™ÏžÛÝ]]˜]ßOÜÝ›Û™Ï‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOH˜ÛÝYXÛÛ™›XÝXXÝ[ÛœÈ‚ˆ]Ûˆ\OH˜]Ûˆˆ\šXK[X™[H›ØØ[\Ø]™KYÝÛ›ØYˆÛÛXÚÏ^Ê
+HOˆ^XÝ]SØØ[Ø]™J	ÙÝÛ›ØY	Ê_O´(t.´,4aô,4`´cžœÏØ]Û‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]Ûˆˆ\šXK[X™[H›ØØ[\Ø]™KX\[™ˆ\ØX›Y^ÈXXÝ]™Q˜YHÛÛXÚÏ^Ê
+HOˆ^XÝ]SØØ[Ø]™J	Ø\[™]\ØYY	Ê_O´%4/´,t,4,´.4`´c4,ˆ4a4,4.t.ÏØ]Û‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]Ûˆˆ\šXK[X™[H›ØØ[\Ø]™K\™\XÙHˆ\ØX›Y^ÈXØ[”™\XÙ_HÛÛXÚÏ^Ê
+HOˆ^XÝ]SØØ[Ø]™J	Ü™\XÙK]\ØYY	Ê_O´%ô,4/4-t/t.4`´c4,ˆ4a4,4.t.ô-OØ]Û‚ˆÙ]‚ˆÙ]‚ˆÙ]‚ˆÙ]‚ˆ
+NÂˆB‚ˆ[˜Ý[Ûˆ™[™\ÛÝYØ]™S[Ù[
+
+HÂˆYˆ
+Z\ÐÛÝYØ]™S[Ù[Ü[ŠH™]\›ˆ[ÂˆÛÛœÝ˜[Y][ÛˆH˜[Y]PÛÝY™XÚ\Qš[[˜[YJÛÝYØ]™S˜[YQ˜Y
+NÂˆÛÛœÝš\ÚX›Q\œ›ÜˆHÛÝYØ]™Q\œ›Üˆ˜[Y][Û‹™\œ›ÜŽÂˆ™]\›ˆ
+ˆ]ˆÛ\ÜÓ˜[YOH›[Ù[X˜XÚÙ›Üˆ›ÛOHœ™\Ù[][ÛˆˆÛÛXÚÏ^Ê
+HOˆÈÙ]\ÐÛÝYØ]™S[Ù[Ü[Š˜[ÙJNÈÙ]ÛÝYØ]™Q\œ›ÜŠ	ÉÊNÈ_O‚ˆ›Ü›BˆÛ\ÜÓ˜[YOH›[Ù[ÛÝY\Ø]™K[[Ù[‚ˆ›ÛOH™X[ÙÈ‚ˆ\šXK[[Ù[HYH‚ˆ\šXK[X™[H´(t/´at`4,4/t.4`´c4`4-ta´-t/ô`ˆ4,ˆ4/´,t.ô,4.´/ˆ‚ˆÛÛXÚÏ^Ê]™[
+HOˆ]™[œÝÜ›ÜYØ][ÛŠ
+_BˆÛ”ÝX›Z]^Ê]™[
+HOˆÂˆ]™[œ™]™[Y˜][
+
+NÂˆ›ÚYÝX›Z]ÛÝYØ]™J
+NÂˆ_Bˆ‚ˆ]ˆÛ\ÜÓ˜[YOH›[Ù[ZXY\ˆ‚ˆ]‚ˆ´$´bô,ô`4`ô-ô.4`´c4,ˆ4'´,t.ô,4.´/Ú‚ˆÜ[ˆÛ\ÜÓ˜[YOH›[Ù[\ÝX]H´(t/´at`4,4/t-t/t.4-H4-4/´`t`´`ô/ô/t/ˆ4`´/´.ôc4.´/ˆ4,ˆ4/ô,4/ô.´`È4`4-ta´-t/ô`´/´,‹ˆ4(ô.´,4-´.4`´-H4.4/4cÈ4a4,4.t.ô,4,t-t-È4/ô`ô`´.ÜÜ[‚ˆÙ]‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH™ÚÜÝX]ÛˆˆÛÛXÚÏ^Ê
+HOˆÈÙ]\ÐÛÝYØ]™S[Ù[Ü[Š˜[ÙJNÈÙ]ÛÝYØ]™Q\œ›ÜŠ	ÉÊNÈ_O´%ô,4.´`4bô`´cØ]Û‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOHœÙ][™ÜË[[Ù[X›ÙH‚ˆX™[Û\ÜÓ˜[YOH™šY[X›ØÚÈ‚ˆÜ[´&4/4cÈžœÈ4a4,4.t.ô,ÜÜ[‚ˆ[œ]ˆ\šXK[X™[H˜ÛÝY\Ø]™KYš[[˜[YH‚ˆ]]Ñ›ØÝ\Âˆ˜[YO^ØÛÝYØ]™S˜[YQ˜YBˆÛÚ[™ÙO^Ê]™[
+HOˆÂˆÙ]ÛÝYØ]™S˜[YQ˜Y
+]™[\™Ù]˜[YJNÂˆÙ]ÛÝYØ]™Q\œ›ÜŠ	ÉÊNÂˆ_BˆXÙZÛ\H›™]×Ü™XÚ\KžœÈ‚ˆÏ‚ˆÛX™[‚ˆ]ˆÛ\ÜÓ˜[YOH˜ÛÝY\Ø]™K\™]šY]È‚ˆÜ[´)4,4.t.È4,ˆ4/´,t.ô,4.´-OÜÜ[‚ˆÝ›Û™ÏžÝ˜[Y][Û‹™š[[˜[YHÏÈ	Ë‹‹‰ßOÜÝ›Û™Ï‚ˆÙ]‚ˆÝš\ÚX›Q\œ›ÜˆÈ]ˆÛ\ÜÓ˜[YOHš[›[™KZ[[›[™KZ[]Ø\›š[™ÈžÝš\ÚX›Q\œ›ÜŸOÙ]ˆˆ[Bˆ]ˆÛ\ÜÓ˜[YOHš[›[™KXXÝ[ÛœÈÛÝY\Ø]™KXXÝ[ÛœÈ‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH™ÚÜÝX]ÛˆˆÛÛXÚÏ^Ê
+HOˆÈÙ]\ÐÛÝYØ]™S[Ù[Ü[Š˜[ÙJNÈÙ]ÛÝYØ]™Q\œ›ÜŠ	ÉÊNÈ_O´'´`´/4-t/t,Ø]Û‚ˆ]Ûˆ\OHœÝX›Z]ˆ\ØX›Y^Ð›ÛÛX[Š˜[Y][Û‹™\œ›ÜŠ_O´(t/´at`4,4/t.4`´cØ]Û‚ˆÙ]‚ˆÙ]‚ˆÙ›Ü›O‚ˆÙ]‚ˆ
+NÂˆB‚ˆ[˜Ý[Ûˆ™[™\”Ø]™PÛÛ™›XÝ[Ù[
+
+HÂˆYˆ
+Z\ÔØ]™PÛÛ™›XÝ[Ù[Ü[ŠH™]\›ˆ[Âˆ™]\›ˆ
+ˆ]ˆÛ\ÜÓ˜[YOH›[Ù[X˜XÚÙ›Üˆ›ÛOHœ™\Ù[][ÛˆˆÛÛXÚÏ^Ê
+HOˆÙ]\ÔØ]™PÛÛ™›XÝ[Ù[Ü[Š˜[ÙJ_O‚ˆ]‚ˆÛ\ÜÓ˜[YOH›[Ù[Ø]™KXÛÛ™›XÝ[[Ù[‚ˆ›ÛOH™X[ÙÈ‚ˆ\šXK[[Ù[HYH‚ˆ\šXK[X™[H´$´bô,t/´`4`t/ô/´`t/´,t,4`t/´at`4,4/t-t/t.4cÈ4`4-ta´-t/ô`´,‚ˆÛÛXÚÏ^Ê]™[
+HOˆ]™[œÝÜ›ÜYØ][ÛŠ
+_BˆÝ[O^ÞÈX^ÚYˆ	ÍŒ	ËÚYˆ	ÌL	IÈ_Bˆ‚ˆ]ˆÛ\ÜÓ˜[YOH›[Ù[ZXY\ˆ‚ˆ]‚ˆ´(t/´at`4,4/t-t/t.4-H4`4-ta´-t/ô`´,Ú‚ˆÜ[ˆÛ\ÜÓ˜[YOH›[Ù[\ÝX]H‚ˆ4(4-ta´-t/ô`ˆ4-4.ôcÈ4/ô`4-t-4/4-t`´,ÛÝ]]˜]ßH4`ô-´-H4`t`ôbt-t`t`´,´`ô-t`ˆ4,ˆ4a4,4.t.ô,4aH4/ô`4/´-t.´`´,‚ˆÜÜ[‚ˆÙ]‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH™ÚÜÝX]ÛˆˆÛÛXÚÏ^Ê
+HOˆÙ]\ÔØ]™PÛÛ™›XÝ[Ù[Ü[Š˜[ÙJ_O´%ô,4.´`4bô`´cØ]Û‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOHœÙ][™ÜË[[Ù[X›ÙHˆÝ[O^ÞÈX^ZYÚˆ	ÍÌš	ËÝ™\™›ÝÖNˆ	Ø]]ÉÈ_O‚ˆ]ˆÛ\ÜÓ˜[YOH˜ÛÛ™›XÝYš[\Ë[\ÝˆÝ[O^ÞÈ\Ü^Nˆ	Ù›^	Ë›^\™XÝ[ÛŽˆ	ØÛÛ[[‰ËØ\ˆ	ÌMœ	ËX\™Ú[›ÝÛNˆ	ÌŒ	È_O‚ˆÜØ]™PÛÛ™›XÝX]Ú\Ë›X\
+
+X]Ú
+HOˆÂˆÛÛœÝš[T]HX]ÚœÛÝ\˜ÙKœ]	ô't-t.4-ô,´-t`t`´/tbô.H4a4,4.t.ÉÎÂˆÛÛœÝš[S˜[YHHš[T]œÜ]
+Ö××KÊKœÜ
+
+Hš[T]Âˆ™]\›ˆ
+ˆ]ˆÙ^O^ÛX]Úœ™XÚ\WÝZYHÛ\ÜÓ˜[YOH˜ÛÛ™›XÝYš[KZ][HˆÝ[O^ÞÂˆ›Ü™\Žˆ	Ì\ÛÛY˜\ŠKX›Ü™\‹XÛÛÜ‹ÌÙŒÙŠIËˆ›Ü™\”˜Y]\Îˆ	Íœ	ËˆY[™Îˆ	ÌLœ	Ëˆ˜XÚÙÜ›Ý[™ˆ	Ý˜\ŠKX™Ë\ÙXÛÛ™\žKÌNNXŠIÂˆ_O‚ˆ]ˆÝ[O^ÞÈX\™Ú[›ÝÛNˆ	ÌLœ	ËÛÜ™œ™XZÎˆ	Øœ™XZËX[	È_O‚ˆÝ›Û™ÈÝ[O^ÞÈ\Ü^Nˆ	Ø›ØÚÉË›ÛÚ^™Nˆ	ÌKŒY[IËX\™Ú[›ÝÛNˆ	Í	È_OžÙš[S˜[Y_OÜÝ›Û™Ï‚ˆÜ[ˆÝ[O^ÞÈ›ÛÚ^™Nˆ	ÌŽY[IËÛÛÜŽˆ	Ý˜\ŠK]^[]]YØLXLXXJIÈ_OžÙš[T]OÜÜ[‚ˆÙ]‚ˆ]ˆÝ[O^ÞÈ\Ü^Nˆ	Ù›^	ËØ\ˆ	ÌLœ	Ë›^Ü˜\ˆ	ÝÜ˜\	È_O‚ˆ]Û‚ˆ\OH˜]Ûˆ‚ˆÛ\ÜÓ˜[YOHœš[X\žKX]Ûˆ‚ˆÛÛXÚÏ^Ê
+HOˆ›ÚY^XÝ]PÛÛ™›XÝØ]™SÝ™\Üš]JX]Ú
+_Bˆ‚ˆ4'ô-t`4-t-ô,4/ô.4`t,4`´c4`4-ta´-t/ô`‚ˆØ]Û‚ˆ]Û‚ˆ\OH˜]Ûˆ‚ˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]Ûˆ‚ˆÛÛXÚÏ^Ê
+HOˆ›ÚY^XÝ]PÛÛ™›XÝØ]™PY][Û˜[
+š[T]
+_Bˆ‚ˆ4(t/´at`4,4/t.4`´c4.´,4.ˆ4-4/´/ô/´.ô/t.4`´-t.ôc4/tbô.BˆØ]Û‚ˆÙ]‚ˆÙ]‚ˆ
+NÂˆJ_BˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOHš[›[™KXXÝ[ÛœÈˆÝ[O^ÞÈ›Ü™\•Üˆ	Ì\ÛÛY˜\ŠKX›Ü™\‹XÛÛÜ‹ÌÙŒÙŠIËY[™ÕÜˆ	ÌMœ	Ë\Ü^Nˆ	Ù›^	Ë\ÝYžPÛÛ[ˆ	ÜÜXÙKX™]ÙY[‰Ë[YÛ’][\Îˆ	ØÙ[\‰È_O‚ˆ]Û‚ˆ\OH˜]Ûˆ‚ˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]Ûˆ‚ˆÛÛXÚÏ^Ê
+HOˆÂˆÙ]\ÔØ]™PÛÛ™›XÝ[Ù[Ü[Š˜[ÙJNÂˆÜ[ÛÝYØ]™S[Ù[
+
+NÂˆ_Bˆ‚ˆ4(t/´at`4,4/t.4`´c4,ˆ4/´`´-4-t.ôc4/tbô.H4a4,4.t.ÂˆØ]Û‚ˆ]Û‚ˆ\OH˜]Ûˆ‚ˆÛ\ÜÓ˜[YOH™ÚÜÝX]Ûˆ‚ˆÛÛXÚÏ^Ê
+HOˆÙ]\ÔØ]™PÛÛ™›XÝ[Ù[Ü[Š˜[ÙJ_Bˆ‚ˆ4'´`´/4-t/t,ˆØ]Û‚ˆÙ]‚ˆÙ]‚ˆÙ]‚ˆÙ]‚ˆ
+NÂˆB‚ˆ[˜Ý[Ûˆ™[™\‘˜Y˜]ÚÛÝY[Ù[
+
+HÂˆYˆ
+Y˜Y˜]ÚÛÝY[\]\ÏË›[™Ý
+H™]\›ˆ[ÂˆÛÛœÝ˜[Y][ÛˆH˜[Y]PÛÝY™XÚ\Qš[[˜[YJ˜Y˜]ÚÛÝY˜[YQ˜Y
+NÂˆÛÛœÝš\ÚX›Q\œ›ÜˆH˜Y˜]ÚÛÝY\œ›Üˆ˜[Y][Û‹™\œ›ÜŽÂˆÛÛœÝ™]šY]Ó˜[Y\ÈH˜Y˜]ÚÛÝY[\]\ËœÛXÙJÊK›X\
+
+[\]JHOˆ[\]K›˜[YJKš›Ú[Š	Ë	ÊNÂˆÛÛœÝ^˜PÛÝ[HX]›X^
+˜Y˜]ÚÛÝY[\]\Ë›[™ÝHÊNÂˆ™]\›ˆ
+ˆ]ˆÛ\ÜÓ˜[YOH›[Ù[X˜XÚÙ›Üˆ›ÛOHœ™\Ù[][ÛˆˆÛÛXÚÏ^ØÛÜÙQ˜Y˜]ÚÛÝY[Ù[O‚ˆ›Ü›BˆÛ\ÜÓ˜[YOH›[Ù[ÛÝY\Ø]™K[[Ù[˜YX˜]ÚXÛÝY[[Ù[‚ˆ›ÛOH™X[ÙÈ‚ˆ\šXK[[Ù[HYH‚ˆ\šXK[X™[H™˜YX˜]ÚXÛÝY\Ø]™H‚ˆÛÛXÚÏ^Ê]™[
+HOˆ]™[œÝÜ›ÜYØ][ÛŠ
+_BˆÛ”ÝX›Z]^Ê]™[
+HOˆÂˆ]™[œ™]™[Y˜][
+
+NÂˆ›ÚYÝX›Z]˜Y˜]ÚÛÝY
+
+NÂˆ_Bˆ‚ˆ]ˆÛ\ÜÓ˜[YOH›[Ù[ZXY\ˆ‚ˆ]‚ˆ´%4/´,t,4,´.4`´c4`4-ta´-t/ô`´bÈ4,ˆ4/´,t.ô,4.´/Ú‚ˆÜ[ˆÛ\ÜÓ˜[YOH›[Ù[\ÝX]H´$´bô,t`4,4/t/ˆ4`4-ta´-t/ô`´/´,ŽˆÙ˜Y˜]ÚÛÝY[\]\Ë›[™ÝKˆ4%4/´,t,4,´.ô-t/t.4-H4,´bô/ô/´.ô/tcô-t`´`tcÈ4,ˆ4.´/´/t-taˆžœÈ4a4,4.t.ô,ÜÜ[‚ˆÙ]‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH™ÚÜÝX]Ûˆˆ\ØX›Y^Ù˜Y\ØY[™ßHÛÛXÚÏ^ØÛÜÙQ˜Y˜]ÚÛÝY[Ù[O´%ô,4.´`4bô`´cØ]Û‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOHœÙ][™ÜË[[Ù[X›ÙH‚ˆX™[Û\ÜÓ˜[YOH™šY[X›ØÚÈ‚ˆÜ[´&4/4cÈžœÈ4a4,4.t.ô,ÜÜ[‚ˆ[œ]ˆ\šXK[X™[H™˜YX˜]ÚXÛÝYYš[[˜[YH‚ˆ]]Ñ›ØÝ\Âˆ\ØX›Y^Ù˜Y\ØY[™ßH˜[YO^Ù˜Y˜]ÚÛÝY˜[YQ˜YBˆÛÚ[™ÙO^Ê]™[
+HOˆÂˆÙ]˜Y˜]ÚÛÝY˜[YQ˜Y
+]™[\™Ù]˜[YJNÂˆÙ]˜Y˜]ÚÛÝY\œ›ÜŠ	ÉÊNÂˆ_BˆXÙZÛ\H™˜Y×Ù^ÜžœÈ‚ˆÏ‚ˆÛX™[‚ˆ]ˆÛ\ÜÓ˜[YOH˜ÛÝY\Ø]™K\™]šY]È‚ˆÜ[´(4-ta´-t/ô`´bÏÜÜ[‚ˆÝ›Û™ÏžÜ™]šY]Ó˜[Y\ß^Ù^˜PÛÝ[È4.4-tbtdH	Ù^˜PÛÝ[Xˆ	ÉßOÜÝ›Û™Ï‚ˆÙ]‚ˆÝš\ÚX›Q\œ›ÜˆÈ]ˆÛ\ÜÓ˜[YOHš[›[™KZ[[›[™KZ[]Ø\›š[™ÈžÝš\ÚX›Q\œ›ÜŸOÙ]ˆˆ[Bˆ]ˆÛ\ÜÓ˜[YOHš[›[™KXXÝ[ÛœÈÛÝY\Ø]™KXXÝ[ÛœÈ‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH™ÚÜÝX]Ûˆˆ\ØX›Y^Ù˜Y\ØY[™ßHÛÛXÚÏ^ØÛÜÙQ˜Y˜]ÚÛÝY[Ù[O´'´`´/4-t/t,Ø]Û‚ˆ]Ûˆ\OHœÝX›Z]ˆ\ØX›Y^Ù˜Y\ØY[™È›ÛÛX[Š˜[Y][Û‹™\œ›ÜŠ_OžÙ˜Y\ØY[™ÈÈ	ô%4/´,t,4,´.ôcô-t/8 )‰Èˆ	ô%4/´,t,4,´.4`´c4,ˆ4/´,t.ô,4.´/‰ßOØ]Û‚ˆÙ]‚ˆÙ]‚ˆÙ›Ü›O‚ˆÙ]‚ˆ
+NÂˆB‚ˆ[˜Ý[Ûˆ™[™\‘˜YØ][ÙÒXÛÛŠ˜]ÎˆÝš[™ÊHÂˆ]™\ÛÛ™Y˜]ÈH˜]ÎÂˆYˆ
+˜]ËœÝ\ÕÚ]
+	ÏÜ™N‰ÊH	‰ˆ˜]Ë™[™ÕÚ]
+	Ï‰ÊJHÂˆÛÛœÝÜ›Ý\H˜]ËœÛXÙJKLJNÂˆÛÛœÝ][\ÈHÜ™QXÝÜ›Ý\ÖÙÜ›Ý\ÓÝÙ\Ø\ÙJ
+WH×NÂˆYˆ
+][\Ë›[™Ýˆ
+HÂˆÛÛœÝš[Üš]S[ÙHÜ™QXÝXÛÛ”š[Üš]VÙÜ›Ý\NÂˆYˆ
+š[Üš]S[Ù
+HÂˆÛÛœÝX]ÚYH][\Ë™š[™
+][HOˆ][KÓÝÙ\Ø\ÙJ
+Kš[˜ÛY\Êš[Üš]S[ÙÓÝÙ\Ø\ÙJ
+JJNÂˆYˆ
+X]ÚY
+H™\ÛÛ™Y˜]ÈHX]ÚYÂˆ[ÙH™\ÛÛ™Y˜]ÈH][\ÖÌNÂˆH[ÙHÂˆ™\ÛÛ™Y˜]ÈH][\ÖÌNÂˆBˆBˆB‚ˆÛÛœÝ™\ÛÛ™YXÛÛˆH]\ÓÛÚÝ\œ™\ÛÛ™J™\ÛÛ™Y˜]ËÈÝ\™˜XÙNˆ	ÙXYÛ›ÜÝXÜÉË™Y™\œ™YÚ^™NˆÌ‹Ú[Ø\™XÚÎˆÚ[Ø\™ÞXÛUXÚÈJNÂˆYˆ
+™\ÛÛ™YXÛÛËœÝ[H	‰ˆ™\ÛÛ™YXÛÛ‹˜Ø[™Y]KœÛÝ\˜ÙHOOH	Ù˜[˜XÚÉÊHÂˆ™]\›ˆÜ[ˆÛ\ÜÓ˜[YOH›™ZKX]\ËZXÛÛˆˆÝ[O^Ü™\ÛÛ™YXÛÛ‹œÝ[_H\šXKZY[HYHˆÏŽÂˆBˆÛÛœÝXÛÛ•\›H™\ÛÛ™YXÛÛË˜Ø[™Y]KœÛÝ\˜ÙHOOH	Ù˜[˜XÚÉÈÈ™\ÛÛ™YXÛÛ‹˜Ø[™Y]Kš[XYÙU\›ˆ][TÙX\˜ÚXÛÛœÖÜ™\ÛÛ™Y˜]×NÂˆYˆ
+XÛÛ•\›
+HÂˆ™]\›ˆ[YÈÜ˜Ï^ÚXÛÛ•\›H[HˆˆÛ‘\œ›Ü^Ê
+HOˆÙ]][TÙX\˜ÚXÛÛœÊ
+Ý\œ™[
+HOˆ
+È‹‹˜Ý\œ™[Ü™\ÛÛ™Y˜]×Nˆ[JJ_HÏŽÂˆBˆ™]\›ˆ[ÂˆB‚ˆ[˜Ý[Ûˆ™[™\•^\™UÛÛÔ[™[
+
+HÂˆ™]\›ˆ
+ˆ][U^\™UÛÛÔ[™[ˆ[™ÝXYÙO^ÝZT™Y™\™[˜Ù\Ë›[™ÝXYÙ_Bˆ]O^Ý
+	Ý^\™\Ë›[ÙÑ›ÜÝÛ‰Ê_BˆÝX]O^ÝZT™Y™\™[˜Ù\Ë›[™ÝXYÙHOOH	ÜIÈÈ	ô&´ctb4.4.´/´/t/´.ˆ4.4-È][\[™[˜ÜÝ‰Èˆ	ÒXÛÛˆØXÚHœ›ÛH][\[™[˜ÜÝ‰ßBˆ[ÙÓX™[^Ý
+	Ý^\™\Ë›[ÙÑ›ÜÝÛ‰Ê_BˆØYÙ[XÝYX™[^Ý
+	Ý^\™\Ë›ØYÙ[XÝY	Ê_BˆÝÜX™[^Ý
+	Ý^\™\ËœÝÜ	Ê_Bˆ™\Ý[YSX™[^Ý
+	Ý^\™\Ëœ™\Ý[YIÊ_BˆØ[˜Ù[X™[^Ý
+	Ý^\™\Ë˜Ø[˜Ù[	Ê_BˆÙ[XÝ[X™[^Ý
+	Ý^\™\ËœÙ[XÝ[	Ê_BˆÛX\[X™[^Ý
+	Ý^\™\Ë˜ÛX\[	Ê_Bˆ›ÙÜ™\ÜÓX™[^Ý
+	Ý^\™\Ëœ›ÙÜ™\ÜÉÊ_BˆXÛÛœÓX™[^Ý
+	ÜÝ]\ËšXÛÛœÉÊ_Bˆ[\SX™[^Ý
+	Ý^\™\Ë™[\IÊ_Bˆ\ÓÜ[^Ú\Õ^\™S[ÙÓÜ[ŸBˆØYÝ]O^Ý^\™SØYÝ]_BˆØYÝ]\Ï^Ý^\™SØYÝ]\ßBˆ[ÙÏ^Ú][T[™[[ÙÝ[[X\šY\ßBˆÙ[XÝY[ÙÏ^ÜÙ[XÝY^\™S[ÙßBˆXÛÛœÔ™\ÛÛ™Y^ÚXÛÛœÔ™\ÛÛ™YBˆXÛÛ•Ý[^ÚXÛÛ•Ý[BˆÛ•ÙÙÛSÜ[^Ê
+HOˆÙ]\Õ^\™S[ÙÓÜ[Š
+˜[YJHOˆ]˜[YJ_BˆÛ“ØYÙ[XÝY^Ê
+HOˆ›ÚYØYÙ[XÝY^\™\Ê
+_BˆÛ”]\ÙO^Ú[™T]\ÙU^\™SØY[™ßBˆÛ”™\Ý[YO^Ú[™T™\Ý[YU^\™SØY[™ßBˆÛØ[˜Ù[^Ú[™PØ[˜Ù[^\™SØY[™ßBˆÛ”Ù[XÝ[^Ê
+HOˆÙ][^\™S[ÙÙ[XÝ[ÛœÊYJ_BˆÛÛX\[^Ê
+HOˆÙ][^\™S[ÙÙ[XÝ[ÛœÊ˜[ÙJ_BˆÛ•ÙÙÛS[Ù^ÝÙÙÛU^\™S[ÙÙ[XÝ[ÛŸBˆÏ‚ˆ
+NÂˆB‚ˆ[˜Ý[Ûˆ™[™\YZ[•\Ù\œÐÛÛ[
+
+HÂˆ™]\›ˆ
+ˆ‚ˆ]ˆÛ\ÜÓ˜[YOH˜YZ[‹]\Ù\œË]ÛÛ˜\ˆ‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]ÛˆˆÛÛXÚÏ^Ê
+HOˆ›ÚY™Yœ™\ÚYZ[•\Ù\œÊ
+_O´'´,t/t/´,´.4`´cØ]Û‚ˆÜ[žØYZ[•\Ù\œÔÝ]\ßOÜÜ[‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOH˜YZ[‹]\Ù\œË[\Ý‚ˆØYZ[•\Ù\œË›X\
+
+\Ù\ŠHOˆ
+ˆ]ˆÙ^O^Ý\Ù\‹šYHÛ\ÜÓ˜[YOH˜YZ[‹]\Ù\‹\›ÝÈ‚ˆ]ˆÛ\ÜÓ˜[YOH\Ù\‹XÚ\ˆ]O^Ý\Ù\‹™[XZ[O‚ˆÝ\Ù\‹˜]˜]\—Ý\›È[YÈÜ˜Ï^Ý\Ù\‹˜]˜]\—Ý\›H[HˆˆÏˆˆ[BˆÜ[žÝ\Ù\‹™[XZ[OÜÜ[‚ˆÝ\Ù\‹š\×Ü›ÛÝØYZ[ˆÈÝ›Û™Ïœ›ÛÝÜÝ›Û™Ïˆˆ[BˆÙ]‚ˆÙ[XÝˆ\šXK[X™[^Ø›ÛKIÝ\Ù\‹™[XZ[XBˆ˜[YO^Ý\Ù\‹œ›Û_Bˆ\ØX›Y^Ý\Ù\‹š\×Ü›ÛÝØYZ[ŸBˆÛÚ[™ÙO^Ê]™[
+HOˆ›ÚYÚ[™ÙPYZ[•\Ù\”›ÛJ\Ù\‹šY]™[\™Ù]˜[YH\È\Ù\”›ÛJ_Bˆ‚ˆÜ[Ûˆ˜[YOH™Y˜][™Y˜][ÛÜ[Û‚ˆÜ[Ûˆ˜[YOH›[Ù\˜]Üˆ›[Ù\˜]ÜÛÜ[Û‚ˆÜ[Ûˆ˜[YOH˜YZ[ˆ˜YZ[ÛÜ[Û‚ˆÜÙ[XÝ‚ˆÙ]‚ˆ
+J_BˆÙ]‚ˆÏ‚ˆ
+NÂˆB‚ˆ[˜Ý[Ûˆ™[™\XØÙ\ÜÐÛÛ›ÛÛÛ[
+
+HÂˆ™]\›ˆ
+ˆ]ˆÛ\ÜÓ˜[YOH˜XØÙ\ÜËXÛÛ›Û\[™[‚ˆ]ˆÛ\ÜÓ˜[YOH˜YZ[‹]\Ù\œË]ÛÛ˜\ˆ‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]ÛˆˆÛÛXÚÏ^Ê
+HOˆ›ÚY™Yœ™\ÚXØÙ\ÜÐÛÛ›Û
+
+_O´'´,t/t/´,´.4`´cÚ][\ÝØ]Û‚ˆÜ[žØXØÙ\ÜÔÝ]\ßOÜÜ[‚ˆÙ]‚ˆX™[Û\ÜÓ˜[YOHœÝÚ]ÚYšY[‚ˆÜ[•Ú][\Ý4`4-t-´.4/ÜÜ[‚ˆ[œ]ˆ\šXK[X™[HÚ][\ÝY[˜X›Y‚ˆ\OH˜ÚXÚØ›Þ‚ˆÚXÚÙY^ØXØÙ\ÜÐÛÛ›ÛÚ][\ÝÙ[˜X›YBˆÛÚ[™ÙO^Ê]™[
+HOˆ›ÚYØ]™PXØÙ\ÜÐÛÛ›Û
+]™[\™Ù]˜ÚXÚÙY
+_BˆÏ‚ˆÛX™[‚ˆX™[Û\ÜÓ˜[YOH™šY[X›ØÚÈ‚ˆÜ[•Ú][\Ý[XZ[ÜÜ[‚ˆ^\™XBˆ\šXK[X™[HÚ][\ÝY[XZ[È‚ˆ˜[YO^ØXØÙ\ÜÕÚ][\Ý˜YBˆÛÚ[™ÙO^Ê]™[
+HOˆÙ]XØÙ\ÜÕÚ][\Ý˜Y
+]™[\™Ù]˜[YJ_BˆÏ‚ˆÛX™[‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]Ûˆˆ\šXK[X™[HœØ]™K]Ú][\ÝˆÛÛXÚÏ^Ê
+HOˆ›ÚYØ]™PXØÙ\ÜÐÛÛ›Û
+
+_O´(t/´at`4,4/t.4`´cÚ][\ÝØ]Û‚ˆÙ]‚ˆ
+NÂˆB‚ˆ[˜Ý[Ûˆ™[™\YZ[•\Ù\œÔ[™[
+
+HÂˆYˆ
+XØ[“X[˜YÙT›Û\ÊH™]\›ˆ[Âˆ™]\›ˆ
+ˆ]ˆÛ\ÜÓ˜[YOHÛÜšÜÜXÙK\[™[\Ú[[™[XYZ[‹]\Ù\œÈ‚ˆ[™[]OH´'ô-t`4`t/´/t,4.ÈˆÝX]OH´(4/´.ô.4.4-4/´`t`´`ô/È4/ô/ˆÛÛÙÛH4/ô/´aô`´-H‚ˆÜ™[™\YZ[•\Ù\œÐÛÛ[
+
+_BˆÜ™[™\XØÙ\ÜÐÛÛ›ÛÛÛ[
+
+_BˆÔ[™[‚ˆÙ]‚ˆ
+NÂˆB‚ˆ[˜Ý[Ûˆ™[™\’][PØ\ÙP[X\Ô[™[
+
+HÂˆ™]\›ˆ
+ˆ][PØ\ÙP[X\Ô[™[ˆ™\Ü^Ú][PØ\ÙP[X\Ô™\ÜBˆÝ]\Ï^Ú][PØ\ÙP[X\ÔÝ]\ßBˆØ[“X[˜YÙO^ØØ[“X[˜YÙS[ÙXÛÛœßBˆÙ[™\˜][™Ï^Ú][PØ\ÙP[X\ÑÙ[™\˜][™ßBˆÙÕ\ØY[™Ï^Ú][PØ\ÙP[X\ÓÙÕ\ØY[™ßBˆX[X[Ø]š[™Ï^ÛX[X[[X\ÔØ]š[™ßBˆX[X[[X\ÒÙ^O^ÛX[X[[X\ÒÙ^_BˆX[X[[X\Õ˜[YO^ÛX[X[[X\Õ˜[Y_BˆÛ‘Ù[™\˜]O^Ê
+HOˆ›ÚY[™QÙ[™\˜]R][PØ\ÙP[X\Ô™\Ü
+
+_BˆÛ”™Yœ™\Ú^Ê
+HOˆ›ÚY™Yœ™\Ú][PØ\ÙP[X\Ô™\Ü
+
+_BˆÛ“ÙÑš[\ÐÚ[™ÙO^Êš[\ÊHOˆ›ÚY[™R][PØ\ÙP[X\ÓÙÑš[\Êš[\Ê_BˆÛ“X[X[[X\ÒÙ^PÚ[™ÙO^ÜÙ]X[X[[X\ÒÙ^_BˆÛ“X[X[[X\Õ˜[YPÚ[™ÙO^ÜÙ]X[X[[X\Õ˜[Y_BˆÛ”Ø]™SX[X[[X\Ï^Ê
+HOˆ›ÚY[™TØ]™SX[X[][PØ\ÙP[X\Ê
+_BˆÏ‚ˆ
+NÂˆB‚ˆ[˜Ý[Ûˆ™[™\‘XYÔÙXÝ[ÛÛÛ[
+
+HÂˆÛÛœÝÙ[XÝY^\™PÛÝ[H][T[™[[ÙÝ[[X\šY\Ë™š[\Š
+Ý[[X\žJHOˆÙ[XÝY^\™S[ÙÖÜÝ[[X\žK›[ÙYHÏÈYJK›[™ÝÂˆÛÛœÝØ[”Ø]™PXÝ[ÛœÈH›ÛÛX[ŠÙ]˜[YÝ]]˜]Ê
+JH	‰ˆ
+Ø[Ü™X]U[\]\ÈØ[‘Y]™XÚ\\ÊNÂˆÛÛœÝ˜]Ô^[ØYHÂˆ™XÚ\KˆX]š^ˆÝ]]˜]ËˆÝ]\ËˆØ]™TÝ]\Ëˆ\Ý\TÝ]\Ëˆ\Ý\œÙT™\Ý[ˆÛÜšÜÜXÙUX‹ˆ[][T˜]ËˆÝ™\™Y][T˜]ËˆZT™Y™\™[˜Ù\ËˆXYÑš[\œËˆXYÓ]™[š[\œËˆ˜XÚÙ[™]˜Z[X›Kˆ^\™SØYÝ]Kˆ^\™SØYÝ]\ËˆÛÝYÝ]\Ëˆ]ÛœÎˆÂˆØ]™SØØ[ˆØ[”Ø]™PXÝ[ÛœËˆØ]™PÛÝYˆØ[”Ø]™PXÝ[ÛœËˆØ]™Q˜YˆØ[”Ø]™PXÝ[ÛœËˆÛX\ŽˆØ[Ü™X]U[\]\ÈØ[‘Y]™XÚ\\Ëˆ˜XÚÎˆ™XÚ\P˜XÚÒ\ÝÜžK›[™Ýˆˆ›ÜØ\™ˆ™XÚ\Q›ÜØ\™\ÝÜžK›[™ÝˆˆKˆ\ØYY˜YÎˆ\ØYY˜YË›X\
+
+˜Y
+HOˆ
+ÈYˆ˜YšY˜[YNˆ˜Y›˜[YKÚ^™Nˆ˜YœÚ^™K\Ý[ÙYšYYˆ˜Y›\Ý[ÙYšYYJJKˆ™XÚ\Q˜Y[\]\Îˆ™XÚ\Q˜Y[\]\Ë›X\
+
+˜Y
+HOˆ
+ÈYˆ˜YšYÝ]]˜]Îˆ˜Y›Ý]]˜]Ë˜[YNˆ˜Y›˜[YKÜ™X]YžQ[XZ[ˆ˜Y˜Ü™X]YžQ[XZ[\]Y]ˆ˜Y\]Y]JJBˆNÂˆÛÛœÝXÛÛ“X”Ø[\T˜]ÈHÝ]]˜]Èš\ÚX›S™ZT˜]Ò][\ÖÌH	ÏZ[™XÜ˜Yœ[šÜÏ‰ÎÂˆÛÛœÝXÛÛ“X”Ø[\U]HH™\ÛÛ™PÙ[]JXÛÛ“X”Ø[\T˜]ÊHXÛÛ“X”Ø[\T˜]ÎÂˆÛÛœÝXÛÛ“X•\Ù\ÓÝ]]H›ÛÛX[ŠÝ]]˜]ÊH	‰ˆXÛÛ“X”Ø[\T˜]ÈOOHÝ]]˜]ÎÂˆÛÛœÝXÛÛ“X’XÛÛ•\›HXÛÛ“X•\Ù\ÓÝ]]È™XÚ\K›Ý]]Ü™\ÛÛ][ÛËšXÛÛ—Ý\›ˆ][TÙX\˜ÚXÛÛœÖÚXÛÛ“X”Ø[\T˜]×NÂˆÛÛœÝXÛÛ“X[š[X]YHXÛÛ“X•\Ù\ÓÝ]]È™XÚ\K›Ý]]Ü™\ÛÛ][ÛË˜[š[X]Yˆ˜[ÙNÂˆÛÛœÝXÛÛ“X‘œ˜[YU[YHHXÛÛ“X•\Ù\ÓÝ]]È™XÚ\K›Ý]]Ü™\ÛÛ][ÛË˜[š[X][Û—ÛY]OË™œ˜[Y][YHˆ[™Yš[™YÂ‚ˆÝÚ]Ú
+XYÔÙXÝ[ÛŠHÂˆØ\ÙH	Û[ÙXÛÛœÉÎ‚ˆ™]\›ˆØ[“X[˜YÙS[ÙXÛÛœÈÈ™[™\“[ÙXÛÛœÔ[™[
+
+Hˆ]ˆÛ\ÜÓ˜[YOHš[›[™KZ[[›[™KZ[]Ø\›š[™È´(ô/ô`4,4,´.ô-t/t.4-H4.4.´/´/t.´,4/4.4-4/´`t`´`ô/ô/t/ˆ4`´/´.ôc4.´/ˆ4,4-4/4.4/t.4`t`´`4,4`´/´`4,4/Ù]ŽÂˆØ\ÙH	ÚXÛÛ”Ù][™ÜÉÎ‚ˆ™]\›ˆØ[“X[˜YÙTÙ][™ÜÈÈ
+ˆXÛÛ”Ù][™ÜÔ[™[ˆ›Ùš[O^ÚXÛÛ”Ù][™ÜÔ›Ùš[_BˆÙ][™ÜÏ^ÚXÛÛ”Ù][™ÜÔ›Ùš[HOOH	Û[Øš[IÈÈZT™Y™\™[˜Ù\Ë›[Øš[WÚXÛÛ—ÜÝ\™˜XÙ\ÈˆZT™Y™\™[˜Ù\ËšXÛÛ—ÜÝ\™˜XÙ\ßBˆ™[™\”Ø[\RXÛÛ^Ê
+HOˆ™[™\Ü˜Y][RXÛÛŠXÛÛ“X”Ø[\T˜]ËXÛÛ“X’XÛÛ•\›XÛÛ“X[š[X]YXÛÛ“X‘œ˜[YU[YKXÛÛ“X”Ø[\U]J_BˆÛ”›Ùš[PÚ[™ÙO^ÜÙ]XÛÛ”Ù][™ÜÔ›Ùš[_BˆÛÚ[™ÙO^Ü]ÚXÛÛ”Ý\™˜XÙ_BˆÛ”™\Ù][^Ü™\Ù]XÛÛ”Ý\™˜XÙ\ßBˆÏ‚ˆ
+Hˆ]ˆÛ\ÜÓ˜[YOHš[›[™KZ[[›[™KZ[]Ø\›š[™È´'t,4`t`´`4/´.t.´.4.4.´/´/t/´.ˆ4-4/´`t`´`ô/ô/tbÈ4`´/´.ôc4.´/ˆ4,4-4/4.4/t.4`t`´`4,4`´/´`4,4/Ù]ŽÂˆØ\ÙH	ÚXÛÛ“X‰Î‚ˆ™]\›ˆ
+ˆXÛÛ”ØØ[SX‚ˆØ[\T˜]Ï^ÚXÛÛ“X”Ø[\T˜]ßBˆØ[\U]O^ÚXÛÛ“X”Ø[\U]_Bˆ™[™\”Ø[\RXÛÛ^Ê
+HOˆ™[™\Ü˜Y][RXÛÛŠXÛÛ“X”Ø[\T˜]ËXÛÛ“X’XÛÛ•\›XÛÛ“X[š[X]YXÛÛ“X‘œ˜[YU[YKXÛÛ“X”Ø[\U]J_BˆÏ‚ˆ
+NÂˆØ\ÙH	ØXØÙ\ÜÉÎ‚ˆ™]\›ˆ
+ˆXYÛ›ÜÝXÜÐXØÙ\ÜÔ[™[ˆ\Ù\œÐÛÛ[^ØØ[“X[˜YÙT›Û\ÈÈ™[™\YZ[•\Ù\œÐÛÛ[
+
+Hˆ]ˆÛ\ÜÓ˜[YOHš[›[™KZ[[›[™KZ[]Ø\›š[™È´(ô/ô`4,4,´.ô-t/t.4-H4`4/´.ôcô/4.4-4/´`t`´`ô/ô/t/ˆ4`´/´.ôc4.´/ˆ4,4-4/4.4/t.4`t`´`4,4`´/´`4,4/Ù]ŸBˆÚ][\ÝÛÛ[^ØØ[“X[˜YÙT›Û\ÈÈ™[™\XØÙ\ÜÐÛÛ›ÛÛÛ[
+
+Hˆ[BˆÏ‚ˆ
+NÂˆØ\ÙH	ØØ\ÙP[X\Ù\ÉÎ‚ˆ™]\›ˆ™[™\’][PØ\ÙP[X\Ô[™[
+
+NÂˆØ\ÙH	ÛÜ™QXÝš[Üš]IÎ‚ˆ™]\›ˆ™[™\“Ü™QXÝš[Üš]T[™[
+
+NÂˆØ\ÙH	Û[Ù™\XÙ[Y[	Î‚ˆ™]\›ˆ™[™\“[Ù™\XÙ[Y[[™[
+
+NÂˆØ\ÙH	Ü™XÚ\IÎ‚ˆ™]\›ˆ
+ˆXYÛ›ÜÝXÜÔ™XÚ\T[™[ˆ™XÚ\U\O^Ü™XÚ\Kœ™XÚ\WÝ\_Bˆš[™[™Ó[ÙO^Ü™XÚ\Pš[™[™Ó[Ù_BˆÝ[[X\žO^ÜÝ[[X\ž_Bˆš[YÙ[Ï^Ùš[YÙ[ßBˆ[Ù[Ï^Û[Ù[ßBˆ[œ™\ÛÛ™YÙ[Ï^Ý[œ™\ÛÛ™YÙ[ßBˆÝ]]˜]Ï^ÛÝ]]˜]ßBˆÝ]]\Ü^S˜[YO^ÛÝ]]\Ü^S˜[Y_BˆÝ]]XÛÛ^Ü™[™\Ü˜Y][RXÛÛŠˆÝ]]˜]Ëˆ™XÚ\K›Ý]]Ü™\ÛÛ][ÛËšXÛÛ—Ý\›ˆ™XÚ\K›Ý]]Ü™\ÛÛ][ÛË˜[š[X]Yˆ™XÚ\K›Ý]]Ü™\ÛÛ][ÛË˜[š[X][Û—ÛY]OË™œ˜[Y][YKˆÝ]]\Ü^S˜[YHÏÈÝ]]˜]Âˆ
+_BˆÝ]]XÛÛ‘›Ý[™^Ð›ÛÛX[Š™XÚ\K›Ý]]Ü™\ÛÛ][ÛËšXÛÛ—Ý\›
+_BˆÏ‚ˆ
+NÂˆØ\ÙH	Ü[[YIÎ‚ˆ™]\›ˆ
+ˆXYÛ›ÜÝXÜÔ[[YT[™[ˆÛÜšÜÜXÙUX^ÝÛÜšÜÜXÙUXŸBˆZT™Y™\™[˜Ù\Ï^ÝZT™Y™\™[˜Ù\ßBˆ[][T˜]Ï^Ú[][T˜]ßBˆÝ™\™Y][T˜]Ï^ÚÝ™\™Y][T˜]ßBˆ˜XÚÙ[™]˜Z[X›O^Ø˜XÚÙ[™]˜Z[X›_Bˆ\Ý\TÝ]\Ï^Û\Ý\TÝ]\ßBˆ^\™SØYÝ]O^Ý^\™SØYÝ]_BˆÙ[XÝY^\™PÛÝ[^ÜÙ[XÝY^\™PÛÝ[BˆÝ[^\™S[ÙÛÝ[^Ú][T[™[[ÙÝ[[X\šY\Ë›[™ÝBˆÛÝYÝ]\Ï^ØÛÝYÝ]\ßBˆ™XÚ\Q˜Y[\]PÛÝ[^Ü™XÚ\Q˜Y[\]\Ë›[™ÝBˆØ[”Ø]™PXÝ[ÛœÏ^ØØ[”Ø]™PXÝ[ÛœßBˆØ[ÛX\^ØØ[Ü™X]U[\]\ÈØ[‘Y]™XÚ\\ßBˆØ[‘ÛÐ˜XÚÏ^Ü™XÚ\P˜XÚÒ\ÝÜžK›[™ÝˆBˆØ[‘ÛÑ›ÜØ\™^Ü™XÚ\Q›ÜØ\™\ÝÜžK›[™ÝˆBˆÏ‚ˆ
+NÂˆØ\ÙH	ÛÙÜÉÎ‚ˆ™]\›ˆ
+ˆXYÛ›ÜÝXÜÓÙÜÔ[™[ˆ]™[Ï^ÚÝÙ^QXYÑ]™[ßBˆØ]YÛÜžSX™[Ï^ÙXYÐØ]YÛÜžSX™[ßBˆ]™[X™[Ï^ÙXYÓ]™[X™[ßBˆØ]YÛÜžQš[\œÏ^ÙXYÑš[\œßBˆ]™[š[\œÏ^ÙXYÓ]™[š[\œßBˆXYÐXÝ]™O^Ú\ÒÝÙ^QXYÐXÝ]™_BˆÛØ]YÛÜžQš[\Ú[™ÙO^ÝÙÙÛQXYÑš[\ŸBˆÛ“]™[š[\Ú[™ÙO^ÝÙÙÛQXYÓ]™[BˆÏ‚ˆ
+NÂˆØ\ÙH	Ü˜]ÉÎ‚ˆ™]\›ˆ™HÛ\ÜÓ˜[YOHœ˜]ËX›ØÚÈXYË\˜]ËX›ØÚÈžÒ”ÓÓ‹œÝš[™ÚYžJ˜]Ô^[ØY[Š_OÜ™OŽÂˆY˜][‚ˆ™]\›ˆ
+ˆXYÛ›ÜÝXÜÓÝ™\šY]Ô[™[ˆÝ]\Ï^ÜÝ]\ßBˆÝ]\Ò][\Ï^ÜÝ]\Ò][\ßBˆ[œ™\ÛÛ™YÙ[Ï^Ý[œ™\ÛÛ™YÙ[ßBˆÝ]]XÛÛ•\›^Ü™XÚ\K›Ý]]Ü™\ÛÛ][ÛËšXÛÛ—Ý\›BˆÛÝ\˜ÙT]^Ü™XÚ\KœÛÝ\˜ÙKœ]Bˆ\Ý\TÝ]\Ï^Û\Ý\TÝ]\ßBˆ\Ý\œÙT™\Ý[^Û\Ý\œÙT™\Ý[BˆXYÐXÝ]™O^Ú\ÒÝÙ^QXYÐXÝ]™_BˆÏ‚ˆ
+NÂˆBˆB‚ˆ[˜Ý[Ûˆ™[™\“Ü™QXÝš[Üš]T[™[
+
+HÂˆÛÛœÝÜ›Ý\ÕÚ]][\S[ÙÈHØš™XÝ™[šY\ÊÜ™QXÝÜ›Ý\ÊK™š[\Š
+Ë][\×JHOˆÂˆÛÛœÝ[ÙÈH™]ÈÙ]
+][\Ë›X\
+][HOˆ\œÙR][T˜]Ê][JOËšÙ^KœÜ]
+	Î‰ÊVÌH	Ý[šÛ›ÝÛ‰ÊJNÂˆ™]\›ˆ[ÙËœÚ^™HˆNÂˆJKœÛÜ
+
+KŠHOˆVÌK›ØØ[PÛÛ\\™J–ÌJJNÂ‚ˆ™]\›ˆ
+ˆ]ˆÛ\ÜÓ˜[YOHÛÜšÜÜXÙK[^[Ý]ÛÜšÜÜXÙK[^[Ý]XYZ[ˆ‚ˆ]ˆÛ\ÜÓ˜[YOHÛÜšÜÜXÙKXÛÛ[[ˆÛÜšÜÜXÙK[Y‚ˆ]ˆÛ\ÜÓ˜[YOHÛÜšÜÜXÙK\[™[\Ú[[™[XYZ[‹[[ÙZXÛÛœÈ‚ˆ[™[]OH´'ô`4.4/´`4.4`´-t`ˆ4/4/´-4/´,ˆÜ™QXÝˆÝX]OH´$´bô,t/´`4/4/´-4,4/ô/ˆ4`ô/4/´.ôaô,4/t.4cˆ4-4.ôcÈ4/´`´/´,t`4,4-´-t/t.4cÈ4.4.´/´/t.´.4,ô`4`ô/ô/ôbÈ‚ˆÙXÝ[ÛˆÛ\ÜÓ˜[YOHœÙ][™ÜË\ÙXÝ[Ûˆ‚ˆ]ˆÛ\ÜÓ˜[YOHœÙ][™ÜË\ÙXÝ[Û‹]]H‚ˆÏ´$ô`4`ô/ô/ôbÈ4`H4/t-t`t.´/´.ôc4.´.4/4.4,´,4`4.4,4/t`´,4/4.ÚÏ‚ˆÜ[´'t,4`t`´`4/´.t.´,4`t/´at`4,4/tcô-t`´`tcÈ4.ô/´.´,4.ôc4/t/ˆ4,ˆ4,t`4,4`ô-ô-t`4-KÜÜ[‚ˆÙ]‚ˆÙÜ›Ý\ÕÚ]][\S[ÙË›[™ÝOOHÈ
+ˆ]ˆÛ\ÜÓ˜[YOHš[›[™KZ[´'t-t`ˆ4,ô`4`ô/ô/È4`H4/ô`4-t-4/4-t`´,4/4.4.4-È4`4,4-ô/tbôaH4/4/´-4/´,ˆ
+4.4.ô.4`t.ô/´,´,4`4c4/t-H4-ô,4,ô`4`ô-´-t/JKÙ]‚ˆ
+Hˆ
+ˆ]ˆÛ\ÜÓ˜[YOH˜Ø\ÙKX[X\Ë]X›K]Ü˜\‚ˆX›HÛ\ÜÓ˜[YOH˜Ø\ÙKX[X\Ë]X›H‚ˆXY‚ˆ‚ˆ´$ô`4`ô/ô/ô,Ý‚ˆ´%4/´`t`´`ô/ô/tbô-H4/4/´-4bÏÝ‚ˆ´'ô`4.4/´`4.4`´-t`Ý‚ˆÝ‚ˆÝXY‚ˆ›ÙO‚ˆÙÜ›Ý\ÕÚ]][\S[ÙË›X\
+
+ÙÜ›Ý\][\×JHOˆÂˆÛÛœÝ[ÙÈH\œ˜^K™œ›ÛJ™]ÈÙ]
+][\Ë›X\
+][HOˆ\œÙR][T˜]Ê][JOËšÙ^KœÜ]
+	Î‰ÊVÌH	Ý[šÛ›ÝÛ‰ÊJJNÂˆÛÛœÝÝ\œ™[š[Üš]HHÜ™QXÝXÛÛ”š[Üš]VÙÜ›Ý\H	ÉÎÂˆ™]\›ˆ
+ˆˆÙ^O^ÙÜ›Ý\O‚ˆÛÙO›Ü™NžÙÜ›Ý\OØÛÙOÝ‚ˆžÛ[ÙËš›Ú[Š	Ë	Ê_OÝ‚ˆ‚ˆÙ[XÝˆ˜[YO^ØÝ\œ™[š[Üš]_BˆÛÚ[™ÙO^ÊJHOˆÙ]Ü™QXÝXÛÛ”š[Üš]JÝ\œˆOˆ
+È‹‹˜Ý\œ‹ÙÜ›Ý\NˆK\™Ù]˜[YHJJ_BˆÝ[O^ÞÈÚYˆ	ÌL	IËY[™Îˆ	Í	Ë˜XÚÙÜ›Ý[™ˆ	Ý˜\ŠK\Ý\™˜XÙK\Ý[šÙ[ŠIËÛÛÜŽˆ	Ý˜\ŠK]^\š[X\žJIË›Ü™\Žˆ	Ì\ÛÛY˜\ŠKX›Ü™\‹\ÝXJIË›Ü™\”˜Y]\Îˆ	Í	È_Bˆ‚ˆÜ[Ûˆ˜[YOHˆŠ4/ô-t`4,´bô.H4/ô/´/ô,4,´b4.4.t`tcÊOÛÜ[Û‚ˆÛ[ÙË›X\
+[ÙOˆÜ[ÛˆÙ^O^Û[ÙH˜[YO^Û[ÙOžÛ[ÙOÛÜ[ÛŠ_BˆÜÙ[XÝ‚ˆÝ‚ˆÝ‚ˆ
+NÂˆJ_BˆÝ›ÙO‚ˆÝX›O‚ˆÙ]‚ˆ
+_BˆÜÙXÝ[Û‚ˆÔ[™[‚ˆÙ]‚ˆÙ]‚ˆÙ]‚ˆ
+NÂˆB‚ˆ\Þ[˜È[˜Ý[Ûˆ[™TØØ[”™\XÙ[Y[
+[ÙYˆÝš[™ÊHÂˆÛÛœÝ™\]Y\ÝYH
+ÊÜ™\XÙ[Y[ØØ[’Y˜Ý\œ™[ÂˆÙ]ØØ[›™Y™\XÙ[Y[][\Ê×JNÂˆÙ]™\XÙ[Y[X\[™ÜÊßJNÂˆYˆ
+[[ÙY
+HÂˆÙ]™\XÙ[Y[ØY[™Ê˜[ÙJNÂˆÙ]™\XÙ[Y[Ý]\Ê	ÉÊNÂˆ™]\›ŽÂˆBˆÙ]™\XÙ[Y[ØY[™ÊYJNÂˆÙ]™\XÙ[Y[Ý]\ÊZT™Y™\™[˜Ù\Ë›[™ÝXYÙHOOH	ÜIÈÈ	ô(t.´,4/t.4`4`ôcˆ4.´`4,4a4`´bË‹‹‰Èˆ	ÔØØ[›š[™È™XÚ\\Ë‹‹‰ÊNÂˆžHÂˆÛÛœÝ™\ÜÛœÙHH]ØZ]ØØ[“[Ù™\XÙ[Y[
+[ÙY
+NÂˆYˆ
+™\]Y\ÝYOOH™\XÙ[Y[ØØ[’Y˜Ý\œ™[
+H™]\›ŽÂˆÙ]ØØ[›™Y™\XÙ[Y[][\Ê™\ÜÛœÙKš][\ÊNÂˆÛÛœÝ[š]X[ˆ™XÛÜ™Ýš[™ËÝš[™ÏˆHßNÂˆ™\ÜÛœÙKš][\Ë™›Ü‘XXÚ
+
+][JHOˆÂˆ[š]X[Ú][Kœ˜]×HH	ÉÎÂˆJNÂˆÙ]™\XÙ[Y[X\[™ÜÊ[š]X[
+NÂˆÙ]™\XÙ[Y[Ý]\ÊˆZT™Y™\™[˜Ù\Ë›[™ÝXYÙHOOH	ÜIÂˆÈ4't,4.t-4-t/t/ˆ4/ô`4-t-4/4-t`´/´,Žˆ	Ü™\ÜÛœÙKš][\Ë›[™ÝXˆˆ›Ý[™][\Îˆ	Ü™\ÜÛœÙKš][\Ë›[™ÝXˆ
+NÂˆHØ]Ú
+\œ›ÜŠHÂˆYˆ
+™\]Y\ÝYOOH™\XÙ[Y[ØØ[’Y˜Ý\œ™[
+HÙ]™\XÙ[Y[Ý]\Ê\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆHš[˜[HÂˆYˆ
+™\]Y\ÝYOOH™\XÙ[Y[ØØ[’Y˜Ý\œ™[
+HÙ]™\XÙ[Y[ØY[™Ê˜[ÙJNÂˆBˆB‚ˆ\Þ[˜È[˜Ý[Ûˆ[™T™\XÙS[Ù][\Ê
+HÂˆYˆ
+\Ù[XÝY™\XÙ[Y[[Ù
+H™]\›ŽÂˆˆÛÛœÝXÝ]™T™\XÙ[Y[Îˆ™XÛÜ™Ýš[™ËÝš[™ÏˆHßNÂˆ]\Õ[›X\YH˜[ÙNÂˆØØ[›™Y™\XÙ[Y[][\Ë™›Ü‘XXÚ
+
+][JHOˆÂˆÛÛœÝX\YH™\XÙ[Y[X\[™ÜÖÚ][Kœ˜]×NÂˆYˆ
+X\Y
+HÂˆXÝ]™T™\XÙ[Y[ÖÚ][Kœ˜]×HHX\YÂˆH[ÙHÂˆ\Õ[›X\YHYNÂˆBˆJNÂ‚ˆYˆ
+\Õ[›X\Y
+HÂˆÛÛœÝ\ÙÈHZT™Y™\™[˜Ù\Ë›[™ÝXYÙHOOH	ÜIÂˆÈ	ô'ô/´-´,4.ô`ô.t`t`´,4-ô,4/ô/´.ô/t.4`´-H4,´`t-H4/ô`ô`t`´bô-H4côaô-t.t.´.4/ô-t`4-t-4-ô,4/4-t/t/´.HIÂˆˆ	ÔX\ÙHš[[[\HÛÝÈ™Y›Ü™H™\XÚ[™ÈIÎÂˆ[\
+\ÙÊNÂˆ™]\›ŽÂˆB‚ˆYˆ
+Øš™XÝšÙ^\ÊXÝ]™T™\XÙ[Y[ÊK›[™ÝOOH
+HÂˆÛÛœÝ\ÙÈHZT™Y™\™[˜Ù\Ë›[™ÝXYÙHOOH	ÜIÂˆÈ	ô't-t`ˆ4/ô`4-t-4/4-t`´/´,ˆ4-4.ôcÈ4-ô,4/4-t/tbË‰Âˆˆ	Ó›È][\ÈÈ™\XÙK‰ÎÂˆ[\
+\ÙÊNÂˆ™]\›ŽÂˆB‚ˆÛÛœÝÛÛ™š\›S\ÙÈHZT™Y™\™[˜Ù\Ë›[™ÝXYÙHOOH	ÜIÂˆÈ4$´bÈ4-4-t.t`t`´,´.4`´-t.ôc4/t/ˆ4at/´`´.4`´-H4-ô,4/4-t/t.4`´c	ÓØš™XÝšÙ^\ÊXÝ]™T™\XÙ[Y[ÊK›[™ÝH4/ô`4-t-4/4-t`´/´,ˆ4,´/ˆ4,´`t-taH4`4-ta´-t/ô`´,4aOÈ4+t`´/ˆ4.4-ô/4-t/t.4`ˆ4a4,4.t.ôbÈ4.´/´/ta4.4,ô`ô`4,4a´.4.˜ˆˆ\™H[ÝHÝ\™H[ÝHØ[È™\XÙH	ÓØš™XÝšÙ^\ÊXÝ]™T™\XÙ[Y[ÊK›[™ÝH][\È[ˆ[™XÚ\\ÏÈ\ÈÚ[[ÙYžHÛÛ™šYÝ\˜][Ûˆš[\Ë˜ÂˆYˆ
+]Ú[™ÝË˜ÛÛ™š\›JÛÛ™š\›S\ÙÊJHÂˆ™]\›ŽÂˆB‚ˆÙ]™\XÙ[Y[ØY[™ÊYJNÂˆÙ]™\XÙ[Y[Ý]\ÊZT™Y™\™[˜Ù\Ë›[™ÝXYÙHOOH	ÜIÈÈ	ô%ô,4/4-t/tcôcˆ4/ô`4-t-4/4-t`´bÈ4,´/ˆ4,´`t-taH4a4,4.t.ô,4aK‹‹‰Èˆ	Ô™\XÚ[™È][\È[ˆ[š[\Ë‹‹‰ÊNÂˆžHÂˆÛÛœÝ™\ÜÛœÙHH]ØZ]™\XÙS[Ù][\ÊÙ[XÝY™\XÙ[Y[[ÙXÝ]™T™\XÙ[Y[ÊNÂˆÛÛœÝÝXØÙ\ÜÓ\ÙÈHZT™Y™\™[˜Ù\Ë›[™ÝXYÙHOOH	ÜIÂˆÈ4(ô`t/ô-tb4/t/ˆ4-ô,4/4-t/t-t/t/ˆ4/ô`4-t-4/4-t`´/´,Žˆ	Ü™\ÜÛœÙK˜ÛÝ[H4,ˆ	Ü™\ÜÛœÙK™š[\Ë›[™ÝH4a4,4.t.ô,4aHXˆˆÝXØÙ\ÜÙ[H™\XÙY	Ü™\ÜÛœÙK˜ÛÝ[H][\È[ˆ	Ü™\ÜÛœÙK™š[\Ë›[™ÝHš[\ÈXÂˆÙ]™\XÙ[Y[Ý]\ÊÝXØÙ\ÜÓ\ÙÊNÂˆ[\
+ÝXØÙ\ÜÓ\ÙÊNÂˆ]ØZ][™TØØ[”™\XÙ[Y[
+Ù[XÝY™\XÙ[Y[[Ù
+NÂˆHØ]Ú
+\œ›ÜŠHÂˆÙ]™\XÙ[Y[Ý]\Ê\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆ[\
+\œ›Üˆ[œÝ[˜Ù[Ùˆ\œ›ÜˆÈ\œ›Ü‹›Y\ÜØYÙHˆÝš[™Ê\œ›ÜŠJNÂˆHš[˜[HÂˆÙ]™\XÙ[Y[ØY[™Ê˜[ÙJNÂˆBˆB‚ˆ\ÙQY™™XÝ
+
+
+HOˆÂˆYˆ
+ÛÜšÜÜXÙUXˆOOH	ÝXÚšXØ[	È	‰ˆXYÔÙXÝ[ÛˆOOH	Û[Ù™\XÙ[Y[	ÊHÂˆ›ÚY[™TØØ[”™\XÙ[Y[
+Ù[XÝY™\XÙ[Y[[Ù
+NÂˆBˆKÜÙ[XÝY™\XÙ[Y[[ÙÛÜšÜÜXÙUX‹XYÔÙXÝ[Û—JNÂ‚ˆ[˜Ý[Ûˆ™[™\“[Ù™\XÙ[Y[[™[
+
+HÂˆ™]\›ˆ
+ˆ[Ù™\XÙ[Y[[™[ˆ[™ÝXYÙO^ÝZT™Y™\™[˜Ù\Ë›[™ÝXYÙ_Bˆ[ÙÏ^Ú][T[™[[ÙÝ[[X\šY\ßBˆÙ[XÝY[Ù^ÜÙ[XÝY™\XÙ[Y[[ÙBˆ][\Ï^ÜØØ[›™Y™\XÙ[Y[][\ßBˆX\[™ÜÏ^Ü™\XÙ[Y[X\[™ÜßBˆØY[™Ï^Ü™\XÙ[Y[ØY[™ßBˆÝ]\Ï^Ü™\XÙ[Y[Ý]\ßBˆ[][T˜]Ï^Ú[][T˜]ßBˆ™ZT[™[^Ü™[™\“™ZT[™[
+
+_Bˆ™[™\’][RXÛÛ^Ü™[™\Ü˜Y][RXÛÛŸBˆ™\ÛÛ™R][U]O^Ü™\ÛÛ™PÙ[]_BˆÙ]ØXÚY][RXÛÛ•\›^ÙÙ]ØXÚY][RXÛÛ•\›BˆÛ”Ù[XÝY[ÙÚ[™ÙO^ÜÙ]Ù[XÝY™\XÙ[Y[[ÙBˆÛ“X\[™ÐÚ[™ÙO^Ê˜]ËX\Y
+HOˆÙ]™\XÙ[Y[X\[™ÜÊ
+Ý\œ™[
+HOˆ
+È‹‹˜Ý\œ™[Ü˜]×NˆX\YJJ_BˆÛ’[][PÚ[™ÙO^ÜÙ][][T˜]ßBˆÛ”™\XÙO^Ê
+HOˆ›ÚY[™T™\XÙS[Ù][\Ê
+_BˆÏ‚ˆ
+NÂˆB‚ˆ[˜Ý[Ûˆ™[™\•XÚšXØ[ÛÜšÜÜXÙJ
+HÂˆÛÛœÝÙXÝ[ÛœÎˆXÚšXØ[[™[ÙXÝ[Û–×HHÂˆÈYˆ	ÛÝ™\šY]ÉËX™[ˆ	ô'´,t-ô/´`	Ë\ØÜš\[ÛŽˆ	ô(t`´,4`´`ô`H4.4,tbô`t`´`4bô-H4/ô`4/´,´-t`4.´.	Ëš\ÚX›NˆYHKˆÈYˆ	Û[ÙXÛÛœÉËX™[ˆ	ô$4`´.ô,4`tbÉË\ØÜš\[ÛŽˆ	Ö’T4.4,4`´.ô,4`tbÉËš\ÚX›NˆØ[“X[˜YÙS[ÙXÛÛœÈKˆÈYˆ	ÚXÛÛ”Ù][™ÜÉËX™[ˆ	ô&4.´/´/t.´.	Ë\ØÜš\[ÛŽˆ	ô(4,4-ô/4-t`4bÈ4,´`t-taH4/4-t/tc‰Ëš\ÚX›NˆØ[“X[˜YÙTÙ][™ÜÈKˆÈYˆ	ÚXÛÛ“X‰ËX™[ˆ	ô&4.´/´/t.´.4`´-t`t`‰Ë\ØÜš\[ÛŽˆ	Í4,´,4`4.4,4/t`´,4`4,4-ô/4-t`4,	Ëš\ÚX›NˆØ[•\ÙQXYÈKˆÈYˆ	ØXØÙ\ÜÉËX™[ˆ	ô%4/´`t`´`ô/ÉË\ØÜš\[ÛŽˆ	ô(4/´.ô.4.Ú][\Ý	Ëš\ÚX›NˆØ[“X[˜YÙT›Û\ÈKˆÈYˆ	ØØ\ÙP[X\Ù\ÉËX™[ˆ	ô(t.ô/´,´,4`4c4`4-t,ô.4`t`´`4,	Ë\ØÜš\[ÛŽˆ	ô'´,t.ô,4.´/ˆ8¡¤ˆ][\[™[	Ëš\ÚX›NˆØ[“X[˜YÙS[ÙXÛÛœÈKˆÈYˆ	ÛÜ™QXÝš[Üš]IËX™[ˆ	ÓÜ™QXÝ4.4.´/´/t.´.	Ë\ØÜš\[ÛŽˆ	ô'ô`4.4/´`4.4`´-t`ˆ4/4/´-4/´,‰Ëš\ÚX›NˆØ[“X[˜YÙS[ÙXÛÛœÈKˆÈYˆ	Û[Ù™\XÙ[Y[	ËX™[ˆ	ô%ô,4/4-t/t,4/4/´-4,	Ë\ØÜš\[ÛŽˆ	ô%ô,4/4-t/t,4/ô`4-t-4/4-t`´/´,ˆ4/4/´-4,4,ˆ4`4-ta´-t/ô`´,4aIËš\ÚX›NˆØ[‘Y]™XÚ\\ÈKˆÈYˆ	Ü[[YIËX™[ˆ	ô(t/´`t`´/´cô/t.4cÉË\ØÜš\[ÛŽˆ	ÕRKTK4-ô,4,ô`4`ô-ô.´.	Ëš\ÚX›NˆØ[•\ÙQXYÈKˆÈYˆ	ÛÙÜÉËX™[ˆ	ô&ô/´,ô.	Ë\ØÜš\[ÛŽˆ	ô)4.4.ôc4`´`4bÈ4.4`t/´,tbô`´.4cÉËš\ÚX›NˆØ[•\ÙQXYÈKˆÈYˆ	Ü™XÚ\IËX™[ˆ	ô(´-t.´`ôbt.4.H4`4-ta´-t/ô`‰Ë\ØÜš\[ÛŽˆ	ô(t-t`´.´,Ý]]4.4`t`´/´`4.4cÉËš\ÚX›NˆØ[•\ÙQXYÈKˆÈYˆ	Ü˜]ÉËX™[ˆ	ô(tbô`4bô-H4-4,4/t/tbô-IË\ØÜš\[ÛŽˆ	Ò”ÓÓˆÛ˜\ÚÝ	Ëš\ÚX›NˆØ[•\ÙQXYÈBˆNÂ‚ˆ™]\›ˆ
+ˆXÚšXØ[[™[Ú[ˆ]OH´(´-tat/t.4aô-t`t.´,4cÈ4/ô,4/t-t.ôc‚ˆÙXÝ[ÛœÏ^ÜÙXÝ[ÛœßBˆXÝ]™TÙXÝ[Û^ÙXYÔÙXÝ[ÛŸBˆÚ\U\]Uš\ÚX›O^ØØ[“X[˜YÙS[ÙXÛÛœßBˆÚ\U\]SX™[H´'´,t/t/´,´.ô-t/t.4-H4,´,4.t/ô,‚ˆÚ\U\]Q\ØÜš\[ÛHÔÕ‹Ó•4,4`´.ô,4`tbÈ‚ˆÛ”Ù[XÝÙXÝ[Û^ÜÙ]XYÔÙXÝ[ÛŸBˆÛ“Ü[•Ú\U\]O^Ê
+HOˆÙ]\ÕÚ\U\]SÜ[ŠYJ_Bˆ‚ˆÜ™[™\‘XYÔÙXÝ[ÛÛÛ[
+
+_BˆÕXÚšXØ[[™[Ú[‚ˆ
+NÂˆB‚ˆ[˜Ý[Ûˆ™[™\•ÛÜšÜÜXÙJ
+HÂˆYˆ
+ÛÜšÜÜXÙUXˆOOH	Ü™XÚ\IÊHÂˆ™]\›ˆ
+ˆ˜YÕÛÜšÜÜXÙBˆ[XZ[^Ø]]\Ù\‹™[XZ[BˆÙ[XÝY˜Y][T˜]Ï^ÜÙ[XÝY˜Y][T˜]ßBˆ˜Y][Q[šY\Ï^Ù˜Y][Q[šY\ßBˆÜ›Ý\Y˜Y][\Ï^ÙÜ›Ý\Y˜Y][\ßBˆ˜Y][TÙX\˜Ú]Y\žO^Ù˜Y][TÙX\˜Ú]Y\ž_Bˆ˜Y][TÛÜ[ÙO^Ù˜Y][TÛÜ[Ù_Bˆ˜Y][QÜ›Ý\[ÙO^Ù˜Y][QÜ›Ý\[Ù_BˆÛÛ\ÙY˜YÜ›Ý\Ï^ØÛÛ\ÙY˜YÜ›Ý\ßBˆ˜Y][TYÙO^Ù˜Y][TYÙ_Bˆ˜Y][TYÙPÛÝ[^Ù˜Y][TYÙPÛÝ[BˆÙ[XÝY˜Y[\]\Ï^ÜÙ[XÝY˜Y[\]\ßBˆ][T[™[]\Ï^Ú][T[™[]\ßBˆ˜Y™]šY]Ð]\Õ\›^Ú][T[™[]\ÈÈ›Ü›X[^™P]\Ò[XYÙU\›
+][T[™[]\Ëš[XYÙWÝ\›
+Hˆ	ÉßBˆ[][T˜]Ï^Ú[][T˜]ßBˆ˜Y™Y™\™[˜Ù\ÔÝ]\Ï^Ù˜Y™Y™\™[˜Ù\ÔÝ]\ßBˆ\Ü^S[ÙO^ÝZT™Y™\™[˜Ù\Ë™\Ü^WÛ[Ù_Bˆ[š[X][ÛœÑ[˜X›Y^Ø\™P[š[X][ÛœÑ[˜X›YBˆØ[“X[˜YÙPÛÝYš[\Ï^ØØ[“X[˜YÙPÛÝYš[\ßBˆ™\ÛÛ™PÙ[]O^Ü™\ÛÛ™PÙ[]_Bˆ™[™\‘˜YØ][ÙÒXÛÛ^Ü™[™\‘˜YØ][ÙÒXÛÛŸBˆ™[™\Ü˜Y][RXÛÛ^Ü™[™\Ü˜Y][RXÛÛŸBˆ™[™\’][UÛÛ\^Ü™[™\’][UÛÛ\Bˆ™\ÛÛ™T™XÚ\QÜšYXÛÛ”Ý[O^Ü™\ÛÛ™T™XÚ\QÜšYXÛÛ”Ý[_BˆÙ]™XÚ\P]˜Z[Xš[]O^ÙÙ]™XÚ\P]˜Z[Xš[]_BˆÛ”Ù[XÝ˜Y][O^ÜÙ]Ù[XÝY˜Y][T˜]ßBˆÛÚ[™ÙQ˜YÙX\˜Ú^ÜÙ]˜Y][TÙX\˜Ú]Y\ž_BˆÛÚ[™ÙQ˜YÛÜ^Ê˜[YJHOˆ\]T™XÚ\Q˜Y™Y™\™[˜Ù\ÊÈÛÜ[ÙNˆ˜[YH\È˜Y][TÛÜ[ÙHJ_BˆÛÚ[™ÙQ˜YÜ›Ý\^Ê˜[YJHOˆ\]T™XÚ\Q˜Y™Y™\™[˜Ù\ÊÈÜ›Ý\[ÙNˆ˜[YH\È˜Y][QÜ›Ý\[ÙHJ_BˆÛÚ[™ÙQ˜YYÙO^Ê[JHOˆÚ[™ÙQ˜Y][TYÙJ[HHÈHˆLJ_BˆÛ•ÙÙÛQ˜YÜ›Ý\^ÊÙ^JHOˆÙ]ÛÛ\ÙY˜YÜ›Ý\Ê
+Ý\œ™[
+HOˆ
+È‹‹˜Ý\œ™[ÚÙ^WNˆXÝ\œ™[ÚÙ^WHJJ_BˆÛ“Ü[‘˜Y^ÛÜ[”™XÚ\Q˜Y[\]_BˆÛ“Ü[‘˜YÛÛ^Y[O^Ê˜YYJHOˆÙ]˜Y[\]PÛÛ^Y[JÈ˜YYHJ_BˆÛ‘^Ü˜YÏ^Ú[™Q˜Y˜]Ú^ÜBˆÛ’][RÝ™\^Ý\]RÝ™\™Y][T˜]ßBˆÏ‚ˆ
+NÂˆBˆYˆ
+ÛÜšÜÜXÙUXˆOOH	Ý\ÚÜÉÈ	‰ˆØ[“X[˜YÙU\ÚÜÊHÂˆ™]\›ˆ
+ˆ™XÚ\U\ÚÜÐ›Ø\™ˆ]]\Ù\^Ø]]\Ù\ŸBˆ][SÜ[ÛœÏ^Ý\ÚÒ][SÜ[ÛœßBˆ™Yš[][O^Ý\ÚÔ™Yš[][_BˆÛ“Ü[”™XÚ\O^Ê˜]ÊHOˆ›ÚYÜ[”™XÚ\Q›Ü’][J˜]Ê_Bˆ™[™\’][RXÛÛ^Ê˜]ÊHOˆ™[™\Ü˜Y][RXÛÛŠ˜]Ë[™Yš[™Y˜[ÙK[™Yš[™Y™\ÛÛ™PÙ[]J˜]ÊJ_Bˆ™[™\’][UÛÛ\^Ü™[™\’][UÛÛ\Bˆ™\ÛÛ™R][U]O^Ü™\ÛÛ™PÙ[]_BˆÏ‚ˆ
+NÂˆBˆYˆ
+ÛÜšÜÜXÙUXˆOOH	Ø]XÝ[ÛœÉÈ	‰ˆØ[•\ÙP]XÝ[ÛœÊHÂˆ™]\›ˆ
+ˆ]XÝ[ÛZ[\‚ˆ][SÜ[ÛœÏ^Ø]XÝ[Û’][SÜ[ÛœßBˆ™[™\’][RXÛÛ^Ê][JHOˆ™[™\Ü˜Y][RXÛÛŠ][Kœ˜]ËÙ]ØXÚY][RXÛÛ•\›
+][Kœ˜]ÊK˜[ÙK[™Yš[™Y][K]J_BˆÏ‚ˆ
+NÂˆBˆYˆ
+ÛÜšÜÜXÙUXˆOOH	ØÛÝY	È	‰ˆØ[“X[˜YÙPÛÝYš[\ÊHÂˆ™]\›ˆ™[™\ÛÝYÝÜ˜YÙT[™[
+
+NÂˆBˆYˆ
+ÛÜšÜÜXÙUXˆOOH	ÝXÚšXØ[	È	‰ˆØ[•\ÙUXÚšXØ[[™[
+HÂˆ™]\›ˆ™[™\•XÚšXØ[ÛÜšÜÜXÙJ
+NÂˆBˆÛÛœÝ[YÜ˜]Y˜YÑ[˜X›YHZ[YÜ˜]Y˜YÔÝ\™\ÜÙY	‰ˆ
+Ø[Ü™X]U[\]\ÈØ[‘Y]™XÚ\\ÊNÂˆÛÛœÝ[YÜ˜]Y˜Y›ÜÈHÂˆ[XZ[ˆ]]\Ù\‹™[XZ[ˆÙ[XÝY˜Y][T˜]Ëˆ˜Y][Q[šY\ËˆÜ›Ý\Y˜Y][\Ëˆ˜Y][TÙX\˜Ú]Y\žKˆ˜Y][TÛÜ[ÙKˆ˜Y][QÜ›Ý\[ÙKˆ˜Y™Y™\™[˜Ù\ÔÝ]\ËˆÛÛ\ÙY˜YÜ›Ý\Ëˆ˜Y][TYÙKˆ˜Y][TYÙPÛÝ[ˆÙ[XÝY˜Y[\]\Ëˆ][T[™[]\Ëˆ˜Y™]šY]Ð]\Õ\›ˆ][T[™[]\ÈÈ›Ü›X[^™P]\Ò[XYÙU\›
+][T[™[]\Ëš[XYÙWÝ\›
+Hˆ	ÉËˆ[][T˜]Ëˆ\Ü^S[ÙNˆZT™Y™\™[˜Ù\Ë™\Ü^WÛ[ÙKˆ[š[X][ÛœÑ[˜X›Yˆ\™P[š[X][ÛœÑ[˜X›YˆØ[“X[˜YÙPÛÝYš[\Ëˆ™\ÛÛ™PÙ[]Kˆ™[™\‘˜YØ][ÙÒXÛÛ‹ˆ™[™\Ü˜Y][RXÛÛ‹ˆ™[™\’][UÛÛ\ˆ™\ÛÛ™T™XÚ\QÜšYXÛÛ”Ý[KˆÙ]™XÚ\P]˜Z[Xš[]KˆÛ”Ù[XÝ˜Y][NˆÙ]Ù[XÝY˜Y][T˜]ËˆÛÚ[™ÙQ˜YÙX\˜ÚˆÙ]˜Y][TÙX\˜Ú]Y\žKˆÛÚ[™ÙQ˜YÛÜˆ
+˜[YNˆÝš[™ÊHOˆ\]T™XÚ\Q˜Y™Y™\™[˜Ù\ÊÈÛÜ[ÙNˆ˜[YH\È˜Y][TÛÜ[ÙHJKˆÛÚ[™ÙQ˜YÜ›Ý\ˆ
+˜[YNˆÝš[™ÊHOˆ\]T™XÚ\Q˜Y™Y™\™[˜Ù\ÊÈÜ›Ý\[ÙNˆ˜[YH\È˜Y][QÜ›Ý\[ÙHJKˆÛÚ[™ÙQ˜YYÙNˆ
+[Nˆ[X™\ŠHOˆÚ[™ÙQ˜Y][TYÙJ[HHÈHˆLJKˆÛ•ÙÙÛQ˜YÜ›Ý\ˆ
+Ù^NˆÝš[™ÊHOˆÙ]ÛÛ\ÙY˜YÜ›Ý\Ê
+Ý\œ™[
+HOˆ
+È‹‹˜Ý\œ™[ÚÙ^WNˆXÝ\œ™[ÚÙ^WHJJKˆÛ“Ü[‘˜YˆÜ[”™XÚ\Q˜Y[\]KˆÛ“Ü[‘˜YÛÛ^Y[Nˆ
+˜YYˆÝš[™Ëˆ[X™\‹Nˆ[X™\ŠHOˆÙ]˜Y[\]PÛÛ^Y[JÈ˜YYHJKˆÛ‘^Ü˜YÎˆ[™Q˜Y˜]Ú^ÜˆÛ’][RÝ™\Žˆ\]RÝ™\™Y][T˜]ÂˆNÂˆYˆ
+ÛÜšÜÜXÙUXˆOOH	Ù˜\ÝY]Ü‰ÊHÂˆÛÛœÝ˜\ÝÜ˜YÕÛÜšÜÜXÙHH
+ˆÜ˜YÕÛÜšÜÜXÙBˆ[ÙOH™˜\ÝY]Üˆ‚ˆ˜]›Üš]\Ô[™[^ØØ[•\ÙS™ZQ˜]›Üš]\ÈÈ™[™\“™ZQ˜]›Üš]\Ô[™[
+
+Hˆ[Bˆ™XÚ\PZ[\^Ü™[™\”™XÚ\PZ[\”[™[
+
+_Bˆ™XÚ\Qš[\Ï^Ü™[™\”™XÚ\Qš[\Ô[™[
+
+_Bˆ™ZT[™[^Ü™[™\‘˜\Ý][T[™[
+
+_Bˆ˜Y][\Ô[™[^Ú[YÜ˜]Y˜YÑ[˜X›YÈ˜YÕÛÜšÜÜXÙHË‹‹š[YÜ˜]Y˜Y›ÜßH™YÚ[ÛHš][\ÈˆÏˆˆ[Bˆ˜Y[\]\Ô[™[^Ú[YÜ˜]Y˜YÑ[˜X›YÈ˜YÕÛÜšÜÜXÙHË‹‹š[YÜ˜]Y˜Y›ÜßH™YÚ[ÛHœ™XÚ\\ÈˆÏˆˆ[Bˆ[][T˜]Ï^Ú[][T˜]ßBˆ][TXÚÔ™]š\Ú[Û^Ú][TXÚÔ™]š\Ú[ÛŸBˆÏ‚ˆ
+NÂˆ™]\›ˆ[YÜ˜]Y˜YÑ[˜X›YÈ
+ˆ˜YÕÛÜšÜÜXÙTÝ]T›ÝšY\ˆ[XZ[^Ø]]\Ù\‹™[XZ[HÙ[XÝY˜Y][T˜]Ï^ÜÙ[XÝY˜Y][T˜]ßHÙ[XÝY˜Y[\]\Ï^ÜÙ[XÝY˜Y[\]\ßO‚ˆÙ˜\ÝÜ˜YÕÛÜšÜÜXÙ_BˆÑ˜YÕÛÜšÜÜXÙTÝ]T›ÝšY\‚ˆ
+Hˆ˜\ÝÜ˜YÕÛÜšÜÜXÙNÂˆBˆÛÛœÝÜ˜YÕÛÜšÜÜXÙHH
+ˆÜ˜YÕÛÜšÜÜXÙBˆ[ÙOH™Y]Üˆ‚ˆ˜]›Üš]\Ô[™[^ØØ[•\ÙS™ZQ˜]›Üš]\ÈÈ™[™\“™ZQ˜]›Üš]\Ô[™[
+
+Hˆ[Bˆ™XÚ\PZ[\^Ü™[™\”™XÚ\PZ[\”[™[
+
+_Bˆ™XÚ\Qš[\Ï^Ü™[™\”™XÚ\Qš[\Ô[™[
+
+_Bˆ™ZT[™[^Ü™[™\“™ZT[™[
+
+_Bˆ˜Y][\Ô[™[^Ú[YÜ˜]Y˜YÑ[˜X›YÈ˜YÕÛÜšÜÜXÙHË‹‹š[YÜ˜]Y˜Y›ÜßH™YÚ[ÛHš][\ÈˆÏˆˆ[Bˆ˜Y[\]\Ô[™[^Ú[YÜ˜]Y˜YÑ[˜X›YÈ˜YÕÛÜšÜÜXÙHË‹‹š[YÜ˜]Y˜Y›ÜßH™YÚ[ÛHœ™XÚ\\ÈˆÏˆˆ[Bˆ[][T˜]Ï^Ú[][T˜]ßBˆ][TXÚÔ™]š\Ú[Û^Ú][TXÚÔ™]š\Ú[ÛŸBˆÏ‚ˆ
+NÂˆ™]\›ˆ[YÜ˜]Y˜YÑ[˜X›YÈ
+ˆ˜YÕÛÜšÜÜXÙTÝ]T›ÝšY\ˆ[XZ[^Ø]]\Ù\‹™[XZ[HÙ[XÝY˜Y][T˜]Ï^ÜÙ[XÝY˜Y][T˜]ßHÙ[XÝY˜Y[\]\Ï^ÜÙ[XÝY˜Y[\]\ßO‚ˆØÜ˜YÕÛÜšÜÜXÙ_BˆÑ˜YÕÛÜšÜÜXÙTÝ]T›ÝšY\‚ˆ
+HˆÜ˜YÕÛÜšÜÜXÙNÂˆB‚ˆ[˜Ý[Ûˆ™[™\”[™[
+[™[ˆ[™[^[Ý]][JHÂˆÛÛœÝ[™[YH[™[šYÂˆÛÛœÝÛÛ[[ÛˆHßNÂ‚ˆÝÚ]Ú
+[™[Y
+HÂˆØ\ÙH	Ú\›ÉÎ‚ˆ™]\›ˆ
+ˆ]ˆÙ^O^Ü[™[YHÛ\ÜÓ˜[YO^ØÛÜšÜÜXÙK\[™[\Ú[[™[IÜ[™[YXO‚ˆ[™[]O^ÙÙ][™[X™[
+ZT™Y™\™[˜Ù\Ë›[™ÝXYÙK[™[Y
+_HÝX]O^Ý
+	Ø\œÝX]IÊ_HË‹‹˜ÛÛ[[ÛŸHÛ\ÜÓ˜[YOHš\›Ë\[™[‚ˆ]ˆÛ\ÜÓ˜[YOHš\›Ë\[™[YÜšY‚ˆ]‚ˆÛ\ÜÓ˜[YOH™^YXœ›ÝÈžÝ
+	Ø\›˜[YIÊ_OÜ‚ˆOžÝ
+	Ø\]IÊ_OÚO‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOHš\›Ë\Ý[[X\žKYÜšY‚ˆ]Ü[žÝ
+	Ø\™š[IÊ_OÜÜ[Ý›Û™ÏžÜ™XÚ\KœÛÝ\˜ÙKœ]ÏÈ
+	Ø\[œØ]™Y	Ê_OÜÝ›Û™ÏÙ]‚ˆ]Ü[žÝ
+	Ø\ZY	Ê_OÜÜ[Ý›Û™ÏžÜ™XÚ\Kœ™XÚ\WÝZYOÜÝ›Û™ÏÙ]‚ˆ]Ü[žÝ
+	Ø\œÛÝ\˜ÙIÊ_OÜÜ[Ý›Û™ÏžÜ™XÚ\KœÛÝ\˜ÙKšÚ[™OÜÝ›Û™ÏÙ]‚ˆÙ]‚ˆÙ]‚ˆÔ[™[‚ˆÙ]‚ˆ
+NÂˆØ\ÙH	ÜÝ]\Ð˜\‰Î‚ˆ™]\›ˆ
+ˆ]ˆÙ^O^Ü[™[YHÛ\ÜÓ˜[YO^ØÛÜšÜÜXÙK\[™[\Ú[[™[IÜ[™[YXO‚ˆ[™[]O^ÙÙ][™[X™[
+ZT™Y™\™[˜Ù\Ë›[™ÝXYÙK[™[Y
+_HÝX]O^Ý
+	ÜÝ]\Ë›ÙÔ™XYIÊ_HË‹‹˜ÛÛ[[ÛŸO‚ˆÝ]\Ð˜\ˆ][\Ï^ÜÝ]\Ò][\ßHÏ‚ˆÔ[™[‚ˆÙ]‚ˆ
+NÂˆØ\ÙH	ÝÛÛ˜\‰Î‚ˆ™]\›ˆ[ÂˆØ\ÙH	Ú[œ]	Î‚ˆ™]\›ˆ
+ˆ]ˆÙ^O^Ü[™[YHÛ\ÜÓ˜[YO^ØÛÜšÜÜXÙK\[™[\Ú[[™[IÜ[™[YXO‚ˆ[™[]O^ÙÙ][™[X™[
+ZT™Y™\™[˜Ù\Ë›[™ÝXYÙK[™[Y
+_HÝX]O^Ý
+	ÙšY[ËœÛÝ\˜ÙU^	Ê_HË‹‹˜ÛÛ[[ÛŸO‚ˆ]ˆÛ\ÜÓ˜[YOH™šY[ZXY\ˆ‚ˆÜ[žÝ
+	ÙšY[ËœÛÝ\˜ÙU^	Ê_OÜÜ[‚ˆ]ˆÛ\ÜÓ˜[YOHš[›[™KXXÝ[ÛœÈ‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]Ûˆˆ\ØX›Y^ÈXØ[Ü™X]U[\]\È	‰ˆXØ[‘Y]™XÚ\\ßHÛÛXÚÏ^Ê
+HOˆ›ÚY[™T\ÝQœ›ÛPÛ\›Ø\™
+
+_OžÝ
+	ÝÛÛ˜\‹œ\ÝIÊ_OØ]Û‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH™ÚÜÝX]Ûˆˆ\ØX›Y^ÈXØ[Ü™X]U[\]\È	‰ˆXØ[‘Y]™XÚ\\ßHÛÛXÚÏ^Ê
+HOˆÙ][œ]
+	ÉÊ_OžÝ
+	ÝÛÛ˜\‹˜ÛX\‰Ê_OØ]Û‚ˆÙ]‚ˆÙ]‚ˆ^\™XH\šXK[X™[Hœ\ÝKZ[œ]ˆ˜[YO^Ú[œ]H™XYÛ›O^ÈXØ[Ü™X]U[\]\È	‰ˆXØ[‘Y]™XÚ\\ßHÛÚ[™ÙO^Ú[™R[œ]Ú[™Ù_HÛ”\ÝO^Ú[™R[œ]\Ý_HÏ‚ˆ]ˆÛ\ÜÓ˜[YO^Ø[›[™K\Ý]\È[›[™K\Ý]\ËIÚ[œ]Ý]\ÕÛ™_XO‚ˆÝ›Û™ÏžÝ
+	ÜÝ]\ËœÝ]\ÉÊ_NÜÝ›Û™Ï‚ˆÜ[žÜÝ]\ßOÜÜ[‚ˆÙ]‚ˆÈX˜XÚÙ[™]˜Z[X›HÈ
+ˆ]ˆÛ\ÜÓ˜[YOHš[›[™KZ[[›[™KZ[]Ø\›š[™È‚ˆ˜\ÝTH˜XÚÙ[™4/t-t-4/´`t`´`ô/ô-t/Kˆœ›Û[™4at/´-4.4`ˆ4,ˆÛÙOžØ\T]
+	ÉÊ_OØÛÙO‹4,]ˆ›ÞH4`t-t.taô,4`H4/´-´.4-4,4-t`ˆ˜XÚÙ[™4/ô/ˆ4,4-4`4-t`t`ÈÛÙOžÙÙ]˜XÚÙ[™\™Ù][
+
+_OØÛÙO‹ˆ4%ô,4/ô`ô`t`´.˜XÚÙ[™4.4/ô/´,´`´/´`4.4-ô,4/ô`4/´`K‚ˆÙ]‚ˆ
+Hˆ[BˆÔ[™[‚ˆÙ]‚ˆ
+NÂˆØ\ÙH	ÛÝ]]	Î‚ˆ™]\›ˆ
+ˆ]ˆÙ^O^Ü[™[YHÛ\ÜÓ˜[YO^ØÛÜšÜÜXÙK\[™[\Ú[[™[IÜ[™[YXO‚ˆ[™[]O^ÙÙ][™[X™[
+ZT™Y™\™[˜Ù\Ë›[™ÝXYÙK[™[Y
+_HÝX]O^Ý
+	Ü[™[›Ý]]	Ê_HË‹‹˜ÛÛ[[ÛŸO‚ˆ]ˆÛ\ÜÓ˜[YOH›Ý]]XØ\™‚ˆ]Û‚ˆ\OH˜]Ûˆ‚ˆÛ\ÜÓ˜[YOH›Ý]]ZXÛÛ‹\ÛÝÝ]]ZXÛÛ‹X]Ûˆ‚ˆ]KZ][K\˜]Ï^ÛÝ]]˜]È[™Yš[™YBˆÛ“[Ý\ÙQ[\^Ê
+HOˆ\]RÝ™\™Y][T˜]ÊÝ]]˜]È[
+_BˆÛ“[Ý\ÙSX]™O^Ê
+HOˆ\]RÝ™\™Y][T˜]Ê
+Ý\œ™[
+HOˆ
+Ý\œ™[OOHÝ]]˜]ÈÈ[ˆÝ\œ™[
+J_BˆÛ‘›ØÝ\Ï^Ê
+HOˆ\]RÝ™\™Y][T˜]ÊÝ]]˜]È[
+_BˆÛ›\^Ê
+HOˆ\]RÝ™\™Y][T˜]Ê
+Ý\œ™[
+HOˆ
+Ý\œ™[OOHÝ]]˜]ÈÈ[ˆÝ\œ™[
+J_BˆÛÛXÚÏ^Ê
+HOˆÜ[Ü˜YY]Ü“[Ù[
+ÈÚ[™ˆ	ÛÝ]]	ÈJ_Bˆ‚ˆÜ™[™\Ü˜Y][RXÛÛŠÝ]]˜]Ë™XÚ\K›Ý]]Ü™\ÛÛ][ÛËšXÛÛ—Ý\›™XÚ\K›Ý]]Ü™\ÛÛ][ÛË˜[š[X]Y™XÚ\K›Ý]]Ü™\ÛÛ][ÛË˜[š[X][Û—ÛY]OË™œ˜[Y][YKÝ]]\Ü^S˜[YHÏÈÝ]]˜]Ê_BˆÛÝ]]˜]ÈÈ™[™\’][UÛÛ\
+Ý]]˜]ÊHˆ[BˆØ]Û‚ˆ]ˆÛ\ÜÓ˜[YOH›Ý]]Y]Z[È‚ˆ]ˆÛ\ÜÓ˜[YOH›Ý]]]]K\›ÝÈÏžÛÝ]]\Ü^S˜[YHÏÈ
+	Ý˜[Y\Ë[œ™\ÛÛ™Y	Ê_OÚÏÜ[ˆÛ\ÜÓ˜[YO^Ø˜YÙH	Ü™XÚ\K›Ý]]Ü™\ÛÛ][ÛËšXÛÛ—Ý\›È	Ø˜YÙK\ÝXØÙ\ÜÉÈˆ	Ø˜YÙK]Ø\›š[™ÉßXOžÜ™XÚ\K›Ý]]Ü™\ÛÛ][ÛËšXÛÛ—Ý\›È	ÚXÛÛ‰Èˆ
+	Ý˜[Y\ËœXÙZÛ\‰Ê_OÜÜ[Ù]‚ˆX™[Û\ÜÓ˜[YOH™šY[X›ØÚÈÜ[žÝ
+	ÙšY[Ëœ˜]ÓÝ]]	Ê_OÜÜ[[œ]\šXK[X™[H›Ý]]\˜]Èˆ\OH^ˆ˜[YO^ÛÝ]]˜]ßHÛÚ[™ÙO^Ê]™[
+HOˆÂˆÛÛœÝ˜[YHH]™[\™Ù]˜[YNÂˆÙ]Ý]]˜]Ê˜[YJNÂˆÙ]™XÚ\J
+Ý\œ™[
+HOˆ
+È‹‹˜Ý\œ™[Ý]]ˆÈ‹‹˜Ý\œ™[›Ý]]˜]Îˆ˜[YHHJJNÂˆ_HÏÛX™[‚ˆ]ˆÛ\ÜÓ˜[YOHšÝ‹YÜšY‚ˆ]Ü[žÝ
+	ÙšY[Ë™\Ü^S˜[YIÊ_OÜÜ[Ý›Û™ÏžÛÝ]]\Ü^S˜[YHÏÈ
+	Ý˜[Y\Ë[œ™\ÛÛ™Y	Ê_OÜÝ›Û™ÏÙ]‚ˆ]Ü[žÝ
+	ÙšY[Ëœ˜]ÒY	Ê_OÜÜ[Ý›Û™ÏžÛÝ]]˜]È	ÏÉßOÜÝ›Û™ÏÙ]‚ˆ]Ü[žÝ
+	ÙšY[ËšXÛÛ”Ý]\ÉÊ_OÜÜ[Ý›Û™ÏžÜ™XÚ\K›Ý]]Ü™\ÛÛ][ÛËšXÛÛ—Ý\›ÏÈ
+	Ý˜[Y\ËœXÙZÛ\‰Ê_OÜÝ›Û™ÏÙ]‚ˆ]Ü[žÝ
+	ÙšY[ËœÝ˜]YÞIÊ_OÜÜ[Ý›Û™ÏžÜ™XÚ\K›Ý]]Ü™\ÛÛ][ÛËœÝ˜]YÞHÏÈ	Û‹ØIßOÜÝ›Û™ÏÙ]‚ˆÙ]‚ˆÙ]‚ˆÙ]‚ˆÔ[™[‚ˆÙ]‚ˆ
+NÂˆØ\ÙH	ÙÜšY	Î‚ˆ™]\›ˆ
+ˆ]ˆÙ^O^Ü[™[YHÛ\ÜÓ˜[YO^ØÛÜšÜÜXÙK\[™[\Ú[[™[IÜ[™[YXO‚ˆ[™[]O^ÙÙ][™[X™[
+ZT™Y™\™[˜Ù\Ë›[™ÝXYÙK[™[Y
+_HÝX]O^Ø	Ý
+	ÜÝ]\ËœÚ^™IÊ_Nˆ	ÜÝ[[X\ž_XHË‹‹˜ÛÛ[[ÛŸHÛ\ÜÓ˜[YOH™ÜšY\[™[‚ˆ]ˆÛ\ÜÓ˜[YOH™ÜšY[Y]HÜ[žÝ
+	ÜÝ]\ËœÚ^™IÊ_OÜÜ[Ý›Û™ÏžÜÝ[[X\ž_OÜÝ›Û™ÏÜ[žÝ
+	ÙšY[Ëœ\œÙYÙ[ÉÊ_OÜÜ[Ý›Û™ÏžÙš[YÙ[ßOÜÝ›Û™ÏÜ[žÝ
+	ÙšY[Ë›[Ù[ÉÊ_OÜÜ[Ý›Û™ÏžÛ[Ù[ßOÜÝ›Û™ÏÙ]‚ˆ]ˆÛ\ÜÓ˜[YOH™ÜšY\ØÜ›Û^›Û™H‚ˆ™XÚ\QÜšYX]š^^ÛX]š^Ú]™\ÛÛ][ÛŸH]\Ï^Ú][T[™[]\ßH]\Ò[XYÙU\›^Ú][T[™[]\ÈÈ›Ü›X[^™P]\Ò[XYÙU\›
+][T[™[]\Ëš[XYÙWÝ\›
+Hˆ	ÉßH\Ü^S[ÙO^ÝZT™Y™\™[˜Ù\Ë™\Ü^WÛ[Ù_H[š[X][ÛœÑ[˜X›Y^Ø\™P[š[X][ÛœÑ[˜X›YHY]Ü“[ÙO^ÝZT™Y™\™[˜Ù\Ë™Y]Ü—Û[Ù_H^™[YQÜ›Ý\Ø\^ÝZT™Y™\™[˜Ù\ËÛÜšÜÜXÙWÛ^[Ý]™^™[YWÙÜšYÙØ\ÏÈH[][T˜]Ï^Ú[][T˜]ßHÛÛ\Ñ\ØX›Y^Ú\Ó^[Ý]Ù][™ÜÓÜ[ˆ\ÐÜ˜YY]Ü“Ü[ˆ\Ó˜Y]Ü“Ü[ˆ›ÛÛX[ŠÝ\ÝÛR][Q›Ü›J_H™\ÛÛ™PÙ[]O^Ü™\ÛÛ™PÙ[]_H™\ÛÛ™RXÛÛ”Ý[O^Ü™\ÛÛ™T™XÚ\QÜšYXÛÛ”Ý[_H™[™\’][UÛÛ\^Ü™[™\’][UÛÛ\HÛ’][RÝ™\^Ý\]RÝ™\™Y][T˜]ßHÛÙ[ÛXÚÏ^Ú[™PÜ˜YÙ[ÛXÚßHÛÙ[ÛÛ^Y[O^Ú[™PÜ˜YÙ[ÛÛ^Y[_HÛÙ[›Ü^Ê›ÝËÛÛ˜[YJHOˆ[™T™XÚ\R][Q›Ü
+ÈÚ[™ˆ	ØÙ[	Ë›ÝËÛÛK˜[YJ_HÛÙ[Ú[™ÙO^Ê›ÝËÛÛ˜[YJHOˆÂˆÙ]X]š^Ù[
+›ÝËÛÛ˜[YJNÂˆ_HÏ‚ˆÙ]‚ˆÔ[™[‚ˆÙ]‚ˆ
+NÂˆØ\ÙH	ÜÙ][™ÜÉÎ‚ˆ™]\›ˆ
+ˆ]ˆÙ^O^Ü[™[YHÛ\ÜÓ˜[YO^ØÛÜšÜÜXÙK\[™[\Ú[[™[IÜ[™[YXO‚ˆ[™[]O^ÙÙ][™[X™[
+ZT™Y™\™[˜Ù\Ë›[™ÝXYÙK[™[Y
+_HÝX]O^Ý
+	ÙšY[Ëš\ÚX›T[™[ÉÊ_HË‹‹˜ÛÛ[[ÛŸO‚ˆ]ˆÛ\ÜÓ˜[YOHœ™XÚ\K\Ù][™ÜË[[Ù\›ˆ‚ˆ]ˆÛ\ÜÓ˜[YOHœÙ][™ÜË\ÙXÝ[Û‹]]HÛÛ\XÝ‚ˆÏ´&´`4,4a4`ÚÏ‚ˆÜ[žÜ™XÚ\Kœ™XÚ\WÝ\_OÜÜ[‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOHœÙ][™ÜËYÜšY‚ˆX™[Û\ÜÓ˜[YOH™šY[X›ØÚÈÜ[´(t-t`´.´,ÜÜ[Ù[XÝ\šXK[X™[HœÙ][™ÜËYÜšY\Ú^™Hˆ˜[YO^Ü™XÚ\K™ÜšYÝßHÛÚ[™ÙO^Ê]™[
+HOˆÙ]ÜšYÚ^™J[X™\Š]™[\™Ù]˜[YJJ_OžÖÌ‹ËWK›X\
+
+Ú^™JHOˆÜ[ÛˆÙ^O^ÜÚ^™_H˜[YO^ÜÚ^™_OžÜÚ^™_^ÜÚ^™_OÛÜ[ÛŠ_OÜÙ[XÝÛX™[‚ˆX™[Û\ÜÓ˜[YOH™šY[X›ØÚÈÜ[´(´.4/ÏÜÜ[Ù[XÝ\šXK[X™[HœÙ][™ÜËXÜ˜Y[[ÙHˆ˜[YO^Ü™XÚ\PÜ˜Y[Ù_HÛÚ[™ÙO^Ê]™[
+HOˆÙ]™XÚ\PÜ˜Y[ÙJ]™[\™Ù]˜[YH\È™XÚ\PÜ˜Y[ÙJ_OÜ[Ûˆ˜[YOHœÚ\Y´)4/´`4/4-t/t/tbô.OÛÜ[ÛÜ[Ûˆ˜[YOHœÚ\[\ÜÈˆ\ØX›Y^Ü™XÚ\K™ÜšYÝÈH_O´$t-t`ta4/´`4/4-t/t/tbô.OÛÜ[ÛÜÙ[XÝÛX™[‚ˆX™[Û\ÜÓ˜[YOH™šY[X›ØÚÈÜ[´'ô/´-ô.4a´.4cÏÜÜ[Ù[XÝ\šXK[X™[HœÙ][™ÜËXš[™[™Ë[[ÙHˆ˜[YO^Ü™XÚ\Pš[™[™Ó[Ù_H\ØX›Y^Ü™XÚ\Kœ™XÚ\WÝ\HOOH	ØÝÜÚ\[\ÜÉßHÛÚ[™ÙO^Ê]™[
+HOˆÙ]™XÚ\Pš[™[™Ó[ÙJ]™[\™Ù]˜[YH\È™XÚ\Pš[™[™Ó[ÙJ_OÜ[Ûˆ˜[YOHœÛÙ´(t,´/´,t/´-4/t,4cÏÛÜ[ÛÜ[Ûˆ˜[YOHœÝšXÝ´(´/´aô/t,4cÏÛÜ[ÛÜÙ[XÝÛX™[‚ˆX™[Û\ÜÓ˜[YOH™šY[X›ØÚÈÜ[žÝ
+	ÙšY[Ë›Y]S[ÙIÊ_OÜÜ[Ù[XÝ\šXK[X™[H›Y]K[[ÙHˆ˜[YO^ÛY]S[Ù_HÛÚ[™ÙO^Ê]™[
+HOˆÙ]Y]S[ÙJ]™[\™Ù]˜[YJ_OÜ[Ûˆ˜[YOHœÝšXÝžÝ
+	Ü\œÙS[Ù\ËœÝšXÝ	Ê_OÛÜ[ÛÜ[Ûˆ˜[YOHÚ[Ø\™žÝ
+	Ü\œÙS[Ù\ËÚ[Ø\™	Ê_OÛÜ[ÛÜ[Ûˆ˜[YOHšYÛ›Ü™HžÝ
+	Ü\œÙS[Ù\ËšYÛ›Ü™IÊ_OÛÜ[ÛÜÙ[XÝÛX™[‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOHœÙ][™ÜË\ÙXÝ[Û‹]]HÛÛ\XÝ‚ˆÏ´$´.4-ÚÏ‚ˆÜ[žÝZT™Y™\™[˜Ù\Ë™Y]Ü—Û[Ù_OÜÜ[‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOHœÙ][™ÜËYÜšY‚ˆX™[Û\ÜÓ˜[YOH™šY[X›ØÚÈÜ[žÝ
+	ÙšY[Ë™\Ü^S[ÙIÊ_OÜÜ[Ù[XÝ˜[YO^ÝZT™Y™\™[˜Ù\Ë™\Ü^WÛ[Ù_HÛÚ[™ÙO^Ê]™[
+HOˆ]ÚZT™Y™\™[˜Ù\ÊÈ\Ü^WÛ[ÙNˆ]™[\™Ù]˜[YH\È\Ü^S[ÙHJ_OÜ[Ûˆ˜[YOH^^ÛÜ[ÛÜ[Ûˆ˜[YOHšXÛÛœÈšXÛÛœÏÛÜ[ÛÜÙ[XÝÛX™[‚ˆX™[Û\ÜÓ˜[YOH™šY[X›ØÚÈÝÚ]ÚYšY[Ü[žÝ
+	ÙšY[Ë˜[š[X][ÛœÉÊ_OÜÜ[[œ]\OH˜ÚXÚØ›ÞˆÚXÚÙY^ÝZT™Y™\™[˜Ù\Ë˜[š[X][Ûœ×Ù[˜X›YHÛÚ[™ÙO^Ê]™[
+HOˆ]ÚZT™Y™\™[˜Ù\ÊÈ[š[X][Ûœ×Ù[˜X›Yˆ]™[\™Ù]˜ÚXÚÙYJ_HÏÛX™[‚ˆX™[Û\ÜÓ˜[YOH™šY[X›ØÚÈÜ[žÝ
+	ÙšY[Ë™[œÚ]IÊ_OÜÜ[Ù[XÝ˜[YO^ÝZT™Y™\™[˜Ù\Ë™[œÚ]WÛ[Ù_HÛÚ[™ÙO^Ê]™[
+HOˆ]ÚZT™Y™\™[˜Ù\ÊÈ[œÚ]WÛ[ÙNˆ]™[\™Ù]˜[YH\È[œÚ]S[ÙHJ_OÜ[Ûˆ˜[YOH˜ÛÛ\XÝ˜ÛÛ\XÝÛÜ[ÛÜ[Ûˆ˜[YOH››Ü›X[››Ü›X[ÛÜ[ÛÜ[Ûˆ˜[YOHÚYHÚYOÛÜ[ÛÜÙ[XÝÛX™[‚ˆX™[Û\ÜÓ˜[YOH™šY[X›ØÚÈÜ[žÝ
+	ÙšY[Ë™Y]Ü“[ÙIÊ_OÜÜ[Ù[XÝ˜[YO^ÝZT™Y™\™[˜Ù\Ë™Y]Ü—Û[Ù_HÛÚ[™ÙO^Ê]™[
+HOˆ]ÚZT™Y™\™[˜Ù\ÊÈY]Ü—Û[ÙNˆ]™[\™Ù]˜[YH\ÈY]Ü“[ÙHJ_OÜ[Ûˆ˜[YOHšY]ÈšY]ÏÛÜ[ÛÜ[Ûˆ˜[YOH™Y]™Y]ÛÜ[ÛÜÙ[XÝÛX™[‚ˆX™[Û\ÜÓ˜[YOH™šY[X›ØÚÈÜ[´%ô,4-ô/´`ÞÏÜÜ[[œ]\šXK[X™[H™^™[YKYÜšYYØ\ˆ\OHœ˜[™ÙHˆZ[^ÌHX^^ÌH˜[YO^ÝZT™Y™\™[˜Ù\ËÛÜšÜÜXÙWÛ^[Ý]™^™[YWÙÜšYÙØ\ÏÈHÛÚ[™ÙO^Ê]™[
+HOˆ]ÚZT™Y™\™[˜Ù\ÊÈÛÜšÜÜXÙWÛ^[Ý]ˆÈ‹‹ZT™Y™\™[˜Ù\ËÛÜšÜÜXÙWÛ^[Ý]^™[YWÙÜšYÙØ\ˆ[X™\Š]™[\™Ù]˜[YJHHJ_HÏÛX™[‚ˆÙ]‚ˆÙ]‚ˆÔ[™[‚ˆÙ]‚ˆ
+NÂˆØ\ÙH	Ú[™›ÉÎ‚ˆØ\ÙH	ÙXYÉÎ‚ˆØ\ÙH	ÙXYÛ›ÜÝXÜÉÎ‚ˆØ\ÙH	Ü™]šY]ÉÎ‚ˆØ\ÙH	Ü˜]ÉÎˆÂˆÛÛœÝ™[™\‘^˜HH
+
+HOˆÂˆÝÚ]Ú
+[™[Y
+HÂˆØ\ÙH	Ú[™›ÉÎ‚ˆ™]\›ˆ]ˆÛ\ÜÓ˜[YOHšÝ‹YÜšY]Ü[žÝ
+	ÜÝ]\Ë\IÊ_OÜÜ[Ý›Û™ÏžÜ™XÚ\Kœ™XÚ\WÝ\_OÜÝ›Û™ÏÙ]]Ü[žÝ
+	ÙšY[ËœÛÝ\˜ÙQš[IÊ_OÜÜ[Ý›Û™ÏžÜ™XÚ\KœÛÝ\˜ÙKœ]ÏÈ	ÏÉßOÜÝ›Û™ÏÙ]]Ü[žÝ
+	Ø\ZY	Ê_OÜÜ[Ý›Û™ÏžÜ™XÚ\Kœ™XÚ\WÝZYOÜÝ›Û™ÏÙ]]Ü[žÝ
+	ÙšY[Ë›ÜšYÚ[”]	Ê_OÜÜ[Ý›Û™ÏžÜ™XÚ\KœÛÝ\˜ÙKœ]ÏÈÙ][™ÜÏËœ›Ú™XÝØÛÛ™šY×Ü]ÏÈ	ÏÉßOÜÝ›Û™ÏÙ]Ù]ŽÂˆØ\ÙH	ÙXYÉÎ‚ˆ™]\›ˆ]ˆÛ\ÜÓ˜[YOHšÝ‹YÜšY]Ü[žÝ
+	ÙšY[Ë›\Ý\TÝ]\ÉÊ_OÜÜ[Ý›Û™ÏžÛ\Ý\TÝ]\ßOÜÝ›Û™ÏÙ]]Ü[žÝ
+	ÙšY[Ë›\Ý\œÙT™\Ý[	Ê_OÜÜ[Ý›Û™ÏžÛ\Ý\œÙT™\Ý[OÜÝ›Û™ÏÙ]]Ü[žÝ
+	ÙšY[ËšXÛÛ‘›Ý[™	Ê_OÜÜ[Ý›Û™ÏžÜ™XÚ\K›Ý]]Ü™\ÛÛ][ÛËšXÛÛ—Ý\›È
+	Ý˜[Y\ËžY\ÉÊHˆ
+	Ý˜[Y\Ë››ÉÊ_OÜÝ›Û™ÏÙ]Ù]ŽÂˆØ\ÙH	ÙXYÛ›ÜÝXÜÉÎ‚ˆ™]\›ˆ[Û\ÜÓ˜[YOH™XYÛ›ÜÝXÜË[\ÝO•[œ™\ÛÛ™YÙ[ÎˆÝ[œ™\ÛÛ™YÙ[ßOÛOO“Ý]]XÛÛŽˆÜ™XÚ\K›Ý]]Ü™\ÛÛ][ÛËšXÛÛ—Ý\›ÏÈ	Û›Ý›Ý[™	ßOÛOOÝ\œ™[š[NˆÜ™XÚ\KœÛÝ\˜ÙKœ]ÏÈ	Ý[œØ]™Y	ßOÛOÝ[ŽÂˆØ\ÙH	Ü™]šY]ÉÎ‚ˆ™]\›ˆ]ˆÛ\ÜÓ˜[YOHœ™]šY]ËX›ØÚÈÝ›Û™ÏžÛÝ]]\Ü^S˜[YHÏÈÝ]]˜]ßOÜÝ›Û™ÏÜ[žÜ™XÚ\Kœ™XÚ\WÝ\_OÜÜ[Ü[žÜÝ[[X\ž_OÜÜ[Ù]ŽÂˆY˜][‚ˆ™]\›ˆ™HÛ\ÜÓ˜[YOHœ˜]ËX›ØÚÈžÒ”ÓÓ‹œÝš[™ÚYžJÈ™XÚ\KX]š^ZNˆZT™Y™\™[˜Ù\ÈK[Š_OÜ™OŽÂˆBˆNÂˆ™]\›ˆ
+ˆ]ˆÙ^O^Ü[™[YHÛ\ÜÓ˜[YO^ØÛÜšÜÜXÙK\[™[\Ú[[™[IÜ[™[YXO‚ˆ[™[]O^ÙÙ][™[X™[
+ZT™Y™\™[˜Ù\Ë›[™ÝXYÙK[™[Y
+_HÝX]O^Ü[™[YOOH	ÙXYÛ›ÜÝXÜÉÈÈÙ]X“X™[
+ZT™Y™\™[˜Ù\Ë›[™ÝXYÙK	ÙXYÛ›ÜÝXÜÉÊHˆ[™Yš[™YHË‹‹˜ÛÛ[[ÛŸOžÜ™[™\‘^˜J
+_OÔ[™[‚ˆÙ]‚ˆ
+NÂˆBˆY˜][‚ˆ™]\›ˆ[ÂˆBˆB‚ˆÛÛœÝXÝ]™TÙ\™\“˜[YHHXÝ]™TÙ\™\’YˆÈ
+Ù\™\œÓ\Ý™š[™
+
+Ù\™\ŠHOˆÙ\™\‹šYOOHXÝ]™TÙ\™\’Y
+OË›˜[YHXÝ]™TÙ\™\’Y
+Bˆˆ[Â‚ˆ™]\›ˆ
+ˆXÛÛ”Ý\™˜XÙTÙ][™ÜÔ›ÝšY\‚ˆ\ÚÝÜÙ][™ÜÏ^ÝZT™Y™\™[˜Ù\ËšXÛÛ—ÜÝ\™˜XÙ\ßBˆ[Øš[TÙ][™ÜÏ^ÝZT™Y™\™[˜Ù\Ë›[Øš[WÚXÛÛ—ÜÝ\™˜XÙ\ßBˆØ[‘Y]^ØØ[“X[˜YÙTÙ][™ÜßBˆÛ“]™PÚ[™ÙO^Ê›Ùš[KÝ\™˜XÙ\ÊHOˆ\RXÛÛ”Ý\™˜XÙS]™J›Ùš[KÝ\™˜XÙ\Ê_BˆÛ”Ø]™O^Ê›Ùš[KÝ\™˜XÙ\ÊHOˆØ]™RXÛÛ”Ý\™˜XÙT›Ùš[J›Ùš[KÝ\™˜XÙ\Ê_Bˆ™[™\”Ø[\RXÛÛ^Ê
+HOˆ™[™\Ü˜Y][RXÛÛŠÝ]]˜]È	ÏZ[™XÜ˜YœÝÛ™O‰Ë™XÚ\K›Ý]]Ü™\ÛÛ][ÛËšXÛÛ—Ý\›™XÚ\K›Ý]]Ü™\ÛÛ][ÛË˜[š[X]Y™XÚ\K›Ý]]Ü™\ÛÛ][ÛË˜[š[X][Û—ÛY]OË™œ˜[Y][YKÝ]]\Ü^S˜[YHÏÈÝ]]˜]Ê_Bˆ‚ˆXZ[ˆÛ\ÜÓ˜[YO^Ø\\Ú[[YKIÝZT™Y™\™[˜Ù\Ë[YWÛ[Ù_H[œÚ]KIÝZT™Y™\™[˜Ù\Ë™[œÚ]WÛ[Ù_H[ÙKIÝZT™Y™\™[˜Ù\Ë™Y]Ü—Û[Ù_HÛÛ[[œËIÝZT™Y™\™[˜Ù\ËÛÜšÜÜXÙWÛ^[Ý]˜ÛÛ[[œßH	ÝZT™Y™\™[˜Ù\ËÛÜšÜÜXÙWÛ^[Ý]˜ÛÛ\XÝÚXY\ˆÈ	ØÛÛ\XÝZXY\‰Èˆ	ÉßH	ÝÛÜšÜÜXÙUXˆOOH	ÙY]Ü‰ÈÛÜšÜÜXÙUXˆOOH	Ù˜\ÝY]Ü‰ÈÈ	Ú\ËXÜ˜YË]ÛÜšÜÜXÙIÈˆ	ÉßXš[J
+_HÝ[O^ÙÙ]\Ú[Ý[J
+_HÛ“[Ý\ÙQÝÛØ\\™O^Ú[™R[][SÝ]ÚYS[Ý\ÙQÝÛŸHÛÛÛ^Y[PØ\\™O^Ú[™R[][PÛÛ^Y[_O‚ˆXY\ˆÛ\ÜÓ˜[YOH›[Øš[KXÜ˜YËZXY\ˆ‚ˆ[Øš[P\Y[Bˆ\˜[YOHÝXš^™XÚ\\È‚ˆ\Ù\‘[XZ[^Ø]]\Ù\‹™[XZ[Bˆ\Ù\”›ÛO^Ø]]\Ù\‹œ›Û_BˆÙ\™\“˜[YO^ØXÝ]™TÙ\™\“˜[Y_BˆXœÏ^ÝÛÜšÜÜXÙUXœßBˆXÝ]™UX^ÝÛÜšÜÜXÙUXŸBˆÛ”Ù[XÝX^ÊX’Y
+HOˆÙ]ÛÜšÜÜXÙUXŠX’Y\ÈÛÜšÜÜXÙUXŠ_BˆÛ”™\Ù]Ù\™\^ÛÛ”™\Ù]Ù\™\ŸBˆ[™ÝXYÙO^ÝZT™Y™\™[˜Ù\Ë›[™ÝXYÙ_BˆØ[“X[˜YÙTÙ][™ÜÏ^ØØ[“X[˜YÙTÙ][™ÜßBˆØ[“Ü[”Ù][™ÜÏ^ØØ[“Ü[”Ù][™ÜßBˆÛ“[™ÝXYÙPÚ[™ÙO^Ê[™ÝXYÙJHOˆ]ÚZT™Y™\™[˜Ù\ÊÈ[™ÝXYÙHJ_BˆÛ“Ü[”Ù][™ÜÏ^Ê
+HOˆÙ]\Ó^[Ý]Ù][™ÜÓÜ[ŠYJ_BˆÛ“ÙÛÝ]^ÛÛ“ÙÛÝ]BˆY]Ü•ÛÛÏ^ÝÛÜšÜÜXÙUXˆOOH	ÙY]Ü‰ÈÛÜšÜÜXÙUXˆOOH	Ù˜\ÝY]Ü‰ÈÈ™[™\”™XÚ\Qš[\Ô[™[
+
+Hˆ[™Yš[™YBˆÏ‚ˆÝ›Û™ÈÛ\ÜÓ˜[YOH›[Øš[KXÜ˜YËXœ˜[™ÝXš^™XÚ\\ÏÜÝ›Û™Ï‚ˆØXÝ]™TÙ\™\“˜[YHÈ
+ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH›[Øš[KXÜ˜YË\Ù\™\ˆˆÛÛXÚÏ^ÛÛ”™\Ù]Ù\™\ŸH\šXK[X™[H´(t/4-t/t.4`´c4`t-t`4,´-t`ˆ]OH´(t/4-t/t.4`´c4`t-t`4,´-t`‚ˆÜ[žØXÝ]™TÙ\™\“˜[Y_OÜÜ[‚ˆÝ™ÈšY]Ð›ÞHŒŒŒˆ\šXKZY[HYHˆ›ØÝ\ØX›OH™˜[ÙH]H›MHÈHHKMHˆš[H››Û™HˆÝ›ÚÙOH˜Ý\œ™[ÛÛÜˆˆÝ›ÚÙUÚYHŒKÈˆÝ›ÚÙS[™XØ\Hœ›Ý[™ˆÝ›ÚÙS[™Z›Ú[Hœ›Ý[™ˆÏÜÝ™Ï‚ˆØ]Û‚ˆ
+Hˆ[BˆØØ[“Ü[”Ù][™ÜÈÈ
+ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH›[Øš[KXÜ˜YË\Ù][™ÜÈˆÛÛXÚÏ^Ê
+HOˆÙ]\Ó^[Ý]Ù][™ÜÓÜ[ŠYJ_H\šXK[X™[H´'´`´.´`4bô`´c4/t,4`t`´`4/´.t.´.ˆ]O^Ý
+	Ø\œÙ][™ÜÉÊ_O‚ˆÝ™ÈšY]Ð›ÞHŒŒŒˆ\šXKZY[HYHˆ›ØÝ\ØX›OH™˜[ÙH]H›NŒˆ‹ŽKLZ‹›HHŽKŒKKŒˆKŽKŽKŒˆKŒKŽH]Œ‹›LHKKŽŒˆKŒKLKŽKŽLKŒKKŒ‹KŽKHZL‹›KKLKKŽKLKŒKŒ‹LKŽLKŽŒ‹LKŒKKKŽLKKUËŒ›KKKKŽKŒ‹LKŒSKHÛKŒKŒ‹ŽK“LLØLÈÈHˆÈÈM–ˆˆš[H››Û™HˆÝ›ÚÙOH˜Ý\œ™[ÛÛÜˆˆÝ›ÚÙUÚYHŒKŒÈˆÝ›ÚÙS[™Z›Ú[Hœ›Ý[™ˆÏÜÝ™Ï‚ˆØ]Û‚ˆ
+Hˆ[BˆÚXY\‚‚ˆ]ˆÛ\ÜÓ˜[YOH][]KX˜\ˆ‚ˆ]ˆÛ\ÜÓ˜[YOH˜œ˜[™]Ú]\Ù\™\ˆ‚ˆÝ›Û™ÏÝXš^™XÚ\\ÏÜÝ›Û™Ï‚ˆØXÝ]™TÙ\™\’YÈÙ\™\ÛÛ^Ú\Ù\™\“˜[YO^ØXÝ]™TÙ\™\“˜[Y_HÛ”™\Ù]Ù\™\^ÛÛ”™\Ù]Ù\™\ŸHÏˆˆ[BˆÙ]‚ˆ\ÛÜšÜÜXÙS˜]ˆXœÏ^ÝÛÜšÜÜXÙUXœßHXÝ]™UX^ÝÛÜšÜÜXÙUXŸHÛ”Ù[XÝX^ÜÙ]ÛÜšÜÜXÙUXŸHÏ‚ˆ]ˆÛ\ÜÓ˜[YOH][]KXXÝ[ÛœÈ‚ˆ]ˆÛ\ÜÓ˜[YOH\Ù\‹XÚ\ˆ]O^Ø]]\Ù\‹™[XZ[O‚ˆØ]]\Ù\‹˜]˜]\—Ý\›È[YÈÜ˜Ï^Ø]]\Ù\‹˜]˜]\—Ý\›H[HˆˆÏˆˆ[BˆÜ[žØ]]\Ù\‹™[XZ[OÜÜ[‚ˆÝ›Û™ÏžØ]]\Ù\‹œ›Û_OÜÝ›Û™Ï‚ˆÙ]‚ˆX™[Û\ÜÓ˜[YOH›[™ÝXYÙK\ÝÚ]ÚÛÛ\XÝ\ÝÚ]ÚÙ[XÝ\šXK[X™[^Ý
+	Ø\›[™ÝXYÙIÊ_H\ØX›Y^ÈXØ[“X[˜YÙTÙ][™ÜßH˜[YO^ÝZT™Y™\™[˜Ù\Ë›[™ÝXYÙ_HÛÚ[™ÙO^Ê]™[
+HOˆ]ÚZT™Y™\™[˜Ù\ÊÈ[™ÝXYÙNˆ]™[\™Ù]˜[YH\ÈZS[™ÝXYÙHJ_OÜ[Ûˆ˜[YOHœH´(4`ô`t`t.´.4.OÛÜ[ÛÜ[Ûˆ˜[YOH™[ˆ‘[™Û\ÚÛÜ[ÛÜÙ[XÝÛX™[‚ˆØØ[“Ü[”Ù][™ÜÈÈ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]ÛˆˆÛÛXÚÏ^Ê
+HOˆÙ]\Ó^[Ý]Ù][™ÜÓÜ[ŠYJ_OžÝ
+	Ø\œÙ][™ÜÉÊ_OØ]Ûˆˆ[Bˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH™ÚÜÝX]ÛˆˆÛÛXÚÏ^Ê
+HOˆ›ÚYÛ“ÙÛÝ]
+
+_O“ÙÛÝ]Ø]Û‚ˆÙ]‚ˆÙ]‚‚ˆÜ™[™\•ÛÜšÜÜXÙJ
+_B‚ˆÚ[][T˜]ÈÈ
+ˆ]‚ˆ™Y^Ú[Ý\œÛÜ”™YŸBˆÛ\ÜÓ˜[YOHš[Z][KXÝ\œÛÜˆ‚ˆ\šXKZY[HYH‚ˆ‚ˆÜ™[™\’[][RXÛÛŠ[][T˜]Ê_BˆÙ]‚ˆ
+Hˆ[Bˆ][UÛÛ\^Y\ˆ™[™\•ÛÛ\^Ü™[™\’][UÛÛ\HÏ‚ˆÜ™[™\’ÝÙ^QXYÔ[™[
+
+_BˆÜ™[™\•ÝXÚ][R[œÜXÝ[ÛŠ
+_BˆÜ™[™\“™ZPÛÛ^Y[J
+_BˆÜ™[™\‘˜Y[\]PÛÛ^Y[J
+_BˆÜ™[™\‘˜Y˜]ÚÛÝY[Ù[
+
+_BˆÜ™[™\ÛÝYÛÛ^Y[J
+_BˆÜ™[™\Ý\ÝÛR][S[Ù[
+
+_BˆÜ™[™\•Ú\U\]S[Ù[
+
+_BˆÜ™[™\”™XÚ\U\Ù\Ó[Ù[
+
+_BˆÜ™[™\ÛÝY\ØYÛÛ™›XÝ[Ù[
+
+_BˆÜ™[™\“ØØ[Ø]™S[Ù[
+
+_BˆÜ™[™\ÛÝYØ]™S[Ù[
+
+_BˆÜ™[™\”Ø]™PÛÛ™›XÝ[Ù[
+
+_B‚ˆ\Ù][™ÜÓ[Ù[ˆÜ[^Ú\Ó^[Ý]Ù][™ÜÓÜ[ŸBˆZT™Y™\™[˜Ù\Ï^ÝZT™Y™\™[˜Ù\ßBˆØ[“X[˜YÙTÙ][™ÜÏ^ØØ[“X[˜YÙTÙ][™ÜßBˆØ[•\ÙS™ZQ˜]›Üš]\Ï^ØØ[•\ÙS™ZQ˜]›Üš]\ßBˆÚ\™YÜ˜Y˜Y[˜X›Y^ÜÚ\™YÜ˜Y˜Y[˜X›YBˆ\ÒÝÙ^QXYÑ[˜X›Y^Ú\ÒÝÙ^QXYÑ[˜X›YBˆXYÑš[\œÏ^ÙXYÑš[\œßBˆXYÓ]™[š[\œÏ^ÙXYÓ]™[š[\œßBˆXYÐØ]YÛÜžSX™[Ï^ÙXYÐØ]YÛÜžSX™[ßBˆXYÓ]™[X™[Ï^ÙXYÓ]™[X™[ßBˆ™ZQ˜]›Üš]\Ï^Û™ZQ˜]›Üš]\ßBˆ™ZRY[”]\›œÑ˜Y^Û™ZRY[”]\›œÑ˜YBˆÛÛÜÙO^Ê
+HOˆÙ]\Ó^[Ý]Ù][™ÜÓÜ[Š˜[ÙJ_BˆÛ•ZTØØ[PÚ[™ÙO^ÊZTØØ[JHOˆ]ÚZT™Y™\™[˜Ù\ÊÈZWÜØØ[NˆZTØØ[HJ_BˆÛ“™ZTYÙTÚ^™PÚ[™ÙO^ÊYÙTÚ^™JHOˆ]ÚZT™Y™\™[˜Ù\ÊÈ™ZWÜYÙWÜÚ^™NˆÛ[\
+X]™›ÛÜŠYÙTÚ^™HÌŠKM‹LLŠHJ_BˆÛ”Ú\™YÜ˜Y˜YÚ[™ÙO^ÜÙ]Ú\™YÜ˜Y˜Y[Ù_BˆÛ’ÝÙ^QXYÑ[˜X›YÚ[™ÙO^ÜÙ]ÝÙ^QXYÑ[˜X›Y›ÜYZ[ŸBˆÛ‘XYÑš[\Ú[™ÙO^ÊØ]YÛÜžK[˜X›Y
+HOˆÙÙÛQXYÑš[\ŠØ]YÛÜžH\ÈXYÐØ]YÛÜžK[˜X›Y
+_BˆÛ‘XYÓ]™[Ú[™ÙO^Ê]™[[˜X›Y
+HOˆÙÙÛQXYÓ]™[
+]™[\ÈÝÙ^QXYÓ]™[[˜X›Y
+_BˆÛ‘˜]›Üš]RÝÙ^PÚ[™ÙO^Ý\]Q˜]›Üš]RÝÙ^_BˆÛ’Y[”]\›œÐÚ[™ÙO^Ý\]S™ZRY[”]\›œßBˆÏ‚‚ˆÚ\ÐÜ˜YY]Ü“Ü[ˆÈ
+ˆ]ˆÛ\ÜÓ˜[YOH›[Ù[X˜XÚÙ›Üˆ›ÛOHœ™\Ù[][ÛˆˆÛÛXÚÏ^Ê
+HOˆÈÙ]\ÐÜ˜YY]Ü“Ü[Š˜[ÙJNÈÙ]\Ó˜Y]Ü“Ü[Š˜[ÙJNÈ_O‚ˆ]ˆÛ\ÜÓ˜[YOH›[Ù[[Ù[\ØØ[X›HÜ˜YYY]Ü‹[[Ù[ˆÝ[O^ÙÙ][Ù[ØØ[TÝ[J	ØÜ˜Y	Ê_H›ÛOH™X[ÙÈˆ\šXK[[Ù[HYHˆ\šXK[X™[HÜ˜YY]ÜˆˆÛÛXÚÏ^Ê]™[
+HOˆ]™[œÝÜ›ÜYØ][ÛŠ
+_O‚ˆ]ˆÛ\ÜÓ˜[YOH›[Ù[ZXY\ˆ‚ˆžØÜ˜YY]Ü•\™Ù]šÚ[™OOH	ÛÝ]]	ÈÈ	ô(4-t-4,4.´`´.4`4/´,´,4/t.4-HÝ]]	Èˆ4(4-t-4,4.´`´.4`4/´,´,4/t.4-H4côaô-t.t.´.	ØÜ˜YY]Ü•\™Ù]œ›ÝÈ
+È_K	ØÜ˜YY]Ü•\™Ù]˜ÛÛ
+È_XOÚ‚ˆ]ˆÛ\ÜÓ˜[YOHš[›[™KXXÝ[ÛœÈ‚ˆÜ™[™\“[Ù[ØØ[PÛÛ›Û
+	ØÜ˜Y	Ê_Bˆ]Ûˆ\OH˜]ÛˆˆÛÛXÚÏ^Ê
+HOˆÈÙ]\ÐÜ˜YY]Ü“Ü[Š˜[ÙJNÈÙ]\Ó˜Y]Ü“Ü[Š˜[ÙJNÈ_O´%ô,4.´`4bô`´cØ]Û‚ˆÙ]‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOHœÙ][™ÜË[[Ù[X›ÙH‚ˆX™[Û\ÜÓ˜[YOH™šY[X›ØÚÈ‚ˆÜ[´'ô/´.4`t.ˆ4/ô`4-t-4/4-t`´,
+QQ›Y]K[Ùš][K[Ùš][N›Y]K•KÑSŠOÜÜ[‚ˆ]ˆÛ\ÜÓ˜[YOHš[›[™KXXÝ[ÛœÈ‚ˆ[œ]\šXK[X™[Hš][K\ÙX\˜Úˆ\OH^ˆ˜[YO^Ú][TÙX\˜Ú]Y\ž_HÛÚ[™ÙO^Ê]™[
+HOˆÙ]][TÙX\˜Ú]Y\žJ]™[\™Ù]˜[YJ_HXÙZÛ\H´/t,4/ô`4.4/4-t`ˆ˜XÛÛšXÜ™]›Û™\—Ø]ØZÙ[™Y[[ÛšXØ›ØÚÈ4.4.ô.ŽŒHˆÏ‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH™ÚÜÝX]Ûˆˆ\šXK[X™[H˜ÛX\‹Z][K\ÙX\˜ÚˆÛÛXÚÏ^Ê
+HOˆÙ]][TÙX\˜Ú]Y\žJ	ÉÊ_O´'´aô.4`t`´.4`´cØ]Û‚ˆÙ]‚ˆÚ][TÙX\˜ÚÝYÙÙ\Ý[ÛœË›[™ÝÈ
+ˆ]ˆÛ\ÜÓ˜[YOHœÝYÙÙ\Ý[ÛœË[\Ýˆ›ÛOH›\Ý›Þˆ\šXK[X™[Hš][K\ÙX\˜Ú\ÝYÙÙ\Ý[ÛœÈ‚ˆÚ][TÙX\˜ÚÝYÙÙ\Ý[ÛœË›X\
+
+[žJHOˆ
+ˆ]ÛˆÙ^O^Ú][T[™[[žRY[]J[žJ_H\OH˜]ÛˆˆÛ\ÜÓ˜[YOHœÝYÙÙ\Ý[Û‹Z][HÝYÙÙ\Ý[Û‹Z][K]Ú]ZXÛÛˆˆ]KZ][K\˜]Ï^Ú][T[™[˜]Ê[žJ_HÛÛXÚÏ^Ê
+HOˆ\R][TÙX\˜ÚÝYÙÙ\Ý[ÛŠ[žJ_O‚ˆÊ
+
+HOˆÂˆÛÛœÝ˜]ÈH][T[™[˜]Ê[žJNÂˆÛÛœÝ™\ÛÛ™YXÛÛˆH]\ÓÛÚÝ\œ™\ÛÛ™J˜]ËÈÝ\™˜XÙNˆ	ÙXYÛ›ÜÝXÜÉË™Y™\œ™YÚ^™NˆÌ‹Ú[Ø\™XÚÎˆÚ[Ø\™ÞXÛUXÚÈJNÂˆÛÛœÝ[ÙXÛÛ”Ý[HH™\ÛÛ™YXÛÛËœÝ[H	‰ˆ™\ÛÛ™YXÛÛ‹˜Ø[™Y]KœÛÝ\˜ÙHOOH	Ù˜[˜XÚÉÈÈ™\ÛÛ™YXÛÛ‹œÝ[Hˆ[™Yš[™YÂˆÛÛœÝXÛÛ•\›H™\ÛÛ™YXÛÛË˜Ø[™Y]KœÛÝ\˜ÙHOOH	Ù˜[˜XÚÉÈÈ™\ÛÛ™YXÛÛ‹˜Ø[™Y]Kš[XYÙU\›ˆ][TÙX\˜ÚXÛÛœÖÜ˜]×NÂˆ™]\›ˆ
+ˆÜ[ˆÛ\ÜÓ˜[YOHœÝYÙÙ\Ý[Û‹ZXÛÛ‹\ÛÝˆ\šXKZY[HYH‚ˆÛ[ÙXÛÛ”Ý[HÈÜ[ˆÛ\ÜÓ˜[YOH›™ZKX]\ËZXÛÛˆˆÝ[O^Û[ÙXÛÛ”Ý[_HÏˆˆXÛÛ•\›È[YÈÜ˜Ï^ÚXÛÛ•\›H[HˆˆØY[™ÏH›^žHˆÏˆˆ	ø¥¨IßBˆÜÜ[‚ˆ
+NÂˆJJ
+_Bˆ]ˆÛ\ÜÓ˜[YOHœÝYÙÙ\Ý[Û‹XÛÛ[‚ˆÝ›Û™ÏžÚ][T[™[˜]Ê[žJ_OÜÝ›Û™Ï‚ˆÜ[žÙ[žK™\Ü^T_OÜÜ[‚ˆÙ[žK™\Ü^Q[ˆ	‰ˆ[žK™\Ü^Q[ˆOOH[žK™\Ü^THÈÜ[žÙ[žK™\Ü^Q[ŸOÜÜ[ˆˆ[BˆÙ]‚ˆÜ™[™\’][UÛÛ\
+][T[™[˜]Ê[žJK[žJ_BˆØ]Û‚ˆ
+J_BˆÙ]‚ˆ
+Hˆ[BˆÛX™[‚ˆX™[Û\ÜÓ˜[YOH™šY[X›ØÚÈ‚ˆÜ[”˜]È4/ô`4-t-4/4-t`´,
+4a4/´`4/4,4`ˆ\œÙ\ŽˆÉÏ[ÙYš][VÎ›Y]WO‰ßJOÜÜ[‚ˆ^\™XBˆ\šXK[X™[H˜Ü˜Y\ÛÝ\˜ÙK[[Ù[‚ˆ˜[YO^ØÜ˜YÛÝ\˜ÙQ˜YBˆÛÚ[™ÙO^Ê]™[
+HOˆÂˆÙ]Ü˜YÛÝ\˜ÙS[ÙJ	Ü˜]ÉÊNÂˆÙ]Ü˜YÛÝ\˜ÙQ˜Y
+]™[\™Ù]˜[YJNÂˆ_Bˆ›ÝÜÏ^ÍŸBˆÏ‚ˆÛX™[‚ˆ]ˆÛ\ÜÓ˜[YOH™šY[X›ØÚÈ‚ˆÜ[´(t`´`4`ô.´`´`ô`4/tbô.H4`4-t-4,4.´`´/´`][OÜÜ[‚ˆ]ˆÛ\ÜÓ˜[YOHœÙ][™ÜËYÜšY‚ˆX™[Û\ÜÓ˜[YOH™šY[X›ØÚÈ‚ˆÜ[“[ÙÜÜ[‚ˆ[œ]\šXK[X™[Hš][K[[ÙZ[œ]ˆ\OH^ˆ˜[YO^Ú][S[Ù˜YHÛÚ[™ÙO^Ê]™[
+HOˆÙ]][S[Ù˜Y
+]™[\™Ù]˜[YJ_HÏ‚ˆÛX™[‚ˆX™[Û\ÜÓ˜[YOH™šY[X›ØÚÈ‚ˆÜ[’][OÜÜ[‚ˆ[œ]\šXK[X™[Hš][K[˜[YKZ[œ]ˆ\OH^ˆ˜[YO^Ú][S˜[YQ˜YHÛÚ[™ÙO^Ê]™[
+HOˆÙ]][S˜[YQ˜Y
+]™[\™Ù]˜[YJ_HÏ‚ˆÛX™[‚ˆX™[Û\ÜÓ˜[YOH™šY[X›ØÚÈ‚ˆÜ[“Y]OÜÜ[‚ˆ[œ]\šXK[X™[Hš][K[Y]KZ[œ]ˆ\OH›[X™\ˆˆZ[^ÌH˜[YO^Ú][SY]Q˜YHÛÚ[™ÙO^Ê]™[
+HOˆÙ]][SY]Q˜Y
+]™[\™Ù]˜[YJ_HÏ‚ˆÛX™[‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOHš[›[™KXXÝ[ÛœÈ‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]Ûˆˆ\šXK[X™[H›Ü[‹[˜YY]ÜˆˆÛÛXÚÏ^Ê
+HOˆÙ]\Ó˜Y]Ü“Ü[ŠYJ_O´'´`´.´`4bô`´c•Ø]Û‚ˆÜ[žÛ˜›ÛÝ˜Y™[šY\Ë›[™ÝÈ•4/ô/´.ô-t.Nˆ	Û˜›ÛÝ˜Y™[šY\Ë›[™ÝXˆ	Ó•4/t-H4-ô,4-4,4/IßOÜÜ[‚ˆØÜ˜YÛÝ\˜ÙS[ÙHOOH	Ü˜]ÉÈÈ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH™ÚÜÝX]ÛˆˆÛÛXÚÏ^Ê
+HOˆÙ]Ü˜YÛÝ\˜ÙS[ÙJ	ÜÝXÝ\™Y	Ê_O´&4`t/ô/´.ôc4-ô/´,´,4`´c4/ô/´.ôcÏØ]Ûˆˆ[BˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOHœ˜]Ë\™]šY]Ë[[™HÜ[´&4`´/´,ô/´,´bô.H˜]ÏÜÜ[Ý›Û™ÏžÜÝXÝ\™YÜ˜Y˜]È	ÏÉßOÜÝ›Û™ÏÙ]‚ˆÙ]‚ˆØÜ˜YY]Ü•\™Ù]šÚ[™OOH	ÛÝ]]	ÈÈ
+ˆÙXÝ[ÛˆÛ\ÜÓ˜[YOHœÙ][™ÜË\ÙXÝ[Ûˆ™[[Ý™K][\]K\Ù][™ÜÈ‚ˆ]ˆÛ\ÜÓ˜[YOHœÙ][™ÜË\ÙXÝ[Û‹]]HÛÛ\XÝ‚ˆÏ´(ô-4,4.ô-t/t.4-H4`4-ta´-t/ô`´,ÚÏ‚ˆÜ[žØXÝ]™T™[[Ý™U[\]RY
+
+HOOH	Û›Û™IÈÈ	ô,´bô.´.ôc´aô-t/t/‰Èˆ	ô,´.´.ôc´aô-t/t/‰ßOÜÜ[‚ˆÙ]‚ˆX™[Û\ÜÓ˜[YOH™šY[X›ØÚÈÝÚ]ÚYšY[‚ˆÜ[´%4/´,t,4,´.ôcô`´c™XÚ\\Ëœ™[[Ý™H4/ô-t`4-t-4`4-ta´-t/ô`´/´/ÜÜ[‚ˆ[œ]ˆ\šXK[X™[Hœ™[[Ý™K\™XÚ\KY[˜X›Y‚ˆ\OH˜ÚXÚØ›Þ‚ˆÚXÚÙY^ØXÝ]™T™[[Ý™U[\]RY
+
+HOOH	Û›Û™IßBˆÛÚ[™ÙO^Ê]™[
+HOˆÙ]XÝ]™T™[[Ý™U[\]RY
+]™[\™Ù]˜ÚXÚÙYÈ•RSS—Ô‘SSÕ‘WÕSTUTÖÌKšYˆ	Û›Û™IÊ_BˆÏ‚ˆÛX™[‚ˆ]ˆÛ\ÜÓ˜[YOHœÙ][™ÜËYÜšY‚ˆX™[Û\ÜÓ˜[YOH™šY[X›ØÚÈ‚ˆÜ[´*4,4,t.ô/´/H4`ô-4,4.ô-t/t.4cÏÜÜ[‚ˆÙ[XÝ\šXK[X™[Hœ™[[Ý™K\™XÚ\K][\]Hˆ˜[YO^ØXÝ]™T™[[Ý™U[\]RY
+
+_HÛÚ[™ÙO^Ê]™[
+HOˆÙ]XÝ]™T™[[Ý™U[\]RY
+]™[\™Ù]˜[YJ_O‚ˆÜ[Ûˆ˜[YOH››Û™H´$t-t-È4`ô-4,4.ô-t/t.4cÏÛÜ[Û‚ˆÜ™[[Ý™U[\]SÜ[ÛœÊ
+K›X\
+
+Ü[ÛŠHOˆÜ[ÛˆÙ^O^ÛÜ[Û‹šYH˜[YO^ÛÜ[Û‹šYOžÛÜ[Û‹›X™[OÛÜ[ÛŠ_BˆÜÙ[XÝ‚ˆÛX™[‚ˆX™[Û\ÜÓ˜[YOH™šY[X›ØÚÈ‚ˆÜ[´'t/´,´bô.H4b4,4,t.ô/´/OÜÜ[‚ˆ[œ]\šXK[X™[Hœ™[[Ý™K][\]KY˜Yˆ\OH^ˆ˜[YO^Ü™[[Ý™U[\]Q˜YHÛÚ[™ÙO^Ê]™[
+HOˆÙ]™[[Ý™U[\]Q˜Y
+]™[\™Ù]˜[YJ_HÏ‚ˆÛX™[‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOHš[›[™KXXÝ[ÛœÈ‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]Ûˆˆ\šXK[X™[H˜Y\™[[Ý™K][\]HˆÛÛXÚÏ^ØYÝ\ÝÛT™[[Ý™U[\]_O´%4/´,t,4,´.4`´c4b4,4,t.ô/´/OØ]Û‚ˆÙ]‚ˆÜÙXÝ[Û‚ˆ
+Hˆ[Bˆ]ˆÛ\ÜÓ˜[YOHš[›[™KXXÝ[ÛœÈ‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH™ÚÜÝX]Ûˆˆ\šXK[X™[H˜ÛX\‹XÜ˜Y\ÛÝ\˜ÙHˆÛÛXÚÏ^Ê
+HOˆÈÙ]Ü˜YÛÝ\˜ÙS[ÙJ	Ü˜]ÉÊNÈÙ]Ü˜YÛÝ\˜ÙQ˜Y
+	ÉÊNÈ_O´'´aô.4`t`´.4`´c˜]ÏØ]Û‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]Ûˆˆ\šXK[X™[H˜ÛÜKXÜ˜Y\ÛÝ\˜ÙHˆÛÛXÚÏ^Ê
+HOˆ›ÚY[™PÜ˜Y[Ù[ÛÜJ
+_O´(t.´/´/ô.4`4/´,´,4`´cØ]Û‚ˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOHœÙXÛÛ™\žKX]Ûˆˆ\šXK[X™[Hœ\ÝKXÜ˜Y\ÛÝ\˜ÙHˆÛÛXÚÏ^Ê
+HOˆ›ÚY[™PÜ˜Y[Ù[\ÝJ
+_O´$´`t`´,4,´.4`´cØ]Û‚ˆ]Û‚ˆ\OH˜]Ûˆ‚ˆÛÛXÚÏ^Ê
+HOˆÂˆÛÛœÝ˜]ÐØ[™Y]HHÜ˜YÛÝ\˜ÙS[ÙHOOH	ÜÝXÝ\™Y	ÈÈÝXÝ\™YÜ˜Y˜]ÈˆÜ˜YÛÝ\˜ÙQ˜YÂˆÛÛœÝš[[YYH˜]ÐØ[™Y]Kš[J
+NÂˆYˆ
+š[[YYš[˜ÛY\Ê	Ë˜YÚ\Y	ÊHš[[YYš[˜ÛY\Ê	Ë˜YÚ\[\ÜÉÊJHÂˆ›ÚY[™T\œÙJš[[YY
+NÂˆ™]\›ŽÂˆBˆÙ]Ù[˜]ÊÜ˜YY]Ü•\™Ù]š[[YY
+NÂˆÙ]\ÐÜ˜YY]Ü“Ü[Š˜[ÙJNÂˆÙ]\Ó˜Y]Ü“Ü[Š˜[ÙJNÂˆ_Bˆ‚ˆ4'ô`4.4/4-t/t.4`´cˆØ]Û‚ˆÙ]‚ˆÙ]‚ˆÙ]‚ˆÙ]‚ˆ
+Hˆ[B‚ˆÚ\Ó˜Y]Ü“Ü[ˆÈ
+ˆ]ˆÛ\ÜÓ˜[YOH›[Ù[X˜XÚÙ›Üˆ›ÛOHœ™\Ù[][ÛˆˆÛÛXÚÏ^Ê
+HOˆÙ]\Ó˜Y]Ü“Ü[Š˜[ÙJ_O‚ˆ]ˆÛ\ÜÓ˜[YOH›[Ù[[Ù[\ØØ[X›H[Ù[[˜]™YHˆÝ[O^ÙÙ][Ù[ØØ[TÝ[J	Û˜™YIÊ_H›ÛOH™X[ÙÈˆ\šXK[[Ù[HYHˆ\šXK[X™[H“•™YHY]ÜˆˆÛÛXÚÏ^Ê]™[
+HOˆ]™[œÝÜ›ÜYØ][ÛŠ
+_O‚ˆ]ˆÛ\ÜÓ˜[YOH›[Ù[ZXY\ˆ‚ˆ´%4-t`4-t,´/ˆ•Ú‚ˆ]ˆÛ\ÜÓ˜[YOHš[›[™KXXÝ[ÛœÈ‚ˆÜ™[™\“[Ù[ØØ[PÛÛ›Û
+	Û˜™YIÊ_Bˆ]Ûˆ\OH˜]ÛˆˆÛÛXÚÏ^Ê
+HOˆÙ]\Ó˜Y]Ü“Ü[Š˜[ÙJ_O´%ô,4.´`4bô`´cØ]Û‚ˆÙ]‚ˆÙ]‚ˆ]ˆÛ\ÜÓ˜[YOHœÙ][™ÜË[[Ù[X›ÙH‚ˆ˜™YQY]Ü‚ˆ›ÛÝ^Û˜›ÛÝ˜YBˆÛÛ\ÙY]Ï^ØÛÛ\ÙY˜]ßBˆX™[™Yš^H›˜‚ˆÛÚ[™ÙO^ÜÙ]˜›ÛÝ˜YBˆÛÛÛ\ÙY]ÐÚ[™ÙO^ÜÙ]ÛÛ\ÙY˜]ßBˆÏ‚ˆÙ]‚ˆÙ]‚ˆÙ]‚ˆ
+Hˆ[BˆÛXZ[‚ˆÒXÛÛ”Ý\™˜XÙTÙ][™ÜÔ›ÝšY\‚ˆ
+NÂŸB

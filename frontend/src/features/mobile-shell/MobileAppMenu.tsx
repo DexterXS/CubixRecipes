@@ -64,7 +64,9 @@ export function MobileAppMenu({
         aria-expanded={open}
         onClick={() => setOpen(true)}
       >
-        <span aria-hidden="true">☰</span>
+        <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+          <path d="M3 5h14M3 10h14M3 15h14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+        </svg>
       </button>
       {open ? (
         <button

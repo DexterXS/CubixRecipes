@@ -441,8 +441,15 @@ Last full rebuild: 2026-06-29
   - Owns the fixed desktop five-zone composition: NEI favorites, editor/files, compact NEI, all drafts, and editable previews for recipes of the selected draft.
   - Renders three independent desktop columns (favorites plus drafts, editor plus files, NEI plus selected-draft recipes) so side-panel heights do not share a CSS grid row.
   - The desktop composition styling lives in `frontend/src/styles.css`: side regions use content-sized auto rows and capped fit-content columns, while the center uses content-sized editor/files rows to avoid artificial bottom whitespace.
+  - Selects exactly one desktop or mobile composition through `useMobileViewport`; forwards the existing rendered panels, held-item state, and explicit item-pick revision without duplicating recipe-editor business logic.
+- `frontend/src/features/recipe-editor/mobile/`
+  - `MobileCraftsWorkspace.tsx` keeps the recipe builder mounted as the primary viewport, keeps auxiliary panels mounted in mutually exclusive bottom sheets, and locks page scrolling only for the lifetime of the mobile editor.
+  - `MobileCraftsSheet.tsx` provides compact/medium/expanded detents, session-persisted sizes, pointer-capture handle dragging, pinning, close gestures, opaque sheet content, and expanded-sheet focus containment.
+  - `MobileCraftsNavigation.tsx` provides the permission-aware Craft/NEI/Favorites/Drafts/More bottom navigation with inline SVG icons.
+  - `useMobileViewport.ts` tracks the coarse/phone viewport and `visualViewport` height for browser chrome, keyboard, and orientation changes.
+  - `MobileCraftsWorkspace.test.tsx` covers single-sheet visibility, pick-vs-drag behavior, mounted auxiliary panels, and pinning.
 - `frontend/src/features/recipe-editor/MobileRecipeWorkspace.tsx`
-  - Owns the editor workspace shell that keeps desktop columns stable while exposing phone-specific NEI/Favorites tab switching.
+  - Retained as the legacy tab-switching shell for compatibility tests; the active `CraftsWorkspace` mobile path now uses `features/recipe-editor/mobile/`.
 - `frontend/src/features/recipe-editor/MobileRecipeWorkspace.test.tsx`
   - Covers recipe file fallback slot and NEI/Favorites tab switching structure.
 - `frontend/src/features/recipe-editor/recipeMatrix.ts`
@@ -605,6 +612,7 @@ Last full rebuild: 2026-06-29
   - Keeps transient empty catalogs from overwriting saved selections, preserves unknown saved IDs, and scopes bulk actions to the internal mod-search results.
 - `frontend/src/features/nei/NeiModFilter.tsx` and `NeiModFilter.css`
   - Render the NEI-only searchable multi-select filter as a portal menu over the catalog, including quick reset, single-mod selection, accessible keyboard/touch controls, viewport-aware positioning, and reduced-motion support.
+  - On coarse/mobile viewports the portal becomes an opaque, near-full-height standalone panel with a three-column bulk-action row, local scrollable mod list, combined selected/total count, and no automatic search focus.
 - `frontend/src/features/nei/useNeiModFilter.test.ts` and `NeiModFilter.test.tsx`
   - Cover indexing, selection actions, internal-search bulk actions, persistence isolation/corruption fallback, portal interactions, and quick reset behavior.
 - `frontend/src/features/nei/useNeiGroups.ts` groups the visible catalog by namespace, keeps Minecraft first, and tracks separate expanded pages per mod. Search and server changes reset the groups.
@@ -666,11 +674,14 @@ Last full rebuild: 2026-06-29
   - CSS-variable-driven NEI/favorites icon-cell sizing, favorite browser tabs, hidden favorite settings menu, compact mobile item action menu, and mobile item-inspection presentation.
 - `frontend/src/styles/mobile.css`
   - Phone/tablet presentation layer for the main workspace, recipe builder, CSS-variable-driven craft grid/output sizing, compact NEI tabs/search, touch held-item bar, and modal sizing.
+  - The recipe editor mobile shell uses dynamic/small viewport units, safe-area-aware header/navigation, scoped scroll locking, and a visual-viewport height variable without changing other app pages.
   - Narrow phone rules must not clamp 9x9 craft/output icon settings behind the profile values; the settings preview and runtime board should use the same CSS variables.
 - `frontend/src/styles/mobile-craft-icons.css`
   - Touch-only craft-board icon centering rules loaded after `mobile.css`; explicitly centers recipe-builder grid/output icons with absolute 50% positioning plus translate/scale so Android Chrome does not place transformed atlas sprites in a slot corner.
 - `frontend/src/styles/mobile-shell.css`
   - Phone app drawer presentation layer for global navigation, server switching, settings, logout, and contextual editor tools.
+- `frontend/src/features/recipe-editor/mobile/MobileCraftsWorkspace.css`
+  - Scoped one-screen editor layout, compact recipe toolbar, local craft-grid scrolling, bottom-sheet layers, NEI/favorites/draft overflow behavior, and mobile icon-surface toolbar placement.
 
 ### Frontend Tests
 - `frontend/src/App.test.tsx`: large application workflow coverage.
@@ -679,6 +690,7 @@ Last full rebuild: 2026-06-29
 - `frontend/src/features/nei-favorites/NeiFavoritesPanel.tsx`: covered through App favorite-tab and hidden-settings tests.
 - `frontend/src/features/mobile-shell/MobileAppMenu.test.tsx`: mobile app drawer behavior.
 - `frontend/src/features/recipe-editor/MobileRecipeWorkspace.test.tsx`: mobile recipe workspace shell behavior.
+- `frontend/src/features/recipe-editor/mobile/MobileCraftsWorkspace.test.tsx`: mobile crafts workspace sheets, navigation state, selection close semantics, drag preservation, and pinning.
 - `frontend/src/features/recipe-editor/recipeMatrix.test.ts`: recipe matrix helper behavior.
 - `frontend/src/app/workspaceNavigation.test.ts`: app-shell workspace tab map, labels, and permission filtering.
 - Global settings modal behavior is covered through `frontend/src/App.test.tsx`.
@@ -867,6 +879,8 @@ Last full rebuild: 2026-06-29
 - `main.tsx` -> `pages/App`, auth gate, server select, debug log, types.
 - `pages/App.tsx` -> shared components, tasks feature, runtime config, i18n, API client, debug log, auth permissions, types.
 - `pages/App.tsx` -> `features/recipe-editor/recipeMatrix` for recipe matrix source-shaping helpers.
+- `features/recipe-editor/CraftsWorkspace.tsx` -> `features/recipe-editor/mobile/MobileCraftsWorkspace.tsx` and `useMobileViewport.ts` only for the mobile branch; the desktop column tree remains local to `CraftsWorkspace`.
+- `features/recipe-editor/mobile/MobileCraftsWorkspace.tsx` -> `MobileCraftsNavigation.tsx`, `MobileCraftsSheet.tsx`, and the existing rendered App panels; it does not own recipe, NEI, favorites, or draft business logic.
 - `pages/App.tsx` -> `services/itemAssetCache.ts` for persistent server/user-scoped itempanel atlas snapshots and `services/bootstrapCache.ts` for early NEI favorites/catalog restoration.
 - `pages/App.tsx` -> `services/modIconAssetCache.ts` for persistent server/user-scoped mod-atlas manifest loading; `main.tsx` registers `public/atlas-cache-sw.js` for lazy page caching.
 - `main.tsx` -> `styles.css`, `styles/nei.css`, `styles/mobile.css`, `styles/mobile-craft-icons.css`, `styles/mobile-shell.css`.

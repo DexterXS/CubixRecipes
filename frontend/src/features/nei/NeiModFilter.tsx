@@ -7,7 +7,6 @@ type FilterCopy = {
   allMods: string;
   selectedMods: string;
   noMods: string;
-  selectedCount: (selected: number, total: number) => string;
   title: string;
   searchPlaceholder: string;
   searchLabel: string;
@@ -18,6 +17,12 @@ type FilterCopy = {
   selectFound: string;
   clearFound: string;
   invertFound: string;
+  selectAllShort: string;
+  clearAllShort: string;
+  invertShort: string;
+  selectFoundShort: string;
+  clearFoundShort: string;
+  invertFoundShort: string;
   only: string;
   noResults: string;
   reset: string;
@@ -29,7 +34,6 @@ const russianCopy: FilterCopy = {
   allMods: 'Все моды',
   selectedMods: 'Выбрано модов',
   noMods: 'Моды не выбраны',
-  selectedCount: (selected, total) => `Выбрано ${selected} из ${total}`,
   title: 'Фильтр по модам',
   searchPlaceholder: 'Найти мод...',
   searchLabel: 'Поиск модов',
@@ -40,6 +44,12 @@ const russianCopy: FilterCopy = {
   selectFound: 'Выбрать найденные',
   clearFound: 'Снять с найденных',
   invertFound: 'Инвертировать найденные',
+  selectAllShort: 'Все',
+  clearAllShort: 'Снять',
+  invertShort: 'Инверсия',
+  selectFoundShort: 'Найденные',
+  clearFoundShort: 'Снять',
+  invertFoundShort: 'Инверсия',
   only: 'Только',
   noResults: 'Моды не найдены',
   reset: 'Сбросить',
@@ -51,7 +61,6 @@ const englishCopy: FilterCopy = {
   allMods: 'All mods',
   selectedMods: 'Selected mods',
   noMods: 'No mods selected',
-  selectedCount: (selected, total) => `Selected ${selected} of ${total}`,
   title: 'Filter by mods',
   searchPlaceholder: 'Find a mod...',
   searchLabel: 'Search mods',
@@ -62,6 +71,12 @@ const englishCopy: FilterCopy = {
   selectFound: 'Select found',
   clearFound: 'Clear found',
   invertFound: 'Invert found',
+  selectAllShort: 'All',
+  clearAllShort: 'Clear',
+  invertShort: 'Invert',
+  selectFoundShort: 'Found',
+  clearFoundShort: 'Clear',
+  invertFoundShort: 'Invert',
   only: 'Only',
   noResults: 'No mods found',
   reset: 'Reset',
@@ -95,6 +110,15 @@ const VIEWPORT_GUTTER = 8;
 const MENU_MIN_HEIGHT = 190;
 const MENU_MAX_HEIGHT = 460;
 
+function isMobileFilterViewport(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.matchMedia('(max-width: 1024px), (pointer: coarse)').matches;
+  } catch {
+    return window.innerWidth <= 1024;
+  }
+}
+
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(value, max));
 }
@@ -113,9 +137,28 @@ function useMenuPosition(anchorRef: RefObject<HTMLElement>, isMounted: boolean):
     const anchor = anchorRef.current;
     if (!anchor || !isMounted) return;
     const rect = anchor.getBoundingClientRect();
-    const viewportWidth = window.innerWidth;
-    const viewportHeight = window.innerHeight;
+    const visualViewport = window.visualViewport;
+    const viewportWidth = visualViewport?.width || window.innerWidth;
+    const viewportHeight = visualViewport?.height || window.innerHeight;
+    const viewportTop = visualViewport?.offsetTop || 0;
     const availableViewportWidth = Math.max(1, viewportWidth - VIEWPORT_GUTTER * 2);
+
+    if (isMobileFilterViewport()) {
+      const width = Math.min(availableViewportWidth, Math.max(280, availableViewportWidth));
+      const minHeight = Math.min(280, Math.max(1, viewportHeight - VIEWPORT_GUTTER * 2));
+      const height = clamp(Math.floor(viewportHeight * 0.92), minHeight, Math.max(minHeight, viewportHeight - VIEWPORT_GUTTER * 2));
+      const top = viewportTop + Math.max(VIEWPORT_GUTTER, Math.floor((viewportHeight - height) / 2));
+      setPosition({
+        left: VIEWPORT_GUTTER,
+        top,
+        width,
+        height,
+        maxHeight: height,
+        '--nei-mod-filter-max-height': `${height}px`
+      });
+      return;
+    }
+
     const width = Math.min(Math.max(rect.width, 280), availableViewportWidth);
     const left = clamp(rect.left, VIEWPORT_GUTTER, Math.max(VIEWPORT_GUTTER, viewportWidth - width - VIEWPORT_GUTTER));
     const spaceBelow = Math.max(0, viewportHeight - rect.bottom - VIEWPORT_GUTTER);
@@ -145,9 +188,13 @@ function useMenuPosition(anchorRef: RefObject<HTMLElement>, isMounted: boolean):
     updatePosition();
     window.addEventListener('resize', updatePosition);
     window.addEventListener('scroll', updatePosition, true);
+    window.visualViewport?.addEventListener('resize', updatePosition);
+    window.visualViewport?.addEventListener('scroll', updatePosition);
     return () => {
       window.removeEventListener('resize', updatePosition);
       window.removeEventListener('scroll', updatePosition, true);
+      window.visualViewport?.removeEventListener('resize', updatePosition);
+      window.visualViewport?.removeEventListener('scroll', updatePosition);
     };
   }, [isMounted, updatePosition]);
 
@@ -191,7 +238,6 @@ export function NeiModFilter<T>({
   const closeMenu = useCallback(() => {
     if (!menuMounted) return;
     setMenuVisible(false);
-    setModFilterQuery('');
     if (closeTimerRef.current !== null) {
       window.clearTimeout(closeTimerRef.current);
     }
@@ -200,7 +246,7 @@ export function NeiModFilter<T>({
       closeTimerRef.current = null;
       triggerRef.current?.focus();
     }, MENU_ANIMATION_MS);
-  }, [menuMounted, setModFilterQuery]);
+  }, [menuMounted]);
 
   const openMenu = useCallback(() => {
     if (closeTimerRef.current !== null) {
@@ -210,7 +256,9 @@ export function NeiModFilter<T>({
     setMenuMounted(true);
     scheduleFrame(() => {
       setMenuVisible(true);
-      scheduleFrame(() => searchRef.current?.focus());
+      if (!isMobileFilterViewport()) {
+        scheduleFrame(() => searchRef.current?.focus());
+      }
     });
   }, []);
 
@@ -262,16 +310,19 @@ export function NeiModFilter<T>({
     && position.top < triggerTop;
 
   const menu = menuMounted ? createPortal(
-    <div
-      ref={menuRef}
-      className={`nei-mod-filter-menu ${menuVisible ? 'is-open' : 'is-closing'}`}
-      data-placement={isPlacedAbove ? 'above' : 'below'}
-      role="dialog"
-      aria-label={copy.title}
-      style={position}
-    >
+      <>
+        <button type="button" className="nei-mod-filter-backdrop" aria-label={copy.done} onClick={closeMenu} tabIndex={-1} />
+        <div
+          ref={menuRef}
+          className={`nei-mod-filter-menu ${menuVisible ? 'is-open' : 'is-closing'}`}
+          data-placement={isPlacedAbove ? 'above' : 'below'}
+          role="dialog"
+          aria-label={copy.title}
+          aria-modal={isMobileFilterViewport() || undefined}
+          style={position}
+        >
       <div className="nei-mod-filter-menu-header">
-        <strong>{copy.title}</strong>
+        <strong>{copy.title} <span className="nei-mod-filter-header-count" aria-live="polite">{selectedCount}/{availableMods.length}</span></strong>
         <button type="button" className="nei-mod-filter-close" aria-label={copy.done} onClick={closeMenu}>×</button>
       </div>
       <div className="nei-mod-filter-search-wrap">
@@ -290,11 +341,10 @@ export function NeiModFilter<T>({
         }}>×</button> : null}
       </div>
       <div className="nei-mod-filter-actions" role="group" aria-label={copy.title}>
-        <button type="button" onClick={selectAll}>{actionLabels.select}</button>
-        <button type="button" onClick={clearAll}>{actionLabels.clear}</button>
-        <button type="button" onClick={invertSelection}>{actionLabels.invert}</button>
+        <button type="button" aria-label={actionLabels.select} onClick={selectAll}><span className="nei-mod-filter-action-full">{actionLabels.select}</span><span className="nei-mod-filter-action-short">{modFilterQuery.trim() ? copy.selectFoundShort : copy.selectAllShort}</span></button>
+        <button type="button" aria-label={actionLabels.clear} onClick={clearAll}><span className="nei-mod-filter-action-full">{actionLabels.clear}</span><span className="nei-mod-filter-action-short">{modFilterQuery.trim() ? copy.clearFoundShort : copy.clearAllShort}</span></button>
+        <button type="button" aria-label={actionLabels.invert} onClick={invertSelection}><span className="nei-mod-filter-action-full">{actionLabels.invert}</span><span className="nei-mod-filter-action-short">{modFilterQuery.trim() ? copy.invertFoundShort : copy.invertShort}</span></button>
       </div>
-      <div className="nei-mod-filter-count" aria-live="polite">{copy.selectedCount(selectedCount, availableMods.length)}</div>
       <div className="nei-mod-filter-options" role="listbox" aria-label={copy.title}>
         {filteredMods.length ? filteredMods.map((mod) => {
           const selected = selectedIds.has(mod.id);
@@ -343,7 +393,8 @@ export function NeiModFilter<T>({
         <button type="button" className="secondary-button" onClick={resetFilter}>{copy.reset}</button>
         <button type="button" className="primary-button" onClick={closeMenu}>{copy.done}</button>
       </div>
-    </div>,
+        </div>
+      </>,
     document.body
   ) : null;
 

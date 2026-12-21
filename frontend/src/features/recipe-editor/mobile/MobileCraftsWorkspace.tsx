@@ -1,0 +1,180 @@
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+
+import { MobileCraftsNavigation, type MobileCraftsTab } from './MobileCraftsNavigation';
+import { MobileCraftsSheet, getInitialMobileCraftsSheetSize, type MobileCraftsSheetSize } from './MobileCraftsSheet';
+import { useMobileViewport } from './useMobileViewport';
+import './MobileCraftsWorkspace.css';
+
+interface MobileCraftsWorkspaceProps {
+  mode: 'editor' | 'fastEditor';
+  favoritesPanel?: ReactNode;
+  recipeBuilder: ReactNode;
+  recipeFiles: ReactNode;
+  neiPanel: ReactNode;
+  draftItemsPanel?: ReactNode;
+  draftTemplatesPanel?: ReactNode;
+  heldItemRaw?: string | null;
+  itemPickRevision?: number;
+}
+
+type SheetTab = Exclude<MobileCraftsTab, 'craft'>;
+const MOBILE_CRAFTS_HEADER_HEIGHT = 52;
+
+const SHEET_TITLES: Record<SheetTab, string> = {
+  nei: 'NEI',
+  favorites: 'Избранное',
+  drafts: 'Черновики',
+  more: 'Дополнительные действия'
+};
+
+export function MobileCraftsWorkspace({
+  mode,
+  favoritesPanel,
+  recipeBuilder,
+  recipeFiles,
+  neiPanel,
+  draftItemsPanel,
+  draftTemplatesPanel,
+  heldItemRaw,
+  itemPickRevision = 0
+}: MobileCraftsWorkspaceProps) {
+  const { height } = useMobileViewport();
+  const [activeTab, setActiveTab] = useState<MobileCraftsTab>('craft');
+  const [pinnedTabs, setPinnedTabs] = useState<Record<SheetTab, boolean>>({
+    nei: false,
+    favorites: false,
+    drafts: false,
+    more: false
+  });
+  const [sheetSizes, setSheetSizes] = useState<Record<SheetTab, MobileCraftsSheetSize>>(() => ({
+    nei: getInitialMobileCraftsSheetSize('nei'),
+    favorites: getInitialMobileCraftsSheetSize('favorites'),
+    drafts: getInitialMobileCraftsSheetSize('drafts'),
+    more: getInitialMobileCraftsSheetSize('more')
+  }));
+  const previousPickRevisionRef = useRef(itemPickRevision);
+  const previousActiveTabRef = useRef<MobileCraftsTab>(activeTab);
+  const showFavorites = favoritesPanel !== null && favoritesPanel !== undefined;
+  const showDrafts = Boolean(draftItemsPanel || draftTemplatesPanel);
+  const expandedSheetOpen = activeTab !== 'craft' && sheetSizes[activeTab] === 'expanded';
+  const viewportStyle = useMemo<CSSProperties>(() => (
+    height
+      ? {
+        '--mobile-visual-viewport-height': `${height}px`,
+        '--mobile-crafts-available-height': `${Math.max(0, height - MOBILE_CRAFTS_HEADER_HEIGHT)}px`
+      } as CSSProperties
+      : {}
+  ), [height]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const body = document.body;
+    const rootWasLocked = root.classList.contains('mobile-crafts-scroll-locked');
+    const bodyWasLocked = body.classList.contains('mobile-crafts-scroll-locked');
+    root.classList.add('mobile-crafts-scroll-locked');
+    body.classList.add('mobile-crafts-scroll-locked');
+    return () => {
+      if (!rootWasLocked) root.classList.remove('mobile-crafts-scroll-locked');
+      if (!bodyWasLocked) body.classList.remove('mobile-crafts-scroll-locked');
+    };
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === 'favorites' && !showFavorites) setActiveTab('craft');
+    if (activeTab === 'drafts' && !showDrafts) setActiveTab('craft');
+  }, [activeTab, showDrafts, showFavorites]);
+
+  useEffect(() => {
+    const previous = previousPickRevisionRef.current;
+    previousPickRevisionRef.current = itemPickRevision;
+    if (itemPickRevision !== previous && activeTab !== 'craft' && !pinnedTabs[activeTab as SheetTab]) {
+      setActiveTab('craft');
+    }
+  }, [activeTab, itemPickRevision, pinnedTabs]);
+
+  useEffect(() => {
+    const previous = previousActiveTabRef.current;
+    previousActiveTabRef.current = activeTab;
+    if (activeTab === 'craft' && previous !== 'craft') {
+      window.requestAnimationFrame(() => {
+        document.querySelector<HTMLButtonElement>('[data-mobile-crafts-tab="craft"]')?.focus({ preventScroll: true });
+      });
+    }
+  }, [activeTab]);
+
+  const sheetContent: Record<SheetTab, ReactNode> = {
+    nei: <div className="mobile-crafts-sheet-panel mobile-crafts-sheet-panel-nei">{neiPanel}</div>,
+    favorites: <div className="mobile-crafts-sheet-panel mobile-crafts-sheet-panel-favorites">{favoritesPanel}</div>,
+    drafts: (
+      <div className="mobile-crafts-sheet-panel mobile-crafts-sheet-panel-drafts">
+        {draftItemsPanel}
+        {draftTemplatesPanel}
+      </div>
+    ),
+    more: <div className="mobile-crafts-sheet-panel mobile-crafts-sheet-panel-more">{recipeFiles}</div>
+  };
+
+  const availableSheets: SheetTab[] = [
+    'nei',
+    ...(showFavorites ? ['favorites' as const] : []),
+    ...(showDrafts ? ['drafts' as const] : []),
+    'more'
+  ];
+
+  function selectTab(tab: MobileCraftsTab) {
+    if (tab === 'craft') {
+      setActiveTab('craft');
+      return;
+    }
+    if (activeTab === tab) {
+      setActiveTab('craft');
+      return;
+    }
+    setActiveTab(tab);
+  }
+
+  function setSheetSize(tab: SheetTab, size: MobileCraftsSheetSize) {
+    setSheetSizes((current) => ({ ...current, [tab]: size }));
+  }
+
+  function setPinned(tab: SheetTab, pinned: boolean) {
+    setPinnedTabs((current) => ({ ...current, [tab]: pinned }));
+  }
+
+  return (
+    <section className={`mobile-crafts-workspace mobile-crafts-workspace-${mode}`} style={viewportStyle}>
+      <div className="mobile-crafts-editor" aria-label="Редактор рецепта" aria-hidden={expandedSheetOpen}>
+        {recipeBuilder}
+      </div>
+
+      <div className="mobile-crafts-sheet-stack" aria-live="polite">
+        {availableSheets.map((tab) => {
+          const open = activeTab === tab;
+          return (
+            <div key={tab} className={`mobile-crafts-sheet-layer ${open ? 'is-active' : ''}`.trim()} aria-hidden={!open}>
+              <MobileCraftsSheet
+                id={tab}
+                open={open}
+                title={SHEET_TITLES[tab]}
+                size={sheetSizes[tab]}
+                onSizeChange={(size) => setSheetSize(tab, size)}
+                pinned={pinnedTabs[tab]}
+                onPinnedChange={(pinned) => setPinned(tab, pinned)}
+                onClose={() => setActiveTab('craft')}
+              >
+                {sheetContent[tab]}
+              </MobileCraftsSheet>
+            </div>
+          );
+        })}
+      </div>
+
+      <MobileCraftsNavigation
+        activeTab={activeTab}
+        onSelect={selectTab}
+        showFavorites={showFavorites}
+        showDrafts={showDrafts}
+      />
+    </section>
+  );
+}

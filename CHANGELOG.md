@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 ### Added
+- Переработана мобильная оболочка редактора крафтов: редактор теперь занимает один viewport, а NEI, избранное, черновики и файловые действия открываются через взаимно исключающие bottom sheets с нижней навигацией, локальной прокруткой и сохранением состояния.
+- Добавлены компактный мобильный header, permission-aware навигация, session-память высоты листов, visualViewport-подстройка под клавиатуру/адресную строку и отдельная мобильная ветка без изменения desktop-композиции.
+- Мобильный фильтр модов переведён в near-full-screen portal-панель с непрозрачным фоном, тремя массовыми действиями в одной строке, прокручиваемым списком и сохранением поиска.
 - Browse the standard NEI catalog by collapsed mod groups with independent pages. Search still shows one flat grid and clearing the query collapses all groups.
 - Added a searchable NEI mod multi-select filter with per-server/user persistence, quick single-mod selection, independent item-search filtering, portal dropdown behavior, and empty states.
 

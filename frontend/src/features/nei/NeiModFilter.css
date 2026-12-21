@@ -66,8 +66,7 @@
 }
 
 .nei-mod-filter-trigger-count,
-.nei-mod-filter-option-count,
-.nei-mod-filter-count {
+.nei-mod-filter-option-count {
   color: var(--muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -98,7 +97,7 @@
   position: fixed;
   z-index: 2400;
   display: grid;
-  grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
   gap: 8px;
   box-sizing: border-box;
   min-width: min(180px, calc(100vw - 16px));
@@ -140,6 +139,17 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 14px;
+}
+
+.nei-mod-filter-header-count {
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.nei-mod-filter-backdrop {
+  display: none;
 }
 
 .nei-mod-filter-close,
@@ -201,8 +211,8 @@
   font-weight: 700;
 }
 
-.nei-mod-filter-count {
-  padding: 0 2px;
+.nei-mod-filter-action-short {
+  display: none;
 }
 
 .nei-mod-filter-options {
@@ -355,23 +365,54 @@
   }
 }
 
-@media (max-width: 520px) {
+@media (hover: none), (pointer: coarse), (max-width: 1024px) {
+  .nei-mod-filter-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 2399;
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: rgba(2, 6, 23, .62);
+    box-shadow: none;
+  }
+
+  .nei-mod-filter-menu {
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    border-radius: 14px;
+    padding: 10px;
+    background: var(--panel);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, .52);
+  }
+
   .nei-mod-filter-actions {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .nei-mod-filter-actions button {
-    min-height: 34px;
+    min-height: 40px;
+    padding: 4px 3px;
   }
 
+  .nei-mod-filter-action-full { display: none; }
+  .nei-mod-filter-action-short { display: inline; }
+
   .nei-mod-filter-option {
-    grid-template-columns: 18px 24px minmax(0, 1fr) auto;
+    grid-template-columns: 18px 24px minmax(0, 1fr) auto auto;
+    min-height: 42px;
+    padding: 4px 5px;
   }
 
   .nei-mod-filter-only {
-    grid-column: 3 / -1;
-    justify-self: start;
-    margin-top: -3px;
+    grid-column: auto;
+    justify-self: stretch;
+    margin-top: 0;
+    min-width: 42px;
+    min-height: 32px;
+    opacity: 1;
   }
 }
 
