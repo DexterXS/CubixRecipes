@@ -11,6 +11,7 @@ type AppSettingsModalProps = {
   canManageSettings: boolean;
   canUseNeiFavorites: boolean;
   sharedCraftDraftEnabled: boolean;
+  iconSettingsEnabled: boolean;
   isHotkeyDebugEnabled: boolean;
   debugFilters: BooleanRecord;
   debugLevelFilters: BooleanRecord;
@@ -23,6 +24,7 @@ type AppSettingsModalProps = {
   onUiScaleChange: (value: UiScale) => void;
   onNeiPageSizeChange: (value: number) => void;
   onSharedCraftDraftChange: (enabled: boolean) => void;
+  onIconSettingsEnabledChange: (enabled: boolean) => void;
   onHotkeyDebugEnabledChange: (enabled: boolean) => void;
   onDebugFilterChange: (category: string, enabled: boolean) => void;
   onDebugLevelChange: (level: string, enabled: boolean) => void;
@@ -39,6 +41,7 @@ export function AppSettingsModal({
   canManageSettings,
   canUseNeiFavorites,
   sharedCraftDraftEnabled,
+  iconSettingsEnabled,
   isHotkeyDebugEnabled,
   debugFilters,
   debugLevelFilters,
@@ -51,6 +54,7 @@ export function AppSettingsModal({
   onUiScaleChange,
   onNeiPageSizeChange,
   onSharedCraftDraftChange,
+  onIconSettingsEnabledChange,
   onHotkeyDebugEnabledChange,
   onDebugFilterChange,
   onDebugLevelChange,
@@ -194,6 +198,15 @@ export function AppSettingsModal({
                   type="checkbox"
                   checked={sharedCraftDraftEnabled}
                   onChange={(event) => onSharedCraftDraftChange(event.target.checked)}
+                />
+              </label>
+              <label className="switch-field">
+                <span>Показывать шестерёнки настройки иконок</span>
+                <input
+                  aria-label="icon-settings-enabled"
+                  type="checkbox"
+                  checked={iconSettingsEnabled}
+                  onChange={(event) => onIconSettingsEnabledChange(event.target.checked)}
                 />
               </label>
               <section className="settings-section">

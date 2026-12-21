@@ -1795,6 +1795,7 @@ test('recipe builder supports 2x2, shapeless, and strict placement controls', as
 });
 
 test('saved recipe draft templates can be browsed, previewed, opened, and removed', async () => {
+  window.localStorage.setItem('cubixrecipes_icon_settings_enabled', 'true');
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
   fireEvent.click(await screen.findByTestId('nei-mod-minecraft'));
   await screen.findByLabelText('nei-item-<minecraft:planks>');

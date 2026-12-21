@@ -27,6 +27,7 @@ function buildProps(overrides: Partial<Props> = {}): Props {
     canManageSettings: true,
     canUseNeiFavorites: true,
     sharedCraftDraftEnabled: false,
+    iconSettingsEnabled: false,
     isHotkeyDebugEnabled: false,
     debugFilters: { api: true },
     debugLevelFilters: { info: true },
@@ -44,6 +45,7 @@ function buildProps(overrides: Partial<Props> = {}): Props {
     onUiScaleChange: vi.fn(),
     onNeiPageSizeChange: vi.fn(),
     onSharedCraftDraftChange: vi.fn(),
+    onIconSettingsEnabledChange: vi.fn(),
     onHotkeyDebugEnabledChange: vi.fn(),
     onDebugFilterChange: vi.fn(),
     onDebugLevelChange: vi.fn(),
@@ -90,5 +92,14 @@ describe('AppSettingsModal', () => {
 
     fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
     expect(document.activeElement).toBe(last);
+  });
+
+  it('changes the icon settings visibility toggle', () => {
+    const onIconSettingsEnabledChange = vi.fn();
+    render(<AppSettingsModal {...buildProps({ onIconSettingsEnabledChange })} />);
+
+    fireEvent.click(screen.getByLabelText('icon-settings-enabled'));
+
+    expect(onIconSettingsEnabledChange).toHaveBeenCalledWith(true);
   });
 });

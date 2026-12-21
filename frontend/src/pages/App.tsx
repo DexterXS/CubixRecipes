@@ -286,6 +286,7 @@ const LOCAL_DRAFT_MAX_UPLOADED_TEXT = 180_000;
 const NEI_FAVORITES_SAVE_DELAY_MS = 250;
 const HOTKEY_DEBUG_EVENTS_STORAGE_KEY = 'cubixrecipes_hotkey_debug_events';
 const HOTKEY_DEBUG_ENABLED_STORAGE_KEY = 'cubixrecipes_hotkey_debug_enabled';
+const ICON_SETTINGS_ENABLED_STORAGE_KEY = 'cubixrecipes_icon_settings_enabled';
 const OREDICT_OVERRIDES_STORAGE_KEY = 'cubixrecipes_oredict_overrides';
 const OREDICT_ICON_PRIORITY_STORAGE_KEY = 'cubixrecipes_oredict_icon_priority';
 const DEBUG_FILTERS_STORAGE_KEY = 'cubixrecipes:debug-filters:v1';
@@ -1585,6 +1586,13 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       return false;
     }
   });
+  const [iconSettingsEnabled, setIconSettingsEnabled] = useState(() => {
+    try {
+      return window.localStorage.getItem(ICON_SETTINGS_ENABLED_STORAGE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [hotkeyDebugEvents, setHotkeyDebugEvents] = useState<HotkeyDebugEvent[]>([]);
   const [debugFilters, setDebugFilters] = useState<DebugFilters>(() => loadBooleanRecord(DEBUG_FILTERS_STORAGE_KEY, defaultDebugFilters));
   const [debugLevelFilters, setDebugLevelFilters] = useState<DebugLevelFilters>(() => loadBooleanRecord(DEBUG_LEVEL_FILTERS_STORAGE_KEY, defaultDebugLevelFilters));
@@ -1759,6 +1767,18 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       window.localStorage.setItem(HOTKEY_DEBUG_ENABLED_STORAGE_KEY, enabled ? 'true' : 'false');
     } catch {
       // Local debug preferences are best-effort only.
+    }
+  }
+
+  function setIconSettingsEnabledForAdmin(enabled: boolean) {
+    if (!canManageSettings) {
+      return;
+    }
+    setIconSettingsEnabled(enabled);
+    try {
+      window.localStorage.setItem(ICON_SETTINGS_ENABLED_STORAGE_KEY, enabled ? 'true' : 'false');
+    } catch {
+      // Local icon-settings preferences are best-effort only.
     }
   }
 
@@ -8548,7 +8568,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     <IconSurfaceSettingsProvider
       desktopSettings={uiPreferences.icon_surfaces}
       mobileSettings={uiPreferences.mobile_icon_surfaces}
-      canEdit={canManageSettings}
+      canEdit={canManageSettings && iconSettingsEnabled}
       onLiveChange={(profile, surfaces) => applyIconSurfaceLive(profile, surfaces)}
       onSave={(profile, surfaces) => saveIconSurfaceProfile(profile, surfaces)}
       renderSampleIcon={() => renderCraftItemIcon(outputRaw || '<minecraft:stone>', recipe.output_resolution?.icon_url, recipe.output_resolution?.animated, recipe.output_resolution?.animation_meta?.frametime, outputDisplayName ?? outputRaw)}
@@ -8636,6 +8656,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         canManageSettings={canManageSettings}
         canUseNeiFavorites={canUseNeiFavorites}
         sharedCraftDraftEnabled={sharedCraftDraftEnabled}
+        iconSettingsEnabled={iconSettingsEnabled}
         isHotkeyDebugEnabled={isHotkeyDebugEnabled}
         debugFilters={debugFilters}
         debugLevelFilters={debugLevelFilters}
@@ -8648,6 +8669,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         onUiScaleChange={(uiScale) => patchUiPreferences({ ui_scale: uiScale })}
         onNeiPageSizeChange={(pageSize) => patchUiPreferences({ nei_page_size: clamp(Math.floor(pageSize || 32), 16, 512) })}
         onSharedCraftDraftChange={setSharedCraftDraftMode}
+        onIconSettingsEnabledChange={setIconSettingsEnabledForAdmin}
         onHotkeyDebugEnabledChange={setHotkeyDebugEnabledForAdmin}
         onDebugFilterChange={(category, enabled) => toggleDebugFilter(category as DebugCategory, enabled)}
         onDebugLevelChange={(level, enabled) => toggleDebugLevel(level as HotkeyDebugLevel, enabled)}

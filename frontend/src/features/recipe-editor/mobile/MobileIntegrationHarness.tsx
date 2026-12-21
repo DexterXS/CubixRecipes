@@ -450,6 +450,7 @@ export function MobileIntegrationHarness() {
           canManageSettings
           canUseNeiFavorites={false}
           sharedCraftDraftEnabled={false}
+          iconSettingsEnabled
           isHotkeyDebugEnabled={false}
           debugFilters={{}}
           debugLevelFilters={{}}
@@ -462,6 +463,7 @@ export function MobileIntegrationHarness() {
           onUiScaleChange={() => undefined}
           onNeiPageSizeChange={() => undefined}
           onSharedCraftDraftChange={() => undefined}
+          onIconSettingsEnabledChange={() => undefined}
           onHotkeyDebugEnabledChange={() => undefined}
           onDebugFilterChange={() => undefined}
           onDebugLevelChange={() => undefined}
