@@ -12,8 +12,6 @@ interface MobileCraftsSheetProps {
   children: ReactNode;
   size: MobileCraftsSheetSize;
   onSizeChange: (size: MobileCraftsSheetSize) => void;
-  pinned: boolean;
-  onPinnedChange: (pinned: boolean) => void;
   onClose: () => void;
   english?: boolean;
 }
@@ -37,7 +35,7 @@ const SIZE_LABELS_EN: Record<MobileCraftsSheetSize, string> = {
 };
 
 const DEFAULT_SHEET_SIZES: Record<Exclude<MobileCraftsTab, 'craft'>, MobileCraftsSheetSize> = {
-  nei: 'medium',
+  nei: 'compact',
   favorites: 'compact',
   drafts: 'medium',
   more: 'medium'
@@ -113,8 +111,6 @@ export function MobileCraftsSheet({
   children,
   size,
   onSizeChange,
-  pinned,
-  onPinnedChange,
   onClose,
   english = false
 }: MobileCraftsSheetProps) {
@@ -338,10 +334,6 @@ export function MobileCraftsSheet({
 
   const height = dragHeight === null ? `${SHEET_FRACTIONS[size] * 100}%` : `${dragHeight}px`;
   const sizeLabels = english ? SIZE_LABELS_EN : SIZE_LABELS_RU;
-  const pinLabel = english
-    ? (pinned ? 'Unpin panel: close after selecting an item' : 'Pin panel: keep it open after selecting an item')
-    : (pinned ? 'Открепить панель: закрывать после выбора предмета' : 'Закрепить панель: не закрывать после выбора предмета');
-  const pinAriaLabel = english ? (pinned ? 'Unpin panel' : 'Pin panel') : (pinned ? 'Открепить панель' : 'Закрепить панель');
   const closeLabel = english ? 'Close panel' : 'Закрыть панель';
   const resizeLabel = english ? 'Resize panel' : 'Изменить высоту панели';
 
@@ -380,28 +372,22 @@ export function MobileCraftsSheet({
           <MobileHintButton
             ref={closeButtonRef}
             type="button"
-            className={`mobile-crafts-sheet-icon-button ${pinned ? 'is-active' : ''}`.trim()}
-            aria-label={pinAriaLabel}
-            title={pinLabel}
-            hint={pinLabel}
+            className="mobile-crafts-sheet-close"
+            aria-label={closeLabel}
+            hint={closeLabel}
             hintPlacement="below"
-            aria-pressed={pinned}
-            onClick={() => onPinnedChange(!pinned)}
-          >
-            <span aria-hidden="true">📌</span>
-            </MobileHintButton>
+            onClick={onClose}
+          >✕</MobileHintButton>
           <MobileHintButton
             type="button"
             className="mobile-crafts-sheet-icon-button"
             aria-label={sizeLabels[size]}
-            title={sizeLabels[size]}
             hint={sizeLabels[size]}
             hintPlacement="below"
             onClick={() => commitSize(nextSize(size))}
           >
             <span aria-hidden="true">{size === 'expanded' ? '↙️' : '↗️'}</span>
             </MobileHintButton>
-          <MobileHintButton type="button" className="mobile-crafts-sheet-close" aria-label={closeLabel} title={closeLabel} hint={closeLabel} hintPlacement="below" onClick={onClose}>✕</MobileHintButton>
         </div>
       </header>
       <div className="mobile-crafts-sheet-content">{children}</div>

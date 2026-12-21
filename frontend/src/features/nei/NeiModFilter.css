@@ -254,6 +254,8 @@
 
 .nei-mod-filter-option-icon {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   place-items: center;
   width: 24px;
   height: 24px;
@@ -281,6 +283,47 @@
   height: 32px;
   transform: scale(.6875);
   transform-origin: center;
+}
+
+/* Filter rows use a different 24px viewport than the main mod-group row.
+   Keep the atlas layer inside that viewport even when the surrounding icon
+   surface normally places atlas sprites absolutely. */
+.icon-settings-surface .nei-mod-filter-option-icon > .item-sprite,
+.icon-settings-surface .nei-mod-filter-option-icon > .nei-mod-atlas {
+  position: relative !important;
+  inset: auto !important;
+  left: auto !important;
+  top: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  min-height: 32px !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  transform: scale(.6875) !important;
+  transform-origin: center !important;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+}
+
+.icon-settings-surface .nei-mod-filter-option-icon > img:not(.item-sprite),
+.icon-settings-surface .nei-mod-filter-option-icon > .animated-icon {
+  position: relative !important;
+  inset: auto !important;
+  width: 22px !important;
+  height: 22px !important;
+  min-width: 22px !important;
+  min-height: 22px !important;
+  max-width: 22px !important;
+  max-height: 22px !important;
+  margin: 0 !important;
+  transform: none !important;
+  transform-origin: center !important;
+  object-fit: contain;
+  image-rendering: pixelated;
 }
 
 .nei-mod-filter-option-name {

@@ -22,6 +22,21 @@ export function MobileCraftsNavigation({ activeTab, onSelect, showFavorites, sho
   const labels: Record<MobileCraftsTab, string> = english
     ? { craft: 'Craft', nei: 'NEI', favorites: 'Favorites', drafts: 'Drafts', more: 'More' }
     : { craft: 'Крафт', nei: 'NEI', favorites: 'Избранное', drafts: 'Черновики', more: 'Ещё' };
+  const hints: Record<MobileCraftsTab, string> = english
+    ? {
+      craft: 'Open the recipe crafting grid',
+      nei: 'Open the item catalog to add an ingredient to the recipe',
+      favorites: 'Open saved items and categories',
+      drafts: 'Open saved recipe templates',
+      more: 'Open additional editor actions'
+    }
+    : {
+      craft: 'Открыть сетку крафта рецепта',
+      nei: 'Открыть каталог предметов для добавления в рецепт',
+      favorites: 'Открыть сохранённые предметы и категории',
+      drafts: 'Открыть сохранённые шаблоны рецептов',
+      more: 'Открыть дополнительные действия редактора'
+    };
   const items: Array<{ id: MobileCraftsTab; label: string; visible: boolean }> = [
     { id: 'craft', label: labels.craft, visible: true },
     { id: 'nei', label: labels.nei, visible: true },
@@ -40,8 +55,7 @@ export function MobileCraftsNavigation({ activeTab, onSelect, showFavorites, sho
           data-mobile-crafts-tab={item.id}
           aria-current={activeTab === item.id ? 'page' : undefined}
           aria-label={item.label}
-          title={item.label}
-          hint={item.label}
+          hint={hints[item.id]}
           hintPlacement="above"
           onClick={() => onSelect(item.id)}
         >

@@ -4,6 +4,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 const TOOLTIP_GAP = 10;
 const VIEWPORT_GUTTER = 8;
+const MOUSE_HOVER_DELAY_MS = 240;
+const PEN_HOVER_DELAY_MS = 300;
 
 export interface TooltipAnchorRect {
   top: number;
@@ -86,49 +88,85 @@ export function ItemTooltipLayer({ renderTooltip }: ItemTooltipLayerProps) {
   const [hoveredItem, setHoveredItem] = useState<HoveredItem | null>(null);
   const [position, setPosition] = useState<TooltipPosition | null>(null);
   const tooltipRef = useRef<HTMLDivElement | null>(null);
+  const hoverTimerRef = useRef<number | null>(null);
+  const lastPointerTypeRef = useRef<string | null>(null);
 
   useEffect(() => {
+    const clearTimer = () => {
+      if (hoverTimerRef.current !== null) {
+        window.clearTimeout(hoverTimerRef.current);
+        hoverTimerRef.current = null;
+      }
+    };
+    const clearHovered = () => {
+      clearTimer();
+      setHoveredItem(null);
+    };
     const setHoveredFromTarget = (target: EventTarget | null, pointerType?: string) => {
-      if (pointerType && pointerType !== 'mouse') {
-        setHoveredItem(null);
-        return;
-      }
       const element = itemElementFromTarget(target);
-      if (!element) {
-        return;
-      }
+      if (!element) return;
       const raw = element.dataset.itemRaw?.trim();
-      if (!raw) {
+      if (!raw) return;
+      const delay = pointerType === 'pen' ? PEN_HOVER_DELAY_MS : MOUSE_HOVER_DELAY_MS;
+      clearTimer();
+      hoverTimerRef.current = window.setTimeout(() => {
+        hoverTimerRef.current = null;
+        setHoveredItem((current) => current?.element === element && current.raw === raw ? current : { element, raw });
+      }, delay);
+    };
+    const handlePointerOver = (event: PointerEvent) => {
+      const pointerType = event.pointerType || 'mouse';
+      lastPointerTypeRef.current = pointerType;
+      const buttons = Number.isFinite(event.buttons) ? event.buttons : 0;
+      const pressure = Number.isFinite(event.pressure) ? event.pressure : 0;
+      if ((pointerType !== 'mouse' && pointerType !== 'pen') || buttons !== 0 || pressure > 0.5) {
+        clearHovered();
         return;
       }
-      setHoveredItem((current) => current?.element === element && current.raw === raw ? current : { element, raw });
+      setHoveredFromTarget(event.target, pointerType);
     };
-
-    const clearHoveredItem = (target: EventTarget | null, relatedTarget: EventTarget | null) => {
-      const element = itemElementFromTarget(target);
-      if (!element || (relatedTarget instanceof Node && element.contains(relatedTarget))) {
+    const handlePointerOut = (event: PointerEvent) => {
+      const element = itemElementFromTarget(event.target);
+      if (!element || (event.relatedTarget instanceof Node && element.contains(event.relatedTarget))) return;
+      clearHovered();
+    };
+    const handlePointerDown = () => clearHovered();
+    const handleFocusIn = (event: FocusEvent) => {
+      if (lastPointerTypeRef.current && lastPointerTypeRef.current !== 'keyboard') {
+        clearHovered();
         return;
       }
-      setHoveredItem((current) => current?.element === element ? null : current);
+      const element = itemElementFromTarget(event.target);
+      if (!element) return;
+      const raw = element.dataset.itemRaw?.trim();
+      if (raw) {
+        clearTimer();
+        setHoveredItem({ element, raw });
+      }
     };
-
-    const handlePointerOver = (event: PointerEvent) => setHoveredFromTarget(event.target, event.pointerType);
-    const handlePointerOut = (event: PointerEvent) => clearHoveredItem(event.target, event.relatedTarget);
-    const handleFocusIn = (event: FocusEvent) => setHoveredFromTarget(event.target);
-    const handleFocusOut = (event: FocusEvent) => clearHoveredItem(event.target, event.relatedTarget);
+    const handleFocusOut = (event: FocusEvent) => {
+      const element = itemElementFromTarget(event.target);
+      if (!element || (event.relatedTarget instanceof Node && element.contains(event.relatedTarget))) return;
+      clearHovered();
+    };
 
     document.addEventListener('pointerover', handlePointerOver, true);
     document.addEventListener('pointerout', handlePointerOut, true);
+    document.addEventListener('pointerdown', handlePointerDown, true);
     document.addEventListener('focusin', handleFocusIn, true);
     document.addEventListener('focusout', handleFocusOut, true);
-    const clearOnMobileSurfaceChange = () => setHoveredItem(null);
+    const clearOnMobileSurfaceChange = () => clearHovered();
     window.addEventListener('cubixrecipes:mobile-surface-change', clearOnMobileSurfaceChange);
+    window.addEventListener('scroll', clearOnMobileSurfaceChange, true);
     return () => {
+      clearTimer();
       document.removeEventListener('pointerover', handlePointerOver, true);
       document.removeEventListener('pointerout', handlePointerOut, true);
+      document.removeEventListener('pointerdown', handlePointerDown, true);
       document.removeEventListener('focusin', handleFocusIn, true);
       document.removeEventListener('focusout', handleFocusOut, true);
       window.removeEventListener('cubixrecipes:mobile-surface-change', clearOnMobileSurfaceChange);
+      window.removeEventListener('scroll', clearOnMobileSurfaceChange, true);
     };
   }, []);
 
@@ -158,11 +196,7 @@ export function ItemTooltipLayer({ renderTooltip }: ItemTooltipLayerProps) {
 
     updatePosition();
     window.addEventListener('resize', updatePosition);
-    window.addEventListener('scroll', updatePosition, true);
-    return () => {
-      window.removeEventListener('resize', updatePosition);
-      window.removeEventListener('scroll', updatePosition, true);
-    };
+    return () => window.removeEventListener('resize', updatePosition);
   }, [hoveredItem, renderTooltip]);
 
   if (!hoveredItem || typeof document === 'undefined') {

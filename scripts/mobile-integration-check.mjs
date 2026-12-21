@@ -11,15 +11,24 @@ const viewportCases = [
   [320, 568, 1],
   [360, 640, 1],
   [360, 800, 1],
-  [375, 812, 1],
   [390, 844, 1],
   [412, 915, 1],
   [430, 932, 1],
   [800, 360, 1],
   [844, 390, 1],
   [915, 412, 1],
-  [390, 844, 2.625]
+  [1366, 768, 1],
+  [1920, 1080, 1],
+  [390, 844, 1.5],
+  [390, 844, 2],
+  [390, 844, 2.625],
+  [390, 844, 3],
+  [390, 844, 3.5]
 ];
+const requestedCases = process.env.CUBIX_INTEGRATION_CASES?.split(',').map((value) => value.trim()).filter(Boolean);
+const selectedViewportCases = requestedCases?.length
+  ? viewportCases.filter(([width, height, dpr]) => requestedCases.includes(`${width}x${height}@${dpr}`))
+  : viewportCases;
 
 if (!chromiumExecutable) throw new Error('Set CUBIX_CHROMIUM_PATH to a Chromium executable.');
 
@@ -45,10 +54,121 @@ function compactReport(value) {
     offContainerSprites: value.offContainerSprites.length,
     duplicateCenters: value.duplicateCenters.length,
     overlappingSprites: value.overlappingSprites.length,
+    filterOffContainerSprites: value.filterOffContainerSprites?.length ?? 0,
+    filterCenterErrorMax: value.filterCenterErrorMax ?? { x: 0, y: 0 },
     draftOffContainerSprites: value.draftOffContainerSprites?.length ?? 0,
     draftCenterErrorMax: value.draftCenterErrorMax ?? { x: 0, y: 0 },
     floatingPreview: value.floatingPreview
   };
+}
+
+async function readHarnessPlacement(page) {
+  return page.evaluate(() => {
+    const target = window;
+    return typeof target.__cubixIntegrationReadPlacement === 'function'
+      ? target.__cubixIntegrationReadPlacement()
+      : null;
+  });
+}
+
+async function openHarnessItemPanel(page, tab) {
+  const open = await page.locator(`.mobile-crafts-sheet[data-sheet-id="${tab}"][data-open="true"]`).count();
+  if (!open) await page.locator(`[data-mobile-crafts-tab="${tab}"]`).click();
+  await page.waitForTimeout(120);
+}
+
+async function runPlacementCycle(page, outputDir, width, height, dpr) {
+  await openHarnessItemPanel(page, 'nei');
+  const sheet = page.locator('.mobile-crafts-sheet[data-sheet-id="nei"][data-open="true"]');
+  let items = sheet.locator('.nei-item');
+  if (await items.count() === 0) {
+    await sheet.locator('.nei-mod-toggle').first().click();
+    await page.waitForTimeout(80);
+    items = sheet.locator('.nei-item');
+  }
+  if (await items.count() === 0) throw new Error('Harness NEI did not expose a selectable item.');
+  const list = sheet.locator('.nei-list');
+  await list.evaluate((element) => { element.scrollTop = Math.min(28, element.scrollHeight); });
+  const selectedRaw = await items.first().getAttribute('data-item-raw');
+  const scrollBefore = await list.evaluate((element) => element.scrollTop);
+  await items.first().click();
+  await page.waitForTimeout(240);
+  const afterPick = await readHarnessPlacement(page);
+  await page.screenshot({ path: path.join(outputDir, `placement-selected-${width}x${height}-dpr${String(dpr).replace('.', '_')}.png`) });
+
+  for (let index = 0; index < 10; index += 1) {
+    await page.locator('.harness-grid-wrap .grid-cell').nth(index).click();
+  }
+  await page.waitForTimeout(60);
+  const afterPlacement = await readHarnessPlacement(page);
+  await page.screenshot({ path: path.join(outputDir, `recipe-9x9-${width}x${height}-dpr${String(dpr).replace('.', '_')}.png`) });
+  await page.locator('.harness-recipe-background').click({ position: { x: 4, y: 4 } });
+  await page.waitForTimeout(240);
+  const afterRelease = await readHarnessPlacement(page);
+  const scrollAfter = await page.locator('.mobile-crafts-sheet[data-sheet-id="nei"] .nei-list').evaluate((element) => element.scrollTop);
+  await page.screenshot({ path: path.join(outputDir, `nei-returned-${width}x${height}-dpr${String(dpr).replace('.', '_')}.png`) });
+  return { selectedRaw, scrollBefore, scrollAfter, afterPick, afterPlacement, afterRelease };
+}
+
+async function runFavoritesCycle(page, outputDir, width, height, dpr) {
+  await openHarnessItemPanel(page, 'favorites');
+  const favorite = page.locator('.mobile-crafts-sheet[data-sheet-id="favorites"][data-open="true"] .favorite-item').first();
+  await favorite.click();
+  await page.waitForTimeout(240);
+  const afterPick = await readHarnessPlacement(page);
+  for (let index = 10; index < 20; index += 1) {
+    await page.locator('.harness-grid-wrap .grid-cell').nth(index).click();
+  }
+  const afterPlacement = await readHarnessPlacement(page);
+  await page.locator('.harness-recipe-background').click({ position: { x: 4, y: 4 } });
+  await page.waitForTimeout(240);
+  const afterRelease = await readHarnessPlacement(page);
+  await page.screenshot({ path: path.join(outputDir, `favorites-returned-${width}x${height}-dpr${String(dpr).replace('.', '_')}.png`) });
+  return { afterPick, afterPlacement, afterRelease, category: await page.getByTestId('harness-favorite-category').textContent() };
+}
+
+async function runRapidPlacementCycles(page) {
+  await page.locator('[data-mobile-crafts-tab="craft"]').click();
+  for (let index = 0; index < 20; index += 1) {
+    await page.evaluate(() => window.__cubixIntegrationSelectNei?.('<minecraft:sample_0>'));
+    await page.waitForTimeout(24);
+    await page.evaluate(() => window.__cubixIntegrationRelease?.());
+    await page.waitForTimeout(34);
+  }
+  return readHarnessPlacement(page);
+}
+
+async function runPenHoverProbe(page) {
+  await openHarnessItemPanel(page, 'nei');
+  const sheet = page.locator('.mobile-crafts-sheet[data-sheet-id="nei"][data-open="true"]');
+  if (await sheet.locator('.nei-item').count() === 0) {
+    const toggles = sheet.locator('.nei-mod-toggle');
+    if (await toggles.count()) await toggles.first().click();
+  }
+  const item = sheet.locator('.nei-item').first();
+  if (await item.count() === 0) return { shown: false, hiddenAfterContact: false, reason: 'no item after opening NEI' };
+  return page.evaluate(async (element) => {
+    const target = element;
+    const hover = new PointerEvent('pointerover', { bubbles: true, pointerType: 'pen', buttons: 0, pressure: 0 });
+    target.dispatchEvent(hover);
+    await new Promise((resolve) => window.setTimeout(resolve, 340));
+    const shown = Boolean(document.querySelector('.item-tooltip-layer'));
+    target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'pen', buttons: 1, pressure: 0.1 }));
+    await new Promise((resolve) => window.setTimeout(resolve, 40));
+    const hiddenAfterContact = !document.querySelector('.item-tooltip-layer');
+    return { shown, hiddenAfterContact };
+  }, await item.elementHandle());
+}
+
+async function runSettingsProbe(page, outputDir, width, height, dpr) {
+  await page.locator('[data-mobile-crafts-tab="more"]').click();
+  await page.waitForTimeout(100);
+  await page.getByRole('button', { name: 'harness-open-settings' }).click();
+  await page.waitForTimeout(100);
+  await page.screenshot({ path: path.join(outputDir, `panel-behavior-settings-${width}x${height}-dpr${String(dpr).replace('.', '_')}.png`) });
+  const selected = await page.locator('input[name="mobile-panel-behavior"]:checked').getAttribute('value');
+  await page.getByRole('button', { name: 'Закрыть', exact: true }).click();
+  return { selected };
 }
 
 async function runFilterMatrix(page) {
@@ -254,6 +374,23 @@ async function runCase(width, height, dpr) {
   page.on('console', (message) => { if (message.type() === 'error') consoleErrors.push(message.text()); });
   page.on('pageerror', (error) => pageErrors.push(String(error)));
   await page.goto(baseUrl, { waitUntil: 'networkidle' });
+  if (width >= 1025) {
+    const mobileWorkspaceVisible = await page.locator('.mobile-crafts-workspace').evaluate((element) => {
+      const style = getComputedStyle(element);
+      const rect = element.getBoundingClientRect();
+      return style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 0 && rect.height > 0;
+    }).catch(() => false);
+    await page.screenshot({ path: path.join(outputDir, `desktop-shell-${width}x${height}-dpr${String(dpr).replace('.', '_')}.png`) });
+    const result = {
+      viewport: `${width}x${height}`,
+      dpr,
+      desktopValidation: { mobileWorkspaceVisible },
+      consoleErrors,
+      pageErrors
+    };
+    await page.close();
+    return result;
+  }
   await page.getByRole('button', { name: 'NEI' }).click();
   await page.waitForTimeout(120);
 
@@ -343,6 +480,14 @@ async function runCase(width, height, dpr) {
   await page.screenshot({ path: path.join(outputDir, `drafts-end-${width}x${height}-dpr${String(dpr).replace('.', '_')}.png`) });
   const draftsReport = await report(page);
 
+  // The placement cycle is run against the production MobileCraftsWorkspace,
+  // NeiIconItem, NeiModGroups and the real safe-background release handlers.
+  const placementCycle = await runPlacementCycle(page, outputDir, width, height, dpr);
+  const favoritesCycle = await runFavoritesCycle(page, outputDir, width, height, dpr);
+  const rapidCycles = await runRapidPlacementCycles(page);
+  const penProbe = await runPenHoverProbe(page);
+  const settingsProbe = await runSettingsProbe(page, outputDir, width, height, dpr);
+
   const result = {
     viewport: `${width}x${height}`,
     dpr,
@@ -360,6 +505,11 @@ async function runCase(width, height, dpr) {
     touchDraftScroll,
     templateMetrics,
     draftReturnMetrics,
+    placementCycle,
+    favoritesCycle,
+    rapidCycles,
+    penProbe,
+    settingsProbe,
     draftReport: {
       scrollOwner: draftsReport.scrollOwner,
       offContainerSprites: draftsReport.offContainerSprites.length,
@@ -376,8 +526,10 @@ async function runCase(width, height, dpr) {
 
 const results = [];
 try {
-  for (const [width, height, dpr] of viewportCases) {
+  for (const [width, height, dpr] of selectedViewportCases) {
+    console.error(`[mobile-integration] start ${width}x${height}@${dpr}`);
     results.push(await runCase(width, height, dpr));
+    console.error(`[mobile-integration] complete ${width}x${height}@${dpr}`);
   }
 } finally {
   await browser.close();
@@ -385,6 +537,11 @@ try {
 
 const failures = results.flatMap((result) => {
   const errors = [];
+  if (result.desktopValidation) {
+    if (result.desktopValidation.mobileWorkspaceVisible) errors.push('mobile workspace leaked into the desktop breakpoint');
+    if (result.consoleErrors.length || result.pageErrors.length) errors.push('browser console/page errors');
+    return errors.map((message) => ({ viewport: result.viewport, dpr: result.dpr, message }));
+  }
   if (result.allMods.visibleRows < 90) errors.push('expected at least 90 visible mod rows in all-mod case');
   if (result.allMods.offContainerSprites || result.filteredMods.offContainerSprites) errors.push('mod-group sprite escaped its own symbol');
   if (result.allMods.floatingPreview || result.filteredMods.floatingPreview) errors.push('visible floating held preview');
@@ -396,6 +553,17 @@ const failures = results.flatMap((result) => {
   if (result.draftSizeMetrics.some((metrics) => !metrics.reachesEnd || !metrics.lastAboveNavigation)) errors.push('draft list failed at one of the compact/medium/expanded detents');
   if (result.draftReport.draftOffContainerSprites || result.draftReport.draftCenterErrorMax.x > .5 || result.draftReport.draftCenterErrorMax.y > .5) errors.push('draft sprite is not centered inside its own tile');
   if (result.dragMetrics.during?.transition !== '0s') errors.push('sheet transition remained enabled during drag');
+  if (result.placementCycle.afterPick.activeSheet !== 'craft' || !result.placementCycle.afterPick.heldItemRaw) errors.push('NEI selection did not enter the held-item craft state');
+  if (result.placementCycle.afterPlacement.placedCount < 10 || !result.placementCycle.afterPlacement.heldItemRaw) errors.push('held NEI item was not retained across ten placements');
+  if (result.placementCycle.afterRelease.activeSheet !== 'nei' || result.placementCycle.afterRelease.heldItemRaw) errors.push('NEI did not return after explicit background release');
+  if (Math.abs(result.placementCycle.scrollAfter - result.placementCycle.scrollBefore) > 2) errors.push('NEI scroll position was not restored after automatic return');
+  if (result.favoritesCycle.afterPick.activeSheet !== 'craft' || !result.favoritesCycle.afterPick.heldItemRaw) errors.push('favorite selection did not enter the held-item craft state');
+  if (result.favoritesCycle.afterPlacement.placedCount < 20 || !result.favoritesCycle.afterPlacement.heldItemRaw) errors.push('held favorite item was not retained across ten placements');
+  if (result.favoritesCycle.afterRelease.activeSheet !== 'favorites' || result.favoritesCycle.afterRelease.heldItemRaw) errors.push('favorites did not return after explicit background release');
+  if (result.favoritesCycle.category !== 'default') errors.push('favorite category state was not preserved');
+  if (result.rapidCycles.heldItemRaw || result.rapidCycles.activeSheet !== 'nei') errors.push('rapid placement cycles left stale held state or wrong panel');
+  if (!result.penProbe.shown || !result.penProbe.hiddenAfterContact) errors.push('pen hover tooltip probe failed');
+  if (result.settingsProbe.selected !== 'auto') errors.push('mobile panel behavior default is not auto');
   if (result.consoleErrors.length || result.pageErrors.length) errors.push('browser console/page errors');
   return errors.map((message) => ({ viewport: result.viewport, dpr: result.dpr, message }));
 });

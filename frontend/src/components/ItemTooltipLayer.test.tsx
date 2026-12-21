@@ -1,11 +1,14 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { calculateItemTooltipPosition, ItemTooltipLayer } from './ItemTooltipLayer';
 
 const viewport = { width: 1000, height: 800 };
 const tooltip = { width: 280, height: 120 };
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe('calculateItemTooltipPosition', () => {
   it('places the tooltip to the right when there is enough room', () => {
@@ -31,6 +34,7 @@ describe('calculateItemTooltipPosition', () => {
   });
 
   it('renders for mouse hover but ignores touch hover', () => {
+    vi.useFakeTimers();
     render(
       <>
         <button type="button" data-item-raw="<example:item>">item</button>
@@ -45,6 +49,7 @@ describe('calculateItemTooltipPosition', () => {
     expect(document.querySelector('.item-tooltip-layer')).toBeNull();
 
     fireEvent.pointerOver(item, { pointerType: 'mouse' });
+    act(() => vi.advanceTimersByTime(240));
     expect(screen.getByText('<example:item>')).toBeTruthy();
   });
 });

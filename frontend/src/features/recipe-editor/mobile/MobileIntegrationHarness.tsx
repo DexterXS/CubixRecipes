@@ -1,23 +1,38 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { Panel } from '../../../components/Panel';
+import { ItemTooltipLayer } from '../../../components/ItemTooltipLayer';
 import { ItemSprite } from '../../icons/ItemSprite';
 import { IconSurfaceSettingsHost, IconSurfaceSettingsTrigger } from '../../icon-settings/IconSurfaceSettingsHost';
 import { IconSurfaceSettingsProvider } from '../../icon-settings/IconSurfaceSettingsContext';
 import { defaultIconSurfaceSettings, defaultMobileIconSurfaceSettings, buildIconSurfaceCssVars } from '../../icon-settings/iconSurfaces';
 import { collectMobileWorkspaceDiagnostics } from '../../icon-lab/mobileWorkspaceDiagnostics';
 import { DraftsWorkspace, DraftsWorkspaceStateProvider, type DraftGroupSummary, type DraftItemSummary } from '../../drafts/DraftsWorkspace';
+import { NeiIconItem } from '../../nei/NeiIconItem';
 import { NeiModFilter } from '../../nei/NeiModFilter';
 import { NeiModGroups } from '../../nei/NeiModGroups';
 import { useNeiModFilter } from '../../nei/useNeiModFilter';
 import type { NeiModEntryLike } from '../../nei/neiModUtils';
 import { normalizeSpriteSourceRect, spriteStyle } from '../../../services/atlas/spriteGeometry';
 import { MobileCraftsWorkspace } from './MobileCraftsWorkspace';
-import type { RecipeDraftTemplate } from '../../../types';
+import type { MobilePanelBehavior, MobilePlacementEventType, MobilePlacementSignal } from './useMobileItemPlacement';
+import type { NeiFavoritesProfile, RecipeDraftTemplate, UiPreferences } from '../../../types';
+import { AppSettingsModal } from '../../settings/AppSettingsModal';
 import './MobileCraftsWorkspace.css';
 
 type HarnessEntry = NeiModEntryLike & { id: number; iconIndex: number };
+
+type HarnessWindow = Window & {
+  __cubixIntegrationDiagnose?: () => unknown;
+  __cubixIntegrationSelectDraft?: (raw: string) => void;
+  __cubixIntegrationSelectNei?: (raw?: string) => void;
+  __cubixIntegrationSelectFavorite?: (raw?: string) => void;
+  __cubixIntegrationPlaceAt?: (index: number) => void;
+  __cubixIntegrationRelease?: () => void;
+  __cubixIntegrationSetBehavior?: (behavior: MobilePanelBehavior) => void;
+  __cubixIntegrationReadPlacement?: () => unknown;
+};
 
 function makeAtlas(): string {
   const canvas = document.createElement('canvas');
@@ -65,12 +80,38 @@ function makeDraftEntries(): { entries: DraftItemSummary[]; groups: DraftGroupSu
   return { entries, groups };
 }
 
-function HarnessNeiPanel({ atlasUrl }: { atlasUrl: string }) {
+function iconForEntry(entry: HarnessEntry, atlasUrl: string, className = 'nei-mod-atlas') {
+  if (entry.id % 17 === 0) {
+    return <ItemSprite imageUrl={atlasUrl} imageClassName="harness-static-mod-icon" alt="" />;
+  }
+  const normalized = normalizeSpriteSourceRect({
+    x: (entry.iconIndex % 10) * 32,
+    y: Math.floor(entry.iconIndex / 10) * 32,
+    w: 32,
+    h: 32,
+    atlasWidth: 320,
+    atlasHeight: 320,
+    imageUrl: atlasUrl
+  });
+  return <ItemSprite atlasStyle={spriteStyle(normalized!, 32)} atlasClassName={className} alt="" />;
+}
+
+function HarnessNeiPanel({ atlasUrl, onPick }: { atlasUrl: string; onPick: (raw: string) => void }) {
   const entries = useMemo(makeEntries, []);
   const filter = useNeiModFilter(entries, { serverId: 'visual-harness', userKey: 'visual-harness' });
+  const [itemQuery, setItemQuery] = useState('');
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
+  const [groupPages, setGroupPages] = useState<Record<string, number>>({});
+  const pageSize = 24;
+  const searchedEntries = useMemo(() => {
+    const query = itemQuery.trim().toLowerCase();
+    return query
+      ? filter.modFilteredEntries.filter((entry) => `${entry.key} ${entry.displayRu ?? ''} ${entry.displayEn ?? ''}`.toLowerCase().includes(query))
+      : filter.modFilteredEntries;
+  }, [filter.modFilteredEntries, itemQuery]);
   const groups = useMemo(() => {
     const byId = new Map<string, HarnessEntry[]>();
-    filter.modFilteredEntries.forEach((entry) => {
+    searchedEntries.forEach((entry) => {
       const id = entry.key.replace(/^<+/, '').split(':', 1)[0];
       const current = byId.get(id) ?? [];
       current.push(entry);
@@ -80,61 +121,106 @@ function HarnessNeiPanel({ atlasUrl }: { atlasUrl: string }) {
       .filter((mod) => filter.selectedIds.has(mod.id))
       .map((mod) => {
         const items = byId.get(mod.id) ?? [];
-        return { id: mod.id, first: items[0] ?? mod.first, count: items.length, expanded: false, page: 0, pageCount: 1, items };
+        const pageCount = Math.max(1, Math.ceil(items.length / pageSize));
+        const page = Math.min(groupPages[mod.id] ?? 0, pageCount - 1);
+        return {
+          id: mod.id,
+          first: items[0] ?? mod.first,
+          count: items.length,
+          expanded: Boolean(expandedGroups[mod.id]),
+          page,
+          pageCount,
+          items: items.slice(page * pageSize, (page + 1) * pageSize)
+        };
       });
-  }, [filter.availableMods, filter.modFilteredEntries, filter.selectedIds]);
-  const renderIcon = (entry: HarnessEntry): ReactNode => {
-    if (entry.id % 17 === 0) {
-      return <ItemSprite imageUrl={atlasUrl} imageClassName="harness-static-mod-icon" alt="" />;
-    }
-    const normalized = normalizeSpriteSourceRect({
-      x: (entry.iconIndex % 10) * 32,
-      y: Math.floor(entry.iconIndex / 10) * 32,
-      w: 32,
-      h: 32,
-      atlasWidth: 320,
-      atlasHeight: 320,
-      imageUrl: atlasUrl
-    });
-    return <ItemSprite atlasStyle={spriteStyle(normalized!, 32)} atlasClassName="nei-mod-atlas" alt="" />;
-  };
+  }, [expandedGroups, filter.availableMods, filter.modFilteredEntries, filter.selectedIds, groupPages, pageSize, searchedEntries]);
+
+  const renderIcon = (entry: HarnessEntry): ReactNode => iconForEntry(entry, atlasUrl);
+  const renderItem = (entry: HarnessEntry) => (
+    <NeiIconItem
+      key={entry.id}
+      raw={entry.key}
+      ariaLabelPrefix="nei-item"
+      className="nei-item recipe-available"
+      icon={<span className="nei-icon" aria-hidden="true">{iconForEntry(entry, atlasUrl, 'nei-atlas-icon')}</span>}
+      tooltip={null}
+      draggable={false}
+      onPick={(raw) => onPick(raw)}
+      onOutputPick={() => undefined}
+      onOpenActions={() => undefined}
+      onInspect={() => undefined}
+      onHover={() => undefined}
+    />
+  );
 
   return (
     <div className="workspace-panel-shell panel-nei">
       <Panel title="NEI предметы" subtitle="Реальные NeiModGroups + ItemSprite" className="nei-panel">
         <IconSurfaceSettingsHost surfaceId="nei" trigger="none">
           <div className="nei-search-row">
-            <input aria-label="nei-search" placeholder="Поиск предмета" />
+            <input aria-label="nei-search" type="search" value={itemQuery} onChange={(event) => setItemQuery(event.target.value)} placeholder="Поиск предмета" />
+            <NeiModFilter
+              availableMods={filter.availableMods}
+              filteredMods={filter.filteredMods}
+              modFilterQuery={filter.modFilterQuery}
+              setModFilterQuery={filter.setModFilterQuery}
+              selection={filter.selection}
+              selectedIds={filter.selectedIds}
+              selectedCount={filter.selectedCount}
+              isFilterActive={filter.isFilterActive}
+              toggleMod={filter.toggleMod}
+              selectOnly={filter.selectOnly}
+              selectAll={filter.selectAll}
+              clearAll={filter.clearAll}
+              invertSelection={filter.invertSelection}
+              resetFilter={filter.resetFilter}
+              renderIcon={renderIcon}
+            />
             <IconSurfaceSettingsTrigger surfaceId="nei" title="Настройки отображения NEI" size="compact" />
           </div>
-          <NeiModFilter
-            availableMods={filter.availableMods}
-            filteredMods={filter.filteredMods}
-            modFilterQuery={filter.modFilterQuery}
-            setModFilterQuery={filter.setModFilterQuery}
-            selection={filter.selection}
-            selectedIds={filter.selectedIds}
-            selectedCount={filter.selectedCount}
-            isFilterActive={filter.isFilterActive}
-            toggleMod={filter.toggleMod}
-            selectOnly={filter.selectOnly}
-            selectAll={filter.selectAll}
-            clearAll={filter.clearAll}
-            invertSelection={filter.invertSelection}
-            resetFilter={filter.resetFilter}
-            renderIcon={renderIcon}
-          />
+          <button type="button" className="nei-collapse" hidden={!groups.some((group) => group.expanded)} onClick={() => setExpandedGroups({})}>Свернуть всё</button>
           <div className="nei-list" aria-label="nei-items">
             <NeiModGroups
               groups={groups}
-              toggle={() => undefined}
-              changePage={() => undefined}
-              renderItem={(entry) => <div key={entry.id} className="nei-item" data-item-raw={entry.key}>{entry.key}</div>}
+              toggle={(id) => setExpandedGroups((current) => ({ ...current, [id]: !current[id] }))}
+              changePage={(id, delta) => setGroupPages((current) => ({ ...current, [id]: Math.max(0, (current[id] ?? 0) + delta) }))}
+              renderItem={renderItem}
               renderIcon={renderIcon}
               english={false}
             />
           </div>
         </IconSurfaceSettingsHost>
+      </Panel>
+    </div>
+  );
+}
+
+function HarnessFavoritesPanel({ atlasUrl, onPick }: { atlasUrl: string; onPick: (raw: string) => void }) {
+  const [category, setCategory] = useState('default');
+  const raw = '<minecraft:favourite_sample>';
+  const entry: HarnessEntry = { id: 8, key: raw, displayRu: 'favourite sample', displayEn: 'favourite sample', iconIndex: 8 };
+  return (
+    <div className="workspace-panel-shell panel-nei-favorites">
+      <Panel title="Избранное" className="nei-panel-favorites">
+        <div className="harness-favorite-categories" aria-label="favorite-categories">
+          <button type="button" className={category === 'default' ? 'active' : ''} onClick={() => setCategory('default')}>Основное</button>
+          <button type="button" className={category === 'blocks' ? 'active' : ''} onClick={() => setCategory('blocks')}>Блоки</button>
+        </div>
+        <div className="favorite-items nei-list" aria-label="nei-favorites-items">
+          <NeiIconItem
+            raw={raw}
+            ariaLabelPrefix="favorite-item"
+            className="nei-item favorite-item recipe-available"
+            icon={<span className="nei-icon favorite-icon" aria-hidden="true">{iconForEntry(entry, atlasUrl, 'nei-atlas-icon')}</span>}
+            draggable={false}
+            onPick={(nextRaw) => onPick(nextRaw)}
+            onOutputPick={() => undefined}
+            onOpenActions={() => undefined}
+            onInspect={() => undefined}
+            onHover={() => undefined}
+          />
+        </div>
+        <span className="harness-favorite-state" data-testid="harness-favorite-category">{category}</span>
       </Panel>
     </div>
   );
@@ -186,20 +272,142 @@ function makeDraftProps(atlasUrl: string, selectedDraftItemRaw: string | null, o
   };
 }
 
+function HarnessRecipeBuilder({ heldItemRaw, placedItems, onPlace, onRelease }: {
+  heldItemRaw: string | null;
+  placedItems: Array<string | null>;
+  onPlace: (index: number) => void;
+  onRelease: () => void;
+}) {
+  return (
+    <div className="harness-real-recipe panel-recipe-builder" data-testid="harness-recipe-builder">
+      {heldItemRaw ? (
+        <div className="touch-held-item-bar" data-testid="harness-held-item" aria-label="touch-held-item">
+          <span className="touch-held-item-icon" aria-hidden="true">✦</span>
+          <span className="touch-held-item-text"><strong>{heldItemRaw}</strong><code>{placedItems.filter(Boolean).length} placed</code></span>
+          <button type="button" className="touch-held-item-clear" aria-label="clear-held-item" onClick={onRelease}>✕</button>
+        </div>
+      ) : null}
+      <div className="harness-recipe-background" data-testid="harness-recipe-background">
+        <div className="harness-grid-wrap grid-wrap" data-grid-size="9" aria-label="harness-craft-grid-9x9">
+          {placedItems.map((raw, index) => (
+            <button
+              type="button"
+              key={index}
+              className={`grid-cell ${raw ? 'is-filled' : 'is-empty'}`}
+              data-craft-cell="true"
+              data-harness-cell={index}
+              data-item-raw={raw ?? undefined}
+              aria-label={`harness-cell-${index}`}
+              onClick={() => onPlace(index)}
+            >
+              {raw ? '■' : ''}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function MobileIntegrationHarness() {
   const [selectedDraftItemRaw, setSelectedDraftItemRaw] = useState<string | null>(null);
   const [atlasUrl] = useState(makeAtlas);
+  const [heldItemRaw, setHeldItemRaw] = useState<string | null>(null);
+  const heldItemRef = useRef<string | null>(null);
+  const [placedItems, setPlacedItems] = useState<Array<string | null>>(() => Array.from({ length: 81 }, () => null));
+  const [mobilePanelBehavior, setMobilePanelBehavior] = useState<MobilePanelBehavior>('auto');
+  const [placementSignals, setPlacementSignals] = useState<MobilePlacementSignal[]>([]);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const placementRevisionRef = useRef(0);
   const draftProps = useMemo(() => makeDraftProps(atlasUrl, selectedDraftItemRaw, setSelectedDraftItemRaw), [atlasUrl, selectedDraftItemRaw]);
+  const harnessUiPreferences = useMemo(() => ({
+    display_mode: 'icons',
+    animations_enabled: true,
+    density_mode: 'normal',
+    editor_mode: 'edit',
+    theme_mode: 'dark',
+    ui_scale: 1,
+    nei_page_size: 32,
+    language: 'ru',
+    active_view_tab: 'editor',
+    reset_layout_version: 4,
+    panel_layout: [],
+    workspace_layout: { columns: 3, compact_header: true },
+    icon_surfaces: defaultIconSurfaceSettings,
+    mobile_icon_surfaces: defaultMobileIconSurfaceSettings
+  } as UiPreferences), []);
+  const harnessFavorites = useMemo(() => ({
+    activeTabId: 'default',
+    favoriteHotkey: 'A',
+    hiddenPatterns: [],
+    tabs: [{ id: 'default', name: 'Основное', iconRaw: null, items: [] }]
+  } as NeiFavoritesProfile), []);
+
+  function emit(type: MobilePlacementEventType, source?: 'nei' | 'favorites' | 'craft' | 'other', raw?: string | null) {
+    placementRevisionRef.current += 1;
+    const nextSignal: MobilePlacementSignal = { id: placementRevisionRef.current, type, source, raw: raw ?? null, scopeKey: 'integration-scope' };
+    setPlacementSignals((current) => [...current.slice(-63), nextSignal]);
+  }
+
+  function pick(raw: string, source: 'nei' | 'favorites') {
+    if (heldItemRef.current === raw) {
+      heldItemRef.current = null;
+      setHeldItemRaw(null);
+      emit('CANCEL_SESSION', source, raw);
+      return;
+    }
+    heldItemRef.current = raw;
+    setHeldItemRaw(raw);
+    emit(source === 'nei' ? 'PICK_FROM_NEI' : 'PICK_FROM_FAVORITES', source, raw);
+  }
+
+  function place(index: number) {
+    const selectedRaw = heldItemRef.current;
+    if (!selectedRaw) return;
+    setPlacedItems((current) => current.map((raw, currentIndex) => currentIndex === index ? selectedRaw : raw));
+    emit('PLACE_ITEM', 'craft', selectedRaw);
+  }
+
+  function release() {
+    if (!heldItemRef.current) return;
+    heldItemRef.current = null;
+    setHeldItemRaw(null);
+    emit('RELEASE_ON_BACKGROUND');
+  }
 
   useEffect(() => {
-    const target = window as Window & { __cubixIntegrationDiagnose?: () => unknown; __cubixIntegrationSelectDraft?: (raw: string) => void };
+    heldItemRef.current = heldItemRaw;
+  }, [heldItemRaw]);
+
+  useEffect(() => {
+    const target = window as HarnessWindow;
     target.__cubixIntegrationDiagnose = collectMobileWorkspaceDiagnostics;
     target.__cubixIntegrationSelectDraft = setSelectedDraftItemRaw;
+    target.__cubixIntegrationSelectNei = (raw = '<minecraft:sample_0>') => pick(raw, 'nei');
+    target.__cubixIntegrationSelectFavorite = (raw = '<minecraft:favourite_sample>') => pick(raw, 'favorites');
+    target.__cubixIntegrationPlaceAt = place;
+    target.__cubixIntegrationRelease = release;
+    target.__cubixIntegrationSetBehavior = (behavior) => {
+      setMobilePanelBehavior(behavior);
+      emit('CANCEL_SESSION', undefined, null);
+    };
+    target.__cubixIntegrationReadPlacement = () => ({
+      heldItemRaw,
+      placedCount: placedItems.filter(Boolean).length,
+      placedItems,
+      activeSheet: document.querySelector<HTMLElement>('.mobile-crafts-sheet[data-open="true"]')?.dataset.sheetId ?? 'craft'
+    });
     return () => {
       delete target.__cubixIntegrationDiagnose;
       delete target.__cubixIntegrationSelectDraft;
+      delete target.__cubixIntegrationSelectNei;
+      delete target.__cubixIntegrationSelectFavorite;
+      delete target.__cubixIntegrationPlaceAt;
+      delete target.__cubixIntegrationRelease;
+      delete target.__cubixIntegrationSetBehavior;
+      delete target.__cubixIntegrationReadPlacement;
     };
-  }, []);
+  }, [heldItemRaw, placedItems]);
 
   return (
     <IconSurfaceSettingsProvider
@@ -220,15 +428,50 @@ export function MobileIntegrationHarness() {
         <DraftsWorkspaceStateProvider email="visual-harness@example.invalid" selectedDraftItemRaw={selectedDraftItemRaw} selectedDraftTemplates={[]}>
           <MobileCraftsWorkspace
             mode="editor"
-            recipeBuilder={<div className="harness-real-recipe">Recipe builder fixture</div>}
-            recipeFiles={<div className="harness-real-files">Files fixture</div>}
-            neiPanel={<HarnessNeiPanel atlasUrl={atlasUrl} />}
+            recipeBuilder={<HarnessRecipeBuilder heldItemRaw={heldItemRaw} placedItems={placedItems} onPlace={place} onRelease={release} />}
+            recipeFiles={<div className="harness-real-files"><button type="button" aria-label="harness-open-settings" onClick={() => setSettingsOpen(true)}>Настройки поведения панели</button></div>}
+            neiPanel={<HarnessNeiPanel atlasUrl={atlasUrl} onPick={(raw) => pick(raw, 'nei')} />}
+            favoritesPanel={<HarnessFavoritesPanel atlasUrl={atlasUrl} onPick={(raw) => pick(raw, 'favorites')} />}
             draftItemsPanel={<DraftsWorkspace {...draftProps} />}
             draftTemplatesPanel={<div className="workspace-panel-shell"><Panel title="Рецепты выбранного предмета"><div>Template level fixture: {selectedDraftItemRaw ?? 'none'}</div></Panel></div>}
             selectedDraftItemRaw={selectedDraftItemRaw}
             onClearDraftSelection={() => setSelectedDraftItemRaw(null)}
+            heldItemRaw={heldItemRaw}
+            mobilePanelBehavior={mobilePanelBehavior}
+            mobilePlacementSignals={placementSignals}
+            onReleaseHeldItem={release}
+            placementScopeKey="integration-scope"
           />
         </DraftsWorkspaceStateProvider>
+        <ItemTooltipLayer renderTooltip={(raw) => <span className="item-tooltip-inline" data-testid="harness-item-tooltip">{raw}</span>} />
+        <AppSettingsModal
+          open={settingsOpen}
+          uiPreferences={harnessUiPreferences}
+          canManageSettings
+          canUseNeiFavorites={false}
+          sharedCraftDraftEnabled={false}
+          isHotkeyDebugEnabled={false}
+          debugFilters={{}}
+          debugLevelFilters={{}}
+          debugCategoryLabels={{}}
+          debugLevelLabels={{}}
+          neiFavorites={harnessFavorites}
+          neiHiddenPatternsDraft=""
+          mobilePanelBehavior={mobilePanelBehavior}
+          onClose={() => setSettingsOpen(false)}
+          onUiScaleChange={() => undefined}
+          onNeiPageSizeChange={() => undefined}
+          onSharedCraftDraftChange={() => undefined}
+          onHotkeyDebugEnabledChange={() => undefined}
+          onDebugFilterChange={() => undefined}
+          onDebugLevelChange={() => undefined}
+          onFavoriteHotkeyChange={() => undefined}
+          onHiddenPatternsChange={() => undefined}
+          onMobilePanelBehaviorChange={(behavior) => {
+            setMobilePanelBehavior(behavior);
+            emit('CANCEL_SESSION');
+          }}
+        />
       </main>
     </IconSurfaceSettingsProvider>
   );

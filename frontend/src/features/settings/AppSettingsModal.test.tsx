@@ -39,6 +39,7 @@ function buildProps(overrides: Partial<Props> = {}): Props {
       tabs: [{ id: 'default', name: 'Основное', items: [] }]
     },
     neiHiddenPatternsDraft: '',
+    mobilePanelBehavior: 'auto',
     onClose: vi.fn(),
     onUiScaleChange: vi.fn(),
     onNeiPageSizeChange: vi.fn(),
@@ -48,6 +49,7 @@ function buildProps(overrides: Partial<Props> = {}): Props {
     onDebugLevelChange: vi.fn(),
     onFavoriteHotkeyChange: vi.fn(),
     onHiddenPatternsChange: vi.fn(),
+    onMobilePanelBehaviorChange: vi.fn(),
     ...overrides
   };
 }

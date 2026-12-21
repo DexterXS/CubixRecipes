@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { MobileCraftsWorkspace } from './mobile/MobileCraftsWorkspace';
 import { useMobileViewport } from './mobile/useMobileViewport';
+import type { MobilePanelBehavior, MobilePlacementSignal } from './mobile/useMobileItemPlacement';
 
 interface CraftsWorkspaceProps {
   mode?: 'editor' | 'fastEditor';
@@ -13,7 +14,11 @@ interface CraftsWorkspaceProps {
   selectedDraftItemRaw?: string | null;
   onClearDraftSelection?: () => void;
   heldItemRaw?: string | null;
-  itemPickRevision?: number;
+  mobilePanelBehavior?: MobilePanelBehavior;
+  mobilePlacementSignal?: MobilePlacementSignal | null;
+  mobilePlacementSignals?: readonly MobilePlacementSignal[];
+  onReleaseHeldItem?: (reason: 'background') => void;
+  placementScopeKey?: string;
   mobileEnglish?: boolean;
 }
 
@@ -32,7 +37,11 @@ export function CraftsWorkspace({
   selectedDraftItemRaw,
   onClearDraftSelection,
   heldItemRaw,
-  itemPickRevision,
+  mobilePanelBehavior,
+  mobilePlacementSignal,
+  mobilePlacementSignals,
+  onReleaseHeldItem,
+  placementScopeKey,
   mobileEnglish = false
 }: CraftsWorkspaceProps) {
   const { isMobile } = useMobileViewport();
@@ -50,7 +59,11 @@ export function CraftsWorkspace({
         selectedDraftItemRaw={selectedDraftItemRaw}
         onClearDraftSelection={onClearDraftSelection}
         heldItemRaw={heldItemRaw}
-        itemPickRevision={itemPickRevision}
+        mobilePanelBehavior={mobilePanelBehavior}
+        mobilePlacementSignal={mobilePlacementSignal}
+        mobilePlacementSignals={mobilePlacementSignals}
+        onReleaseHeldItem={onReleaseHeldItem}
+        placementScopeKey={placementScopeKey}
         english={mobileEnglish}
       />
     );

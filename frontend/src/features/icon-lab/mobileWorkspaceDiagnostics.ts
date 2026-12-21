@@ -271,6 +271,38 @@ export function collectMobileWorkspaceDiagnostics() {
   const spriteOverlaps = visibleSprites.flatMap((first, index) => visibleSprites.slice(index + 1)
     .filter((second) => intersects(first.rect as DOMRect, second.rect as DOMRect))
     .map((second) => ({ first: first.element, second: second.element, firstRect: first.rect, secondRect: second.rect }))).slice(0, 100);
+  const filterOptions = Array.from(document.querySelectorAll<HTMLElement>('.nei-mod-filter-option')).filter(isVisible);
+  const filterOptionGeometry = filterOptions.map((option) => {
+    const icon = option.querySelector<HTMLElement>('.nei-mod-filter-option-icon');
+    if (!icon) return { option: elementLabel(option), visible: isVisible(option), icon: null, sprites: [] };
+    const iconRect = icon.getBoundingClientRect();
+    const sprites = Array.from(icon.querySelectorAll<HTMLElement>('.item-sprite,img,.nei-mod-atlas,.animated-icon'))
+      .filter((element, index, list) => list.indexOf(element) === index)
+      .map((element) => spriteRecord(element, iconRect, option));
+    return {
+      option: elementLabel(option),
+      modId: option.querySelector<HTMLElement>('.nei-mod-filter-option-name')?.textContent?.trim() ?? null,
+      optionRect: rectSnapshot(option.getBoundingClientRect()),
+      visible: isVisible(option),
+      icon: {
+        element: elementLabel(icon),
+        rect: rectSnapshot(iconRect),
+        center: {
+          x: Number((iconRect.left + iconRect.width / 2).toFixed(3)),
+          y: Number((iconRect.top + iconRect.height / 2).toFixed(3))
+        },
+        computed: computedSnapshot(icon),
+        stackingContexts: stackingContextChain(icon)
+      },
+      sprites
+    };
+  });
+  const visibleFilterSprites = filterOptionGeometry.flatMap((entry) => entry.sprites).filter((entry) => entry.visible);
+  const filterOffContainerSprites = visibleFilterSprites.filter((entry) => !entry.withinSymbol);
+  const filterCenterErrorMax = visibleFilterSprites.reduce((max, entry) => ({
+    x: Math.max(max.x, entry.centerErrorX),
+    y: Math.max(max.y, entry.centerErrorY)
+  }), { x: 0, y: 0 });
   const draftSprites = Array.from(document.querySelectorAll<HTMLElement>('.draft-item-button'))
     .filter(isVisible)
     .flatMap((button) => {
@@ -320,6 +352,9 @@ export function collectMobileWorkspaceDiagnostics() {
     offContainerSprites,
     duplicateCenters,
     overlappingSprites: spriteOverlaps,
+    filterOptionGeometry,
+    filterOffContainerSprites,
+    filterCenterErrorMax,
     draftSprites: visibleDraftSprites,
     draftOffContainerSprites: visibleDraftSprites.filter((entry) => !entry.withinSymbol),
     draftCenterErrorMax,

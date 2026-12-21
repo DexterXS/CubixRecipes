@@ -33,6 +33,8 @@ import { ModReplacementPanel } from '../features/diagnostics/ModReplacementPanel
 import { RecipeTasksBoard, type RecipeTaskItemOption, type RecipeTaskPrefillItem } from '../features/tasks/RecipeTasksBoard';
 import { applyTaskTextTemplate, loadTaskDefaultTemplate, taskTemplateDateInputValue, taskTemplateEmails } from '../features/tasks/taskDefaults';
 import { CraftsWorkspace } from '../features/recipe-editor/CraftsWorkspace';
+import { loadMobilePanelBehavior, saveMobilePanelBehavior, type MobileItemSource, type MobilePanelBehavior, type MobilePlacementEventType, type MobilePlacementSignal } from '../features/recipe-editor/mobile/useMobileItemPlacement';
+import { MobileHintButton } from '../features/recipe-editor/mobile/MobileHintButton';
 import { cloneMatrix, craftModeFromRecipeType, maxGridWidth, normalizeGridSize, recipeTypeFromCraftMode, resizeMatrix, toCellMatrix, type RecipeBindingMode, type RecipeCraftMode, type RecipeType } from '../features/recipe-editor/recipeMatrix';
 import { TechnicalPanelShell, type DiagnosticsSectionId, type TechnicalPanelSection } from '../features/diagnostics/TechnicalPanelShell';
 import { DiagnosticsAccessPanel } from '../features/diagnostics/DiagnosticsAccessPanel';
@@ -1542,8 +1544,14 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   const [atlasV2Index, setAtlasV2Index] = useState<AtlasV2Index | null>(null);
   const [modIconManifest, setModIconManifest] = useState<ModIconAtlasManifest | null>(null);
   const [heldItemRaw, setHeldItemRaw] = useState<string | null>(null);
-  const [itemPickRevision, setItemPickRevision] = useState(0);
+  const [mobilePanelBehavior, setMobilePanelBehavior] = useState<MobilePanelBehavior>(() => loadMobilePanelBehavior(authUser.email, activeServerId));
+  const [mobilePlacementSignals, setMobilePlacementSignals] = useState<MobilePlacementSignal[]>([]);
+  const mobilePlacementRevisionRef = useRef(0);
   const [hoveredItemRaw, setHoveredItemRaw] = useState<string | null>(null);
+
+  useEffect(() => {
+    setMobilePanelBehavior(loadMobilePanelBehavior(authUser.email, activeServerId));
+  }, [activeServerId, authUser.email]);
   const [uploadedDrafts, setUploadedDrafts] = useState<UploadedDraft[]>(restoredDraft?.uploadedDrafts ?? []);
   const [selectedDraftId, setSelectedDraftId] = useState<string | null>(restoredDraft?.selectedDraftId ?? null);
   const [selectedUploadedDraftIds, setSelectedUploadedDraftIds] = useState<Record<string, boolean>>({});
@@ -2373,7 +2381,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
 
   useEffect(() => {
     if (workspaceTab === 'technical' && !canUseTechnicalPanel) {
-      setWorkspaceTab('editor');
+      changeWorkspaceTab('editor');
     }
   }, [workspaceTab, canUseTechnicalPanel]);
 
@@ -2389,7 +2397,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
 
   useEffect(() => {
     if (workspaceTab === 'auctions' && !canUseAuctions) {
-      setWorkspaceTab('editor');
+      changeWorkspaceTab('editor');
     }
   }, [workspaceTab, canUseAuctions]);
 
@@ -2542,7 +2550,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
 
   useEffect(() => {
     if (!workspaceTabs.some((tab) => tab.id === workspaceTab)) {
-      setWorkspaceTab('editor');
+      changeWorkspaceTab('editor');
     }
   }, [workspaceTab, canCreateTemplates, canEditRecipes, canManageModIcons, canManageCloudFiles, canManageTasks, canUseDebug]);
 
@@ -2690,14 +2698,17 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setHeldItemRaw(null);
+        if (isLayoutSettingsOpen || isCraftEditorOpen || isNbtEditorOpen || isLocalSaveModalOpen || isCloudSaveModalOpen || isSaveConflictModalOpen || Boolean(cloudUploadConflict) || Boolean(recipeUsesModal) || Boolean(similarRecipes)) {
+          return;
+        }
+        cancelHeldItem('escape');
         setTouchItemInspection(null);
         setNeiContextMenu(null);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [cloudUploadConflict, isCloudSaveModalOpen, isCraftEditorOpen, isLayoutSettingsOpen, isLocalSaveModalOpen, isNbtEditorOpen, isSaveConflictModalOpen, recipeUsesModal, similarRecipes]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -2968,7 +2979,9 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         setNeiFavorites(profile);
         setNeiHiddenPatternsDraft(profile.hiddenPatterns.join('\n'));
         writeCachedNeiFavorites(bootstrapCacheScope, profile);
-        setNeiFavoritesStatus('Избранное загружено');
+        // A successful background refresh should not occupy a permanent row
+        // in the compact mobile favorites panel.
+        setNeiFavoritesStatus('');
       } catch (error) {
         if (cancelled) return;
         setNeiFavoritesStatus(hasLocalCachedProfile ? 'Не удалось обновить: используется кеш' : error instanceof Error ? error.message : String(error));
@@ -4524,6 +4537,72 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     setCellRaw(target, normalized);
   }
 
+  function emitMobilePlacementEvent(type: MobilePlacementEventType, source?: MobileItemSource, raw?: string | null, reason?: string) {
+    mobilePlacementRevisionRef.current += 1;
+    const nextSignal: MobilePlacementSignal = {
+      id: mobilePlacementRevisionRef.current,
+      type,
+      source,
+      raw: raw ?? null,
+      reason,
+      scopeKey: `${authUser.email}:${activeServerId ?? 'none'}:${workspaceTab}`
+    };
+    setMobilePlacementSignals((current) => [...current.slice(-63), nextSignal]);
+  }
+
+  function pickHeldItem(raw: string, source: MobileItemSource) {
+    const nextRaw = normalizeRecipeIngredientRaw(applyItemCaseAlias(raw));
+    if (!nextRaw) return;
+    setHeldItemRaw(nextRaw);
+    const type: MobilePlacementEventType = source === 'nei'
+      ? 'PICK_FROM_NEI'
+      : source === 'favorites'
+        ? 'PICK_FROM_FAVORITES'
+        : source === 'craft'
+          ? 'PICK_FROM_GRID'
+          : 'PICK_FROM_OTHER';
+    emitMobilePlacementEvent(type, source, nextRaw);
+  }
+
+  function cancelMobilePlacementSession(reason: string) {
+    emitMobilePlacementEvent('CANCEL_SESSION', undefined, null, reason);
+  }
+
+  function cancelHeldItem(reason: string) {
+    setHeldItemRaw(null);
+    emitMobilePlacementEvent('CANCEL_SESSION', undefined, null, reason);
+  }
+
+  function releaseHeldItem(reason: 'background' | 'button') {
+    if (!heldItemRaw) return;
+    setHeldItemRaw(null);
+    emitMobilePlacementEvent(reason === 'background' ? 'RELEASE_ON_BACKGROUND' : 'RELEASE_BY_BUTTON', undefined, null, reason);
+  }
+
+  function setHeldItemFromExternal(raw: string | null, reason = 'external') {
+    if (!raw) {
+      cancelHeldItem(reason);
+      return;
+    }
+    pickHeldItem(raw, 'other');
+  }
+
+  function updateMobilePanelBehavior(nextBehavior: MobilePanelBehavior) {
+    saveMobilePanelBehavior(authUser.email, activeServerId, nextBehavior);
+    setMobilePanelBehavior(nextBehavior);
+    cancelMobilePlacementSession('panel-behavior-changed');
+  }
+
+  function openLayoutSettings() {
+    cancelMobilePlacementSession('settings-opened');
+    setIsLayoutSettingsOpen(true);
+  }
+
+  function changeWorkspaceTab(nextTab: WorkspaceTab) {
+    if (nextTab !== workspaceTab) cancelMobilePlacementSession('workspace-tab-changed');
+    setWorkspaceTab(nextTab);
+  }
+
   function setMatrixCell(row: number, col: number, raw: string | null) {
     const nextRaw = raw === null || raw === '' || raw === 'null' ? null : applyItemCaseAlias(raw);
     setMatrix((current) => current.map((line, rowIndex) => line.map((cell, colIndex) => (
@@ -4544,10 +4623,11 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     const currentRaw = matrix[row]?.[col] ?? null;
     if (heldItemRaw) {
       setCellRaw({ kind: 'cell', row, col }, heldItemRaw);
+      emitMobilePlacementEvent('PLACE_ITEM', 'craft', heldItemRaw);
       return;
     }
     if (currentRaw) {
-      setHeldItemRaw(String(currentRaw));
+      pickHeldItem(String(currentRaw), 'craft');
       setMatrixCell(row, col, null);
     }
   }
@@ -4568,13 +4648,14 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     handleRecipeItemDrop({ kind: 'output' }, heldItemRaw);
   }
 
-  function handleNeiItemPick(raw: string) {
+  function handleNeiItemPick(raw: string, source: MobileItemSource = 'nei') {
     const nextRaw = normalizeRecipeIngredientRaw(applyItemCaseAlias(raw));
     setTouchItemInspection(null);
-    if (heldItemRaw !== nextRaw) {
-      setItemPickRevision((current) => current + 1);
+    if (heldItemRaw === nextRaw) {
+      cancelHeldItem('same-item-toggle');
+      return;
     }
-    setHeldItemRaw((current) => (current === nextRaw ? null : nextRaw));
+    pickHeldItem(nextRaw, source);
   }
 
   function openNeiItemActions(raw: string, x: number, y: number) {
@@ -4592,7 +4673,8 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     const nextRaw = applyItemCaseAlias(raw);
     const title = resolveCellTitle(nextRaw) || resolveCellTitle(raw) || nextRaw;
     setTaskPrefillItem({ raw: nextRaw, title, nonce: Date.now() });
-    setWorkspaceTab('tasks');
+    cancelMobilePlacementSession('open-task-panel');
+    changeWorkspaceTab('tasks');
     setNeiContextMenu(null);
     setStatus(`Предмет добавлен в новую задачу: ${title}`);
   }
@@ -4615,8 +4697,8 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     const nextRecipe = createBlankRecipeForOutput(raw);
     applyRecipe(nextRecipe, '', { rememberCurrent: true });
     setSimilarRecipes(null);
-    setHeldItemRaw(null);
-    setWorkspaceTab('editor');
+    cancelHeldItem('open-blank-recipe');
+    changeWorkspaceTab('editor');
     setStatus(`Рецепт для ${nextRecipe.output.raw} не найден. Открыт пустой крафт с этим output.`);
     setLastParseResult(nextRecipe.recipe_type);
     setLastApiStatus(t('values.ok'));
@@ -4744,8 +4826,8 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     };
     applyRecipe(recipeFromDraft, match.block, { rememberCurrent: true });
     setSimilarRecipes(null);
-    setHeldItemRaw(null);
-    setWorkspaceTab('editor');
+    cancelHeldItem('open-uploaded-draft');
+    changeWorkspaceTab('editor');
     setStatus(`Открыт локальный черновик ${recipeFromDraft.output.raw} из ${match.sourceName}.`);
     setLastParseResult(recipeFromDraft.recipe_type);
     setLastApiStatus(t('values.ok'));
@@ -4829,8 +4911,8 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       setSimilarRecipes(backendMatches.length > 1 ? { raw: normalizedRaw, matches: backendMatches, index: 0 } : null);
       applyRecipe(match, undefined, { rememberCurrent: true });
       logHotkeyDebug('recipe applied', { requestedRaw: normalizedRaw, outputRaw: match.output.raw, recipeUid: match.recipe_uid, sourcePath: match.source.path ?? 'Recipes', matches: backendMatches.length }, 'success');
-      setHeldItemRaw(null);
-      setWorkspaceTab('editor');
+      cancelHeldItem('open-recipe');
+      changeWorkspaceTab('editor');
       setStatus(backendMatches.length > 1
         ? `Открыт рецепт 1/${backendMatches.length}: ${match.output.raw} из ${match.source.path ?? 'Recipes'}.`
         : `Открыт рецепт ${match.output.raw} из ${match.source.path ?? 'Recipes'}.`);
@@ -4907,8 +4989,8 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   function openRecipeFromUses(recipeToOpen: RecipeView) {
     applyRecipe(recipeToOpen, undefined, { rememberCurrent: true });
     setSimilarRecipes(null);
-    setHeldItemRaw(null);
-    setWorkspaceTab('editor');
+    cancelHeldItem('open-recipe-uses');
+    changeWorkspaceTab('editor');
     setRecipeUsesModal(null);
     setStatus(`Открыт рецепт ${recipeToOpen.output.raw} из ${recipeToOpen.source.path ?? 'Recipes'}.`);
     setLastParseResult(recipeToOpen.recipe_type);
@@ -4929,14 +5011,15 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     const nextRecipe = similarRecipes.matches[nextIndex];
     setSimilarRecipes({ ...similarRecipes, index: nextIndex });
     applyRecipe(nextRecipe);
-    setHeldItemRaw(null);
-    setWorkspaceTab('editor');
+    cancelHeldItem('change-similar-recipe');
+    changeWorkspaceTab('editor');
     setStatus(`Открыт похожий рецепт ${nextIndex + 1}/${similarRecipes.matches.length}: ${nextRecipe.output.raw} из ${nextRecipe.source.path ?? 'Recipes'}.`);
     setLastParseResult(nextRecipe.recipe_type);
     setLastApiStatus(t('values.ok'));
   }
 
   function restoreRecipeFromHistory(direction: -1 | 1) {
+    cancelMobilePlacementSession('history-navigation');
     if (direction === -1) {
       const previous = recipeBackHistory[recipeBackHistory.length - 1];
       if (!previous) return;
@@ -4944,7 +5027,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       setRecipeForwardHistory((current) => [createRecipeHistoryEntry(), ...current].slice(0, 40));
       applyRecipe(previous.recipe, previous.input);
       setSimilarRecipes(null);
-      setWorkspaceTab('editor');
+      changeWorkspaceTab('editor');
       setStatus(`Открыт предыдущий рецепт ${previous.recipe.output.raw}.`);
       setLastParseResult(previous.recipe.recipe_type);
       return;
@@ -4955,7 +5038,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     setRecipeBackHistory((current) => [...current, createRecipeHistoryEntry()].slice(-40));
     applyRecipe(next.recipe, next.input);
     setSimilarRecipes(null);
-    setWorkspaceTab('editor');
+    changeWorkspaceTab('editor');
     setStatus(`Открыт следующий рецепт ${next.recipe.output.raw}.`);
     setLastParseResult(next.recipe.recipe_type);
   }
@@ -4992,10 +5075,16 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     if (!target) {
       return;
     }
+    if (target.closest('.mobile-crafts-workspace')) {
+      // MobileCraftsWorkspace owns the explicit safe-background gesture. The
+      // app-level desktop fallback must not turn every mobile click into a
+      // release or cause click-through after the sheet returns.
+      return;
+    }
     if (target.closest('.grid-cell, .nei-item, .draft-item-button, .craft-output-slot, .held-item-cursor')) {
       return;
     }
-    setHeldItemRaw(null);
+    cancelHeldItem('desktop-background');
   }
 
   function handleHeldItemContextMenu(event: MouseEvent<HTMLElement>) {
@@ -5005,7 +5094,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     event.preventDefault();
     event.stopPropagation();
     logAppDebug('ui', 'held item cleared by right click', { raw: heldItemRaw }, 'info');
-    setHeldItemRaw(null);
+    cancelHeldItem('context-menu');
   }
 
   function getContextMenuStyle(x: number, y: number, options?: { width?: number; height?: number }): CSSProperties {
@@ -5745,8 +5834,8 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       : draft.sourceText;
     applyRecipe(next, source, { rememberCurrent: true });
     setIntegratedDraftsSuppressed(true);
-    setWorkspaceTab('editor');
-    setHeldItemRaw(null);
+    changeWorkspaceTab('editor');
+    cancelHeldItem('open-draft-template');
     setDraftTemplateContextMenu(null);
     setStatus(`Открыт шаблон ${draft.outputRaw} из черновиков.`);
     setLastParseResult(draft.recipe.recipe_type);
@@ -5899,14 +5988,16 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
                 <strong>{heldItemTitle ?? heldItemRaw}</strong>
                 <code>{heldItemRaw}</code>
               </span>
-              <button
+              <MobileHintButton
                 type="button"
                 className="ghost-button touch-held-item-clear"
                 aria-label="clear-held-item"
-                onClick={() => setHeldItemRaw(null)}
+                hint="Отпустить выбранный предмет"
+                hintPlacement="above"
+                onClick={() => releaseHeldItem('button')}
               >
-                x
-              </button>
+                ✕
+              </MobileHintButton>
             </div>
             </IconSurfaceSettingsHost>
           ) : null}
@@ -6278,7 +6369,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           }
           return current === raw ? null : current;
         })}
-        onPick={handleNeiItemPick}
+        onPick={(nextRaw) => handleNeiItemPick(nextRaw, 'favorites')}
         onOutputPick={(nextRaw) => handleRecipeItemDrop({ kind: 'output' }, nextRaw)}
         onOpenActions={openNeiItemActions}
         onInspect={(nextRaw, x, y) => inspectNeiItem(nextRaw, x, y)}
@@ -6286,11 +6377,11 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           const normalized = normalizeRecipeIngredientRaw(nextRaw);
           event.dataTransfer.setData('text/plain', normalized);
           event.dataTransfer.effectAllowed = 'copy';
-          setHeldItemRaw(normalized);
+          setHeldItemFromExternal(normalized, 'favorite-drag-start');
         }}
         onDragEnd={(nextRaw) => {
           const normalized = normalizeRecipeIngredientRaw(nextRaw);
-          setHeldItemRaw((current) => (current === normalized ? null : current));
+          if (heldItemRaw === normalized) cancelHeldItem('favorite-drag-end');
         }}
       />
     );
@@ -6360,7 +6451,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           }
           return current === raw ? null : current;
         })}
-        onPick={handleNeiItemPick}
+        onPick={(nextRaw) => handleNeiItemPick(nextRaw, 'nei')}
         onOutputPick={(nextRaw) => handleRecipeItemDrop({ kind: 'output' }, nextRaw)}
         onOpenActions={(nextRaw, x, y, event) => {
           if (event?.ctrlKey) {
@@ -6373,10 +6464,10 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         onDragStart={(event, nextRaw) => {
           event.dataTransfer.setData('text/plain', nextRaw);
           event.dataTransfer.effectAllowed = 'copy';
-          setHeldItemRaw(nextRaw);
+          setHeldItemFromExternal(nextRaw, 'nei-drag-start');
         }}
         onDragEnd={(nextRaw) => {
-          setHeldItemRaw((current) => (current === nextRaw ? null : current));
+          if (heldItemRaw === nextRaw) cancelHeldItem('nei-drag-end');
         }}
       >
         <span className="nei-name" aria-hidden="true">{entry.displayRu || entry.displayEn || entry.key}</span>
@@ -6404,33 +6495,33 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           <IconSurfaceSettingsHost surfaceId="nei" title="Настроить сетку NEI" trigger="none">
             <div className="nei-search-row">
               <input aria-label="nei-search" type="search" value={neiSearchQuery} onChange={(event) => setNeiSearchQuery(event.target.value)} placeholder="Поиск предмета, mod:item или ID" />
+              <NeiModFilter
+                availableMods={neiModFilter.availableMods}
+                filteredMods={neiModFilter.filteredMods}
+                modFilterQuery={neiModFilter.modFilterQuery}
+                setModFilterQuery={neiModFilter.setModFilterQuery}
+                selection={neiModFilter.selection}
+                selectedIds={neiModFilter.selectedIds}
+                selectedCount={neiModFilter.selectedCount}
+                isFilterActive={neiModFilter.isFilterActive}
+                toggleMod={neiModFilter.toggleMod}
+                selectOnly={neiModFilter.selectOnly}
+                selectAll={neiModFilter.selectAll}
+                clearAll={neiModFilter.clearAll}
+                invertSelection={neiModFilter.invertSelection}
+                resetFilter={neiModFilter.resetFilter}
+                english={english}
+                renderIcon={(entry) => {
+                  const icon = atlasLookup.resolve(itemPanelRaw(entry), { surface: 'nei', preferredSize: 32 });
+                  if (icon?.style && icon.candidate.source !== 'fallback') {
+                    return <ItemSprite atlasStyle={icon.style} atlasClassName="nei-mod-atlas" alt="" />;
+                  }
+                  const url = icon?.candidate.source === 'fallback' ? icon.candidate.imageUrl : entry.iconUrl;
+                  return url ? <ItemSprite imageUrl={url} alt="" loading="lazy" fallback={null} /> : null;
+                }}
+              />
               <IconSurfaceSettingsTrigger surfaceId="nei" title="Настройки отображения NEI" size="compact" />
             </div>
-            <NeiModFilter
-              availableMods={neiModFilter.availableMods}
-              filteredMods={neiModFilter.filteredMods}
-              modFilterQuery={neiModFilter.modFilterQuery}
-              setModFilterQuery={neiModFilter.setModFilterQuery}
-              selection={neiModFilter.selection}
-              selectedIds={neiModFilter.selectedIds}
-              selectedCount={neiModFilter.selectedCount}
-              isFilterActive={neiModFilter.isFilterActive}
-              toggleMod={neiModFilter.toggleMod}
-              selectOnly={neiModFilter.selectOnly}
-              selectAll={neiModFilter.selectAll}
-              clearAll={neiModFilter.clearAll}
-              invertSelection={neiModFilter.invertSelection}
-              resetFilter={neiModFilter.resetFilter}
-              english={english}
-              renderIcon={(entry) => {
-                const icon = atlasLookup.resolve(itemPanelRaw(entry), { surface: 'nei', preferredSize: 32 });
-                if (icon?.style && icon.candidate.source !== 'fallback') {
-                  return <ItemSprite atlasStyle={icon.style} atlasClassName="nei-mod-atlas" alt="" />;
-                }
-                const url = icon?.candidate.source === 'fallback' ? icon.candidate.imageUrl : entry.iconUrl;
-                return url ? <ItemSprite imageUrl={url} alt="" loading="lazy" fallback={null} /> : null;
-              }}
-            />
             {neiSearching ? <div className="nei-pager" aria-label="nei-pagination">
               <button type="button" className="ghost-button icon-button" aria-label="nei-prev-page" disabled={neiPage <= 0} onClick={() => changeNeiPage(-1)}>‹</button>
               <strong>{neiPage + 1}/{neiPageCount}</strong>
@@ -6490,14 +6581,14 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   function handleFastPanelDragStart(event: DragEvent<HTMLDivElement>) {
     const raw = readFastPanelItemRaw(event);
     fastPanelDragRawRef.current = raw;
-    if (raw) setHeldItemRaw(raw);
+    if (raw) setHeldItemFromExternal(raw, 'fast-panel-drag-start');
   }
 
   function handleFastPanelDragEnd(event: DragEvent<HTMLDivElement>) {
     const raw = fastPanelDragRawRef.current ?? readFastPanelItemRaw(event);
     fastPanelDragRawRef.current = null;
     if (!raw) return;
-    setHeldItemRaw((current) => (current === raw ? null : current));
+    if (heldItemRaw === raw) cancelHeldItem('fast-panel-drag-end');
   }
 
   function renderFastItemPanel() {
@@ -6509,7 +6600,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       >
         <FastItemPanel
           serverId={activeServerId}
-          onPick={handleNeiItemPick}
+          onPick={(raw) => handleNeiItemPick(raw, 'nei')}
           onHover={updateHoveredItemRaw}
         />
       </div>
@@ -8082,7 +8173,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         getCachedItemIconUrl={getCachedItemIconUrl}
         onSelectedModChange={setSelectedReplacementMod}
         onMappingChange={(raw, mapped) => setReplacementMappings((current) => ({ ...current, [raw]: mapped }))}
-        onHeldItemChange={setHeldItemRaw}
+        onHeldItemChange={(raw) => setHeldItemFromExternal(raw, 'mod-replacement')}
         onReplace={() => void handleReplaceModItems()}
       />
     );
@@ -8238,7 +8329,10 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           selectedDraftItemRaw={selectedDraftItemRaw}
           onClearDraftSelection={() => setSelectedDraftItemRaw(null)}
           heldItemRaw={heldItemRaw}
-          itemPickRevision={itemPickRevision}
+          mobilePanelBehavior={mobilePanelBehavior}
+          mobilePlacementSignals={mobilePlacementSignals}
+          onReleaseHeldItem={() => releaseHeldItem('background')}
+          placementScopeKey={`${authUser.email}:${activeServerId ?? 'none'}:fastEditor`}
           mobileEnglish={uiPreferences.language === 'en'}
         />
       );
@@ -8260,7 +8354,10 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         selectedDraftItemRaw={selectedDraftItemRaw}
         onClearDraftSelection={() => setSelectedDraftItemRaw(null)}
         heldItemRaw={heldItemRaw}
-        itemPickRevision={itemPickRevision}
+        mobilePanelBehavior={mobilePanelBehavior}
+        mobilePlacementSignals={mobilePlacementSignals}
+        onReleaseHeldItem={() => releaseHeldItem('background')}
+        placementScopeKey={`${authUser.email}:${activeServerId ?? 'none'}:editor`}
         mobileEnglish={uiPreferences.language === 'en'}
       />
     );
@@ -8459,13 +8556,13 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           serverName={activeServerName}
           tabs={workspaceTabs}
           activeTab={workspaceTab}
-          onSelectTab={(tabId) => setWorkspaceTab(tabId as WorkspaceTab)}
+          onSelectTab={(tabId) => changeWorkspaceTab(tabId as WorkspaceTab)}
           onResetServer={onResetServer}
           language={uiPreferences.language}
           canManageSettings={canManageSettings}
           canOpenSettings={canOpenSettings}
           onLanguageChange={(language) => patchUiPreferences({ language })}
-          onOpenSettings={() => setIsLayoutSettingsOpen(true)}
+          onOpenSettings={openLayoutSettings}
           onLogout={onLogout}
           editorTools={workspaceTab === 'editor' || workspaceTab === 'fastEditor' ? renderRecipeFilesPanel() : undefined}
         />
@@ -8477,7 +8574,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           </button>
         ) : null}
         {canOpenSettings ? (
-          <button type="button" className="mobile-crafts-settings" onClick={() => setIsLayoutSettingsOpen(true)} aria-label="Открыть настройки" title={t('app.settings')}>
+          <button type="button" className="mobile-crafts-settings" onClick={openLayoutSettings} aria-label="Открыть настройки" title={t('app.settings')}>
             <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="m8.2 2.8.5-1h2.6l.5 1 .8.4 1.1-.2 1.8 1.8-.2 1.1.4.8 1 .5v2.6l-1 .5-.4.8.2 1.1-1.8 1.8-1.1-.2-.8.4-.5 1h-2.6l-.5-1-.8-.4-1.1.2-1.8-1.8.2-1.1-.4-.8-1-.5V7.2l1-.5.4-.8-.2-1.1L5.5 3l1.1.2.8-.4ZM10 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" /></svg>
           </button>
         ) : null}
@@ -8488,7 +8585,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           <strong>CubixRecipes</strong>
           {activeServerId ? <ServerContextChip serverName={activeServerName} onResetServer={onResetServer} /> : null}
         </div>
-        <AppWorkspaceNav tabs={workspaceTabs} activeTab={workspaceTab} onSelectTab={setWorkspaceTab} />
+        <AppWorkspaceNav tabs={workspaceTabs} activeTab={workspaceTab} onSelectTab={changeWorkspaceTab} />
         <div className="utility-actions">
           <div className="user-chip" title={authUser.email}>
             {authUser.avatar_url ? <img src={authUser.avatar_url} alt="" /> : null}
@@ -8496,7 +8593,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
             <strong>{authUser.role}</strong>
           </div>
           <label className="language-switch compact-switch"><select aria-label={t('app.language')} disabled={!canManageSettings} value={uiPreferences.language} onChange={(event) => patchUiPreferences({ language: event.target.value as UiLanguage })}><option value="ru">Русский</option><option value="en">English</option></select></label>
-          {canOpenSettings ? <button type="button" className="secondary-button" onClick={() => setIsLayoutSettingsOpen(true)}>{t('app.settings')}</button> : null}
+          {canOpenSettings ? <button type="button" className="secondary-button" onClick={openLayoutSettings}>{t('app.settings')}</button> : null}
           <button type="button" className="ghost-button" onClick={() => void onLogout()}>Logout</button>
         </div>
       </div>
@@ -8540,6 +8637,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         debugLevelLabels={debugLevelLabels}
         neiFavorites={neiFavorites}
         neiHiddenPatternsDraft={neiHiddenPatternsDraft}
+        mobilePanelBehavior={mobilePanelBehavior}
         onClose={() => setIsLayoutSettingsOpen(false)}
         onUiScaleChange={(uiScale) => patchUiPreferences({ ui_scale: uiScale })}
         onNeiPageSizeChange={(pageSize) => patchUiPreferences({ nei_page_size: clamp(Math.floor(pageSize || 32), 16, 512) })}
@@ -8549,6 +8647,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         onDebugLevelChange={(level, enabled) => toggleDebugLevel(level as HotkeyDebugLevel, enabled)}
         onFavoriteHotkeyChange={updateFavoriteHotkey}
         onHiddenPatternsChange={updateNeiHiddenPatterns}
+        onMobilePanelBehaviorChange={updateMobilePanelBehavior}
       />
 
       {isCraftEditorOpen ? (

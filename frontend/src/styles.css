@@ -271,6 +271,10 @@ main.app-shell { --ui-scale: 1; max-width: 1920px; margin: 0 auto; padding: 8px 
 .craft-output-slot .output-atlas-icon { width: 32px; height: 32px; transform: none; transform-origin: center; }
 .panel.nei-panel { overflow: visible; min-width: 0; max-width: 100%; }
 .nei-panel .panel-body { min-width: 0; gap: 10px; }
+.nei-search-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, .42fr) 36px; gap: 8px; align-items: center; min-width: 0; }
+.nei-search-row > input[aria-label='nei-search'] { min-width: 0; }
+.nei-search-row > .nei-mod-filter { min-width: 0; }
+.nei-search-row > .icon-settings-trigger-inline { width: 36px; min-width: 36px; height: 34px; min-height: 34px; padding: 0; }
 .nei-pager { display: grid; grid-template-columns: 32px 1fr 32px; align-items: center; gap: 8px; }
 .nei-pager strong { text-align: center; font-size: 15px; font-variant-numeric: tabular-nums; }
 .nei-pager .icon-button { width: 32px; height: 32px; padding: 0; border-radius: 4px; font-size: 20px; line-height: 1; }

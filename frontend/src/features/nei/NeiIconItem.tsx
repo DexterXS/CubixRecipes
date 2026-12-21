@@ -66,7 +66,7 @@ export function NeiIconItem({
 
   const handlePointerDown = (event: PointerEvent<HTMLButtonElement>) => {
     onHover(raw);
-    if (event.pointerType === 'mouse') {
+    if (event.pointerType === 'mouse' || event.pointerType === 'pen') {
       return;
     }
     suppressTouchContextMenuUntilRef.current = Date.now() + 2000;
@@ -90,7 +90,7 @@ export function NeiIconItem({
 
   const handlePointerMove = (event: PointerEvent<HTMLButtonElement>) => {
     const state = touchRef.current;
-    if (!state || event.pointerType === 'mouse') {
+    if (!state || event.pointerType === 'mouse' || event.pointerType === 'pen') {
       return;
     }
     const currentX = Number.isFinite(event.clientX) ? event.clientX : state.x;
@@ -105,7 +105,7 @@ export function NeiIconItem({
   };
 
   const handlePointerUp = (event: PointerEvent<HTMLButtonElement>) => {
-    if (event.pointerType !== 'mouse') {
+    if (event.pointerType !== 'mouse' && event.pointerType !== 'pen') {
       clearLongPressTimer();
       resetTouchStateSoon();
     }

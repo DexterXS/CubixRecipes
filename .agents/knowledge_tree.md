@@ -390,6 +390,10 @@ Last full rebuild: 2026-06-29
   - Calls most functions through the stable `frontend/src/services/api` barrel.
   - Direct static fetch: `/itempanel.csv`.
   - Uses the shared Atlas v2 lookup for NEI, recipe, draft, suggestion, and held-item rendering; legacy endpoint/cache shapes remain adapters at the page boundary.
+- `frontend/src/features/recipe-editor/mobile/useMobileItemPlacement.ts`
+  - Small reducer-backed mobile placement state machine. It records the NEI/favorites source, previous sheet size/tab, scoped revision, and pending automatic return without duplicating `heldItemRaw`.
+  - Supports `auto`, `persistent`, and `single` panel behavior. Auto return is produced only by explicit background/button release events; scope changes, other panels, recipe/server/workspace changes, Escape/Back cancellation, and preference changes clear the session.
+  - Persists only the behavior preference in versioned user/server localStorage; temporary placement sessions never survive a full reload.
 - `frontend/src/features/icons/ItemSprite.tsx`
   - Shared rendering boundary for atlas CSS sprites, static/animated images, fallback images, and absent-image states. Surface placement owns the target transform while source geometry remains in `services/atlas/spriteGeometry.ts`.
 
@@ -452,17 +456,18 @@ Last full rebuild: 2026-06-29
   - Owns the fixed desktop five-zone composition: NEI favorites, editor/files, compact NEI, all drafts, and editable previews for recipes of the selected draft.
   - Renders three independent desktop columns (favorites plus drafts, editor plus files, NEI plus selected-draft recipes) so side-panel heights do not share a CSS grid row.
   - The desktop composition styling lives in `frontend/src/styles.css`: side regions use content-sized auto rows and capped fit-content columns, while the center uses content-sized editor/files rows to avoid artificial bottom whitespace.
-  - Selects exactly one desktop or mobile composition through `useMobileViewport`; forwards the existing rendered panels, held-item state, and explicit item-pick revision without duplicating recipe-editor business logic.
+  - Selects exactly one desktop or mobile composition through `useMobileViewport`; forwards the existing rendered panels, held-item state, placement signal, behavior preference, and scoped release callback without duplicating recipe-editor business logic.
 - `frontend/src/features/recipe-editor/mobile/`
   - `MobileCraftsWorkspace.tsx` keeps the recipe builder mounted as the primary viewport, keeps auxiliary panels mounted in mutually exclusive bottom sheets, and locks page scrolling only for the lifetime of the mobile editor.
-  - `MobileCraftsSheet.tsx` provides compact/medium/expanded detents, session-persisted sizes, pointer-capture handle dragging with idle/dragging/settling phases, rAF height updates, velocity-aware snapping, pinning, close gestures, opaque sheet content, and expanded-sheet focus containment.
+  - `MobileCraftsSheet.tsx` provides compact/medium/expanded detents, session-persisted sizes, pointer-capture handle dragging with idle/dragging/settling phases, rAF height updates, velocity-aware snapping, close gestures, opaque sheet content, and expanded-sheet focus containment. Mobile headers no longer expose a permanent pin control.
   - `MobileCraftsNavigation.tsx` provides the permission-aware Craft/NEI/Favorites/Drafts/More bottom navigation with recognizable emoji symbols, localized labels, and touch/keyboard/hover hints from `MobileHintButton.tsx`.
-  - `MobileCraftsWorkspace.css` makes the draft list the sole constrained scroll owner, separates item/template levels, keeps compact drafts usable on short viewports, and places settings in search/filter toolbars instead of over item content. `styles.css` keeps the draft tile and its icon layer on the same `--icon-draft-items-cell` with explicit one-column/one-row tracks, preventing implicit-grid center drift.
-  - `MobileIntegrationHarness.tsx` and `public/mobile-integration-harness.html` mount the real mobile workspace, NEI groups/filter, ItemSprite, IconSurfaceSettingsHost, and DraftsWorkspace with local fixtures for visual integration tests.
-  - `MobileHintButton.tsx` adds accessible hover/focus and 450ms touch/pen long-press hints without changing button layout; `MobileHintButton.test.tsx` covers long-press click suppression.
+  - `MobileCraftsWorkspace.tsx` owns safe background release hit-testing for the selected item. It ignores grid cells, controls, forms, sheets, navigation, scroll/drag/multitouch and pointer cancellation; explicit release signals are delegated to `useMobileItemPlacement`.
+  - `MobileCraftsWorkspace.css` makes the draft list the sole constrained scroll owner, separates item/template levels, keeps compact drafts usable on short viewports, places settings in search/filter toolbars, and gives compact NEI a two-row header with an in-header mod filter. `styles.css` keeps the draft tile and its icon layer on the same `--icon-draft-items-cell` with explicit one-column/one-row tracks, preventing implicit-grid center drift.
+  - `MobileIntegrationHarness.tsx` and `public/mobile-integration-harness.html` mount the real mobile workspace, NEI groups/filter, ItemSprite, IconSurfaceSettingsHost, tooltip layer, settings modal, and a real 9x9 grid with local fixtures for placement, cancellation, tooltip, and visual integration tests.
+  - `MobileHintButton.tsx` distinguishes touch long press, mouse/pen hover, and keyboard focus; `MobileHintButton.test.tsx` covers ordinary touch, long press, pen hover and keyboard-accessible hints.
   - `useMobileViewport.ts` tracks the coarse/phone viewport and `visualViewport` height for browser chrome, keyboard, and orientation changes.
   - `MobileCraftsWorkspace.tsx` dispatches a surface-change event that closes incompatible local menus/inspection state; the editor stacking context is isolated below the active sheet layer.
-  - `MobileCraftsWorkspace.test.tsx` covers single-sheet visibility, pick-vs-drag behavior, mounted auxiliary panels, and pinning.
+  - `MobileCraftsWorkspace.test.tsx` covers auto/persistent/single selection behavior, explicit release, safe background hit-testing, and drag/scroll protection.
 - `frontend/src/features/recipe-editor/MobileRecipeWorkspace.tsx`
   - Retained as the legacy tab-switching shell for compatibility tests; the active `CraftsWorkspace` mobile path now uses `features/recipe-editor/mobile/`.
 - `frontend/src/features/recipe-editor/MobileRecipeWorkspace.test.tsx`
@@ -630,14 +635,14 @@ Last full rebuild: 2026-06-29
   - Keeps transient empty catalogs from overwriting saved selections, preserves unknown saved IDs, and scopes bulk actions to the internal mod-search results.
 - `frontend/src/features/nei/NeiModFilter.tsx` and `NeiModFilter.css`
   - Render the NEI-only searchable multi-select filter as a portal menu over the catalog, including quick reset, single-mod selection, accessible keyboard/touch controls, viewport-aware positioning, and reduced-motion support.
-  - On coarse/mobile viewports the portal becomes an opaque, near-full-height standalone panel with a three-column bulk-action row, local scrollable mod list, combined selected/total count, and no automatic search focus.
+  - On coarse/mobile viewports the portal becomes an opaque, near-full-height standalone panel with a three-column bulk-action row, local scrollable mod list, combined selected/total count, no automatic search focus, and constrained icon grid tracks so atlas/static/fallback sprites stay centered inside the option viewport.
 - `frontend/src/features/nei/useNeiModFilter.test.ts` and `NeiModFilter.test.tsx`
   - Cover indexing, selection actions, internal-search bulk actions, persistence isolation/corruption fallback, portal interactions, and quick reset behavior.
 - `frontend/src/features/nei/useNeiGroups.ts` groups the visible catalog by namespace, keeps Minecraft first, and tracks separate expanded pages per mod. Search and server changes reset the groups.
 - `frontend/src/features/nei/NeiModGroups.tsx` and `NeiModGroups.css` render accessible mod headers and paging controls. The normal NEI item renderer handles both grouped and search results.
 - `frontend/src/features/nei/NeiIconItem.tsx`
   - Shared icon-cell component for NEI and favorite items.
-  - Owns guarded touch behavior: scroll movement cancels pick, short tap picks, long press opens item inspection, and touch-generated context menus are suppressed so the tooltip action button remains the mobile path to item actions.
+  - Owns guarded touch/pen behavior: scroll movement cancels pick, short tap picks, long press opens item inspection, pen hover remains non-selecting, and touch-generated context menus are suppressed so the tooltip action button remains the mobile path to item actions.
 - `frontend/src/pages/App.tsx`
   - Owns the NEI item action menu callbacks, including mobile `...` actions for opening the item recipe and viewing recipe usages.
   - Places mod filtering between visible-catalog preparation and the existing item search/grouping pipeline, while keeping favorite icon choices sourced from the unfiltered visible catalog.

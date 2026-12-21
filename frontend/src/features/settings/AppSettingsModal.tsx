@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { NeiFavoritesProfile, UiPreferences, UiScale } from '../../types';
+import type { MobilePanelBehavior } from '../recipe-editor/mobile/useMobileItemPlacement';
 import './AppSettingsModal.css';
 
 type BooleanRecord = Record<string, boolean>;
@@ -17,6 +18,7 @@ type AppSettingsModalProps = {
   debugLevelLabels: Record<string, string>;
   neiFavorites: NeiFavoritesProfile;
   neiHiddenPatternsDraft: string;
+  mobilePanelBehavior: MobilePanelBehavior;
   onClose: () => void;
   onUiScaleChange: (value: UiScale) => void;
   onNeiPageSizeChange: (value: number) => void;
@@ -26,6 +28,7 @@ type AppSettingsModalProps = {
   onDebugLevelChange: (level: string, enabled: boolean) => void;
   onFavoriteHotkeyChange: (value: string) => void;
   onHiddenPatternsChange: (value: string) => void;
+  onMobilePanelBehaviorChange: (value: MobilePanelBehavior) => void;
 };
 
 const neiPageSizeOptions = [16, 32, 64, 96, 128, 256, 512];
@@ -43,6 +46,7 @@ export function AppSettingsModal({
   debugLevelLabels,
   neiFavorites,
   neiHiddenPatternsDraft,
+  mobilePanelBehavior,
   onClose,
   onUiScaleChange,
   onNeiPageSizeChange,
@@ -51,7 +55,8 @@ export function AppSettingsModal({
   onDebugFilterChange,
   onDebugLevelChange,
   onFavoriteHotkeyChange,
-  onHiddenPatternsChange
+  onHiddenPatternsChange,
+  onMobilePanelBehaviorChange
 }: AppSettingsModalProps) {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -118,6 +123,47 @@ export function AppSettingsModal({
           </div>
         </div>
         <div className="settings-modal-body">
+          <section className="settings-section mobile-panel-behavior-settings">
+            <div className="settings-section-title">
+              <h3>После выбора предмета</h3>
+              <span>Как вести себя каталогу NEI и избранному после выбора ингредиента.</span>
+            </div>
+            <div className="settings-radio-list">
+              <label className="settings-radio-option">
+                <input
+                  type="radio"
+                  name="mobile-panel-behavior"
+                  value="auto"
+                  aria-label="mobile-panel-behavior-auto"
+                  checked={mobilePanelBehavior === 'auto'}
+                  onChange={() => onMobilePanelBehaviorChange('auto')}
+                />
+                <span><strong>🔄 Автоматически</strong><small>Скрывать каталог при выборе предмета и возвращать его после освобождения предмета</small></span>
+              </label>
+              <label className="settings-radio-option">
+                <input
+                  type="radio"
+                  name="mobile-panel-behavior"
+                  value="persistent"
+                  aria-label="mobile-panel-behavior-persistent"
+                  checked={mobilePanelBehavior === 'persistent'}
+                  onChange={() => onMobilePanelBehaviorChange('persistent')}
+                />
+                <span><strong>📌 Оставлять открытым</strong><small>Каталог остаётся открытым после выбора предмета</small></span>
+              </label>
+              <label className="settings-radio-option">
+                <input
+                  type="radio"
+                  name="mobile-panel-behavior"
+                  value="single"
+                  aria-label="mobile-panel-behavior-single"
+                  checked={mobilePanelBehavior === 'single'}
+                  onChange={() => onMobilePanelBehaviorChange('single')}
+                />
+                <span><strong>✕ Закрывать</strong><small>Закрывать каталог после выбора предмета без автоматического возврата</small></span>
+              </label>
+            </div>
+          </section>
           {canManageSettings ? (
             <>
               <label className="field-block settings-scale-control">
