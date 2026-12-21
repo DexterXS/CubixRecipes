@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from 'react';
+import { getModDisplayName } from './neiModUtils';
 import './NeiModGroups.css';
 
 interface ModGroupsProps<T> {
@@ -10,14 +11,9 @@ interface ModGroupsProps<T> {
   english: boolean;
 }
 
-const labels = new Map([
-  ['minecraft', 'Minecraft'], ['ic2', 'IndustrialCraft 2'], ['appliedenergistics2', 'Applied Energistics 2'],
-  ['thermalexpansion', 'Thermal Expansion'], ['draconicevolution', 'Draconic Evolution']
-]);
-
 export function NeiModGroups<T>({ groups, toggle, changePage, renderItem, renderIcon, english }: ModGroupsProps<T>) {
   return <>{groups.map(({ id, first, count, expanded, page, pageCount, items }) => {
-    const title = labels.get(id) ?? id.charAt(0).toUpperCase() + id.slice(1);
+    const title = getModDisplayName(id);
     return <Fragment key={id}>
       <div className="nei-mod-row">
         <button type="button" className="nei-mod-toggle" data-testid={`nei-mod-${id}`}

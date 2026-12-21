@@ -282,6 +282,7 @@ Build a maintainable modular monolith and remove major performance bottlenecks w
   - Added top-level workspace tabs for editor/recipe/items/debug flows.
   - Moved itempanel texture-cache controls out of the global header into the items tab.
   - Added persisted dark/light theme mode with a compact sun/moon toggle.
+  - Progress on 2026-12-21: extracted NEI mod filtering into dedicated hook/UI modules; App.tsx now only composes the filter into the existing catalog pipeline.
 
 ### Stage 6: Frontend Performance
 - Status: in progress.
@@ -299,6 +300,7 @@ Build a maintainable modular monolith and remove major performance bottlenecks w
   - Progress on 2026-09-20: added session-scoped auth hydration for F5 reloads and a lightweight item-catalog fingerprint check; unchanged reloads keep the workspace visible and skip the full catalog response.
   - Progress on 2026-09-20: added the first unified bootstrap-cache slice for NEI favorites, scoped by user and server, with immediate local restoration and background backend refresh.
   - Progress on 2026-09-20: added a server-and-user scoped IndexedDB snapshot for the full NEI item catalog; large catalogs restore before the backend refresh and continue updating in the background.
+  - Progress on 2026-12-21: indexed visible NEI mods in one pass and memoized selection/search projections so the searchable filter does not rescan the full catalog while its query changes.
   - Remaining Stage 2/Atlas v2 work: validate the deployed Railway revision and cold/warm behavior after the registry build.
 
 ### Stage 7: Documentation and Regression Guardrails

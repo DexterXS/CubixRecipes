@@ -10,8 +10,10 @@ import { ItemTooltipLayer } from '../components/ItemTooltipLayer';
 import { NbtTreeEditor, nbtScalarTypes, type NbtCompoundNode, type NbtNode, type NbtScalarNode, type NbtScalarType } from '../components/NbtTreeEditor';
 import { MobileAppMenu } from '../features/mobile-shell/MobileAppMenu';
 import { NeiFavoritesPanel } from '../features/nei-favorites/NeiFavoritesPanel';
+import { NeiModFilter } from '../features/nei/NeiModFilter';
 import { NeiModGroups } from '../features/nei/NeiModGroups';
 import { useNeiGroups } from '../features/nei/useNeiGroups';
+import { useNeiModFilter } from '../features/nei/useNeiModFilter';
 import { NeiIconItem } from '../features/nei/NeiIconItem';
 import { parseItemRaw, serializeEditorRecipe } from '../features/recipe-editor/serializeEditorRecipe';
 import { normalizeRecipeIngredientRaw } from '../features/recipe-editor/recipeIngredientRaw';
@@ -3843,10 +3845,15 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     return neiCatalogEntries.filter((entry) => !hiddenNeiPatterns.some((pattern) => entryMatchesHiddenPattern(entry, pattern)));
   }, [neiCatalogEntries, hiddenNeiPatterns]);
 
+  const neiModFilter = useNeiModFilter(visibleNeiCatalogEntries, {
+    serverId: activeServerId,
+    userKey: `${authUser.id}:${authUser.email}`
+  });
+
   const filteredNeiItems = useMemo(() => {
     const query = neiSearchQuery.trim().toLowerCase();
     return query
-      ? visibleNeiCatalogEntries.filter((entry) => (
+      ? neiModFilter.modFilteredEntries.filter((entry) => (
         entry.key.toLowerCase().includes(query)
         || (query.includes(':') && (itemPanelRaw(entry).toLowerCase().includes(query)
           || `${entry.key.toLowerCase()}:${entry.meta}`.includes(query)))
@@ -3854,12 +3861,12 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         || entry.displayEn.toLowerCase().includes(query)
         || String(entry.legacyId ?? '').includes(query)
       ))
-      : visibleNeiCatalogEntries;
-  }, [neiSearchQuery, visibleNeiCatalogEntries]);
+      : neiModFilter.modFilteredEntries;
+  }, [neiModFilter.modFilteredEntries, neiSearchQuery]);
 
   const neiPageSize = clamp(Math.floor(Number(uiPreferences.nei_page_size) || neiColumnCount * NEI_VISIBLE_ROWS), 16, 512);
   const neiSearching = Boolean(neiSearchQuery.trim());
-  const modBrowser = useNeiGroups(visibleNeiCatalogEntries, neiSearchQuery, neiPageSize, activeServerId);
+  const modBrowser = useNeiGroups(neiModFilter.modFilteredEntries, neiSearchQuery, neiPageSize, activeServerId);
   const neiPageCount = !neiSearching ? 1 : Math.max(1, Math.ceil(filteredNeiItems.length / neiPageSize));
   const neiItems = useMemo(() => {
     if (!neiSearching) return modBrowser.groups.flatMap(group => group.items);
@@ -4107,7 +4114,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   useEffect(() => {
     setNeiPage(0);
     if (neiListRef.current) neiListRef.current.scrollTop = 0;
-  }, [neiSearchQuery, activeServerId]);
+  }, [activeServerId, neiModFilter.selection, neiSearchQuery]);
 
   useEffect(() => {
     setDraftItemPage(0);
@@ -6376,18 +6383,52 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   function renderNeiPanel() {
+    const english = uiPreferences.language === 'en';
+    const noModsSelected = visibleNeiCatalogEntries.length > 0
+      && neiModFilter.isFilterActive
+      && neiModFilter.selectedCount === 0;
+    const noItemsInSelectedMods = !noModsSelected
+      && neiSearching
+      && neiModFilter.isFilterActive
+      && filteredNeiItems.length === 0;
+
     return (
       <div className="workspace-panel-shell panel-nei">
         <Panel title="NEI предметы" subtitle="Поиск и перетаскивание в рецепт" className="nei-panel">
           <IconSurfaceSettingsHost surfaceId="nei" title="Настроить сетку NEI">
             <input aria-label="nei-search" type="search" value={neiSearchQuery} onChange={(event) => setNeiSearchQuery(event.target.value)} placeholder="Поиск предмета, mod:item или ID" />
+            <NeiModFilter
+              availableMods={neiModFilter.availableMods}
+              filteredMods={neiModFilter.filteredMods}
+              modFilterQuery={neiModFilter.modFilterQuery}
+              setModFilterQuery={neiModFilter.setModFilterQuery}
+              selection={neiModFilter.selection}
+              selectedIds={neiModFilter.selectedIds}
+              selectedCount={neiModFilter.selectedCount}
+              isFilterActive={neiModFilter.isFilterActive}
+              toggleMod={neiModFilter.toggleMod}
+              selectOnly={neiModFilter.selectOnly}
+              selectAll={neiModFilter.selectAll}
+              clearAll={neiModFilter.clearAll}
+              invertSelection={neiModFilter.invertSelection}
+              resetFilter={neiModFilter.resetFilter}
+              english={english}
+              renderIcon={(entry) => {
+                const icon = atlasLookup.resolve(itemPanelRaw(entry), { surface: 'nei', preferredSize: 32 });
+                if (icon?.style && icon.candidate.source !== 'fallback') {
+                  return <span className="nei-mod-atlas" style={icon.style} />;
+                }
+                const url = icon?.candidate.source === 'fallback' ? icon.candidate.imageUrl : entry.iconUrl;
+                return url ? <img loading="lazy" src={url} alt="" /> : null;
+              }}
+            />
             {neiSearching ? <div className="nei-pager" aria-label="nei-pagination">
               <button type="button" className="ghost-button icon-button" aria-label="nei-prev-page" disabled={neiPage <= 0} onClick={() => changeNeiPage(-1)}>‹</button>
               <strong>{neiPage + 1}/{neiPageCount}</strong>
               <button type="button" className="ghost-button icon-button" aria-label="nei-next-page" disabled={neiPage >= neiPageCount - 1} onClick={() => changeNeiPage(1)}>›</button>
             </div> : modBrowser.groups.some(group => group.expanded) && (
               <button type="button" className="nei-collapse" onClick={modBrowser.collapseAll}>
-                {uiPreferences.language === 'en' ? 'Collapse all' : 'Свернуть всё'}
+                {english ? 'Collapse all' : 'Свернуть всё'}
               </button>
             )}
             <div
@@ -6395,7 +6436,22 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
               className="nei-list"
               aria-label="nei-items"
             >
-              {neiSearching ? neiItems.map(renderNeiEntry) : (
+              {noModsSelected ? (
+                <div className="nei-empty-state">
+                  <strong>{english ? 'No mods selected' : 'Моды не выбраны'}</strong>
+                  <span>{english ? 'Select at least one mod to display items' : 'Выберите хотя бы один мод для отображения предметов'}</span>
+                  <button type="button" className="secondary-button" onClick={neiModFilter.resetFilter}>
+                    {english ? 'Show all mods' : 'Показать все моды'}
+                  </button>
+                </div>
+              ) : noItemsInSelectedMods ? (
+                <div className="nei-empty-state">
+                  <strong>{english ? 'No items found in selected mods' : 'В выбранных модах предметы не найдены'}</strong>
+                  <button type="button" className="secondary-button" onClick={neiModFilter.resetFilter}>
+                    {english ? 'Search all mods' : 'Искать во всех модах'}
+                  </button>
+                </div>
+              ) : neiSearching ? neiItems.map(renderNeiEntry) : (
                 <NeiModGroups {...modBrowser} english={uiPreferences.language === 'en'} renderItem={renderNeiEntry}
                   renderIcon={(entry) => {
                     const icon = atlasLookup.resolve(itemPanelRaw(entry), { surface: 'nei', preferredSize: 32 });

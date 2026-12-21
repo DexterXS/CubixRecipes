@@ -598,6 +598,15 @@ Last full rebuild: 2026-06-29
   - Scoped presentation for the graph workspace, draggable graph SVG, and run-price preview list.
 
 ### NEI and Favorites Features
+- `frontend/src/features/nei/neiModUtils.ts`
+  - Shared namespace normalization, Minecraft-first group ordering, display-name mapping, and normalized mod-search text used by both grouping and filtering.
+- `frontend/src/features/nei/useNeiModFilter.ts`
+  - Builds the complete available-mod index from the visible pre-search catalog in one pass, applies an `all`/`include` selection with Map/Set-based filtering, and persists the selection by authenticated user and active server through versioned localStorage.
+  - Keeps transient empty catalogs from overwriting saved selections, preserves unknown saved IDs, and scopes bulk actions to the internal mod-search results.
+- `frontend/src/features/nei/NeiModFilter.tsx` and `NeiModFilter.css`
+  - Render the NEI-only searchable multi-select filter as a portal menu over the catalog, including quick reset, single-mod selection, accessible keyboard/touch controls, viewport-aware positioning, and reduced-motion support.
+- `frontend/src/features/nei/useNeiModFilter.test.ts` and `NeiModFilter.test.tsx`
+  - Cover indexing, selection actions, internal-search bulk actions, persistence isolation/corruption fallback, portal interactions, and quick reset behavior.
 - `frontend/src/features/nei/useNeiGroups.ts` groups the visible catalog by namespace, keeps Minecraft first, and tracks separate expanded pages per mod. Search and server changes reset the groups.
 - `frontend/src/features/nei/NeiModGroups.tsx` and `NeiModGroups.css` render accessible mod headers and paging controls. The normal NEI item renderer handles both grouped and search results.
 - `frontend/src/features/nei/NeiIconItem.tsx`
@@ -605,6 +614,7 @@ Last full rebuild: 2026-06-29
   - Owns guarded touch behavior: scroll movement cancels pick, short tap picks, long press opens item inspection, and touch-generated context menus are suppressed so the tooltip action button remains the mobile path to item actions.
 - `frontend/src/pages/App.tsx`
   - Owns the NEI item action menu callbacks, including mobile `...` actions for opening the item recipe and viewing recipe usages.
+  - Places mod filtering between visible-catalog preparation and the existing item search/grouping pipeline, while keeping favorite icon choices sourced from the unfiltered visible catalog.
 - `frontend/src/features/nei-favorites/NeiFavoritesPanel.tsx`
   - Owns icon-only NEI favorite tab presentation, local browser-style tab switching, `+` tab creation, hidden `...` settings UI, and the right-click tab menu for renaming and choosing an icon from visible NEI raws; tab icons use a fixed 24px content box.
   - Receives favorite profile state and persistence callbacks from `pages/App.tsx`.

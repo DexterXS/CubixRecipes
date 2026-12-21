@@ -2357,3 +2357,50 @@ test('NEI starts collapsed, searches all mods and collapses after clearing', asy
   expect(screen.getByTestId('nei-mod-minecraft').getAttribute('aria-expanded')).toBe('false');
   expect(screen.queryAllByLabelText(/^nei-item-/)).toHaveLength(0);
 });
+
+test('NEI mod filter limits groups, supports empty selection, and persists per server', async () => {
+  render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId="hitech" />);
+  await screen.findByTestId('nei-mod-minecraft');
+
+  fireEvent.click(screen.getByRole('button', { name: /Фильтр по модам/ }));
+  const menu = screen.getByRole('dialog', { name: 'Фильтр по модам' });
+  fireEvent.click(within(menu).getByRole('button', { name: 'Только Examplemod' }));
+  expect(screen.getByTestId('nei-mod-examplemod')).toBeTruthy();
+  expect(screen.queryByTestId('nei-mod-minecraft')).toBeNull();
+
+  const itemSearch = screen.getByLabelText('nei-search');
+  fireEvent.change(itemSearch, { target: { value: 'planks' } });
+  expect(screen.queryByLabelText('nei-item-<minecraft:planks>')).toBeNull();
+  expect(screen.getByText('В выбранных модах предметы не найдены')).toBeTruthy();
+  fireEvent.change(itemSearch, { target: { value: '' } });
+
+  fireEvent.click(within(menu).getByRole('checkbox', { name: 'Examplemod' }));
+  await waitFor(() => expect(screen.getAllByText('Моды не выбраны').length).toBeGreaterThanOrEqual(2));
+  fireEvent.click(screen.getByRole('button', { name: 'Показать все моды' }));
+  expect(screen.getByTestId('nei-mod-minecraft')).toBeTruthy();
+  fireEvent.click(menu.querySelector('button.primary-button') as HTMLButtonElement);
+  await new Promise((resolve) => window.setTimeout(resolve, 150));
+
+  fireEvent.click(screen.getByRole('button', { name: /Фильтр по модам/ }));
+  const selectedMenu = screen.getByRole('dialog', { name: 'Фильтр по модам' });
+  fireEvent.click(within(selectedMenu).getByRole('button', { name: 'Только Examplemod' }));
+  fireEvent.click(selectedMenu.querySelector('button.primary-button') as HTMLButtonElement);
+  await new Promise((resolve) => window.setTimeout(resolve, 150));
+  cleanup();
+
+  render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId="hitech" />);
+  await screen.findByTestId('nei-mod-examplemod');
+  expect(screen.queryByTestId('nei-mod-minecraft')).toBeNull();
+
+  fireEvent.click(screen.getByRole('button', { name: /Фильтр по модам/ }));
+  const restoredMenu = screen.getByRole('dialog', { name: 'Фильтр по модам' });
+  expect((within(restoredMenu).getByRole('checkbox', { name: 'Examplemod' }) as HTMLInputElement).checked).toBe(true);
+  expect((within(restoredMenu).getByRole('checkbox', { name: 'Minecraft' }) as HTMLInputElement).checked).toBe(false);
+  fireEvent.click(restoredMenu.querySelector('button.primary-button') as HTMLButtonElement);
+  await new Promise((resolve) => window.setTimeout(resolve, 150));
+  cleanup();
+
+  render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId="magic" />);
+  await screen.findByTestId('nei-mod-minecraft');
+  expect(screen.getByTestId('nei-mod-examplemod')).toBeTruthy();
+});

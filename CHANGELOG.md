@@ -3,6 +3,7 @@
 ## [Unreleased]
 ### Added
 - Browse the standard NEI catalog by collapsed mod groups with independent pages. Search still shows one flat grid and clearing the query collapses all groups.
+- Added a searchable NEI mod multi-select filter with per-server/user persistence, quick single-mod selection, independent item-search filtering, portal dropdown behavior, and empty states.
 
 ### Fixed
 - Keep draft preview edits when opening the recipe editor, clear bulk selection, and block duplicate cloud submissions.

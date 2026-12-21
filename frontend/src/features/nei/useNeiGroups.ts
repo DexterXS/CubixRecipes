@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { compareGroupIds, normalizeModId } from './neiModUtils';
+
+export { compareGroupIds, normalizeModId } from './neiModUtils';
 
 export type NeiGroup<T> = {
   id: string;
@@ -14,18 +17,6 @@ type GroupBucket<T> = {
   id: string;
   entries: T[];
 };
-
-function normalizeModId(key: string): string {
-  const value = key.trim().toLowerCase().replace(/^<+/, '').split('>', 1)[0].trim();
-  return value.split(':', 1)[0] || 'unknown';
-}
-
-function compareGroupIds(left: string, right: string): number {
-  if (left === right) return 0;
-  if (left === 'minecraft') return -1;
-  if (right === 'minecraft') return 1;
-  return left < right ? -1 : 1;
-}
 
 function normalizePageSize(pageSize: number): number {
   if (!Number.isFinite(pageSize)) return 1;
