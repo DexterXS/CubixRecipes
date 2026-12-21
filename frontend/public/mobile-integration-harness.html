@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>CubixRecipes mobile integration harness</title>
+  <link rel="stylesheet" href="/src/styles.css">
+  <link rel="stylesheet" href="/src/styles/nei.css">
+  <link rel="stylesheet" href="/src/styles/mobile.css">
+  <link rel="stylesheet" href="/src/styles/mobile-craft-icons.css">
+  <link rel="stylesheet" href="/src/styles/mobile-shell.css">
+  <link rel="stylesheet" href="/src/styles/icon-placement.css">
+  <style>
+    html, body, #root { margin: 0; min-width: 320px; min-height: 100%; background: #0b1220; }
+    body { font: 14px/1.35 system-ui, sans-serif; }
+    #root { min-height: 100vh; }
+    .app-shell { min-height: 100vh; }
+    .mobile-crafts-workspace { height: 100vh !important; max-height: 100vh !important; }
+    .harness-real-recipe, .harness-real-files { display: grid; place-items: center; min-height: 100%; color: #94a3b8; }
+    .harness-real-recipe { border: 1px solid #334155; background: #111827; }
+    .harness-real-files { min-height: 120px; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module">
+    import RefreshRuntime from '/@react-refresh';
+    RefreshRuntime.injectIntoGlobalHook(window);
+    window.$RefreshReg$ = () => {};
+    window.$RefreshSig$ = () => (type) => type;
+    window.__vite_plugin_react_preamble_installed__ = true;
+  </script>
+  <script type="module" src="/src/features/recipe-editor/mobile/MobileIntegrationHarness.tsx"></script>
+</body>
+</html>

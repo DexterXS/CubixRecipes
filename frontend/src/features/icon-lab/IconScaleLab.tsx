@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { collectMobileWorkspaceDiagnostics } from './mobileWorkspaceDiagnostics';
 import './IconScaleLab.css';
 
 type IconScaleLabMode = 'direct' | 'absolute' | 'wrapper' | 'scale';
@@ -258,6 +259,7 @@ function buildDiagnosticReport(surfaceIds: string[], technicalInfo?: Record<stri
     sample: { raw: sampleRawFromDom(), technicalInfo },
     variants: variantsReport,
     surfaces: surfaceMeasurements,
+    mobileWorkspace: collectMobileWorkspaceDiagnostics(),
     interactiveOverlaps: overlapReport,
     note: 'Only geometry, CSS and non-sensitive element labels are included. No storage, cookies, tokens or form values are collected.'
   };

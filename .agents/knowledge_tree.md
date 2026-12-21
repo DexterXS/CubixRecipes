@@ -55,6 +55,8 @@ Last full rebuild: 2026-06-29
   - Runs the standalone mobile icon harness through Playwright/Chromium at the required portrait, landscape, desktop, and DPR probe sizes; writes screenshots and `artifacts/icon-visual-harness/summary.json`.
 - `scripts/atlas-pixel-audit.py`
   - Uses Pillow to validate the checked-in itempanel atlas dimensions and every source rectangle, calculate alpha bounds/visible centers, and detect synthetic neighboring-cell leakage.
+- `scripts/mobile-integration-check.mjs`
+  - Runs the real production-component mobile harness with Chromium, exercises the mod-filter matrix, per-row sprite ownership, temporary hide/restore probes, sheet drag metrics, touch scrolling, draft detents, template navigation, and safe diagnostics at representative phone DPRs.
 
 ## Local Governance Skills
 - `.agents/skills/file-size-guard/SKILL.md`: workflow for checking file-size risk and splitting by ownership instead of arbitrary chunks.
@@ -453,8 +455,11 @@ Last full rebuild: 2026-06-29
   - Selects exactly one desktop or mobile composition through `useMobileViewport`; forwards the existing rendered panels, held-item state, and explicit item-pick revision without duplicating recipe-editor business logic.
 - `frontend/src/features/recipe-editor/mobile/`
   - `MobileCraftsWorkspace.tsx` keeps the recipe builder mounted as the primary viewport, keeps auxiliary panels mounted in mutually exclusive bottom sheets, and locks page scrolling only for the lifetime of the mobile editor.
-  - `MobileCraftsSheet.tsx` provides compact/medium/expanded detents, session-persisted sizes, pointer-capture handle dragging, pinning, close gestures, opaque sheet content, and expanded-sheet focus containment.
-  - `MobileCraftsNavigation.tsx` provides the permission-aware Craft/NEI/Favorites/Drafts/More bottom navigation with inline SVG icons.
+  - `MobileCraftsSheet.tsx` provides compact/medium/expanded detents, session-persisted sizes, pointer-capture handle dragging with idle/dragging/settling phases, rAF height updates, velocity-aware snapping, pinning, close gestures, opaque sheet content, and expanded-sheet focus containment.
+  - `MobileCraftsNavigation.tsx` provides the permission-aware Craft/NEI/Favorites/Drafts/More bottom navigation with recognizable emoji symbols, localized labels, and touch/keyboard/hover hints from `MobileHintButton.tsx`.
+  - `MobileCraftsWorkspace.css` makes the draft list the sole constrained scroll owner, separates item/template levels, keeps compact drafts usable on short viewports, and places settings in search/filter toolbars instead of over item content. `styles.css` keeps the draft tile and its icon layer on the same `--icon-draft-items-cell` with explicit one-column/one-row tracks, preventing implicit-grid center drift.
+  - `MobileIntegrationHarness.tsx` and `public/mobile-integration-harness.html` mount the real mobile workspace, NEI groups/filter, ItemSprite, IconSurfaceSettingsHost, and DraftsWorkspace with local fixtures for visual integration tests.
+  - `MobileHintButton.tsx` adds accessible hover/focus and 450ms touch/pen long-press hints without changing button layout; `MobileHintButton.test.tsx` covers long-press click suppression.
   - `useMobileViewport.ts` tracks the coarse/phone viewport and `visualViewport` height for browser chrome, keyboard, and orientation changes.
   - `MobileCraftsWorkspace.tsx` dispatches a surface-change event that closes incompatible local menus/inspection state; the editor stacking context is isolated below the active sheet layer.
   - `MobileCraftsWorkspace.test.tsx` covers single-sheet visibility, pick-vs-drag behavior, mounted auxiliary panels, and pinning.
@@ -476,9 +481,11 @@ Last full rebuild: 2026-06-29
 ### Icon Lab Feature
 - `frontend/src/features/icon-lab/IconScaleLab.tsx`
   - Technical-panel lab for comparing small-cell icon sizing and centering variants against the current real item icon.
-  - `Автоматическая диагностика` collects safe DOM geometry/computed-style/stacking/intersection data for all mounted icon surfaces and offers JSON download, clipboard copy, and on-screen report paths suitable for a real Samsung/Knox device.
+  - `Автоматическая диагностика` collects safe DOM geometry/computed-style/stacking/intersection data for all mounted icon surfaces and active mobile workspace data (NEI row ownership, sprite centers, scroll owner, sheet phase, overlays, DPR and visualViewport), and offers JSON download, clipboard copy, and on-screen report paths suitable for a real Samsung/Knox device.
 - `frontend/src/features/icon-lab/IconScaleLab.css`
   - Scoped presentation for the icon lab preview grid, diagnostic boundaries/center crosshairs, technical metadata, and report actions.
+- `frontend/src/features/icon-lab/mobileWorkspaceDiagnostics.ts`
+  - Enumerates visible NEI rows and nested atlas/img/animated sprites including pointer-events:none elements, computes symbol/sprite center error and clipping-aware visibility, reports stacking-context chains, interactive overlaps, visible global overlays, and draft scroll metrics without reading sensitive browser data.
 
 ### Diagnostics Feature
 - `frontend/src/features/diagnostics/TechnicalPanelShell.tsx`

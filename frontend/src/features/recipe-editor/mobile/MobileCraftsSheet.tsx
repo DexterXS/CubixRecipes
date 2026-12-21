@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 
 import type { MobileCraftsTab } from './MobileCraftsNavigation';
+import { MobileHintButton } from './MobileHintButton';
 
 export type MobileCraftsSheetSize = 'compact' | 'medium' | 'expanded';
 
@@ -14,6 +15,7 @@ interface MobileCraftsSheetProps {
   pinned: boolean;
   onPinnedChange: (pinned: boolean) => void;
   onClose: () => void;
+  english?: boolean;
 }
 
 const SHEET_FRACTIONS: Record<MobileCraftsSheetSize, number> = {
@@ -22,10 +24,16 @@ const SHEET_FRACTIONS: Record<MobileCraftsSheetSize, number> = {
   expanded: 0.94
 };
 
-const SIZE_LABELS: Record<MobileCraftsSheetSize, string> = {
-  compact: 'Свернуть панель',
-  medium: 'Развернуть панель',
+const SIZE_LABELS_RU: Record<MobileCraftsSheetSize, string> = {
+  compact: 'Развернуть панель до среднего размера',
+  medium: 'Развернуть панель полностью',
   expanded: 'Уменьшить панель'
+};
+
+const SIZE_LABELS_EN: Record<MobileCraftsSheetSize, string> = {
+  compact: 'Expand panel to medium size',
+  medium: 'Expand panel fully',
+  expanded: 'Reduce panel'
 };
 
 const DEFAULT_SHEET_SIZES: Record<Exclude<MobileCraftsTab, 'craft'>, MobileCraftsSheetSize> = {
@@ -61,6 +69,43 @@ function saveSheetSize(id: string, size: MobileCraftsSheetSize) {
   }
 }
 
+type SheetDragSample = { y: number; time: number };
+
+type SheetDrag = {
+  pointerId: number;
+  startY: number;
+  startHeight: number;
+  workspaceHeight: number;
+  minHeight: number;
+  maxHeight: number;
+  originSize: MobileCraftsSheetSize;
+  lastY: number;
+  lastTime: number;
+  pendingY: number;
+  samples: SheetDragSample[];
+  frame: number | null;
+};
+
+type SheetDragPhase = 'idle' | 'dragging' | 'settling';
+
+const FAST_SWIPE_PX_PER_MS = 0.6;
+const DRAG_SAMPLE_WINDOW_MS = 180;
+const CLOSE_DRAG_MIN_PX = 56;
+const SETTLE_DURATION_MS = 220;
+
+function nowForPointerEvent(event: PointerEvent<HTMLElement>): number {
+  return Number.isFinite(event.timeStamp) && event.timeStamp > 0 ? event.timeStamp : performance.now();
+}
+
+function detentHeight(size: MobileCraftsSheetSize, workspaceHeight: number, minHeight: number, maxHeight: number): number {
+  return Math.max(minHeight, Math.min(maxHeight, workspaceHeight * SHEET_FRACTIONS[size]));
+}
+
+function nearestSheetSize(height: number, workspaceHeight: number, minHeight: number, maxHeight: number): MobileCraftsSheetSize {
+  return (Object.keys(SHEET_FRACTIONS) as MobileCraftsSheetSize[])
+    .sort((left, right) => Math.abs(height - detentHeight(left, workspaceHeight, minHeight, maxHeight)) - Math.abs(height - detentHeight(right, workspaceHeight, minHeight, maxHeight)))[0] ?? 'medium';
+}
+
 export function MobileCraftsSheet({
   id,
   open,
@@ -70,12 +115,17 @@ export function MobileCraftsSheet({
   onSizeChange,
   pinned,
   onPinnedChange,
-  onClose
+  onClose,
+  english = false
 }: MobileCraftsSheetProps) {
   const sheetRef = useRef<HTMLElement | null>(null);
+  const handleRef = useRef<HTMLDivElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
-  const dragRef = useRef<{ pointerId: number; startY: number; startHeight: number } | null>(null);
+  const dragRef = useRef<SheetDrag | null>(null);
+  const finalizeDragRef = useRef<(pointerId?: number, clientY?: number, time?: number, reason?: 'release' | 'cancel') => void>(() => undefined);
+  const settleTimerRef = useRef<number | null>(null);
   const [dragHeight, setDragHeight] = useState<number | null>(null);
+  const [dragPhase, setDragPhase] = useState<SheetDragPhase>('idle');
   const [previousOpen, setPreviousOpen] = useState(false);
 
   useEffect(() => {
@@ -85,56 +135,176 @@ export function MobileCraftsSheet({
     setPreviousOpen(open);
   }, [open, previousOpen, size]);
 
+  function clearSettleTimer() {
+    if (settleTimerRef.current !== null) {
+      window.clearTimeout(settleTimerRef.current);
+      settleTimerRef.current = null;
+    }
+  }
+
+  function markSettling() {
+    clearSettleTimer();
+    setDragPhase('settling');
+    settleTimerRef.current = window.setTimeout(() => {
+      settleTimerRef.current = null;
+      if (!dragRef.current) setDragPhase('idle');
+    }, SETTLE_DURATION_MS);
+  }
+
   function commitSize(next: MobileCraftsSheetSize) {
+    markSettling();
     onSizeChange(next);
     saveSheetSize(id, next);
   }
 
   function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
-    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0) || dragRef.current) return;
     const sheet = sheetRef.current;
     if (!sheet) return;
     event.preventDefault();
+    (window as Window & { __cubixLastPointerType?: string }).__cubixLastPointerType = event.pointerType;
+    clearSettleTimer();
+    const workspaceHeight = sheet.parentElement?.getBoundingClientRect().height ?? window.innerHeight;
+    const minHeight = Math.min(220, workspaceHeight);
+    const maxHeight = Math.max(minHeight, workspaceHeight * 0.96);
+    const currentHeight = Math.max(minHeight, Math.min(maxHeight, sheet.getBoundingClientRect().height));
+    const time = nowForPointerEvent(event);
     event.currentTarget.setPointerCapture(event.pointerId);
     dragRef.current = {
       pointerId: event.pointerId,
       startY: event.clientY,
-      startHeight: sheet.getBoundingClientRect().height
+      startHeight: currentHeight,
+      workspaceHeight,
+      minHeight,
+      maxHeight,
+      originSize: size,
+      lastY: event.clientY,
+      lastTime: time,
+      pendingY: event.clientY,
+      samples: [{ y: event.clientY, time }],
+      frame: null
     };
+    sheet.classList.add('is-dragging');
+    sheet.style.height = `${currentHeight}px`;
+    setDragHeight(currentHeight);
+    setDragPhase('dragging');
   }
 
   function handlePointerMove(event: PointerEvent<HTMLDivElement>) {
     const drag = dragRef.current;
     const sheet = sheetRef.current;
     if (!drag || drag.pointerId !== event.pointerId || !sheet) return;
-    const workspaceHeight = sheet.parentElement?.getBoundingClientRect().height ?? window.innerHeight;
-    const minHeight = Math.min(220, workspaceHeight);
-    const maxHeight = Math.max(minHeight, workspaceHeight * 0.96);
-    const nextHeight = Math.max(minHeight, Math.min(maxHeight, drag.startHeight + drag.startY - event.clientY));
-    setDragHeight(nextHeight);
+    const time = nowForPointerEvent(event);
+    drag.lastY = event.clientY;
+    drag.lastTime = time;
+    drag.pendingY = event.clientY;
+    drag.samples = [...drag.samples, { y: event.clientY, time }]
+      .filter((sample) => time - sample.time <= DRAG_SAMPLE_WINDOW_MS)
+      .slice(-8);
+    if (drag.frame === null) {
+      drag.frame = window.requestAnimationFrame(() => {
+        const currentDrag = dragRef.current;
+        if (!currentDrag || currentDrag !== drag) return;
+        currentDrag.frame = null;
+        const nextHeight = Math.max(currentDrag.minHeight, Math.min(currentDrag.maxHeight, currentDrag.startHeight + currentDrag.startY - currentDrag.pendingY));
+        sheet.style.height = `${nextHeight}px`;
+      });
+    }
   }
 
-  function handlePointerUp(event: PointerEvent<HTMLDivElement>) {
+  function releasePointerCapture(pointerId: number) {
+    const handle = handleRef.current;
+    if (handle?.hasPointerCapture(pointerId)) {
+      try {
+        handle.releasePointerCapture(pointerId);
+      } catch {
+        // The browser can release capture before this cleanup runs.
+      }
+    }
+  }
+
+  function finishDrag(pointerId?: number, clientY?: number, time = performance.now(), reason: 'release' | 'cancel' = 'release') {
     const drag = dragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    const delta = drag.startY - event.clientY;
+    if (!drag || (pointerId !== undefined && drag.pointerId !== pointerId)) return;
+    if (drag.frame !== null) {
+      window.cancelAnimationFrame(drag.frame);
+      drag.frame = null;
+    }
+    const finalY = Number.isFinite(clientY) ? clientY as number : drag.lastY;
+    const finalTime = Number.isFinite(time) && time > 0 ? time : performance.now();
+    drag.pendingY = finalY;
+    drag.lastY = finalY;
+    drag.lastTime = finalTime;
+    const currentHeight = Math.max(drag.minHeight, Math.min(drag.maxHeight, drag.startHeight + drag.startY - finalY));
+    const sheet = sheetRef.current;
+    if (sheet) sheet.style.height = `${currentHeight}px`;
+
+    const samples = [...drag.samples, { y: finalY, time: finalTime }]
+      .filter((sample) => finalTime - sample.time <= DRAG_SAMPLE_WINDOW_MS)
+      .slice(-8);
+    const first = samples[0];
+    const last = samples[samples.length - 1];
+    const elapsed = Math.max(1, (last?.time ?? finalTime) - (first?.time ?? finalTime));
+    const velocity = first && last ? (first.y - last.y) / elapsed : 0;
+    const delta = drag.startY - finalY;
+    const detents = Object.keys(SHEET_FRACTIONS) as MobileCraftsSheetSize[];
+    const currentIndex = detents
+      .map((detent) => detentHeight(detent, drag.workspaceHeight, drag.minHeight, drag.maxHeight))
+      .reduce((best, value, index, values) => Math.abs(currentHeight - value) < Math.abs(currentHeight - values[best]) ? index : best, 0);
+    const movingFast = Math.abs(velocity) >= FAST_SWIPE_PX_PER_MS;
+    let targetIndex = currentIndex;
+    if (movingFast) targetIndex += velocity > 0 ? 1 : -1;
+    targetIndex = Math.max(0, Math.min(detents.length - 1, targetIndex));
+
+    const compactHeight = detentHeight('compact', drag.workspaceHeight, drag.minHeight, drag.maxHeight);
+    const explicitCompactClose = drag.originSize === 'compact'
+      && currentHeight <= compactHeight - Math.max(CLOSE_DRAG_MIN_PX, drag.workspaceHeight * .08)
+      && (delta < 0 || velocity < -FAST_SWIPE_PX_PER_MS);
+    const shouldClose = reason === 'release' && explicitCompactClose;
+
     dragRef.current = null;
     setDragHeight(null);
-    if (delta < -72) {
+    if (sheet) sheet.classList.remove('is-dragging');
+    if (shouldClose) {
+      clearSettleTimer();
+      setDragPhase('idle');
+      releasePointerCapture(drag.pointerId);
       onClose();
       return;
     }
-    const workspaceHeight = sheetRef.current?.parentElement?.getBoundingClientRect().height ?? window.innerHeight;
-    const currentHeight = Math.max(0, drag.startHeight + delta);
-    const nearest = (Object.entries(SHEET_FRACTIONS) as Array<[MobileCraftsSheetSize, number]>)
-      .sort(([, left], [, right]) => Math.abs(currentHeight - workspaceHeight * left) - Math.abs(currentHeight - workspaceHeight * right))[0]?.[0];
-    commitSize(nearest ?? size);
+    commitSize(detents[targetIndex] ?? nearestSheetSize(currentHeight, drag.workspaceHeight, drag.minHeight, drag.maxHeight));
+    releasePointerCapture(drag.pointerId);
+  }
+
+  finalizeDragRef.current = finishDrag;
+
+  useEffect(() => {
+    const interrupt = () => finalizeDragRef.current(undefined, undefined, performance.now(), 'cancel');
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') interrupt();
+    };
+    window.addEventListener('blur', interrupt);
+    window.addEventListener('orientationchange', interrupt);
+    window.addEventListener('resize', interrupt);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.visualViewport?.addEventListener('resize', interrupt);
+    return () => {
+      window.removeEventListener('blur', interrupt);
+      window.removeEventListener('orientationchange', interrupt);
+      window.removeEventListener('resize', interrupt);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.visualViewport?.removeEventListener('resize', interrupt);
+      finalizeDragRef.current(undefined, undefined, performance.now(), 'cancel');
+      clearSettleTimer();
+    };
+  }, []);
+
+  function handlePointerUp(event: PointerEvent<HTMLDivElement>) {
+    finishDrag(event.pointerId, event.clientY, nowForPointerEvent(event), 'release');
   }
 
   function handlePointerCancel(event: PointerEvent<HTMLDivElement>) {
-    if (dragRef.current?.pointerId !== event.pointerId) return;
-    dragRef.current = null;
-    setDragHeight(null);
+    finishDrag(event.pointerId, event.clientY, nowForPointerEvent(event), 'cancel');
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -167,13 +337,21 @@ export function MobileCraftsSheet({
   }
 
   const height = dragHeight === null ? `${SHEET_FRACTIONS[size] * 100}%` : `${dragHeight}px`;
+  const sizeLabels = english ? SIZE_LABELS_EN : SIZE_LABELS_RU;
+  const pinLabel = english
+    ? (pinned ? 'Unpin panel: close after selecting an item' : 'Pin panel: keep it open after selecting an item')
+    : (pinned ? 'Открепить панель: закрывать после выбора предмета' : 'Закрепить панель: не закрывать после выбора предмета');
+  const pinAriaLabel = english ? (pinned ? 'Unpin panel' : 'Pin panel') : (pinned ? 'Открепить панель' : 'Закрепить панель');
+  const closeLabel = english ? 'Close panel' : 'Закрыть панель';
+  const resizeLabel = english ? 'Resize panel' : 'Изменить высоту панели';
 
   return (
     <section
       ref={sheetRef}
-      className="mobile-crafts-sheet"
+      className={`mobile-crafts-sheet mobile-crafts-sheet-${dragPhase}`}
       data-open={open ? 'true' : 'false'}
       data-size={size}
+      data-drag-phase={dragPhase}
       data-sheet-id={id}
       aria-hidden={!open}
       aria-modal={open && size === 'expanded' ? true : undefined}
@@ -183,38 +361,47 @@ export function MobileCraftsSheet({
       onKeyDown={handleKeyDown}
     >
       <div
+        ref={handleRef}
         className="mobile-crafts-sheet-handle-area"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerCancel}
-        aria-label="Изменить высоту панели"
+        onLostPointerCapture={(event) => finalizeDragRef.current(event.pointerId, undefined, performance.now(), 'cancel')}
+        aria-label={resizeLabel}
+        role="separator"
+        tabIndex={0}
       >
         <span className="mobile-crafts-sheet-handle" aria-hidden="true" />
       </div>
       <header className="mobile-crafts-sheet-header">
         <strong>{title}</strong>
         <div className="mobile-crafts-sheet-actions">
-          <button
+          <MobileHintButton
             ref={closeButtonRef}
             type="button"
             className={`mobile-crafts-sheet-icon-button ${pinned ? 'is-active' : ''}`.trim()}
-            aria-label={pinned ? 'Открепить панель' : 'Закрепить панель'}
+            aria-label={pinAriaLabel}
+            title={pinLabel}
+            hint={pinLabel}
+            hintPlacement="below"
             aria-pressed={pinned}
             onClick={() => onPinnedChange(!pinned)}
           >
-            <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="m7 3 6 6-2 2 3 3-1.5 1.5-3-3-2 2-1-6L3 6l1-1 3.5 1.5L9 5l-2-2L7 3Z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" /></svg>
-          </button>
-          <button
+            <span aria-hidden="true">📌</span>
+            </MobileHintButton>
+          <MobileHintButton
             type="button"
             className="mobile-crafts-sheet-icon-button"
-            aria-label={SIZE_LABELS[size]}
-            title={SIZE_LABELS[size]}
+            aria-label={sizeLabels[size]}
+            title={sizeLabels[size]}
+            hint={sizeLabels[size]}
+            hintPlacement="below"
             onClick={() => commitSize(nextSize(size))}
           >
-            <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d={size === 'expanded' ? 'M4 8V4h4M16 12v4h-4M4 4l5 5M16 16l-5-5' : 'M4 12v4h4M16 8V4h-4M4 16l5-5M16 4l-5 5'} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          </button>
-          <button type="button" className="mobile-crafts-sheet-close" aria-label="Закрыть панель" onClick={onClose}>×</button>
+            <span aria-hidden="true">{size === 'expanded' ? '↙️' : '↗️'}</span>
+            </MobileHintButton>
+          <MobileHintButton type="button" className="mobile-crafts-sheet-close" aria-label={closeLabel} title={closeLabel} hint={closeLabel} hintPlacement="below" onClick={onClose}>✕</MobileHintButton>
         </div>
       </header>
       <div className="mobile-crafts-sheet-content">{children}</div>

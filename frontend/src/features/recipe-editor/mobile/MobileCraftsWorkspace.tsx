@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
+import { collectMobileWorkspaceDiagnostics } from '../../icon-lab/mobileWorkspaceDiagnostics';
 import { MobileCraftsNavigation, type MobileCraftsTab } from './MobileCraftsNavigation';
 import { MobileCraftsSheet, getInitialMobileCraftsSheetSize, type MobileCraftsSheetSize } from './MobileCraftsSheet';
 import { useMobileViewport } from './useMobileViewport';
@@ -13,18 +14,32 @@ interface MobileCraftsWorkspaceProps {
   neiPanel: ReactNode;
   draftItemsPanel?: ReactNode;
   draftTemplatesPanel?: ReactNode;
+  selectedDraftItemRaw?: string | null;
+  onClearDraftSelection?: () => void;
   heldItemRaw?: string | null;
   itemPickRevision?: number;
+  english?: boolean;
 }
 
 type SheetTab = Exclude<MobileCraftsTab, 'craft'>;
 const MOBILE_CRAFTS_HEADER_HEIGHT = 52;
 
-const SHEET_TITLES: Record<SheetTab, string> = {
+type MobileDiagnosticsWindow = Window & {
+  __cubixLastMobileWorkspaceDiagnostics?: Record<string, unknown> | null;
+};
+
+const SHEET_TITLES_RU: Record<SheetTab, string> = {
   nei: 'NEI',
   favorites: 'Избранное',
   drafts: 'Черновики',
   more: 'Дополнительные действия'
+};
+
+const SHEET_TITLES_EN: Record<SheetTab, string> = {
+  nei: 'NEI',
+  favorites: 'Favorites',
+  drafts: 'Drafts',
+  more: 'More actions'
 };
 
 export function MobileCraftsWorkspace({
@@ -35,8 +50,11 @@ export function MobileCraftsWorkspace({
   neiPanel,
   draftItemsPanel,
   draftTemplatesPanel,
+  selectedDraftItemRaw = null,
+  onClearDraftSelection,
   heldItemRaw,
-  itemPickRevision = 0
+  itemPickRevision = 0,
+  english = false
 }: MobileCraftsWorkspaceProps) {
   const { height } = useMobileViewport();
   const [activeTab, setActiveTab] = useState<MobileCraftsTab>('craft');
@@ -56,7 +74,38 @@ export function MobileCraftsWorkspace({
   const previousActiveTabRef = useRef<MobileCraftsTab>(activeTab);
   const showFavorites = favoritesPanel !== null && favoritesPanel !== undefined;
   const showDrafts = Boolean(draftItemsPanel || draftTemplatesPanel);
+  const showDraftTemplates = Boolean(selectedDraftItemRaw && draftTemplatesPanel);
+  const sheetTitles = english ? SHEET_TITLES_EN : SHEET_TITLES_RU;
   const expandedSheetOpen = activeTab !== 'craft' && sheetSizes[activeTab] === 'expanded';
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const diagnosticsWindow = window as MobileDiagnosticsWindow;
+    const capture = () => {
+      const report = collectMobileWorkspaceDiagnostics();
+      if (report) {
+        diagnosticsWindow.__cubixLastMobileWorkspaceDiagnostics = {
+          ...report,
+          live: true,
+          source: 'mounted-mobile-workspace',
+          capturedAt: new Date().toISOString()
+        };
+      }
+      return report;
+    };
+    capture();
+    return () => {
+      const report = collectMobileWorkspaceDiagnostics();
+      if (report) {
+        diagnosticsWindow.__cubixLastMobileWorkspaceDiagnostics = {
+          ...report,
+          live: false,
+          source: 'last-mounted-mobile-workspace',
+          capturedAt: new Date().toISOString()
+        };
+      }
+    };
+  }, [activeTab, activeTab === 'craft' ? null : sheetSizes[activeTab]]);
   const viewportStyle = useMemo<CSSProperties>(() => (
     height
       ? {
@@ -113,8 +162,15 @@ export function MobileCraftsWorkspace({
     favorites: <div className="mobile-crafts-sheet-panel mobile-crafts-sheet-panel-favorites">{favoritesPanel}</div>,
     drafts: (
       <div className="mobile-crafts-sheet-panel mobile-crafts-sheet-panel-drafts">
-        {draftItemsPanel}
-        {draftTemplatesPanel}
+        <div className="mobile-crafts-drafts-view" data-drafts-view="items" hidden={showDraftTemplates} aria-hidden={showDraftTemplates}>
+          {draftItemsPanel}
+        </div>
+        <div className="mobile-crafts-drafts-view" data-drafts-view="templates" hidden={!showDraftTemplates} aria-hidden={!showDraftTemplates}>
+          <button type="button" className="mobile-crafts-drafts-back" onClick={onClearDraftSelection}>
+            {english ? '← Back to items' : '← Назад к предметам'}
+          </button>
+          {draftTemplatesPanel}
+        </div>
       </div>
     ),
     more: <div className="mobile-crafts-sheet-panel mobile-crafts-sheet-panel-more">{recipeFiles}</div>
@@ -161,12 +217,13 @@ export function MobileCraftsWorkspace({
               <MobileCraftsSheet
                 id={tab}
                 open={open}
-                title={SHEET_TITLES[tab]}
+                title={sheetTitles[tab]}
                 size={sheetSizes[tab]}
                 onSizeChange={(size) => setSheetSize(tab, size)}
                 pinned={pinnedTabs[tab]}
                 onPinnedChange={(pinned) => setPinned(tab, pinned)}
                 onClose={() => setActiveTab('craft')}
+                english={english}
               >
                 {sheetContent[tab]}
               </MobileCraftsSheet>
@@ -180,6 +237,7 @@ export function MobileCraftsWorkspace({
         onSelect={selectTab}
         showFavorites={showFavorites}
         showDrafts={showDrafts}
+        english={english}
       />
     </section>
   );

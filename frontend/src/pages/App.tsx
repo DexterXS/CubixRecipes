@@ -8235,8 +8235,11 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           neiPanel={renderFastItemPanel()}
           draftItemsPanel={integratedDraftsEnabled ? <DraftsWorkspace {...integratedDraftProps} region="items" /> : null}
           draftTemplatesPanel={integratedDraftsEnabled ? <DraftsWorkspace {...integratedDraftProps} region="recipes" /> : null}
+          selectedDraftItemRaw={selectedDraftItemRaw}
+          onClearDraftSelection={() => setSelectedDraftItemRaw(null)}
           heldItemRaw={heldItemRaw}
           itemPickRevision={itemPickRevision}
+          mobileEnglish={uiPreferences.language === 'en'}
         />
       );
       return integratedDraftsEnabled ? (
@@ -8254,8 +8257,11 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         neiPanel={renderNeiPanel()}
         draftItemsPanel={integratedDraftsEnabled ? <DraftsWorkspace {...integratedDraftProps} region="items" /> : null}
         draftTemplatesPanel={integratedDraftsEnabled ? <DraftsWorkspace {...integratedDraftProps} region="recipes" /> : null}
+        selectedDraftItemRaw={selectedDraftItemRaw}
+        onClearDraftSelection={() => setSelectedDraftItemRaw(null)}
         heldItemRaw={heldItemRaw}
         itemPickRevision={itemPickRevision}
+        mobileEnglish={uiPreferences.language === 'en'}
       />
     );
     return integratedDraftsEnabled ? (

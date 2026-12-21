@@ -55,19 +55,20 @@ export function IconSurfaceSettingsHost({ surfaceId, children, className, title,
 export function IconSurfaceSettingsTrigger({ surfaceId, title, size = 'default', variant = 'inline', className }: TriggerProps) {
   const settings = useIconSurfaceSettings();
   if (!settings.canEdit) return null;
+  const accessibleTitle = title ?? `Настроить иконки: ${surfaceId}`;
   return (
     <button
       type="button"
       className={['icon-settings-trigger', variant === 'inline' ? 'icon-settings-trigger-inline' : variant === 'menu' ? 'icon-settings-trigger-menu' : 'icon-settings-trigger-overlay', size === 'compact' ? 'icon-settings-compact' : '', className].filter(Boolean).join(' ')}
-      aria-label={title ?? `Настроить иконки: ${surfaceId}`}
+      aria-label={accessibleTitle}
       aria-expanded={settings.activeSurfaceId === surfaceId}
-      title="Настроить иконки этой области"
+      title={accessibleTitle}
       onClick={(event) => {
         event.stopPropagation();
         settings.openSurface(surfaceId, event.currentTarget);
       }}
     >
-      ⚙
+      ⚙️
     </button>
   );
 }

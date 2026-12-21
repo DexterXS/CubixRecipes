@@ -205,7 +205,7 @@
   bottom: 0;
   left: 0;
   display: grid;
-  grid-template-rows: 12px auto minmax(0, 1fr);
+  grid-template-rows: 24px auto minmax(0, 1fr);
   min-width: 0;
   min-height: 220px;
   max-height: 100%;
@@ -219,6 +219,16 @@
   transition: height 180ms ease;
 }
 
+.mobile-crafts-sheet.is-dragging,
+.mobile-crafts-sheet.mobile-crafts-sheet-dragging {
+  transition: none !important;
+  user-select: none;
+}
+
+.mobile-crafts-sheet.mobile-crafts-sheet-settling {
+  transition: height 180ms ease;
+}
+
 .mobile-crafts-sheet[data-open='false'] {
   visibility: hidden;
   pointer-events: none;
@@ -227,6 +237,8 @@
 .mobile-crafts-sheet-handle-area {
   display: grid;
   place-items: center;
+  min-height: 22px;
+  padding: 8px 0 7px;
   touch-action: none;
   cursor: ns-resize;
 }
@@ -267,6 +279,7 @@
 
 .mobile-crafts-sheet-icon-button,
 .mobile-crafts-sheet-close {
+  position: relative;
   display: grid;
   place-items: center;
   width: 36px;
@@ -281,7 +294,47 @@
   box-shadow: none;
 }
 
-.mobile-crafts-sheet-icon-button svg { width: 18px; height: 18px; }
+.mobile-crafts-sheet-icon-button > span:not(.mobile-crafts-action-hint) { display: block; font-size: 17px; line-height: 1; }
+.mobile-crafts-action-hint {
+  position: absolute;
+  z-index: 100;
+  left: 50%;
+  width: max-content;
+  max-width: min(240px, calc(100vw - 24px));
+  padding: 5px 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 58%, var(--border));
+  border-radius: 6px;
+  background: var(--panel-strong);
+  color: var(--text);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .34);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.2;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%) translateY(3px);
+  transition: opacity .12s ease, transform .12s ease;
+  white-space: normal;
+}
+
+.mobile-crafts-action-hint,
+.mobile-crafts-action-hint * { user-select: none; }
+.mobile-crafts-sheet-icon-button > .mobile-crafts-action-hint,
+.mobile-crafts-sheet-close > .mobile-crafts-action-hint { top: calc(100% + 5px); }
+.mobile-crafts-navigation-item > .mobile-crafts-action-hint { bottom: calc(100% + 5px); }
+.mobile-crafts-action-hint[data-hint-placement='below'] { top: calc(100% + 5px); bottom: auto; transform: translateX(-50%) translateY(-3px); }
+.mobile-crafts-action-hint[data-hint-placement='above'] { top: auto; bottom: calc(100% + 5px); }
+.mobile-crafts-sheet-icon-button:hover > .mobile-crafts-action-hint,
+.mobile-crafts-sheet-icon-button:focus-visible > .mobile-crafts-action-hint,
+.mobile-crafts-sheet-close:hover > .mobile-crafts-action-hint,
+.mobile-crafts-sheet-close:focus-visible > .mobile-crafts-action-hint,
+.mobile-crafts-navigation-item:hover > .mobile-crafts-action-hint,
+.mobile-crafts-navigation-item:focus-visible > .mobile-crafts-action-hint,
+.mobile-crafts-action-hint[data-hint-visible='true'],
+[data-hint-visible='true'] > .mobile-crafts-action-hint {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
 .mobile-crafts-sheet-icon-button.is-active,
 .mobile-crafts-sheet-icon-button:hover,
 .mobile-crafts-sheet-close:hover { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
@@ -294,6 +347,19 @@
   padding: 6px;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+}
+
+.mobile-crafts-sheet[data-sheet-id='drafts'] .mobile-crafts-sheet-content {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Keep the compact draft view usable on very short phones. The inner panel
+ * remains a flex child with min-height:0, so this is not the old intrinsic
+ * shell constraint that prevented the list from becoming the scroll owner. */
+.mobile-crafts-sheet[data-sheet-id='drafts'] {
+  min-height: 280px;
 }
 
 .mobile-crafts-sheet-panel,
@@ -423,18 +489,85 @@
 }
 
 .mobile-crafts-sheet-panel-drafts {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 8px;
-  align-content: start;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 
-.mobile-crafts-sheet-panel-drafts > .workspace-panel-shell {
-  min-height: 280px;
+.mobile-crafts-drafts-view {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
 }
 
-.mobile-crafts-sheet-panel-drafts .draft-item-list,
-.mobile-crafts-sheet-panel-drafts .draft-template-list {
+.mobile-crafts-drafts-view[hidden] {
+  display: none;
+}
+
+.mobile-crafts-drafts-back {
+  flex: 0 0 auto;
+  align-self: flex-start;
+  min-height: 34px;
+  margin: 0 0 2px;
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  box-shadow: none;
+}
+
+.mobile-crafts-drafts-view > .workspace-panel-shell,
+.mobile-crafts-drafts-view > .crafts-region,
+.mobile-crafts-drafts-view > .crafts-region > .workspace-panel-shell,
+.mobile-crafts-drafts-view > .workspace-panel-shell > .panel,
+.mobile-crafts-drafts-view .panel-body,
+.mobile-crafts-drafts-view .icon-settings-surface {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.mobile-crafts-drafts-view .icon-settings-surface {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.mobile-crafts-drafts-view > .crafts-region {
+  display: flex;
+}
+
+.mobile-crafts-drafts-view > .workspace-panel-shell,
+.mobile-crafts-drafts-view > .crafts-region,
+.mobile-crafts-drafts-view > .crafts-region > .workspace-panel-shell,
+.mobile-crafts-drafts-view > .workspace-panel-shell > .panel,
+.mobile-crafts-drafts-view .panel-body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.mobile-crafts-sheet-panel-drafts .draft-item-list {
+  flex: 1 1 auto;
+  min-height: 0;
   max-height: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+
+.mobile-crafts-sheet-panel-drafts .draft-template-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+  touch-action: pan-y;
 }
 
 .mobile-crafts-sheet-panel-more > .workspace-panel-shell {
@@ -457,6 +590,7 @@
 }
 
 .mobile-crafts-navigation-item {
+  position: relative;
   display: grid;
   place-items: center;
   align-content: center;
@@ -473,17 +607,28 @@
   font-weight: 750;
 }
 
-.mobile-crafts-navigation-item svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.mobile-crafts-navigation-symbol { display: block; min-height: 21px; font-size: 20px; line-height: 21px; }
 .mobile-crafts-navigation-item.is-active { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .mobile-crafts-navigation-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 .mobile-crafts-sheet-panel-drafts .draft-filter-grid {
-  grid-template-columns: minmax(0, 1fr) 34px 34px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-areas:
+    "search search settings"
+    "group sort pager";
   gap: 5px;
 }
 
 .mobile-crafts-sheet-panel-drafts .draft-filter-grid > input {
-  grid-column: 1 / -1;
+  grid-area: search;
+}
+
+.mobile-crafts-sheet-panel-drafts .draft-filter-grid > select:first-of-type {
+  grid-area: sort;
+}
+
+.mobile-crafts-sheet-panel-drafts .draft-filter-grid > select:nth-of-type(2) {
+  grid-area: group;
 }
 
 .mobile-crafts-sheet-panel-drafts .draft-filter-grid > select {
@@ -492,15 +637,29 @@
 }
 
 .mobile-crafts-sheet-panel-drafts .draft-filter-grid > .icon-settings-trigger-inline {
-  width: 34px;
-  height: 34px;
-  min-width: 34px;
+  grid-area: settings;
+  width: 40px;
+  height: 36px;
+  min-width: 40px;
   padding: 0;
 }
 
 .mobile-crafts-sheet-panel-drafts .draft-item-pager {
-  grid-column: 1 / -1;
-  justify-self: end;
+  grid-area: pager;
+  grid-column: auto;
+  min-width: 0;
+  width: auto;
+  justify-self: stretch;
+  justify-content: center;
+  gap: 4px;
+}
+
+.mobile-crafts-sheet-panel-drafts .draft-item-pager strong {
+  white-space: nowrap;
+}
+
+.mobile-crafts-sheet-panel-drafts .draft-item-pager button:disabled {
+  display: none;
 }
 
 @media (min-width: 1025px) and (hover: hover) and (pointer: fine) {

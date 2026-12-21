@@ -28,7 +28,23 @@
   text-align: left;
 }
 .nei-mod-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.nei-mod-symbol { display: grid; place-items: center; width: 22px; height: 22px; font-size: 11px; color: var(--accent); background: var(--panel); border-radius: 4px; overflow: hidden; }
+.nei-mod-symbol {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  min-height: 22px;
+  font-size: 11px;
+  color: var(--accent);
+  background: var(--panel);
+  border-radius: 4px;
+  overflow: hidden;
+  isolation: isolate;
+}
 .nei-mod-symbol img { width: 20px; height: 20px; image-rendering: pixelated; }
 .nei-mod-pager, .nei-mod-count { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
 .nei-mod-pager { display: flex; align-items: center; }
@@ -38,4 +54,28 @@
   .nei-mod-row button, .nei-panel .nei-collapse { min-height: 44px; }
   .nei-mod-pager button { min-width: 36px; }
 }
-.nei-mod-symbol .nei-mod-atlas { width: 32px; height: 32px; margin: 0; background-repeat: no-repeat; transform: scale(.6875); transform-origin: center; image-rendering: pixelated; }
+
+/*
+ * ItemSprite receives the surface's atlas variables from the surrounding
+ * NEI host. A mod symbol is a separate 22px viewport, not a NEI item cell.
+ * Make it the containing block and opt this one role out of the host's
+ * absolute atlas placement so the first item cannot escape into the panel.
+ */
+.icon-settings-surface .nei-mod-symbol > .nei-mod-atlas,
+.icon-settings-surface .nei-mod-symbol > .item-sprite {
+  position: relative !important;
+  inset: auto !important;
+  left: auto !important;
+  top: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  min-height: 32px !important;
+  margin: 0 !important;
+  transform: scale(.6875) !important;
+  transform-origin: center !important;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+}

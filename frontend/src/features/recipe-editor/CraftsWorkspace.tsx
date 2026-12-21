@@ -10,8 +10,11 @@ interface CraftsWorkspaceProps {
   neiPanel: ReactNode;
   draftItemsPanel?: ReactNode;
   draftTemplatesPanel?: ReactNode;
+  selectedDraftItemRaw?: string | null;
+  onClearDraftSelection?: () => void;
   heldItemRaw?: string | null;
   itemPickRevision?: number;
+  mobileEnglish?: boolean;
 }
 
 /**
@@ -26,8 +29,11 @@ export function CraftsWorkspace({
   neiPanel,
   draftItemsPanel,
   draftTemplatesPanel,
+  selectedDraftItemRaw,
+  onClearDraftSelection,
   heldItemRaw,
-  itemPickRevision
+  itemPickRevision,
+  mobileEnglish = false
 }: CraftsWorkspaceProps) {
   const { isMobile } = useMobileViewport();
 
@@ -41,8 +47,11 @@ export function CraftsWorkspace({
         neiPanel={neiPanel}
         draftItemsPanel={draftItemsPanel}
         draftTemplatesPanel={draftTemplatesPanel}
+        selectedDraftItemRaw={selectedDraftItemRaw}
+        onClearDraftSelection={onClearDraftSelection}
         heldItemRaw={heldItemRaw}
         itemPickRevision={itemPickRevision}
+        english={mobileEnglish}
       />
     );
   }
