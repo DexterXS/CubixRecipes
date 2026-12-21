@@ -8601,7 +8601,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         ) : null}
         {canOpenSettings ? (
           <button type="button" className="mobile-crafts-settings" onClick={openLayoutSettings} aria-label="Открыть настройки" title={t('app.settings')}>
-            <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="m8.2 2.8.5-1h2.6l.5 1 .8.4 1.1-.2 1.8 1.8-.2 1.1.4.8 1 .5v2.6l-1 .5-.4.8.2 1.1-1.8 1.8-1.1-.2-.8.4-.5 1h-2.6l-.5-1-.8-.4-1.1.2-1.8-1.8.2-1.1-.4-.8-1-.5V7.2l1-.5.4-.8-.2-1.1L5.5 3l1.1.2.8-.4ZM10 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" /></svg>
+            ⚙️
           </button>
         ) : null}
       </header>
