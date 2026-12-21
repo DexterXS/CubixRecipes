@@ -5,10 +5,17 @@
 - Переработана мобильная оболочка редактора крафтов: редактор теперь занимает один viewport, а NEI, избранное, черновики и файловые действия открываются через взаимно исключающие bottom sheets с нижней навигацией, локальной прокруткой и сохранением состояния.
 - Добавлены компактный мобильный header, permission-aware навигация, session-память высоты листов, visualViewport-подстройка под клавиатуру/адресную строку и отдельная мобильная ветка без изменения desktop-композиции.
 - Мобильный фильтр модов переведён в near-full-screen portal-панель с непрозрачным фоном, тремя массовыми действиями в одной строке, прокручиваемым списком и сохранением поиска.
+- Добавлен единый `ItemSprite` и нормализатор `spriteGeometry` для CSS-спрайтов атласа, обычных/анимированных изображений и fallback-иконок; исходные прямоугольники теперь приводятся к пиксельным координатам до единственного расчёта масштаба поверхности.
+- В `IconScaleLab` добавлена автоматическая диагностика реального DOM: DPR, visualViewport, computed styles, transform, stacking-context цепочки, пересечения, ошибки центрирования и экспорт JSON через скачивание, clipboard или экранный отчёт.
+- Добавлены воспроизводимый `mobile-icon-visual-harness.html`, Playwright-скрипт с проверками viewport/DPR и независимый Pillow-аудит атласа с alpha bounds и synthetic neighbor-leakage тестом.
 - Browse the standard NEI catalog by collapsed mod groups with independent pages. Search still shows one flat grid and clearing the query collapses all groups.
 - Added a searchable NEI mod multi-select filter with per-server/user persistence, quick single-mod selection, independent item-search filtering, portal dropdown behavior, and empty states.
 
 ### Fixed
+- Изолированы слои мобильного рабочего пространства: редактор, активный bottom sheet, навигация и модальные слои получили локальные stacking contexts; скрытый редактор больше не принимает pointer events поверх открытой панели.
+- Кнопки настроек иконок перенесены в панели инструментов craft/NEI/favorites/drafts и меню результата, поэтому больше не лежат поверх предметов, счётчиков и кнопки `…`; старые surface-настройки и значения пользователя сохранены.
+- Убрано повторное масштабирование atlas-иконок из мобильных и legacy CSS-правил; сетка, output, черновики, NEI, CubixCraft и диагностические preview используют одну геометрическую модель без произвольных компенсационных смещений.
+- Backend metadata для itempanel и ZIP atlas теперь явно содержит natural page dimensions и coordinate space, сохраняя pixel-coordinate совместимость со старыми индексами.
 - Keep draft preview edits when opening the recipe editor, clear bulk selection, and block duplicate cloud submissions.
 - Reconnect mobile navigation to the item database, restore mobile editing actions, and paginate the CubixCraft catalog.
 - Keep header controls, NEI, settings and mod replacement usable in constrained layouts. Restore keyboard access to file inputs and settings.

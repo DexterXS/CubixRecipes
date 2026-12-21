@@ -16,6 +16,8 @@ describe('buildIconSurfaceCssVars', () => {
     expect(vars['--icon-nei-render-top']).toBe('50%');
     expect(vars['--icon-nei-render-width']).toBe('32px');
     expect(vars['--icon-nei-render-transform']).toBe('translate(-50%, -50%) scale(0.875)');
+    expect(vars['--icon-nei-atlas-render-width']).toBe('32px');
+    expect(vars['--icon-nei-atlas-render-transform']).toBe('translate(-50%, -50%) scale(0.875)');
   });
 
   it('keeps grid and wrapper modes in normal centered grid flow', () => {
@@ -27,6 +29,7 @@ describe('buildIconSurfaceCssVars', () => {
     expect(vars['--icon-craft-grid9-render-position']).toBe('relative');
     expect(vars['--icon-craft-grid9-render-width']).toBe('20px');
     expect(vars['--icon-craft-grid9-render-transform']).toBe('none');
+    expect(vars['--icon-craft-grid9-atlas-render-transform']).toBe('scale(0.625)');
     expect(vars['--icon-draft-preview-render-position']).toBe('relative');
     expect(vars['--icon-draft-preview-render-left']).toBe('auto');
     expect(vars['--icon-draft-preview-render-transform']).toBe('none');

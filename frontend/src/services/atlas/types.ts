@@ -24,6 +24,11 @@ export interface AtlasCandidate {
   rows?: number;
   tileSize?: number;
   atlasFile?: string;
+  atlasWidth?: number;
+  atlasHeight?: number;
+  coordinateSpace?: 'pixel' | 'cell';
+  spacing?: number | { x?: number; y?: number };
+  padding?: number | { x?: number; y?: number };
 }
 
 export interface AtlasV2CandidateRecord {
@@ -44,6 +49,11 @@ export interface AtlasV2CandidateRecord {
   columns?: number;
   rows?: number;
   tileSize?: number;
+  atlasWidth?: number;
+  atlasHeight?: number;
+  coordinateSpace?: 'pixel' | 'cell';
+  spacing?: number | { x?: number; y?: number };
+  padding?: number | { x?: number; y?: number };
 }
 
 export interface AtlasV2Page {
@@ -53,6 +63,11 @@ export interface AtlasV2Page {
   columns?: number;
   rows?: number;
   tileSize?: number;
+  atlasWidth?: number;
+  atlasHeight?: number;
+  coordinateSpace?: 'pixel' | 'cell';
+  spacing?: number | { x?: number; y?: number };
+  padding?: number | { x?: number; y?: number };
   url: string;
 }
 

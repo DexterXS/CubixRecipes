@@ -146,6 +146,9 @@ class AtlasRevisionService:
                 'columns': primary_manifest.get('columns'),
                 'rows': primary_manifest.get('rows'),
                 'tileSize': primary_manifest.get('tile_size'),
+                'atlasWidth': primary_manifest.get('atlas_width'),
+                'atlasHeight': primary_manifest.get('atlas_height'),
+                'coordinateSpace': primary_manifest.get('coordinate_space', 'pixel'),
             })
             for raw, entry in (primary_manifest.get('entries') or {}).items():
                 if not isinstance(entry, dict):
@@ -168,6 +171,9 @@ class AtlasRevisionService:
                     'columns': primary_manifest.get('columns'),
                     'rows': primary_manifest.get('rows'),
                     'tileSize': primary_manifest.get('tile_size'),
+                    'atlasWidth': primary_manifest.get('atlas_width'),
+                    'atlasHeight': primary_manifest.get('atlas_height'),
+                    'coordinateSpace': entry.get('coordinate_space', primary_manifest.get('coordinate_space', 'pixel')),
                 })
 
         mod_manifest = self.mod_icon_service.read_manifest() or {}
@@ -191,6 +197,9 @@ class AtlasRevisionService:
                 'columns': page.get('columns'),
                 'rows': page.get('rows'),
                 'tileSize': page.get('tileSize'),
+                'atlasWidth': page.get('atlasWidth'),
+                'atlasHeight': page.get('atlasHeight'),
+                'coordinateSpace': page.get('coordinateSpace', 'pixel'),
             })
             zip_pages_by_file[filename] = page_descriptors[-1]
 

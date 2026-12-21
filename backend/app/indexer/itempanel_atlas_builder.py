@@ -47,6 +47,9 @@ class ItemPanelAtlasBuilder:
             'tile_size': tile_size,
             'columns': 0,
             'rows': 0,
+            'atlas_width': 0,
+            'atlas_height': 0,
+            'coordinate_space': 'pixel',
             'entries': {},
         }
         if not good_entries:
@@ -100,6 +103,9 @@ class ItemPanelAtlasBuilder:
             'tile_size': tile_size,
             'columns': columns,
             'rows': rows,
+            'atlas_width': atlas_width,
+            'atlas_height': atlas_height,
+            'coordinate_space': 'pixel',
             'entries': manifest_entries,
         }
         self.cache.save(source_key, catalog._atlas_manifest, catalog._atlas_png)

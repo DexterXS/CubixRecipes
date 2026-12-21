@@ -3,6 +3,49 @@
   min-width: 0;
 }
 
+.icon-settings-surface img,
+.icon-settings-surface .item-sprite {
+  display: block;
+}
+
+/* Atlas candidates are a 32px logical layer. The surface owns the one
+   target-size transform; static <img> elements continue to use their normal
+   width/height rules below. */
+.icon-settings-surface .item-sprite,
+.icon-settings-surface .cell-icon-slot > [class*='atlas'],
+.icon-settings-surface .craft-output-slot > [class*='atlas'],
+.icon-settings-surface .touch-held-item-icon > [class*='atlas'],
+.icon-settings-surface .nei-icon > [class*='atlas'],
+.icon-settings-surface .favorite-icon > [class*='atlas'],
+.icon-settings-surface .draft-selected-icon > [class*='atlas'],
+.icon-settings-surface .draft-template-icon > [class*='atlas'],
+.icon-settings-surface .draft-item-button .nei-icon > [class*='atlas'],
+.icon-settings-surface .task-icon-slot > [class*='atlas'],
+.icon-settings-surface .task-item-picker-icon > [class*='atlas'],
+.icon-settings-surface .suggestion-icon-slot > [class*='atlas'],
+.icon-settings-surface [class*='auction'][class*='icon'] > [class*='atlas'] {
+  position: var(--icon-surface-atlas-render-position) !important;
+  left: var(--icon-surface-atlas-render-left) !important;
+  top: var(--icon-surface-atlas-render-top) !important;
+  width: var(--icon-surface-atlas-render-width) !important;
+  height: var(--icon-surface-atlas-render-height) !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  transform: var(--icon-surface-atlas-render-transform) !important;
+  transform-origin: center;
+}
+
+/* Favorite-tab symbols are navigation icons, not the favorite item grid. */
+.icon-settings-surface .favorite-browser-tab-icon > .item-sprite {
+  position: relative !important;
+  left: auto !important;
+  top: auto !important;
+  width: 24px !important;
+  height: 24px !important;
+  transform: none !important;
+}
+
 .icon-settings-trigger {
   position: absolute;
   z-index: 8;
@@ -32,6 +75,35 @@
 .icon-settings-trigger[aria-expanded='true'] {
   opacity: 1;
   border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+/* Inline controls deliberately do not participate in the sprite layer. */
+.icon-settings-trigger-inline,
+.icon-settings-trigger-menu {
+  position: static;
+  inset: auto;
+  z-index: auto;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  transform: none;
+}
+
+.icon-settings-trigger-inline.icon-settings-compact,
+.icon-settings-trigger-menu.icon-settings-compact {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  border-radius: 7px;
+  font-size: 13px;
+}
+
+.icon-settings-trigger-inline:hover,
+.icon-settings-trigger-inline:focus-visible,
+.icon-settings-trigger-menu:hover,
+.icon-settings-trigger-menu:focus-visible {
   transform: translateY(-1px);
 }
 

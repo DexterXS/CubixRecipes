@@ -30,6 +30,7 @@ import type { ModIconAtlasManifest } from '../../types';
 import { createAtlasLookup, hasBackendZipRegistry } from '../../services/atlas/atlasLookup';
 import { buildModIconCandidates } from '../../services/atlas/modIconMatching';
 import type { AtlasV2Index } from '../../services/atlas/types';
+import { ItemSprite } from '../icons/ItemSprite';
 import { PriceImportDialog } from './PriceImportDialog';
 import './ItemDatabasePage.css';
 
@@ -280,8 +281,8 @@ function CatalogView({ activeServerId, archive, onSwitch }: ItemDatabasePageProp
 
   const itemVisual = (entry: ItemIntelligenceRecord, size: number) => {
     const style = atlasStyle(entry, size);
-    if (style) return <span className="item-db-atlas-icon" style={style} aria-hidden="true" />;
-    if (entry.icon_url) return <img src={entry.icon_url} alt="" className="item-db-icon" loading="lazy" />;
+    if (style) return <ItemSprite atlasStyle={style} atlasClassName="item-db-atlas-icon" alt="" />;
+    if (entry.icon_url) return <ItemSprite imageUrl={entry.icon_url} imageClassName="item-db-icon" alt="" loading="lazy" />;
     return <span className="item-db-icon-missing">?</span>;
   };
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { type CSSProperties, useEffect, useMemo, useState } from 'react';
 
 interface Props {
   iconUrl: string;
@@ -6,9 +6,14 @@ interface Props {
   animated?: boolean;
   frameTime?: number;
   animationsEnabled?: boolean;
+  className?: string;
+  style?: CSSProperties;
+  loading?: 'eager' | 'lazy';
+  draggable?: boolean;
+  onError?: () => void;
 }
 
-export function AnimatedIcon({ iconUrl, alt, animated = false, frameTime = 1, animationsEnabled = true }: Props) {
+export function AnimatedIcon({ iconUrl, alt, animated = false, frameTime = 1, animationsEnabled = true, className, style: imageStyle, loading, draggable, onError }: Props) {
   const [frameCount, setFrameCount] = useState(1);
 
   useEffect(() => {
@@ -32,10 +37,11 @@ export function AnimatedIcon({ iconUrl, alt, animated = false, frameTime = 1, an
   }, [frameCount, frameTime]);
 
   if (!animated || frameCount <= 1) {
-    return <img src={iconUrl} alt={alt} />;
+    return <img src={iconUrl} alt={alt} className={className} style={imageStyle} loading={loading} draggable={draggable} onError={onError} />;
   }
 
-  const style = {
+  const style: CSSProperties = {
+    ...imageStyle,
     backgroundImage: `url(${iconUrl})`,
     animationDuration: animationsEnabled ? `${durationMs}ms` : '0ms',
     animationName: animationsEnabled ? 'icon-frames' : 'none',
@@ -43,5 +49,5 @@ export function AnimatedIcon({ iconUrl, alt, animated = false, frameTime = 1, an
     ['--frame-count' as string]: String(frameCount),
   };
 
-  return <span className="animated-icon" style={style} role="img" aria-label={alt} />;
+  return <span className={['animated-icon', className].filter(Boolean).join(' ')} style={style} role="img" aria-label={alt} />;
 }

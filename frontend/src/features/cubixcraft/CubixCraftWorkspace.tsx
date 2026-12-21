@@ -1,5 +1,6 @@
 import { type CSSProperties, type ChangeEvent, useEffect, useMemo, useState } from 'react';
 import { NbtTreeEditor, type NbtCompoundNode, type NbtNode } from '../../components/NbtTreeEditor';
+import { ItemSprite } from '../icons/ItemSprite';
 import {
   downloadZsCloudFile,
   getAtlasV2Index,
@@ -240,26 +241,6 @@ function serializeParsedRecipe(recipe: ParsedCubixRecipe, preferred = recipe.pre
   return `${preferred ? `${PREFERRED_MARKER}\n` : ''}${serializeRecipe(recipe.group, recipe.output, recipe.grid, recipe.outputAmount, recipe.outputNbt, recipe.outputOpaqueNbt)}`;
 }
 
-function positionedIconStyle(base: CSSProperties | undefined, settings: IconSurfaceSettings): CSSProperties | undefined {
-  if (!base) return undefined;
-  const scale = settings.icon / 32;
-  const centered = settings.mode === 'absolute' || settings.mode === 'scale';
-  return {
-    ...base,
-    display: 'block',
-    width: 32,
-    height: 32,
-    backgroundRepeat: 'no-repeat',
-    imageRendering: 'pixelated',
-    position: centered ? 'absolute' : 'relative',
-    left: centered ? '50%' : undefined,
-    top: centered ? '50%' : undefined,
-    margin: centered ? undefined : 'auto',
-    transform: centered ? `translate(-50%, -50%) scale(${scale})` : `scale(${scale})`,
-    transformOrigin: 'center'
-  };
-}
-
 function compactAmount(value: number): string {
   const units = [
     { value: 1e15, suffix: 'P' },
@@ -416,10 +397,9 @@ export function CubixCraftWorkspace() {
   function itemVisual(raw: string, surface: IconSurfaceSettings) {
     const item = catalogByRaw.get(raw);
     const resolved = atlasLookup.resolve(raw, { surface: 'cubixCraftGrid', preferredSize: 32 });
-    const atlasIcon = positionedIconStyle(resolved?.style, surface);
-    if (atlasIcon) return <span className="cell-atlas-icon" style={atlasIcon} aria-hidden="true" />;
+    if (resolved?.style) return <ItemSprite atlasStyle={resolved.style} atlasClassName="cell-atlas-icon" alt="" />;
     const iconUrl = resolved?.candidate.source === 'fallback' ? resolved.candidate.imageUrl : item?.icon_url;
-    if (iconUrl) return <img src={iconUrl} alt="" style={{ width: surface.icon, height: surface.icon, objectFit: 'contain' }} />;
+    if (iconUrl) return <ItemSprite imageUrl={iconUrl} imageStyle={{ width: surface.icon, height: surface.icon, objectFit: 'contain' }} alt="" />;
     return raw ? <span style={{ opacity: 0.6 }}>?</span> : null;
   }
 
@@ -861,8 +841,8 @@ export function CubixCraftWorkspace() {
                   }}
                   style={{ minWidth: 34, minHeight: 34, padding: 2, position: 'relative' }}
                 >
-                  {style ? <span className="nei-atlas-icon" style={style} aria-hidden="true" /> : null}
-                  {!style && iconUrl ? <img src={iconUrl} alt="" style={{ width: 30, height: 30, objectFit: 'contain' }} /> : null}
+                  {style ? <ItemSprite atlasStyle={style} atlasClassName="nei-atlas-icon" alt="" /> : null}
+                  {!style && iconUrl ? <ItemSprite imageUrl={iconUrl} imageStyle={{ width: 30, height: 30, objectFit: 'contain' }} alt="" /> : null}
                   {!style && !iconUrl ? '?' : null}
                 </button>
               );

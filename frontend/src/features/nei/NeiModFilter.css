@@ -273,6 +273,16 @@
   image-rendering: pixelated;
 }
 
+/* Atlas candidates are authored on a 32px logical layer. Scale that layer
+   once for the 22px filter symbol so the source crop and static image have
+   the same visual size without overflowing the 24px viewport. */
+.nei-mod-filter-option-icon .nei-mod-atlas {
+  width: 32px;
+  height: 32px;
+  transform: scale(.6875);
+  transform-origin: center;
+}
+
 .nei-mod-filter-option-name {
   min-width: 0;
   overflow: hidden;

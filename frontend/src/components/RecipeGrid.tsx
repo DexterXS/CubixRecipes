@@ -1,6 +1,7 @@
 import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useMemo, useRef } from 'react';
-import { AnimatedIcon } from './AnimatedIcon';
 import { CellValue, DisplayMode, EditorMode, ItemPanelAtlas, ItemPanelAtlasEntry, ResolutionView } from '../types';
+import { ItemSprite } from '../features/icons/ItemSprite';
+import { normalizeSpriteSourceRect, spriteStyle } from '../services/atlas/spriteGeometry';
 
 interface Props {
   matrix: { raw: CellValue; resolution?: ResolutionView | null }[][];
@@ -181,13 +182,24 @@ export function RecipeGrid({
             const iconUrl = cell?.resolution?.icon_url ?? null;
             const externalAtlasStyle = value ? resolveIconStyle?.(value) : undefined;
             const atlasEntry = value ? resolveAtlasEntry(value) : undefined;
-            const atlasStyle = !externalAtlasStyle && atlas && atlasEntry && atlasImageUrl
-              ? {
-                backgroundImage: `url(${atlasImageUrl})`,
-                backgroundPosition: `-${atlasEntry.x}px -${atlasEntry.y}px`,
-                backgroundSize: `${atlas.columns * atlas.tile_size}px ${atlas.rows * atlas.tile_size}px`
-              }
-              : undefined;
+            const atlasRect = !externalAtlasStyle && atlas && atlasEntry && atlasImageUrl
+              ? normalizeSpriteSourceRect({
+                x: atlasEntry.x,
+                y: atlasEntry.y,
+                w: atlasEntry.w,
+                h: atlasEntry.h,
+                columns: atlas.columns,
+                rows: atlas.rows,
+                tileSize: atlas.tile_size,
+                atlasWidth: atlas.atlas_width,
+                atlasHeight: atlas.atlas_height,
+                imageUrl: atlasImageUrl,
+                coordinateSpace: atlas.coordinate_space === 'cell' || atlasEntry.coordinate_space === 'cell' ? 'cell' : 'pixel',
+                spacing: atlas.spacing,
+                padding: atlas.padding
+              })
+              : null;
+            const atlasStyle = atlasRect ? spriteStyle(atlasRect) : undefined;
             const resolverTitle = cell?.resolution?.display_name?.trim();
             const atlasTitle = atlasEntry?.display_name?.trim();
             const localizedTitle = value ? resolveCellTitle(value) : '';
@@ -245,12 +257,16 @@ export function RecipeGrid({
               >
                 <div className="cell-visual">
                   <div className="cell-icon-slot" aria-label={`craft-cell-${rowIndex}-${colIndex}`} title={nativeTitle}>
-                    {externalAtlasStyle ? <span className="cell-atlas-icon" style={externalAtlasStyle} aria-hidden="true" /> : null}
-                    {atlasStyle ? <span className="cell-atlas-icon" style={atlasStyle} aria-hidden="true" /> : null}
-                    {!externalAtlasStyle && !atlasStyle && iconUrl
-                      ? <AnimatedIcon iconUrl={iconUrl} alt={title} animated={Boolean(cell.resolution?.animated)} frameTime={cell.resolution?.animation_meta?.frametime ?? 1} animationsEnabled={animationsEnabled} />
-                      : null}
-                    {!externalAtlasStyle && !atlasStyle && !iconUrl ? <span aria-hidden="true">{isEmpty ? '' : '?'}</span> : null}
+                    <ItemSprite
+                      atlasStyle={externalAtlasStyle ?? atlasStyle}
+                      atlasClassName="cell-atlas-icon"
+                      imageUrl={!externalAtlasStyle && !atlasStyle ? iconUrl : null}
+                      alt={title}
+                      animated={Boolean(cell.resolution?.animated)}
+                      frameTime={cell.resolution?.animation_meta?.frametime ?? 1}
+                      animationsEnabled={animationsEnabled}
+                      fallback={<span aria-hidden="true">{isEmpty ? '' : '?'}</span>}
+                    />
                   </div>
                 </div>
                 <input

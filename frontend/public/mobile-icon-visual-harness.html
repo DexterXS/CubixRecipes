@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>CubixRecipes mobile icon visual harness</title>
+  <link rel="stylesheet" href="/src/styles.css">
+  <link rel="stylesheet" href="/src/styles/nei.css">
+  <link rel="stylesheet" href="/src/styles/mobile.css">
+  <link rel="stylesheet" href="/src/styles/mobile-shell.css">
+  <link rel="stylesheet" href="/src/styles/icon-placement.css">
+  <link rel="stylesheet" href="/src/features/icon-settings/IconSurfaceSettings.css">
+  <link rel="stylesheet" href="/src/features/recipe-editor/mobile/MobileCraftsWorkspace.css">
+  <style>
+    :root {
+      --bg: #0b1220; --panel: #111827; --panel-strong: #172033; --field-bg: #1f2937;
+      --border: #475569; --text: #e5e7eb; --muted: #94a3b8; --accent: #60a5fa;
+      --accent-strong: #2563eb; --shadow: rgba(0,0,0,.4); --ui-scale: 1;
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-width: 320px; min-height: 100%; background: var(--bg); color: var(--text); font: 14px/1.35 system-ui, sans-serif; }
+    body { padding: 8px; }
+    .harness-page { display: grid; gap: 8px; min-height: calc(100vh - 16px); }
+    .harness-toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-strong); }
+    .harness-toolbar strong { margin-right: auto; }
+    .harness-report { max-height: 210px; overflow: auto; margin: 0; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: #020617; color: #bfdbfe; font-size: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .harness-stage { position: relative; min-height: 0; flex: 1; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: #0f172a; }
+    .harness-stage .mobile-crafts-workspace { height: min(760px, calc(100vh - 80px)); max-height: calc(100vh - 80px); }
+    .harness-editor-toolbar { display: grid; grid-template-columns: 42px minmax(0,1fr) 38px 38px 40px; align-items: center; gap: 5px; min-height: 42px; padding: 4px; background: var(--panel); }
+    .harness-editor-toolbar button, .harness-sheet button, .harness-nav button { min-height: 34px; padding: 4px 7px; border: 1px solid var(--border); border-radius: 7px; background: var(--field-bg); color: var(--text); }
+    .harness-editor-toolbar .harness-actions { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .harness-editor-body { display: grid; place-items: center; height: calc(100% - 48px); padding: 12px; }
+    .harness-board { display: grid; grid-template-columns: repeat(3, 42px) 28px 50px; gap: 4px; align-items: center; padding: 12px; border: 2px solid #737373; background: #c8c8c8; }
+    .harness-grid { display: grid; grid-template-columns: repeat(3, 42px); gap: 2px; }
+    .harness-slot, .harness-output { position: relative; display: grid; place-items: center; width: 42px; height: 42px; padding: 0; overflow: hidden; border: 2px solid #333; background: #8f8f8f; }
+    .harness-output { width: 50px; height: 50px; }
+    .harness-slot-content { display: grid; place-items: center; width: 100%; height: 100%; min-width: 0; min-height: 0; }
+    .harness-sprite { display: block; flex: 0 0 auto; }
+    .harness-badge { position: absolute; right: 0; bottom: 0; z-index: 3; min-width: 15px; padding: 1px 3px; border: 1px solid #111827; border-radius: 4px; background: #a855f7; color: white; font-size: 9px; line-height: 1; }
+    .harness-draft-row { display: flex; gap: 7px; align-items: center; padding: 7px; border: 1px solid #a855f7; border-radius: 7px; background: rgba(168,85,247,.16); }
+    .harness-draft-row .draft-item-button { width: 38px; height: 38px; min-width: 38px; }
+    .harness-favorite-row { display: flex; gap: 7px; align-items: center; padding: 7px; border: 1px solid var(--border); border-radius: 7px; }
+    .harness-nei-grid { display: grid; grid-template-columns: repeat(4, 44px); gap: 5px; padding: 7px; border: 1px solid var(--border); border-radius: 7px; }
+    .harness-nei-grid .nei-icon { width: 44px; height: 44px; border: 1px solid #334155; background: #1e293b; }
+    .harness-real-slot { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 6px; border: 1px dashed #38bdf8; color: #bae6fd; }
+    .harness-sheet { display: grid; gap: 7px; padding: 8px; }
+    .harness-stage .mobile-crafts-sheet { height: 100%; }
+    .harness-sheet-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 42px; padding: 4px 7px; border-bottom: 1px solid var(--border); }
+    .harness-sheet-content { display: grid; gap: 8px; overflow: auto; padding: 4px; }
+    .harness-nav { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 4px; padding: 4px; }
+    .harness-nav button { min-height: 46px; }
+    .harness-axis { position: absolute; inset: 0; pointer-events: none; border: 1px dashed rgba(34,211,238,.5); }
+    .harness-note { color: var(--muted); font-size: 11px; }
+    @media (max-width: 390px) { body { padding: 4px; } .harness-stage .mobile-crafts-workspace { height: calc(100vh - 56px); max-height: calc(100vh - 56px); } .harness-editor-toolbar { grid-template-columns: 36px minmax(0,1fr) 34px 34px 36px; } .harness-board { transform: scale(.9); } }
+  </style>
+</head>
+<body>
+  <main class="harness-page">
+    <div class="harness-toolbar">
+      <strong>Icon visual harness</strong>
+      <span class="harness-note">synthetic neighbours + real itempanel metadata</span>
+      <button type="button" id="diagnose">Автодиагностика</button>
+      <button type="button" id="copy">Скопировать JSON</button>
+      <button type="button" id="download">Скачать JSON</button>
+    </div>
+    <pre id="report" class="harness-report" hidden></pre>
+    <div class="harness-stage" id="stage"></div>
+  </main>
+  <script type="module">
+    import { findAlphaBounds, normalizeSpriteSourceRect, spriteStyle } from '/src/services/atlas/spriteGeometry.ts';
+
+    const stage = document.querySelector('#stage');
+    const report = document.querySelector('#report');
+    let latestReport = null;
+    let realAtlasDiagnostics = null;
+
+    function makeAtlas() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 128; canvas.height = 64;
+      const context = canvas.getContext('2d');
+      const colors = ['#ef4444', '#22c55e', '#3b82f6', '#eab308', '#a855f7', '#14b8a6', '#f97316', '#ec4899'];
+      colors.forEach((color, index) => {
+        const x = (index % 4) * 32; const y = Math.floor(index / 4) * 32;
+        context.fillStyle = color;
+        const inset = index % 2 ? 6 : 2;
+        context.fillRect(x + inset, y + (index % 3), 32 - inset - (index % 4), 29 - (index % 3));
+        context.fillStyle = '#0f172a';
+        context.fillRect(x + 1, y + 1, 1, 1);
+      });
+      return canvas.toDataURL('image/png');
+    }
+
+    const syntheticAtlas = makeAtlas();
+    const rects = [
+      { x: 0, y: 0, w: 32, h: 32 },
+      { x: 32, y: 0, w: 32, h: 32 },
+      { x: 64, y: 0, w: 32, h: 32 },
+      { x: 96, y: 0, w: 32, h: 32 },
+      { x: 0, y: 32, w: 32, h: 32 },
+      { x: 32, y: 32, w: 32, h: 32 }
+    ];
+
+    function sprite(rect, target = 32, className = 'harness-sprite') {
+      const normalized = normalizeSpriteSourceRect({ ...rect, atlasWidth: 128, atlasHeight: 64, imageUrl: syntheticAtlas });
+      const style = spriteStyle(normalized, target) || {};
+      return `<span class="${className}" style="${Object.entries(style).map(([key, value]) => `${key.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`)}:${value}`).join(';')}"></span>`;
+    }
+
+    function buildStage() {
+      stage.innerHTML = `
+        <div class="mobile-crafts-workspace">
+          <div class="mobile-crafts-editor" aria-hidden="true">
+            <div class="harness-editor-toolbar">
+              <button type="button" data-control="grid">9</button>
+              <button type="button" class="harness-actions" data-control="actions">Действия</button>
+              <button type="button" data-control="undo">↶</button>
+              <button type="button" data-control="redo">↷</button>
+              <button type="button" data-control="settings">⚙</button>
+            </div>
+            <div class="harness-editor-body">
+              <div class="harness-board">
+                <div class="harness-grid">${rects.slice(0, 3).map((rect) => `<div class="harness-slot"><div class="harness-slot-content">${sprite(rect, 32)}</div></div>`).join('')}</div>
+                <span aria-hidden="true">→</span>
+                <div class="harness-output"><div class="harness-slot-content">${sprite(rects[3], 32)}</div><span class="harness-badge">10</span></div>
+                <div class="harness-draft-row" style="grid-column:1/-1"><button class="draft-item-button has-drafts"><span class="nei-icon"><span class="nei-atlas-icon" style="${Object.entries(spriteStyle(normalizeSpriteSourceRect({ ...rects[4], atlasWidth:128, atlasHeight:64, imageUrl:syntheticAtlas }), 32) || {}).map(([key,value]) => `${key.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`)}:${value}`).join(';')}"></span></span><span class="harness-badge">3</span></button><span>Черновики</span></div>
+                <div class="harness-favorite-row" style="grid-column:1/-1"><span class="favorite-icon">${sprite(rects[5], 32)}</span><button type="button">…</button><button type="button">⚙</button></div>
+                <div class="harness-nei-grid icon-settings-surface" style="grid-column:1/-1;--icon-surface-atlas-render-position:relative;--icon-surface-atlas-render-left:auto;--icon-surface-atlas-render-top:auto;--icon-surface-atlas-render-width:32px;--icon-surface-atlas-render-height:32px;--icon-surface-atlas-render-transform:scale(.875)">${rects.map((rect) => `<div class="nei-icon">${sprite(rect, 32, 'nei-atlas-icon')}</div>`).join('')}</div>
+                <div class="harness-real-slot" style="grid-column:1/-1"><strong>Real itempanel atlas</strong><span id="real-atlas-samples">loading metadata…</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="mobile-crafts-sheet-stack">
+            <div class="mobile-crafts-sheet-layer is-active">
+              <section class="mobile-crafts-sheet" data-open="true">
+                <div class="mobile-crafts-sheet-handle-area"><span class="mobile-crafts-sheet-handle"></span></div>
+                <header class="mobile-crafts-sheet-header"><strong>NEI каталог</strong><div><button type="button">×</button></div></header>
+                <div class="mobile-crafts-sheet-content harness-sheet"><div class="harness-sheet-header"><input aria-label="nei-search" placeholder="Поиск предмета"><button type="button">⚙</button></div><div class="harness-sheet-content">${rects.map((rect) => `<div class="nei-icon">${sprite(rect, 32, 'nei-atlas-icon')}</div>`).join('')}</div></div>
+              </section>
+            </div>
+          </div>
+          <nav class="mobile-crafts-navigation harness-nav"><button type="button">Крафт</button><button type="button">NEI</button><button type="button">Избранное</button><button type="button">Черновики</button></nav>
+        </div>`;
+    }
+
+    function snapshotRect(rect) { return { left: +rect.left.toFixed(3), top: +rect.top.toFixed(3), right: +rect.right.toFixed(3), bottom: +rect.bottom.toFixed(3), width: +rect.width.toFixed(3), height: +rect.height.toFixed(3) }; }
+    function label(element) { return `${element.tagName.toLowerCase()}.${String(element.className || '').trim().split(/\s+/).slice(0, 2).join('.')}`; }
+    function overlap(a, b) { return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top; }
+    function diagnose() {
+      const icons = Array.from(document.querySelectorAll('.harness-slot-content > span, .nei-atlas-icon'));
+      const iconMeasurements = icons.map((icon) => {
+        const slot = icon.closest('.harness-slot-content, .nei-icon, .favorite-icon');
+        const spriteRect = icon.getBoundingClientRect(); const slotRect = slot?.getBoundingClientRect();
+        const style = getComputedStyle(icon);
+        return { element: label(icon), spriteRect: snapshotRect(spriteRect), slotRect: slotRect ? snapshotRect(slotRect) : null, centerErrorX: slotRect ? Math.abs((slotRect.left + slotRect.width / 2) - (spriteRect.left + spriteRect.width / 2)) : null, centerErrorY: slotRect ? Math.abs((slotRect.top + slotRect.height / 2) - (spriteRect.top + spriteRect.height / 2)) : null, computed: { width: style.width, height: style.height, transform: style.transform, backgroundPosition: style.backgroundPosition, backgroundSize: style.backgroundSize } };
+      });
+      const interactive = Array.from(document.querySelectorAll('button,input,summary,select,[role="button"]')).filter(element => { const style = getComputedStyle(element); return style.display !== 'none' && style.visibility !== 'hidden' && style.pointerEvents !== 'none'; });
+      const overlaps = [];
+      for (let i = 0; i < interactive.length; i += 1) for (let j = i + 1; j < interactive.length; j += 1) { if (interactive[i].contains(interactive[j]) || interactive[j].contains(interactive[i])) continue; const a = interactive[i].getBoundingClientRect(); const b = interactive[j].getBoundingClientRect(); if (overlap(a, b)) overlaps.push({ first: label(interactive[i]), second: label(interactive[j]), firstRect: snapshotRect(a), secondRect: snapshotRect(b) }); }
+      const editorControl = document.querySelector('[data-control="actions"]'); const controlRect = editorControl?.getBoundingClientRect();
+      const elementsAtControl = controlRect && document.elementsFromPoint ? document.elementsFromPoint(controlRect.left + controlRect.width / 2, controlRect.top + controlRect.height / 2).slice(0, 8).map(label) : [];
+      return latestReport = { generatedAt: new Date().toISOString(), devicePixelRatio: devicePixelRatio, innerWidth, innerHeight, visualViewport: visualViewport ? { width: visualViewport.width, height: visualViewport.height, offsetLeft: visualViewport.offsetLeft, offsetTop: visualViewport.offsetTop, scale: visualViewport.scale } : null, icons: iconMeasurements, interactiveOverlaps: overlaps, editorControlElementsAtPoint: elementsAtControl, syntheticAtlas: { width: 128, height: 64, cell: 32, source: 'data:image/png (generated in page)' }, realAtlas: realAtlasDiagnostics, note: 'Harness checks CSS geometry and crop math. It does not replace production browser testing.' };
+    }
+    function showReport() { report.hidden = false; report.textContent = JSON.stringify(diagnose(), null, 2); }
+    window.__cubixHarnessDiagnose = diagnose;
+    document.querySelector('#diagnose').addEventListener('click', showReport);
+    document.querySelector('#copy').addEventListener('click', async () => { showReport(); try { await navigator.clipboard.writeText(JSON.stringify(latestReport, null, 2)); } catch {} });
+    document.querySelector('#download').addEventListener('click', () => { showReport(); const blob = new Blob([JSON.stringify(latestReport, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'cubixrecipes-harness-report.json'; anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); });
+    buildStage();
+    fetch('/itempanel-atlas.json').then(response => response.ok ? response.json() : null).then(async meta => {
+      if (!meta) return;
+      const entries = Object.values(meta.entries || {});
+      const samples = [entries[0], entries[Math.floor(entries.length / 2)], entries[entries.length - 1]].filter(Boolean);
+      const image = new Image();
+      image.src = '/itempanel-atlas.png';
+      await new Promise(resolve => { image.onload = resolve; image.onerror = resolve; });
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth || meta.atlas_width || meta.columns * meta.tile_size;
+      canvas.height = image.naturalHeight || meta.atlas_height || meta.rows * meta.tile_size;
+      const context = canvas.getContext('2d');
+      const sourceSamples = [];
+      if (context && image.naturalWidth) {
+        context.drawImage(image, 0, 0);
+        for (const entry of samples) {
+          const pixels = context.getImageData(entry.x, entry.y, entry.w, entry.h).data;
+          const alphaBounds = findAlphaBounds(pixels, entry.w, entry.h);
+          sourceSamples.push({ x: entry.x, y: entry.y, w: entry.w, h: entry.h, alphaBounds, visibleCenter: alphaBounds ? { x: (alphaBounds.left + alphaBounds.right) / 2, y: (alphaBounds.top + alphaBounds.bottom) / 2 } : null });
+        }
+      }
+      realAtlasDiagnostics = { naturalWidth: image.naturalWidth || null, naturalHeight: image.naturalHeight || null, manifestWidth: meta.atlas_width || meta.columns * meta.tile_size, manifestHeight: meta.atlas_height || meta.rows * meta.tile_size, columns: meta.columns, rows: meta.rows, tileSize: meta.tile_size, entryCount: entries.length, samples: sourceSamples };
+      const realSlot = document.querySelector('#real-atlas-samples');
+      if (realSlot) realSlot.textContent = `${realAtlasDiagnostics.naturalWidth}×${realAtlasDiagnostics.naturalHeight}; ${sourceSamples.length} alpha samples`;
+      const first = samples[0];
+      if (first) {
+        const normalized = normalizeSpriteSourceRect({ x: first.x, y: first.y, w: first.w, h: first.h, columns: meta.columns, rows: meta.rows, tileSize: meta.tile_size, atlasWidth: realAtlasDiagnostics.naturalWidth, atlasHeight: realAtlasDiagnostics.naturalHeight, imageUrl: '/itempanel-atlas.png', coordinateSpace: 'pixel' });
+        const realSprite = document.createElement('span');
+        realSprite.className = 'harness-sprite';
+        Object.assign(realSprite.style, spriteStyle(normalized, 32));
+        document.querySelector('.harness-real-slot')?.append(realSprite);
+      }
+    }).catch(() => {});
+  </script>
+</body>
+</html>

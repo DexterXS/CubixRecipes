@@ -5,7 +5,7 @@ import { buildWorkspaceNavigation, type WorkspaceTab } from '../app/workspaceNav
 import { Panel } from '../components/Panel';
 import { RecipeGrid } from '../components/RecipeGrid';
 import { StatusBar } from '../components/StatusBar';
-import { AnimatedIcon } from '../components/AnimatedIcon';
+import { ItemSprite } from '../features/icons/ItemSprite';
 import { ItemTooltipLayer } from '../components/ItemTooltipLayer';
 import { NbtTreeEditor, nbtScalarTypes, type NbtCompoundNode, type NbtNode, type NbtScalarNode, type NbtScalarType } from '../components/NbtTreeEditor';
 import { MobileAppMenu } from '../features/mobile-shell/MobileAppMenu';
@@ -22,7 +22,7 @@ import type { AuctionItemOption } from '../features/auctions/auctionTypes';
 import { AppSettingsModal } from '../features/settings/AppSettingsModal';
 import { IconScaleLab } from '../features/icon-lab/IconScaleLab';
 import { IconSettingsPanel } from '../features/icon-settings/IconSettingsPanel';
-import { IconSurfaceSettingsHost } from '../features/icon-settings/IconSurfaceSettingsHost';
+import { IconSurfaceSettingsHost, IconSurfaceSettingsTrigger } from '../features/icon-settings/IconSurfaceSettingsHost';
 import { IconSurfaceSettingsProvider } from '../features/icon-settings/IconSurfaceSettingsContext';
 import { defaultIconSurfaceSettings, defaultMobileIconSurfaceSettings, normalizeIconSurfaceSettings, patchIconSurfaceSettings, type IconSurfaceId, type IconSurfaceSettings } from '../features/icon-settings/iconSurfaces';
 import { useIconSurfaceCssVars } from '../features/icon-settings/useIconViewport';
@@ -53,6 +53,7 @@ import { logFrontendEvent } from '../services/debugLog';
 import { createAtlasLookup, hasBackendZipRegistry } from '../services/atlas/atlasLookup';
 import { resolveAtlasPageUrl } from '../services/atlas/atlasPageUrlResolver';
 import { buildModIconCandidates } from '../services/atlas/modIconMatching';
+import { fitSpriteToBox, normalizeSpriteSourceRect } from '../services/atlas/spriteGeometry';
 import { can } from '../auth/permissions';
 import { AccessControlSettings, AppTab, AuthUser, CellValue, CustomItem, DensityMode, DisplayMode, EditorMode, ItemCaseAliasReport, ItemCatalogEntry, ItemPanelAtlas, ModIconAdminStatus, ModIconAtlasManifest, NeiFavoritesProfile, OreDictGroupsResponse, PanelId, PanelLayoutItem, ProjectSettings, RecipeDraftTemplate, RecipeView, ThemeMode, UiLanguage, UiPreferences, UiScale, UserRole, WorkspaceLayout, ZsCloudBackup, ZsCloudFile } from '../types';
 import type { AtlasV2Index } from '../services/atlas/types';
@@ -2672,6 +2673,18 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       document.removeEventListener('pointerdown', closeDetailsOnOutsidePointer);
       document.removeEventListener('click', closeDetailsAfterAction);
     };
+  }, []);
+
+  useEffect(() => {
+    const closeMobileWorkspacePortals = () => {
+      setNeiContextMenu(null);
+      setTouchItemInspection(null);
+      setDraftTemplateContextMenu(null);
+      setCloudContextMenu(null);
+      updateHoveredItemRaw(null);
+    };
+    window.addEventListener('cubixrecipes:mobile-surface-change', closeMobileWorkspacePortals);
+    return () => window.removeEventListener('cubixrecipes:mobile-surface-change', closeMobileWorkspacePortals);
   }, []);
 
   useEffect(() => {
@@ -5784,25 +5797,19 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   function renderCraftItemIcon(raw: string, iconUrl?: string | null, animated?: boolean, frameTime?: number, title?: string) {
     const resolved = atlasLookup.resolve(raw, { surface: 'preview', preferredSize: 32, wildcardTick: wildcardCycleTick });
     if (resolved?.style && resolved.candidate.source !== 'fallback') {
-      return <span className="cell-atlas-icon output-atlas-icon" style={resolved.style} aria-hidden="true" />;
+      return <ItemSprite atlasStyle={resolved.style} atlasClassName="cell-atlas-icon output-atlas-icon" alt={title ?? raw} />;
     }
     const resolvedIconUrl = resolved?.candidate.source === 'fallback' ? resolved.candidate.imageUrl : iconUrl;
-    if (resolvedIconUrl) {
-      return <AnimatedIcon iconUrl={resolvedIconUrl} alt={title ?? raw} animated={Boolean(animated)} frameTime={frameTime ?? 1} animationsEnabled={areAnimationsEnabled} />;
-    }
-    return <span>?</span>;
+    return <ItemSprite imageUrl={resolvedIconUrl} alt={title ?? raw} animated={Boolean(animated)} frameTime={frameTime ?? 1} animationsEnabled={areAnimationsEnabled} fallback={<span>?</span>} />;
   }
 
   function renderHeldItemIcon(raw: string) {
     const resolved = atlasLookup.resolve(raw, { surface: 'recipeGrid', preferredSize: 32, wildcardTick: wildcardCycleTick });
     if (resolved?.style && resolved.candidate.source !== 'fallback') {
-      return <span className="held-atlas-icon" style={resolved.style} aria-hidden="true" />;
+      return <ItemSprite atlasStyle={resolved.style} atlasClassName="held-atlas-icon" alt="" />;
     }
     const iconUrl = resolved?.candidate.source === 'fallback' ? resolved.candidate.imageUrl : itemSearchIcons[raw];
-    if (iconUrl) {
-      return <img src={iconUrl} alt="" />;
-    }
-    return <span>?</span>;
+    return <ItemSprite imageUrl={iconUrl} alt="" fallback={<span>?</span>} />;
   }
 
   function resolveRecipeGridIconStyle(raw: string): CSSProperties | undefined {
@@ -5854,6 +5861,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
                   <button type="button" className="ghost-button" disabled={!canCreateTemplates && !canEditRecipes} onClick={clearEditor}>Очистить</button>
                 </div>
               </details>
+              <IconSurfaceSettingsTrigger surfaceId={gridSize === 9 ? 'craftGrid9' : 'craftGrid'} title="Настройки отображения сетки" size="compact" />
             </div>
           )}
         >
@@ -5902,7 +5910,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
             </div>
             </IconSurfaceSettingsHost>
           ) : null}
-          <IconSurfaceSettingsHost surfaceId={gridSize === 9 ? 'craftGrid9' : 'craftGrid'} title="Настроить сетку крафта">
+          <IconSurfaceSettingsHost surfaceId={gridSize === 9 ? 'craftGrid9' : 'craftGrid'} title="Настроить сетку крафта" trigger="none">
           <div className="grid-scroll-zone recipe-builder-grid">
             <div className="recipe-craft-board">
               <details className="craft-board-menu" data-close-on-select>
@@ -5982,6 +5990,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
                       </div>
                     </div>
                   </div>
+                  <IconSurfaceSettingsTrigger surfaceId="craftOutput" title="Настройки отображения результата" variant="menu" />
                   <button type="button" className="secondary-button" onClick={() => openCraftEditorModal({ kind: 'output' })} disabled={!canCreateTemplates && !canEditRecipes}>Детальные настройки output</button>
                   <button type="button" className="secondary-button" aria-label="copy-craft-body" onClick={copyCurrentCraftBody}>Скопировать текущее тело крафта</button>
                   <button type="button" aria-label="paste-craft-body" disabled={!craftBodyTemplate || (!canCreateTemplates && !canEditRecipes)} onClick={pasteCraftBody}>Вставить тело крафта</button>
@@ -6009,7 +6018,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
                 }}
               />
               <div className="craft-arrow" aria-hidden="true" />
-              <IconSurfaceSettingsHost surfaceId="craftOutput" title="Настроить слот результата">
+              <IconSurfaceSettingsHost surfaceId="craftOutput" title="Настроить слот результата" trigger="none">
               <button
                 type="button"
                 className="output-icon-slot output-icon-button craft-output-slot"
@@ -6293,7 +6302,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     }
     const activeTab = activeNeiFavoriteTab();
     return (
-      <IconSurfaceSettingsHost surfaceId="favorites" title="Настроить иконки избранного">
+      <IconSurfaceSettingsHost surfaceId="favorites" title="Настроить иконки избранного" trigger="none">
         <NeiFavoritesPanel
           profile={neiFavorites}
           activeTab={activeTab}
@@ -6312,6 +6321,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           onFavoriteHotkeyChange={updateFavoriteHotkey}
           onHiddenPatternsChange={updateNeiHiddenPatterns}
           onAssignTabIconRaw={assignFavoriteTabIcon}
+          iconSettingsTrigger={<IconSurfaceSettingsTrigger surfaceId="favorites" title="Настройки отображения избранного" size="compact" />}
         />
       </IconSurfaceSettingsHost>
     );
@@ -6340,16 +6350,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         className={`nei-item recipe-${availability} ${nbtClass} ${entry.customItemId ? 'is-custom' : ''} ${isFavorite ? 'is-favorite' : ''} ${heldItemRaw === insertRaw ? 'is-held' : ''}`.trim()}
         icon={(
           <span className={`nei-icon ${atlasStyle || iconUrl ? 'has-icon' : 'is-loading'}`}>
-            {atlasStyle ? <span className="nei-atlas-icon" style={atlasStyle} /> : null}
-            {!atlasStyle && iconUrl ? (
-              <img
-                src={iconUrl}
-                alt=""
-                onError={() => {
-                  setItemSearchIcons((current) => ({ ...current, [raw]: null }));
-                }}
-              />
-            ) : null}
+            <ItemSprite atlasStyle={atlasStyle} atlasClassName="nei-atlas-icon" imageUrl={iconUrl} alt="" fallback={null} onImageError={() => setItemSearchIcons((current) => ({ ...current, [raw]: null }))} />
           </span>
         )}
         tooltip={renderItemTooltip(raw, entry)}
@@ -6400,8 +6401,11 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     return (
       <div className="workspace-panel-shell panel-nei">
         <Panel title="NEI предметы" subtitle="Поиск и перетаскивание в рецепт" className="nei-panel">
-          <IconSurfaceSettingsHost surfaceId="nei" title="Настроить сетку NEI">
-            <input aria-label="nei-search" type="search" value={neiSearchQuery} onChange={(event) => setNeiSearchQuery(event.target.value)} placeholder="Поиск предмета, mod:item или ID" />
+          <IconSurfaceSettingsHost surfaceId="nei" title="Настроить сетку NEI" trigger="none">
+            <div className="nei-search-row">
+              <input aria-label="nei-search" type="search" value={neiSearchQuery} onChange={(event) => setNeiSearchQuery(event.target.value)} placeholder="Поиск предмета, mod:item или ID" />
+              <IconSurfaceSettingsTrigger surfaceId="nei" title="Настройки отображения NEI" size="compact" />
+            </div>
             <NeiModFilter
               availableMods={neiModFilter.availableMods}
               filteredMods={neiModFilter.filteredMods}
@@ -6421,10 +6425,10 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
               renderIcon={(entry) => {
                 const icon = atlasLookup.resolve(itemPanelRaw(entry), { surface: 'nei', preferredSize: 32 });
                 if (icon?.style && icon.candidate.source !== 'fallback') {
-                  return <span className="nei-mod-atlas" style={icon.style} />;
+                  return <ItemSprite atlasStyle={icon.style} atlasClassName="nei-mod-atlas" alt="" />;
                 }
                 const url = icon?.candidate.source === 'fallback' ? icon.candidate.imageUrl : entry.iconUrl;
-                return url ? <img loading="lazy" src={url} alt="" /> : null;
+                return url ? <ItemSprite imageUrl={url} alt="" loading="lazy" fallback={null} /> : null;
               }}
             />
             {neiSearching ? <div className="nei-pager" aria-label="nei-pagination">
@@ -6461,10 +6465,10 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
                   renderIcon={(entry) => {
                     const icon = atlasLookup.resolve(itemPanelRaw(entry), { surface: 'nei', preferredSize: 32 });
                     if (icon?.style && icon.candidate.source !== 'fallback') {
-                      return <span className="nei-mod-atlas" style={icon.style} />;
+                      return <ItemSprite atlasStyle={icon.style} atlasClassName="nei-mod-atlas" alt="" />;
                     }
                     const url = icon?.candidate.source === 'fallback' ? icon.candidate.imageUrl : entry.iconUrl;
-                    return url ? <img loading="lazy" src={url} alt="" /> : null;
+                    return url ? <ItemSprite imageUrl={url} alt="" loading="lazy" fallback={null} /> : null;
                   }} />
               )}
             </div>
@@ -7583,13 +7587,10 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
 
     const resolvedIcon = atlasLookup.resolve(resolvedRaw, { surface: 'diagnostics', preferredSize: 32, wildcardTick: wildcardCycleTick });
     if (resolvedIcon?.style && resolvedIcon.candidate.source !== 'fallback') {
-      return <span className="nei-atlas-icon" style={resolvedIcon.style} aria-hidden="true" />;
+      return <ItemSprite atlasStyle={resolvedIcon.style} atlasClassName="nei-atlas-icon" alt="" />;
     }
     const iconUrl = resolvedIcon?.candidate.source === 'fallback' ? resolvedIcon.candidate.imageUrl : itemSearchIcons[resolvedRaw];
-    if (iconUrl) {
-      return <img src={iconUrl} alt="" onError={() => setItemSearchIcons((current) => ({ ...current, [resolvedRaw]: null }))} />;
-    }
-    return null;
+    return <ItemSprite imageUrl={iconUrl} alt="" onImageError={() => setItemSearchIcons((current) => ({ ...current, [resolvedRaw]: null }))} />;
   }
 
   function renderTextureToolsPanel() {
@@ -7759,6 +7760,26 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     const iconLabIconUrl = iconLabUsesOutput ? recipe.output_resolution?.icon_url : itemSearchIcons[iconLabSampleRaw];
     const iconLabAnimated = iconLabUsesOutput ? recipe.output_resolution?.animated : false;
     const iconLabFrameTime = iconLabUsesOutput ? recipe.output_resolution?.animation_meta?.frametime : undefined;
+    const iconLabResolved = atlasLookup.resolve(iconLabSampleRaw, { surface: 'diagnostics', preferredSize: 32, wildcardTick: wildcardCycleTick });
+    const iconLabCandidate = iconLabResolved?.candidate;
+    const iconLabRect = iconLabCandidate?.imageUrl && iconLabCandidate.x !== undefined && iconLabCandidate.y !== undefined && iconLabCandidate.w !== undefined && iconLabCandidate.h !== undefined
+      ? normalizeSpriteSourceRect({
+        x: iconLabCandidate.x,
+        y: iconLabCandidate.y,
+        w: iconLabCandidate.w,
+        h: iconLabCandidate.h,
+        columns: iconLabCandidate.columns,
+        rows: iconLabCandidate.rows,
+        tileSize: iconLabCandidate.tileSize,
+        atlasWidth: iconLabCandidate.atlasWidth,
+        atlasHeight: iconLabCandidate.atlasHeight,
+        imageUrl: iconLabCandidate.imageUrl,
+        coordinateSpace: iconLabCandidate.coordinateSpace,
+        spacing: iconLabCandidate.spacing,
+        padding: iconLabCandidate.padding
+      })
+      : null;
+    const iconLabGeometry = iconLabRect ? fitSpriteToBox(iconLabRect, 32, 32) : null;
 
     switch (debugSection) {
       case 'modIcons':
@@ -7780,6 +7801,29 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
             sampleRaw={iconLabSampleRaw}
             sampleTitle={iconLabSampleTitle}
             renderSampleIcon={() => renderCraftItemIcon(iconLabSampleRaw, iconLabIconUrl, iconLabAnimated, iconLabFrameTime, iconLabSampleTitle)}
+            technicalInfo={{
+              surface: 'icon-lab',
+              source: iconLabCandidate?.source,
+              atlasRevision: iconLabCandidate?.revision,
+              revision: iconLabCandidate?.revision,
+              page: iconLabCandidate?.page,
+              sourceX: iconLabRect?.sourceX ?? iconLabCandidate?.x,
+              sourceY: iconLabRect?.sourceY ?? iconLabCandidate?.y,
+              sourceWidth: iconLabRect?.sourceWidth ?? iconLabCandidate?.w,
+              sourceHeight: iconLabRect?.sourceHeight ?? iconLabCandidate?.h,
+              atlasWidth: iconLabRect?.atlasWidth ?? iconLabCandidate?.atlasWidth ?? (iconLabCandidate?.columns && iconLabCandidate?.tileSize ? iconLabCandidate.columns * iconLabCandidate.tileSize : undefined),
+              atlasHeight: iconLabRect?.atlasHeight ?? iconLabCandidate?.atlasHeight ?? (iconLabCandidate?.rows && iconLabCandidate?.tileSize ? iconLabCandidate.rows * iconLabCandidate.tileSize : undefined),
+              slotWidth: 32,
+              slotHeight: 32,
+              renderWidth: iconLabGeometry?.renderWidth ?? 32,
+              renderHeight: iconLabGeometry?.renderHeight ?? 32,
+              effectiveScale: iconLabGeometry?.scale,
+              offsetX: 0,
+              offsetY: 0,
+              centeringMode: 'logical-32px-sprite + surface transform',
+              devicePixelRatio: typeof window === 'undefined' ? undefined : window.devicePixelRatio
+            }}
+            surfaceIds={Object.keys(defaultIconSurfaceSettings)}
           />
         );
       case 'access':
@@ -8529,7 +8573,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
                           const iconUrl = resolvedIcon?.candidate.source === 'fallback' ? resolvedIcon.candidate.imageUrl : itemSearchIcons[raw];
                           return (
                             <span className="suggestion-icon-slot" aria-hidden="true">
-                              {modIconStyle ? <span className="nei-atlas-icon" style={modIconStyle} /> : iconUrl ? <img src={iconUrl} alt="" loading="lazy" /> : '□'}
+                              <ItemSprite atlasStyle={modIconStyle} atlasClassName="nei-atlas-icon" imageUrl={iconUrl} alt="" loading="lazy" fallback={<span aria-hidden="true">□</span>} />
                             </span>
                           );
                         })()}

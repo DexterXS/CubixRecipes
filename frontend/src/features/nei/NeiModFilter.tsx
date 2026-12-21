@@ -272,6 +272,19 @@ export function NeiModFilter<T>({
   }, []);
 
   useEffect(() => {
+    const forceCloseMenu = () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+      setMenuVisible(false);
+      setMenuMounted(false);
+    };
+    window.addEventListener('cubixrecipes:mobile-surface-change', forceCloseMenu);
+    return () => window.removeEventListener('cubixrecipes:mobile-surface-change', forceCloseMenu);
+  }, []);
+
+  useEffect(() => {
     if (!menuMounted) return undefined;
     const handlePointerDown = (event: PointerEvent) => {
       const target = event.target;

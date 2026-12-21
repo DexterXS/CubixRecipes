@@ -2,7 +2,8 @@ import type { CSSProperties } from 'react';
 import type { ItemPanelAtlas, ItemPanelAtlasEntry, ModIconAtlasEntry, ModIconAtlasManifest } from '../../types';
 import { parseAtlasRaw, selectRankedAtlasCandidate } from './candidateSelector';
 import { resolveAtlasPageUrl } from './atlasPageUrlResolver';
-import type { AtlasCandidate, AtlasLookupInput, AtlasLookupOptions, AtlasResolvedIcon, AtlasV2CandidateRecord, AtlasV2Page } from './types';
+import { normalizeSpriteSourceRect, spriteStyle } from './spriteGeometry';
+import type { AtlasCandidate, AtlasLookupInput, AtlasLookupOptions, AtlasResolvedIcon, AtlasV2CandidateRecord, AtlasV2Index, AtlasV2Page } from './types';
 
 function revisionOf(value: string | undefined): string {
   return value ?? '';
@@ -32,7 +33,12 @@ function itemPanelCandidate(raw: string, entry: ItemPanelAtlasEntry, atlas: Item
     displayName: entry.display_name,
     columns: atlas.columns,
     rows: atlas.rows,
-    tileSize: atlas.tile_size
+    tileSize: atlas.tile_size,
+    atlasWidth: atlas.atlas_width,
+    atlasHeight: atlas.atlas_height,
+    coordinateSpace: entry.coordinate_space === 'cell' || atlas.coordinate_space === 'cell' ? 'cell' : 'pixel',
+    spacing: atlas.spacing,
+    padding: atlas.padding
   };
 }
 
@@ -57,7 +63,12 @@ function modIconCandidate(raw: string, entry: ModIconAtlasEntry, manifest: ModIc
     columns: atlas?.columns,
     rows: atlas?.rows,
     tileSize: atlas?.tileSize ?? entry.size,
-    atlasFile: entry.atlasFile
+    atlasFile: entry.atlasFile,
+    atlasWidth: atlas?.atlasWidth,
+    atlasHeight: atlas?.atlasHeight,
+    coordinateSpace: atlas?.coordinateSpace === 'cell' || entry.coordinateSpace === 'cell' ? 'cell' : 'pixel',
+    spacing: atlas?.spacing,
+    padding: atlas?.padding
   };
 }
 
@@ -80,7 +91,12 @@ function atlasV2Candidate(entry: AtlasV2CandidateRecord, page?: AtlasV2Page): At
     displayName: entry.displayName,
     columns: entry.columns ?? page?.columns,
     rows: entry.rows ?? page?.rows,
-    tileSize: entry.tileSize ?? page?.tileSize
+    tileSize: entry.tileSize ?? page?.tileSize,
+    atlasWidth: entry.atlasWidth ?? page?.atlasWidth,
+    atlasHeight: entry.atlasHeight ?? page?.atlasHeight,
+    coordinateSpace: entry.coordinateSpace ?? page?.coordinateSpace,
+    spacing: entry.spacing ?? page?.spacing,
+    padding: entry.padding ?? page?.padding
   };
 }
 
@@ -101,16 +117,25 @@ function fallbackCandidate(raw: string, imageUrl: string): AtlasCandidate {
 function candidateStyle(candidate: AtlasCandidate): CSSProperties | undefined {
   if (!candidate.imageUrl) return undefined;
   const imageUrl = resolveAtlasPageUrl(candidate.imageUrl);
-  if (candidate.x === undefined || candidate.y === undefined || !candidate.columns || !candidate.rows || !candidate.w || !candidate.h) {
+  if (candidate.x === undefined || candidate.y === undefined || !candidate.w || !candidate.h) {
     return { backgroundImage: `url(${imageUrl})`, backgroundRepeat: 'no-repeat', backgroundSize: 'contain' };
   }
-  const displaySize = 32 / Math.max(candidate.w, 1);
-  return {
-    backgroundImage: `url(${imageUrl})`,
-    backgroundPosition: `-${candidate.x * displaySize}px -${candidate.y * displaySize}px`,
-    backgroundSize: `${candidate.columns * candidate.w * displaySize}px ${candidate.rows * candidate.h * displaySize}px`,
-    backgroundRepeat: 'no-repeat'
-  };
+  const rect = normalizeSpriteSourceRect({
+    x: candidate.x,
+    y: candidate.y,
+    w: candidate.w,
+    h: candidate.h,
+    columns: candidate.columns,
+    rows: candidate.rows,
+    tileSize: candidate.tileSize,
+    atlasWidth: candidate.atlasWidth,
+    atlasHeight: candidate.atlasHeight,
+    imageUrl,
+    coordinateSpace: candidate.coordinateSpace,
+    spacing: candidate.spacing,
+    padding: candidate.padding
+  });
+  return rect ? spriteStyle(rect) : { backgroundImage: `url(${imageUrl})`, backgroundRepeat: 'no-repeat', backgroundSize: 'contain' };
 }
 
 export interface AtlasLookup {

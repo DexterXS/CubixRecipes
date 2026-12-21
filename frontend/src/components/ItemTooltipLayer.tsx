@@ -121,11 +121,14 @@ export function ItemTooltipLayer({ renderTooltip }: ItemTooltipLayerProps) {
     document.addEventListener('pointerout', handlePointerOut, true);
     document.addEventListener('focusin', handleFocusIn, true);
     document.addEventListener('focusout', handleFocusOut, true);
+    const clearOnMobileSurfaceChange = () => setHoveredItem(null);
+    window.addEventListener('cubixrecipes:mobile-surface-change', clearOnMobileSurfaceChange);
     return () => {
       document.removeEventListener('pointerover', handlePointerOver, true);
       document.removeEventListener('pointerout', handlePointerOut, true);
       document.removeEventListener('focusin', handleFocusIn, true);
       document.removeEventListener('focusout', handleFocusOut, true);
+      window.removeEventListener('cubixrecipes:mobile-surface-change', clearOnMobileSurfaceChange);
     };
   }, []);
 

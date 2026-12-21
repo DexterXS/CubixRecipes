@@ -1,4 +1,7 @@
 .mobile-crafts-workspace {
+  --mobile-layer-editor: 0;
+  --mobile-layer-sheet: 20;
+  --mobile-layer-navigation: 40;
   --mobile-nav-height: 60px;
   --mobile-safe-bottom: env(safe-area-inset-bottom, 0px);
   position: relative;
@@ -10,15 +13,24 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  isolation: isolate;
   overscroll-behavior: contain;
   background: var(--bg);
 }
 
 .mobile-crafts-editor {
+  position: relative;
+  z-index: var(--mobile-layer-editor);
+  isolation: isolate;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
   padding: 4px 6px 6px;
+}
+
+.mobile-crafts-editor[aria-hidden='true'] {
+  pointer-events: none;
+  user-select: none;
 }
 
 .mobile-crafts-editor > .workspace-panel-shell,
@@ -58,7 +70,7 @@
 
 .mobile-crafts-editor .panel-recipe-builder .recipe-panel-actions {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 6px;
 }
@@ -162,15 +174,18 @@
 
 .mobile-crafts-sheet-stack {
   position: absolute;
-  z-index: 20;
+  z-index: var(--mobile-layer-sheet);
   inset: 0 0 calc(var(--mobile-nav-height) + var(--mobile-safe-bottom));
   min-width: 0;
   min-height: 0;
   pointer-events: none;
+  isolation: isolate;
 }
 
 .mobile-crafts-sheet-layer {
   position: absolute;
+  z-index: 0;
+  isolation: isolate;
   inset: 0;
   display: none;
   min-width: 0;
@@ -184,6 +199,8 @@
 
 .mobile-crafts-sheet {
   position: absolute;
+  z-index: 0;
+  isolation: isolate;
   right: 0;
   bottom: 0;
   left: 0;
@@ -344,25 +361,26 @@
   gap: 6px;
 }
 
-.mobile-crafts-sheet .panel-nei .icon-settings-surface[data-icon-surface='nei'] > .icon-settings-trigger {
-  position: static;
-  grid-column: 2;
+.mobile-crafts-sheet .panel-nei .nei-search-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px;
+  grid-column: 1 / -1;
   grid-row: 1;
+  min-width: 0;
+  gap: 6px;
+}
+
+.mobile-crafts-sheet .panel-nei .nei-search-row > input[aria-label='nei-search'] {
+  grid-column: 1;
+  min-width: 0;
+}
+
+.mobile-crafts-sheet .panel-nei .nei-search-row > .icon-settings-trigger-inline {
   width: 40px;
   height: 36px;
   min-width: 40px;
   min-height: 36px;
   padding: 0;
-}
-
-.mobile-crafts-sheet .panel-nei .icon-settings-surface[data-icon-surface='nei'] > input[aria-label='nei-search'] {
-  grid-column: 1 / -1;
-  grid-row: 1;
-  min-width: 0;
-}
-
-.mobile-crafts-sheet .panel-nei .icon-settings-surface[data-icon-surface='nei']:has(> .icon-settings-trigger) > input[aria-label='nei-search'] {
-  grid-column: 1;
 }
 
 .mobile-crafts-sheet .panel-nei .icon-settings-surface[data-icon-surface='nei'] > .nei-mod-filter {
@@ -394,6 +412,10 @@
   min-height: 58px;
 }
 
+.mobile-crafts-sheet .favorite-help-line {
+  display: none;
+}
+
 .mobile-crafts-sheet .panel-nei-favorites .favorite-items:has(.favorite-empty) {
   flex: 0 0 auto;
   min-height: 58px;
@@ -421,7 +443,7 @@
 
 .mobile-crafts-navigation {
   position: relative;
-  z-index: 40;
+  z-index: var(--mobile-layer-navigation);
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
@@ -454,6 +476,32 @@
 .mobile-crafts-navigation-item svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .mobile-crafts-navigation-item.is-active { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .mobile-crafts-navigation-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.mobile-crafts-sheet-panel-drafts .draft-filter-grid {
+  grid-template-columns: minmax(0, 1fr) 34px 34px;
+  gap: 5px;
+}
+
+.mobile-crafts-sheet-panel-drafts .draft-filter-grid > input {
+  grid-column: 1 / -1;
+}
+
+.mobile-crafts-sheet-panel-drafts .draft-filter-grid > select {
+  min-width: 0;
+  padding-inline: 6px 20px;
+}
+
+.mobile-crafts-sheet-panel-drafts .draft-filter-grid > .icon-settings-trigger-inline {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  padding: 0;
+}
+
+.mobile-crafts-sheet-panel-drafts .draft-item-pager {
+  grid-column: 1 / -1;
+  justify-self: end;
+}
 
 @media (min-width: 1025px) and (hover: hover) and (pointer: fine) {
   .mobile-crafts-workspace { display: none; }

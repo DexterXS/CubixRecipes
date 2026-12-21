@@ -1,5 +1,7 @@
 import { Panel } from '../../components/Panel';
+import { ItemSprite } from '../icons/ItemSprite';
 import type { ModIconAdminStatus, ModIconAtlasManifest } from '../../types';
+import { normalizeSpriteSourceRect, spriteStyle } from '../../services/atlas/spriteGeometry';
 import { formatFileSize } from '../../utils/formatFileSize';
 
 type DiagnosticsModIconsPanelProps = {
@@ -108,19 +110,39 @@ export function DiagnosticsModIconsPanel({
             <div className="mod-icon-preview-grid">
               {atlasEntries.map((entry) => {
                 const atlas = activeManifest?.atlases.find((item) => item.file === entry.atlasFile);
-                const previewScale = 40 / entry.w;
+                const imageUrl = normalizeImageUrl(entry.image_url);
+                const rect = normalizeSpriteSourceRect({
+                  x: entry.x,
+                  y: entry.y,
+                  w: entry.w,
+                  h: entry.h,
+                  columns: atlas?.columns,
+                  rows: atlas?.rows,
+                  tileSize: atlas?.tileSize ?? entry.size,
+                  atlasWidth: atlas?.atlasWidth,
+                  atlasHeight: atlas?.atlasHeight,
+                  coordinateSpace: atlas?.coordinateSpace === 'cell' || entry.coordinateSpace === 'cell' ? 'cell' : 'pixel',
+                  spacing: atlas?.spacing,
+                  padding: atlas?.padding,
+                  imageUrl
+                });
+                const style = (rect ? spriteStyle(rect, 40) : undefined) ?? {
+                  display: 'block',
+                  width: '40px',
+                  height: '40px',
+                  backgroundImage: `url(${imageUrl})`,
+                  backgroundRepeat: 'no-repeat',
+                  backgroundSize: 'contain'
+                };
                 return (
                   <span
                     key={`${entry.size}-${entry.key ?? entry.modid}-${entry.x}-${entry.y}`}
                     className="mod-icon-preview"
                     title={`${entry.modid}: ${entry.iconName ?? entry.modid} x${entry.size}`}
-                    style={{
-                      backgroundImage: `url(${normalizeImageUrl(entry.image_url)})`,
-                      backgroundPosition: `-${entry.x * previewScale}px -${entry.y * previewScale}px`,
-                      backgroundSize: `${(atlas?.columns ?? 1) * entry.w * previewScale}px ${(atlas?.rows ?? 1) * entry.h * previewScale}px`
-                    }}
                     aria-label={`mod-icon-${entry.key ?? entry.modid}-x${entry.size}`}
-                  />
+                  >
+                    <ItemSprite atlasStyle={style} atlasClassName="mod-icon-preview-sprite" alt="" />
+                  </span>
                 );
               })}
             </div>

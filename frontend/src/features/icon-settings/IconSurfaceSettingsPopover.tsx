@@ -210,6 +210,7 @@ export function IconSurfaceSettingsPopover({
         {error ? <div className="icon-settings-error" role="alert">Не удалось сохранить: {error}</div> : null}
         <footer className="icon-settings-dialog-footer">
           <div className="icon-settings-footer-actions">
+            <button type="button" className="ghost-button" onClick={() => onChange({ mode: 'scale', spriteScale: 1, offsetX: 0, offsetY: 0 })}>Автоматически центрировать</button>
             <button type="button" className="ghost-button" onClick={onResetSurface}>Сбросить поверхность</button>
             <button type="button" className="ghost-button" onClick={onResetProfile}>Сбросить профиль</button>
             <span className="icon-settings-saved-hint">Последнее сохранение: {savedValue.cell}px / {savedValue.icon}px</span>

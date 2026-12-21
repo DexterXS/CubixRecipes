@@ -66,6 +66,9 @@ class AtlasRegistry:
                     'columns': page.get('columns'),
                     'rows': page.get('rows'),
                     'tileSize': page.get('tileSize'),
+                    'atlasWidth': page.get('atlasWidth'),
+                    'atlasHeight': page.get('atlasHeight'),
+                    'coordinateSpace': page.get('coordinateSpace', 'pixel'),
                 })
 
         return candidates, {

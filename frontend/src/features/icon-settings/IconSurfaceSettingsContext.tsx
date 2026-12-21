@@ -195,6 +195,12 @@ export function IconSurfaceSettingsProvider({
     }
   }, [activeSurfaceId, currentMap, draft, profile, surface, value.isDirty]);
 
+  useEffect(() => {
+    const closeOnMobileSurfaceChange = () => close();
+    window.addEventListener('cubixrecipes:mobile-surface-change', closeOnMobileSurfaceChange);
+    return () => window.removeEventListener('cubixrecipes:mobile-surface-change', closeOnMobileSurfaceChange);
+  }, [close]);
+
   return (
     <Context.Provider value={value}>
       {children}

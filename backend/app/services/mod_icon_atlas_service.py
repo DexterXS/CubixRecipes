@@ -387,6 +387,7 @@ class ModIconAtlasService:
                     'y': y,
                     'w': tile_size,
                     'h': tile_size,
+                    'coordinateSpace': 'pixel',
                     'quality': self._png_tools.inspect_png_bytes(source.content),
                     'source': 'zip',
                 }
@@ -403,6 +404,9 @@ class ModIconAtlasService:
                     'columns': columns,
                     'rows': rows,
                     'tileSize': tile_size,
+                    'atlasWidth': atlas_width,
+                    'atlasHeight': atlas_height,
+                    'coordinateSpace': 'pixel',
                     'entries': atlas_entries,
                 })
 

@@ -134,6 +134,14 @@ export function IconSettingsPanel({ profile, settings, renderSampleIcon, onProfi
                   <button
                     type="button"
                     className="ghost-button"
+                    aria-label={`icon-${surface.id}-auto-center`}
+                    onClick={() => onChange(surface.id, { ...value, mode: 'scale', spriteScale: 1, offsetX: 0, offsetY: 0 })}
+                  >
+                    Автоматически центрировать
+                  </button>
+                  <button
+                    type="button"
+                    className="ghost-button"
                     aria-label={`icon-${surface.id}-reset`}
                     onClick={() => onChange(surface.id, defaults[surface.id])}
                   >

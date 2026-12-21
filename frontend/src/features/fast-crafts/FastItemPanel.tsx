@@ -1,4 +1,5 @@
 import { useEffect, useState, type DragEvent } from 'react';
+import { ItemSprite } from '../icons/ItemSprite';
 
 import {
   FAST_ITEM_PANEL_LIMIT,
@@ -140,7 +141,7 @@ export function FastItemPanel({ onPick, onHover, serverId, className }: FastItem
                   onDragStart={(event) => handleDragStart(event, item.raw)}
                 >
                   <span className={`fast-item-panel__icon nei-icon ${imageSource ? '' : 'is-missing'}`.trim()}>
-                    {imageSource ? <img src={imageSource} alt={label} draggable={false} /> : <span aria-hidden="true">?</span>}
+                    <ItemSprite imageUrl={imageSource} alt={label} loading="lazy" draggable={false} fallback={<span aria-hidden="true">?</span>} />
                   </span>
                 </button>
               );

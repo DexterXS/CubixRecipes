@@ -21,6 +21,7 @@ interface NeiFavoritesPanelProps {
   onFavoriteHotkeyChange: (value: string) => void;
   onHiddenPatternsChange: (value: string) => void;
   onAssignTabIconRaw?: (tabId: string, raw: string | null) => void;
+  iconSettingsTrigger?: ReactNode;
 }
 
 export function NeiFavoritesPanel({
@@ -40,7 +41,8 @@ export function NeiFavoritesPanel({
   onDeleteActiveTab,
   onFavoriteHotkeyChange,
   onHiddenPatternsChange,
-  onAssignTabIconRaw
+  onAssignTabIconRaw,
+  iconSettingsTrigger
 }: NeiFavoritesPanelProps) {
   const [creatingTab, setCreatingTab] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -172,6 +174,7 @@ export function NeiFavoritesPanel({
               +
             </button>
           </div>
+          {iconSettingsTrigger}
           {contextMenu && onRenameTab ? (() => {
             const contextTab = profile.tabs.find((tab) => tab.id === contextMenu.tabId) ?? selectedTab;
             return (

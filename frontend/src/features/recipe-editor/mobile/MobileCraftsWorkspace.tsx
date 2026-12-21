@@ -95,6 +95,12 @@ export function MobileCraftsWorkspace({
   useEffect(() => {
     const previous = previousActiveTabRef.current;
     previousActiveTabRef.current = activeTab;
+    if (previous !== activeTab) {
+      document.querySelectorAll<HTMLDetailsElement>('details[data-close-on-select][open]').forEach((details) => {
+        details.removeAttribute('open');
+      });
+      window.dispatchEvent(new Event('cubixrecipes:mobile-surface-change'));
+    }
     if (activeTab === 'craft' && previous !== 'craft') {
       window.requestAnimationFrame(() => {
         document.querySelector<HTMLButtonElement>('[data-mobile-crafts-tab="craft"]')?.focus({ preventScroll: true });

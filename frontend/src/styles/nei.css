@@ -38,7 +38,7 @@
 
 .favorite-panel-toolbar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 8px;
   align-items: start;
 }
@@ -220,7 +220,7 @@
 
 .favorite-items .nei-atlas-icon,
 .favorite-items .output-atlas-icon {
-  transform: scale(var(--icon-favorites-scale, 0.875));
+  transform: none;
 }
 
 .favorite-empty {
@@ -277,7 +277,7 @@
   }
 
   .favorite-panel-toolbar {
-    grid-template-columns: minmax(0, 1fr) 44px;
+    grid-template-columns: minmax(0, 1fr) 44px 44px;
   }
 
   .favorite-browser-tab {

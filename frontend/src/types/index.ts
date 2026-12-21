@@ -114,6 +114,7 @@ export interface ItemPanelAtlasEntry {
   meta: number | null;
   quality?: 'good' | 'question' | 'empty' | 'invalid' | string;
   source?: 'primary' | 'zip' | 'additional' | 'fallback' | string;
+  coordinate_space?: 'pixel' | 'cell' | string;
 }
 
 export interface ItemPanelAtlas {
@@ -122,6 +123,11 @@ export interface ItemPanelAtlas {
   tile_size: number;
   columns: number;
   rows: number;
+  atlas_width?: number;
+  atlas_height?: number;
+  coordinate_space?: 'pixel' | 'cell' | string;
+  spacing?: number | { x?: number; y?: number };
+  padding?: number | { x?: number; y?: number };
   entries: Record<string, ItemPanelAtlasEntry>;
 }
 
@@ -277,6 +283,7 @@ export interface ModIconAtlasEntry {
   h: number;
   quality?: 'good' | 'question' | 'empty' | 'invalid' | string;
   source?: 'primary' | 'zip' | 'additional' | 'fallback' | string;
+  coordinateSpace?: 'pixel' | 'cell' | string;
 }
 
 export interface ModIconAtlasManifest {
@@ -294,6 +301,11 @@ export interface ModIconAtlasManifest {
     columns: number;
     rows: number;
     tileSize: number;
+    atlasWidth?: number;
+    atlasHeight?: number;
+    coordinateSpace?: 'pixel' | 'cell' | string;
+    spacing?: number | { x?: number; y?: number };
+    padding?: number | { x?: number; y?: number };
     entries: Record<string, ModIconAtlasEntry>;
   }>;
   entries: Record<'x32' | 'x256', Record<string, ModIconAtlasEntry>>;

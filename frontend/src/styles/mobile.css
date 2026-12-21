@@ -456,9 +456,7 @@ body.mobile-crafts-scroll-locked {
     height: var(--icon-nei-icon, 40px);
   }
 
-  .nei-list .nei-atlas-icon {
-    transform: scale(var(--icon-nei-scale, 1.25));
-  }
+  .nei-list .nei-atlas-icon { transform: none; }
 
   .nei-pager {
     grid-template-columns: 44px minmax(0, 1fr) 44px;

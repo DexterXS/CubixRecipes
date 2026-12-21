@@ -2,7 +2,7 @@ import { type CSSProperties, type ReactNode, useEffect, useState } from 'react';
 
 import { Panel } from '../../components/Panel';
 import { RecipeGrid } from '../../components/RecipeGrid';
-import { IconSurfaceSettingsHost } from '../icon-settings/IconSurfaceSettingsHost';
+import { IconSurfaceSettingsHost, IconSurfaceSettingsTrigger } from '../icon-settings/IconSurfaceSettingsHost';
 import type { DisplayMode, ItemPanelAtlas, RecipeDraftTemplate } from '../../types';
 import { cloneDraftPreviewMatrix, updateDraftPreviewCell, type DraftPreviewMatrix } from './draftPreview';
 import {
@@ -175,14 +175,15 @@ export function DraftsWorkspaceItemsPanel({
             <option value="date">По дате</option>
             <option value="grid-size">По типу сетки</option>
           </select>
+          <IconSurfaceSettingsTrigger surfaceId="draftItems" title="Настройки отображения черновиков" size="compact" />
+          <div className="nei-pager draft-item-pager" aria-label="draft-item-pagination">
+            <button type="button" className="ghost-button icon-button" aria-label="draft-items-prev-page" disabled={draftItemPage <= 0} onClick={() => onChangeDraftPage(-1)}>‹</button>
+            <strong>{draftItemPage + 1}/{draftItemPageCount}</strong>
+            <button type="button" className="ghost-button icon-button" aria-label="draft-items-next-page" disabled={draftItemPage >= draftItemPageCount - 1} onClick={() => onChangeDraftPage(1)}>›</button>
+          </div>
         </div>
         {draftPreferencesStatus ? <div className="inline-status inline-status-default draft-preferences-status">{draftPreferencesStatus}</div> : null}
-        <div className="nei-pager" aria-label="draft-item-pagination">
-          <button type="button" className="ghost-button icon-button" aria-label="draft-items-prev-page" disabled={draftItemPage <= 0} onClick={() => onChangeDraftPage(-1)}>‹</button>
-          <strong>{draftItemPage + 1}/{draftItemPageCount}</strong>
-          <button type="button" className="ghost-button icon-button" aria-label="draft-items-next-page" disabled={draftItemPage >= draftItemPageCount - 1} onClick={() => onChangeDraftPage(1)}>›</button>
-        </div>
-        <IconSurfaceSettingsHost surfaceId="draftItems" title="Настроить иконки черновиков">
+        <IconSurfaceSettingsHost surfaceId="draftItems" title="Настроить иконки черновиков" trigger="none">
           <div className="draft-item-list" aria-label="draft-item-list">
             {draftItemEntries.length === 0 ? (
               <div className="draft-empty-state">Нет сохранённых шаблонов.</div>
@@ -338,13 +339,14 @@ export function DraftsWorkspaceRecipesPanel({
       <Panel title={draftTemplatesTitle} subtitle={selectedDraftItemRaw ?? 'Выберите предмет'} className="draft-templates-panel">
         {selectedDraftItemRaw ? (
           <div className="draft-selected-item">
-            <IconSurfaceSettingsHost surfaceId="draftSelected" title="Настроить выбранный предмет">
+            <IconSurfaceSettingsHost surfaceId="draftSelected" title="Настроить выбранный предмет" trigger="none">
               <span className="output-icon-slot draft-selected-icon">{renderCraftItemIcon(selectedDraftItemRaw, undefined, false, 1, selectedTitle)}</span>
             </IconSurfaceSettingsHost>
             <div>
               <strong>{selectedTitle}</strong>
               <span>{selectedDraftItemRaw}</span>
             </div>
+            <IconSurfaceSettingsTrigger surfaceId="draftSelected" title="Настройки выбранного предмета" size="compact" />
           </div>
         ) : null}
         {selectedDraftTemplates.length ? (
@@ -363,9 +365,10 @@ export function DraftsWorkspaceRecipesPanel({
                       <span aria-label="draft-grid-mode-current">{activeGridMode}×{activeGridMode}</span>
                     </div>
                     <button type="button" className="secondary-button draft-template-edit" aria-label="edit-selected-draft-template" onClick={() => openDraftFromPreview(activeDraftPreview)}>Редактировать рецепт</button>
+                    <IconSurfaceSettingsTrigger surfaceId={activeGridMode === '9' ? 'draftPreview9' : 'draftPreview'} title="Настройки отображения превью" size="compact" />
                   </div>
                 </div>
-                <IconSurfaceSettingsHost surfaceId={activeGridMode === '9' ? 'draftPreview9' : 'draftPreview'} title="Настроить превью черновика" placement="bottom-right">
+                <IconSurfaceSettingsHost surfaceId={activeGridMode === '9' ? 'draftPreview9' : 'draftPreview'} title="Настроить превью черновика" placement="bottom-right" trigger="none">
                   <div className="draft-preview-grid">
                     <RecipeGrid matrix={previewMatrix ?? activeDraftPreview.recipe.matrix} atlas={itemPanelAtlas} atlasImageUrl={draftPreviewAtlasUrl} displayMode={displayMode} animationsEnabled={animationsEnabled} editorMode="edit" tooltipsDisabled extremeGroupGap={3} heldItemRaw={heldItemRaw} resolveCellTitle={resolveCellTitle} resolveIconStyle={resolveRecipeGridIconStyle} onItemHover={onItemHover} onCellClick={(row, col) => { if (heldItemRaw) updatePreviewCell(row, col, heldItemRaw); }} onCellContextMenu={(row, col) => updatePreviewCell(row, col, '')} onCellChange={updatePreviewCell} onCellDrop={(row, col, value) => updatePreviewCell(row, col, value)} />
                   </div>
@@ -386,6 +389,7 @@ export function DraftsWorkspaceRecipesPanel({
                   <strong>{templatePage + 1}/{templatePageCount}</strong>
                   <button type="button" className="ghost-button icon-button" aria-label="draft-templates-next-page" disabled={templatePage >= templatePageCount - 1} onClick={() => changeTemplatePage(templatePage + 1)}>›</button>
                 </div>
+                <IconSurfaceSettingsTrigger surfaceId="draftTemplateIcon" title="Настройки иконок шаблонов" size="compact" />
               </div>
               {templatesExpanded ? (
                 <div className="draft-template-list" aria-label="draft-template-list">
@@ -414,7 +418,7 @@ export function DraftsWorkspaceRecipesPanel({
                       >
                         <div className="draft-template-card-row">
                           <input type="checkbox" aria-label={`draft-template-select-${draft.id}`} checked={Boolean(selectedTemplateIds[draft.id])} onChange={(event) => setTemplateSelected(draft.id, event.target.checked)} onClick={(event) => event.stopPropagation()} />
-                          <IconSurfaceSettingsHost surfaceId="draftTemplateIcon" title="Настроить иконку этого рецепта" placement="bottom-right" size="compact">
+                          <IconSurfaceSettingsHost surfaceId="draftTemplateIcon" title="Настроить иконку этого рецепта" placement="bottom-right" size="compact" trigger="none">
                             <span className="draft-template-icon">{renderCraftItemIcon(draft.outputRaw, draft.recipe.output_resolution?.icon_url, draft.recipe.output_resolution?.animated, draft.recipe.output_resolution?.animation_meta?.frametime, resolveCellTitle(draft.outputRaw))}</span>
                           </IconSurfaceSettingsHost>
                           <div className="draft-template-main">
@@ -423,6 +427,7 @@ export function DraftsWorkspaceRecipesPanel({
                             <small><span>Создал: </span><span>{draft.createdByEmail}</span><span> · {new Date(draft.updatedAt).toLocaleString()}</span></small>
                           </div>
                           <div className="draft-template-actions">
+                            <IconSurfaceSettingsTrigger surfaceId="draftTemplateIcon" title="Настроить иконку этого рецепта" size="compact" />
                             {primary ? (
                               <button type="button" className="draft-primary-button is-primary" aria-label={`draft-template-primary-${draft.id}`} title="Главный рецепт">★ Главный</button>
                             ) : (

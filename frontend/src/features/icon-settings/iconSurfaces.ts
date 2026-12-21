@@ -204,6 +204,13 @@ function iconPlacementVars(prefix: string, value: IconSurfaceSettings): Record<s
   const offset = value.offsetX || value.offsetY ? ` translate(${value.offsetX}px, ${value.offsetY}px)` : '';
   const spriteScale = value.spriteScale === 1 ? '' : ` scale(${value.spriteScale})`;
   const baseScale = ` scale(${value.icon / 32})`;
+  // Atlas sprites are always authored on a 32px logical layer. Keep the
+  // existing static-image placement variables intact, but give atlas layers
+  // an explicit target transform so grid/wrapper modes cannot resize the
+  // background crop and the element independently.
+  const atlasTransform = centered
+    ? `translate(-50%, -50%)${offset}${baseScale}${spriteScale}`
+    : `${offset}${baseScale}${spriteScale}`.trim();
   return {
     [`${prefix}-render-position`]: centered ? 'absolute' : 'relative',
     [`${prefix}-render-left`]: centered ? '50%' : 'auto',
@@ -215,6 +222,12 @@ function iconPlacementVars(prefix: string, value: IconSurfaceSettings): Record<s
       : centered
         ? `translate(-50%, -50%)${offset}${spriteScale}`
         : `${offset}${spriteScale}` || 'none',
+    [`${prefix}-atlas-render-position`]: centered ? 'absolute' : 'relative',
+    [`${prefix}-atlas-render-left`]: centered ? '50%' : 'auto',
+    [`${prefix}-atlas-render-top`]: centered ? '50%' : 'auto',
+    [`${prefix}-atlas-render-width`]: '32px',
+    [`${prefix}-atlas-render-height`]: '32px',
+    [`${prefix}-atlas-render-transform`]: atlasTransform || 'none',
     [`${prefix}-gap-x`]: `${value.gapX}px`,
     [`${prefix}-gap-y`]: `${value.gapY}px`,
     [`${prefix}-padding`]: `${value.padding}px`,

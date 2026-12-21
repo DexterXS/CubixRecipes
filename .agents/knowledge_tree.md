@@ -51,6 +51,10 @@ Last full rebuild: 2026-06-29
   - Default mode is a safe report that exits successfully; use `--enforce` when a hard-limit violation should fail the command.
   - Default thresholds follow `AGENTS.md`: warning above 400 lines, hard limit above 500 lines.
   - Use before adding logic to files near the limit and during modularization work.
+- `scripts/icon-visual-check.mjs`
+  - Runs the standalone mobile icon harness through Playwright/Chromium at the required portrait, landscape, desktop, and DPR probe sizes; writes screenshots and `artifacts/icon-visual-harness/summary.json`.
+- `scripts/atlas-pixel-audit.py`
+  - Uses Pillow to validate the checked-in itempanel atlas dimensions and every source rectangle, calculate alpha bounds/visible centers, and detect synthetic neighboring-cell leakage.
 
 ## Local Governance Skills
 - `.agents/skills/file-size-guard/SKILL.md`: workflow for checking file-size risk and splitting by ownership instead of arbitrary chunks.
@@ -384,19 +388,24 @@ Last full rebuild: 2026-06-29
   - Calls most functions through the stable `frontend/src/services/api` barrel.
   - Direct static fetch: `/itempanel.csv`.
   - Uses the shared Atlas v2 lookup for NEI, recipe, draft, suggestion, and held-item rendering; legacy endpoint/cache shapes remain adapters at the page boundary.
+- `frontend/src/features/icons/ItemSprite.tsx`
+  - Shared rendering boundary for atlas CSS sprites, static/animated images, fallback images, and absent-image states. Surface placement owns the target transform while source geometry remains in `services/atlas/spriteGeometry.ts`.
 
 - `frontend/src/features/icon-settings/`
   - Shared icon-surface registry, desktop/mobile defaults, CSS variable builder, local trigger/host wiring, and the modal settings controller used by NEI, favorites, drafts, crafting, tasks, Auctions, and CubixCraft.
   - `IconSurfaceSettingsContext.tsx` owns one active live draft, saved snapshot, explicit global save, cancel/close rollback, profile/surface reset, retryable save errors, and mobile profile selection.
   - `IconSurfaceSettingsPopover.tsx` is the keyboard-accessible native modal/bottom sheet with advanced controls for cell/icon size, gaps, padding, border, sprite scale, offsets, overflow, smoothing, and grid grouping; the shared window has a transparent backdrop, pointer-drag header, viewport bounds, and native resize support.
   - `draftTemplateIcon` is the dedicated surface for each recipe icon in the drafts list; it is distinct from the larger selected-draft and recipe-preview surfaces.
-  - `iconSurfaces.ts` normalizes legacy four-field settings into the additive extended contract and publishes per-surface CSS variables consumed by `styles/icon-placement.css` and `IconSurfaceSettings.css`.
+  - `IconSurfaceSettingsHost.tsx` exposes inline/menu triggers so mobile settings do not overlay slot content; `IconSurfaceSettingsContext.tsx` closes incompatible local menus on mobile surface changes.
+  - `iconSurfaces.ts` normalizes legacy four-field settings into the additive extended contract and publishes per-surface CSS variables consumed by `styles/icon-placement.css` and `IconSurfaceSettings.css`; atlas layers use one logical 32px layer plus one surface-owned transform.
 
 - `frontend/src/services/atlas/`
   - Shared frontend Atlas v2 foundation used by the main app, CubixCraft, and the item database.
   - `types.ts`: candidate quality/source/surface contracts, registry completeness statistics, and lookup inputs.
   - `candidateSelector.ts`: deterministic quality, match, source, size, and revision ordering; invalid candidates never render.
   - `atlasLookup.ts`: normalizes active Atlas v2 primary/registry candidates, legacy itempanel, ZIP, and direct fallback candidates into O(1) raw/key indexes and produces atlas CSS styles; activates legacy ZIP matching only when the backend registry is incomplete.
+  - `spriteGeometry.ts`: converts pixel/cell candidate metadata to a bounded `SpriteSourceRect`, computes aspect-preserving target geometry/background offsets, and provides cached-friendly alpha-bound primitives without reading pixels during React renders.
+  - `spriteGeometry.test.ts`: covers square/rectangular sources, cell spacing/padding, incomplete rows, bounds, malformed candidates, alpha bounds, DPR snapping, and single-scale invariants.
   - `modIconMatching.ts`: compatibility fallback that maps available x32/x256 ZIP entries to catalog raws when an older/incomplete backend registry is served.
   - `atlasPageUrlResolver.ts`: shared server-aware immutable atlas URL normalization.
   - `candidateSelector.test.ts`: focused quality/source/size, multi-source, and Atlas v2 page URL coverage.
@@ -416,7 +425,7 @@ Last full rebuild: 2026-06-29
 
 ### Shared UI Components
 - `frontend/src/components/Panel.tsx`: reusable framed panel component.
-- `frontend/src/components/RecipeGrid.tsx`: craft grid rendering/editing, cell icons, atlas parsing, tooltip hooks.
+- `frontend/src/components/RecipeGrid.tsx`: craft grid rendering/editing, cell icons, normalized atlas geometry through the shared `ItemSprite` boundary, and tooltip hooks.
 - `frontend/src/components/NbtTreeEditor.tsx`: structured NBT tree editor and node helpers.
 - `frontend/src/components/AnimatedIcon.tsx`: animated sprite/icon rendering.
 - `frontend/src/components/ActionToolbar.tsx`: compact toolbar.
@@ -447,6 +456,7 @@ Last full rebuild: 2026-06-29
   - `MobileCraftsSheet.tsx` provides compact/medium/expanded detents, session-persisted sizes, pointer-capture handle dragging, pinning, close gestures, opaque sheet content, and expanded-sheet focus containment.
   - `MobileCraftsNavigation.tsx` provides the permission-aware Craft/NEI/Favorites/Drafts/More bottom navigation with inline SVG icons.
   - `useMobileViewport.ts` tracks the coarse/phone viewport and `visualViewport` height for browser chrome, keyboard, and orientation changes.
+  - `MobileCraftsWorkspace.tsx` dispatches a surface-change event that closes incompatible local menus/inspection state; the editor stacking context is isolated below the active sheet layer.
   - `MobileCraftsWorkspace.test.tsx` covers single-sheet visibility, pick-vs-drag behavior, mounted auxiliary panels, and pinning.
 - `frontend/src/features/recipe-editor/MobileRecipeWorkspace.tsx`
   - Retained as the legacy tab-switching shell for compatibility tests; the active `CraftsWorkspace` mobile path now uses `features/recipe-editor/mobile/`.
@@ -465,9 +475,10 @@ Last full rebuild: 2026-06-29
 
 ### Icon Lab Feature
 - `frontend/src/features/icon-lab/IconScaleLab.tsx`
-  - Temporary technical-panel lab for comparing 64 small-cell icon sizing and centering variants against the current real item icon.
+  - Technical-panel lab for comparing small-cell icon sizing and centering variants against the current real item icon.
+  - `Автоматическая диагностика` collects safe DOM geometry/computed-style/stacking/intersection data for all mounted icon surfaces and offers JSON download, clipboard copy, and on-screen report paths suitable for a real Samsung/Knox device.
 - `frontend/src/features/icon-lab/IconScaleLab.css`
-  - Scoped presentation for the icon lab preview grid and per-variant scaling/centering modes.
+  - Scoped presentation for the icon lab preview grid, diagnostic boundaries/center crosshairs, technical metadata, and report actions.
 
 ### Diagnostics Feature
 - `frontend/src/features/diagnostics/TechnicalPanelShell.tsx`
@@ -691,6 +702,8 @@ Last full rebuild: 2026-06-29
 - `frontend/src/features/mobile-shell/MobileAppMenu.test.tsx`: mobile app drawer behavior.
 - `frontend/src/features/recipe-editor/MobileRecipeWorkspace.test.tsx`: mobile recipe workspace shell behavior.
 - `frontend/src/features/recipe-editor/mobile/MobileCraftsWorkspace.test.tsx`: mobile crafts workspace sheets, navigation state, selection close semantics, drag preservation, and pinning.
+- `frontend/src/features/icons/ItemSprite.test.tsx`: shared atlas/static/fallback renderer branches.
+- `frontend/src/services/atlas/spriteGeometry.test.ts`: normalized source-rectangle, aspect-ratio, bounds, alpha, and DPR geometry invariants.
 - `frontend/src/features/recipe-editor/recipeMatrix.test.ts`: recipe matrix helper behavior.
 - `frontend/src/app/workspaceNavigation.test.ts`: app-shell workspace tab map, labels, and permission filtering.
 - Global settings modal behavior is covered through `frontend/src/App.test.tsx`.
@@ -888,7 +901,9 @@ Last full rebuild: 2026-06-29
 - `services/api/index.ts` -> API domain modules.
 - `services/api/client.ts` -> runtime config, debug log.
 - `services/api/*` domain modules -> `services/api/client.ts`, shared frontend types where needed.
-- `components/RecipeGrid.tsx` -> `AnimatedIcon`, types.
+- `components/RecipeGrid.tsx` -> `features/icons/ItemSprite`, `services/atlas/spriteGeometry`, types.
+- `features/icons/ItemSprite.tsx` -> `components/AnimatedIcon`.
+- `features/icon-lab/IconScaleLab.tsx` -> DOM geometry/CSS diagnostics and `IconSurfaceSettings` metadata supplied by `pages/App.tsx`.
 - `components/TabNav.tsx` -> types.
 - `auth/AuthGate.tsx` -> API client, types.
 - `auth/ServerSelect.tsx` -> API client, types.
