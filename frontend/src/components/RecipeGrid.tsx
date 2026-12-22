@@ -3,7 +3,7 @@ import { CellValue, DisplayMode, EditorMode, ItemPanelAtlas, ItemPanelAtlasEntry
 import { ItemSprite } from '../features/icons/ItemSprite';
 import { normalizeSpriteSourceRect, spriteStyle } from '../services/atlas/spriteGeometry';
 
-interface Props {
+export interface RecipeGridProps {
   matrix: { raw: CellValue; resolution?: ResolutionView | null }[][];
   atlas?: ItemPanelAtlas | null;
   atlasImageUrl?: string;
@@ -21,6 +21,8 @@ interface Props {
   onCellDrop?: (row: number, col: number, value: string) => void;
   onItemHover?: (raw: string | null) => void;
   extremeGroupGap?: number;
+  /** Optional content rendered above a cell's icon/input (used by CubeGrid). */
+  renderCellOverlay?: (row: number, col: number, raw: string, isEmpty: boolean) => ReactNode;
 }
 
 function shortenCellValue(value: string): string {
@@ -57,10 +59,12 @@ export function RecipeGrid({
   renderItemTooltip,
   onCellDrop,
   onItemHover,
-  extremeGroupGap = 8
-}: Props) {
+  extremeGroupGap = 8,
+  renderCellOverlay
+}: RecipeGridProps) {
   const size = Math.max(matrix.length, matrix[0]?.length ?? 0, 1);
   const cellClass = size >= 9 ? 'grid-cell size-9' : 'grid-cell size-3';
+  const gridRef = useRef<HTMLDivElement>(null);
   const paintModeRef = useRef<PaintMode | null>(null);
   const paintedCellsRef = useRef<Set<string>>(new Set());
   const atlasByKeyMeta = useMemo(() => {
@@ -106,7 +110,7 @@ export function RecipeGrid({
       }
       const target = document.elementFromPoint(event.clientX, event.clientY);
       const cellElement = target?.closest<HTMLElement>('[data-craft-cell="true"]');
-      if (!cellElement) {
+      if (!cellElement || !gridRef.current?.contains(cellElement)) {
         return;
       }
       const row = Number(cellElement.dataset.row);
@@ -171,7 +175,7 @@ export function RecipeGrid({
     : undefined;
 
   return (
-    <div className="grid-wrap" data-grid-size={size} style={gridStyle}>
+    <div ref={gridRef} className="grid-wrap" data-grid-size={size} style={gridStyle}>
       {matrix.map((row, rowIndex) => (
         <div key={rowIndex} className={`grid-row ${size >= 9 && rowIndex > 0 && rowIndex % 3 === 0 ? 'group-row-start' : ''}`.trim()}>
           {row.map((cell, colIndex) => {
@@ -279,6 +283,7 @@ export function RecipeGrid({
                 />
                 <span className="cell-preview" title={nativeTitle}>{value ? shortenCellValue(value) : ''}</span>
                 {visualTooltip}
+                {renderCellOverlay?.(rowIndex, colIndex, value, isEmpty)}
               </div>
             );
           })}
@@ -287,3 +292,4 @@ export function RecipeGrid({
     </div>
   );
 }
+

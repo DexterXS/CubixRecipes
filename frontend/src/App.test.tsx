@@ -2405,3 +2405,14 @@ test('NEI mod filter limits groups, supports empty selection, and persists per s
   await screen.findByTestId('nei-mod-minecraft');
   expect(screen.getByTestId('nei-mod-examplemod')).toBeTruthy();
 });
+
+test('hypercube mode opens six 3×3 workbench faces and returns to a regular grid', async () => {
+  render(<App authUser={adminUser} onLogout={vi.fn()} />);
+  const size = await screen.findByLabelText('recipe-grid-size');
+  fireEvent.change(size, { target: { value: '18' } });
+  const board = document.querySelector('.recipe-craft-board.cube-board')!;
+  expect(board.querySelectorAll('.grid-cell')).toHaveLength(54);
+  expect((screen.getByLabelText('recipe-binding-mode') as HTMLSelectElement).disabled).toBe(true);
+  fireEvent.change(size, { target: { value: '3' } });
+  expect(document.querySelector('.recipe-craft-board')?.querySelectorAll('.grid-cell')).toHaveLength(9);
+});

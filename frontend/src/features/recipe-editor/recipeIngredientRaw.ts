@@ -18,6 +18,8 @@ const MUTABLE_ENERGY_KEYS = new Set([
 
 export function normalizeRecipeIngredientRaw(raw: string | null | undefined): string {
   const trimmed = raw?.trim() ?? '';
+  const stack = trimmed.match(/^(.+[>)])\s*\*\s*(\d+)$/s);
+  if (stack) return normalizeRecipeIngredientRaw(stack[1]) + ' * ' + stack[2];
   const match = trimmed.match(ITEM_RAW_PATTERN);
   if (!match || !match[3] || !hasMutableEnergyKey(match[3])) {
     return trimmed;

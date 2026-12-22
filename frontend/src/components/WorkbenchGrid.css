@@ -1,0 +1,19 @@
+.recipe-builder-grid:has(.cube-host) { grid-template-columns: minmax(0, 1fr); align-items: start; }
+.recipe-builder-grid .recipe-craft-board.cube-board {
+  width: 100%; min-width: 0; grid-template-columns: 1fr auto auto auto 1fr;
+  padding: 44px 4px 8px; gap: 8px; justify-items: center;
+}
+.cube-host { grid-column: 1 / -1; width: 100%; min-width: 0; }
+.cube-board .craft-arrow { grid-column: 3; }
+.cube-board .craft-board-menu-popover { max-width: calc(100vw - 64px); }
+.cube-output-count { display: flex; gap: 6px; align-items: center; color: #141c2b; font-size: 13px; grid-column: 2; }
+.cube-output-count select { width: auto; min-height: 36px; }
+.mobile-crafts-editor select.mobile-craft-grid-size { width: 68px; max-width: 22vw; padding: 3px; }
+.recipe-builder-grid:has(.cube-host), .recipe-builder-grid .recipe-craft-board.cube-board {
+  background: #151125; box-shadow: none; border-color: #48375e; border-radius: 9px;
+}
+.recipe-builder-grid .recipe-craft-board.cube-board { padding-top: 6px; }
+.cube-board .cube-toolbar { padding-right: 50px; min-height: 48px; }
+.cube-board .cube-output-count, .cube-board .craft-nav-counter { color: #eee8ff; }
+.recipe-craft-board.cube-board .craft-recipe-nav { grid-row: auto; }
+.cube-board .cube-grid.is-mobile .cube-toolbar { padding-right: 46px; }

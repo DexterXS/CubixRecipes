@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Optional
 
 from app.domain.models import BindingMode, ItemRef, Recipe
-from app.parsers.recipe_parser import RecipeParser
+from app.parsers.recipe_parser import HYPERCUBE_FACE_NAMES, HYPERCUBE_FACE_SIZE, HYPERCUBE_MATRIX_ROWS, RecipeParser
 from app.services.recipe_item_rules import normalize_recipe_script_item
 from app.storage.zs_storage import ZsStorage
 
@@ -29,9 +29,13 @@ class RecipeService:
         output_raw: Optional[str] = None,
         grid: int = 3,
         binding_mode: BindingMode | str = BindingMode.SOFT,
+        cube_parameter: int = 20,
     ) -> Recipe:
-        size = 9 if recipe_type == 'avaritia_extreme_shaped' else max(1, grid)
-        matrix = [[None for _ in range(size)] for _ in range(size)]
+        if recipe_type == 'hypercube':
+            matrix = [[None for _ in range(HYPERCUBE_FACE_SIZE)] for _ in range(HYPERCUBE_MATRIX_ROWS)]
+        else:
+            size = 9 if recipe_type == 'avaritia_extreme_shaped' else max(1, grid)
+            matrix = [[None for _ in range(size)] for _ in range(size)]
         return self.parser.build_recipe_from_matrix(
             recipe_type=recipe_type,
             output_raw=output_raw or '<minecraft:stone>',
@@ -39,6 +43,7 @@ class RecipeService:
             source_kind='generated',
             recipe_uid='new-recipe',
             binding_mode=binding_mode,
+            cube_parameter=cube_parameter,
         )
 
     def update_recipe(
@@ -50,6 +55,7 @@ class RecipeService:
         binding_mode: BindingMode | str | None = None,
         recipe_type: Optional[str] = None,
         remove_template: Optional[str] = None,
+        cube_parameter: Optional[int] = None,
     ) -> Recipe:
         normalized_output = normalize_recipe_script_item(output_raw) or output_raw.strip()
         normalized_matrix = [
@@ -65,6 +71,7 @@ class RecipeService:
             recipe_uid=recipe.recipe_uid,
             source_path=recipe.source.path,
             binding_mode=binding_mode or recipe.binding_mode,
+            cube_parameter=recipe.cube_parameter if cube_parameter is None else cube_parameter,
         )
         next_recipe.source.start_offset = recipe.source.start_offset
         next_recipe.source.end_offset = recipe.source.end_offset
@@ -87,6 +94,10 @@ class RecipeService:
                 rendered_recipe = f'recipes.addShapeless({output_raw}, {ingredient_list});'
             return self._with_remove_template(recipe, rendered_recipe, remove_template)
 
+        if recipe.recipe_type == 'hypercube':
+            rendered_recipe = self._render_hypercube(recipe)
+            return self._with_remove_template(recipe, rendered_recipe, remove_template)
+
         matrix = self._render_matrix(recipe)
         if recipe.recipe_type == 'avaritia_extreme_shaped':
             rendered_recipe = f'mods.avaritia.ExtremeCrafting.addShaped({output_raw}, {matrix});'
@@ -106,6 +117,28 @@ class RecipeService:
             comma = ',' if index < len(recipe.matrix) - 1 else ''
             rows.append(f'  [{rendered}]{comma}')
         return '[\n' + '\n'.join(rows) + '\n]'
+
+    def _render_hypercube(self, recipe: Recipe) -> str:
+        if len(recipe.matrix) != HYPERCUBE_MATRIX_ROWS or any(len(row) != HYPERCUBE_FACE_SIZE for row in recipe.matrix):
+            raise ValueError('Hypercube matrix must contain exactly 18 rows by 3 columns')
+        faces: list[str] = []
+        for face_index, face_name in enumerate(HYPERCUBE_FACE_NAMES):
+            start = face_index * HYPERCUBE_FACE_SIZE
+            rows = []
+            for row_index, row in enumerate(recipe.matrix[start : start + HYPERCUBE_FACE_SIZE]):
+                rendered = ', '.join(
+                    normalize_recipe_script_item(cell.raw) if cell.raw is not None else 'null'
+                    for cell in row
+                )
+                comma = ',' if row_index < HYPERCUBE_FACE_SIZE - 1 else ''
+                rows.append(f'    [{rendered}]{comma}')
+            faces.append(f'  // {face_name}\n  [\n' + '\n'.join(rows) + '\n  ]')
+        return (
+            f'mods.cubixhypercube.CubeWorkbench.addRecipe('
+            f'{normalize_recipe_script_item(recipe.output.raw) or recipe.output.raw}, [\n'
+            + ',\n'.join(faces)
+            + f'\n], {recipe.cube_parameter});'
+        )
 
     def _with_remove_template(self, recipe: Recipe, rendered_recipe: str, remove_template: Optional[str]) -> str:
         template = remove_template if remove_template is not None else recipe.remove_template

@@ -1,6 +1,6 @@
 import { CellValue, RecipeView } from '../../types';
 
-export type RecipeType = 'ct_shaped' | 'ct_shapeless' | 'avaritia_extreme_shaped';
+export type RecipeType = 'hypercube' | 'ct_shaped' | 'ct_shapeless' | 'avaritia_extreme_shaped';
 export type RecipeCraftMode = 'shaped' | 'shapeless';
 export type RecipeBindingMode = 'soft' | 'strict';
 
@@ -16,14 +16,15 @@ export function maxGridWidth(matrix: CellValue[][]): number {
   return Math.max(0, ...matrix.map((row) => row.length));
 }
 
-export function normalizeGridSize(size: number): 2 | 3 | 9 {
+export function normalizeGridSize(size: number): 2 | 3 | 9 | 18 {
+  if (size === 18) return 18;
   if (size >= 9) return 9;
   return size <= 2 ? 2 : 3;
 }
 
 export function resizeMatrix(matrix: CellValue[][], size: number): CellValue[][] {
   return Array.from({ length: size }, (_, rowIndex) => (
-    Array.from({ length: size }, (_, colIndex) => matrix[rowIndex]?.[colIndex] ?? null)
+    Array.from({ length: size === 18 ? 3 : size }, (_, colIndex) => matrix[rowIndex]?.[colIndex] ?? null)
   ));
 }
 
@@ -53,7 +54,7 @@ export function trimMatrixEdges(matrix: CellValue[][]): CellValue[][] {
 }
 
 export function matrixForRecipeSource(matrix: CellValue[][], recipeType: string, bindingMode: RecipeBindingMode): CellValue[][] {
-  if (recipeType === 'avaritia_extreme_shaped' || bindingMode === 'strict' || recipeType === 'ct_shapeless') {
+  if (recipeType === 'hypercube' || recipeType === 'avaritia_extreme_shaped' || bindingMode === 'strict' || recipeType === 'ct_shapeless') {
     const width = Math.max(1, maxGridWidth(matrix));
     return matrix.length
       ? matrix.map((row) => [...row, ...Array.from({ length: Math.max(0, width - row.length) }, () => null)])
@@ -63,6 +64,7 @@ export function matrixForRecipeSource(matrix: CellValue[][], recipeType: string,
 }
 
 export function recipeTypeFromCraftMode(mode: RecipeCraftMode, gridSize: number): RecipeType {
+  if (gridSize === 18) return 'hypercube';
   if (gridSize >= 9) return 'avaritia_extreme_shaped';
   return mode === 'shapeless' ? 'ct_shapeless' : 'ct_shaped';
 }

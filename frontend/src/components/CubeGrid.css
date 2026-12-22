@@ -1,0 +1,211 @@
+.cube-grid {
+  --cube-gap: 8px;
+  width: 100%;
+  min-width: 0;
+  color: #eee8ff;
+}
+
+.cube-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border: 1px solid rgba(31, 41, 55, .22);
+  border-radius: 8px;
+  background: #1d1830;
+}
+
+.cube-parameter-control,
+.cube-face-switcher {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cube-parameter-control span {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.cube-parameter-control input,
+.cube-face-switcher select {
+  min-height: 30px;
+  border: 1px solid rgba(31, 41, 55, .36);
+  border-radius: 5px;
+  padding: 3px 7px;
+  background: #241e39;
+  color: #eee8ff;
+}
+
+.cube-parameter-control input { width: 78px; }
+
+.cube-face-switcher button,
+.cube-show-all {
+  min-width: 30px;
+  min-height: 30px;
+  border: 1px solid rgba(31, 41, 55, .34);
+  border-radius: 5px;
+  background: #342b4c;
+  color: #eee8ff;
+  cursor: pointer;
+}
+
+.cube-face-switcher button:hover,
+.cube-show-all:hover { background: #473868; }
+
+.cube-face-position {
+  min-width: 35px;
+  text-align: center;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cube-show-all { padding: 3px 8px; }
+
+.cube-face-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--cube-gap);
+  width: 100%;
+}
+
+.cube-face {
+  --cube-face-color: #e5e7eb;
+  min-width: 0;
+  overflow: visible;
+  border: 2px solid color-mix(in srgb, var(--cube-face-color), #111 18%);
+  border-radius: 10px;
+  background: #1a1529;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, .15);
+}
+
+.cube-face-yellow { --cube-face-color: #f0c928; }
+.cube-face-pink { --cube-face-color: #ec8bb7; }
+.cube-face-cyan { --cube-face-color: #59d6e5; }
+.cube-face-red { --cube-face-color: #e76565; }
+.cube-face-white { --cube-face-color: #f8fafc; }
+.cube-face-green { --cube-face-color: #69c77c; }
+
+.cube-face-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 31px;
+  padding: 4px 8px;
+  background: transparent;
+  color: var(--cube-face-color);
+  font-size: 13px;
+}
+
+.cube-face-count {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  opacity: .8;
+}
+
+.cube-face > .grid-wrap {
+  width: max-content;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0 auto 6px;
+  padding: 2px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.cube-face .grid-cell { --craft-cell: clamp(32px, 5vw, 52px); }
+
+.cube-face .cube-quantity-badge {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  min-height: 17px;
+  border: 1px solid rgba(0, 0, 0, .6);
+  border-radius: 4px;
+  padding: 0 3px;
+  background: rgba(255, 255, 255, .92);
+  color: #111827;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  text-shadow: none;
+}
+
+.cube-quantity-trigger { cursor: pointer; }
+.cube-quantity-trigger:hover { background: #241e39; outline: 2px solid rgba(37, 99, 235, .62); }
+
+.cube-quantity-editor {
+  position: absolute;
+  top: 50%; left: 50%; transform: translate(-50%, -50%);
+  z-index: 8;
+  display: grid;
+  grid-template-columns: 32px 46px 32px 32px;
+  grid-template-rows: 38px;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid #1d4ed8;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, .96);
+}
+
+.cube-quantity-editor button,
+.cube-quantity-editor input {
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid #9ca3af;
+  border-radius: 3px;
+  padding: 0;
+  background: #342b4c;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.cube-quantity-editor input { appearance: textfield; }
+.cube-quantity-editor input::-webkit-inner-spin-button,
+.cube-quantity-editor input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.cube-quantity-editor button:disabled { opacity: .4; cursor: not-allowed; }
+.cube-face { position: relative; }
+.cube-face:has(.cube-quantity-editor) { z-index: 20; }
+.cube-face .grid-cell:has(.cube-quantity-editor) { position: static; transform: none; }
+.cube-face:has(.cube-quantity-editor) :is(.grid-row, .grid-wrap) { position: static; }
+.cube-grid .cube-face .grid-cell { background: #2a213f; border-color: #130f20 #8069a5 #8069a5 #130f20; }
+.cube-grid .cube-face .grid-cell:hover { background: #46385e; }
+.cube-grid.is-mobile .grid-cell { --craft-cell: 56px; }
+.cube-grid.is-mobile .cube-quantity-trigger { min-height: 23px; min-width: 26px; }
+.cube-grid.is-mobile .cube-toolbar { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px; padding: 6px; }
+.cube-grid.is-mobile .cube-face-switcher { display: grid; grid-column: 1 / -1; grid-template-columns: 38px minmax(0, 1fr) 38px; width: calc(100% + 40px); }
+.cube-grid .cube-face-switcher select { width: 100%; min-width: 0; min-height: 36px; }
+.cube-grid.is-mobile .cube-show-all { position: absolute; top: 6px; right: 46px; font-size: 12px; min-height: 36px; }
+.cube-grid.is-mobile .cube-parameter-control input { width: 60px; min-height: 36px; }
+.cube-face-position { display: none; }
+.cube-grid.is-mobile .cube-toolbar { position: relative; }
+.cube-grid.is-mobile .cube-face-switcher button { height: 36px; padding: 3px 6px; }
+.cube-host { container-type: inline-size; }
+@container (min-width: 356px) {
+  .cube-grid.is-desktop .cube-face-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+@container (min-width: 538px) {
+  .cube-grid.is-desktop .cube-face-grid { grid-template-columns: repeat(3, minmax(0,1fr)); }
+}
+@container (min-width: 970px) {
+  .cube-grid.is-desktop .cube-face-grid { grid-template-columns: repeat(6, minmax(0,1fr)); }
+  .cube-grid.is-desktop .grid-cell { --craft-cell: min(4.5cqw, 52px); }
+}
+.cube-grid .cube-face .grid-cell .cube-quantity-badge {
+  background: #19132c;
+  color: #fff;
+  border: 1px solid #9580c5;
+}
+.cube-grid .cube-face .grid-cell .cube-quantity-trigger:hover { background: #493679; }

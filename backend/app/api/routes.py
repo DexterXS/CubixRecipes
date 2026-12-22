@@ -94,7 +94,9 @@ def serialize_recipe(recipe: Recipe) -> dict:
             'name': recipe.output.name,
             'metaKind': recipe.output.meta_mode.value,
             'metaValue': recipe.output.meta_value,
+            'quantity': recipe.output.quantity,
         },
+        'cube_parameter': recipe.cube_parameter,
         'output_resolution': recipe.output_resolution,
         'grid_w': recipe.grid_w,
         'grid_h': recipe.grid_h,
@@ -107,6 +109,7 @@ def serialize_recipe(recipe: Recipe) -> dict:
                         'name': cell.item.name,
                         'metaKind': cell.item.meta_mode.value,
                         'metaValue': cell.item.meta_value,
+                        'quantity': cell.item.quantity,
                     },
                     'resolution': cell.resolution,
                 }
@@ -1148,7 +1151,7 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
             _log_api(log_service, 'PUT', f'/api/recipes/{recipe_uid}', {'output_raw': request.output_raw}, '404', started_at, {'detail': 'Recipe not found'}, level='ERROR')
             raise HTTPException(status_code=404, detail='Recipe not found') from exc
         remove_template = getattr(request, 'remove_template', None)
-        recipe = service.update_recipe(existing, request.output_raw, request.matrix, request.name, request.binding_mode, request.recipe_type, remove_template)
+        recipe = service.update_recipe(existing, request.output_raw, request.matrix, request.name, request.binding_mode, request.recipe_type, remove_template, request.cube_parameter)
         try:
             rendered = service.render_recipe(recipe, remove_template)
         except ValueError as exc:
@@ -1170,7 +1173,7 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
     @router.post('/recipes/create')
     def create_recipe(request: CreateRecipeRequest):
         started_at = perf_counter()
-        recipe = service.create_recipe(request.templateType, request.output, request.grid, request.bindingMode)
+        recipe = service.create_recipe(request.templateType, request.output, request.grid, request.bindingMode, request.cube_parameter)
         log_service.log('BACKEND', 'INFO', 'RECIPES', 'Recipe template created', {'template_type': request.templateType, 'output': request.output, 'grid': request.grid})
         _log_api(log_service, 'POST', '/api/recipes/create', {'templateType': request.templateType, 'grid': request.grid}, '200', started_at, {'recipe_uid': recipe.recipe_uid})
         return serialize_recipe(_resolve_recipe_items(recipe, resolver, debug_service))
@@ -1201,12 +1204,12 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         try:
             recipe = storage.get_recipe(request.recipe_uid)
             remove_template = getattr(request, 'remove_template', None)
-            recipe = service.update_recipe(recipe, request.output_raw, request.matrix, request.name, request.binding_mode, request.recipe_type, remove_template)
+            recipe = service.update_recipe(recipe, request.output_raw, request.matrix, request.name, request.binding_mode, request.recipe_type, remove_template, request.cube_parameter)
         except KeyError:
             recipe = service.create_recipe(request.recipe_type, request.output_raw, len(request.matrix), request.binding_mode)
             recipe.recipe_uid = request.recipe_uid
             remove_template = getattr(request, 'remove_template', None)
-            recipe = service.update_recipe(recipe, request.output_raw, request.matrix, request.name, request.binding_mode, request.recipe_type, remove_template)
+            recipe = service.update_recipe(recipe, request.output_raw, request.matrix, request.name, request.binding_mode, request.recipe_type, remove_template, request.cube_parameter)
         try:
             new_uid = storage.save_as(service.render_recipe(recipe, remove_template), request.target_path)
         except ValueError as exc:

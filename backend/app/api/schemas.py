@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, ValidationInfo, field_validator
 
 
 class ParseRequest(BaseModel):
@@ -22,32 +22,43 @@ class BatchSearchRequest(BaseModel):
 
 
 class CreateRecipeRequest(BaseModel):
-    templateType: Literal['ct_shaped', 'ct_shapeless', 'avaritia_extreme_shaped']
+    templateType: Literal['ct_shaped', 'ct_shapeless', 'avaritia_extreme_shaped', 'hypercube']
     output: Optional[str] = None
-    grid: int = Field(default=3, ge=1, le=9)
+    grid: int = Field(default=3, ge=1, le=18)
     bindingMode: Literal['soft', 'strict'] = 'soft'
+    cube_parameter: int = Field(default=20, ge=0)
+
+    @field_validator('grid')
+    @classmethod
+    def validate_grid(cls, grid: int, info: ValidationInfo) -> int:
+        if grid > 9 and info.data.get('templateType') != 'hypercube':
+            raise ValueError('Grid must not exceed 9 for non-hypercube recipes')
+        return grid
 
 
 class SaveAsRequest(BaseModel):
     recipe_uid: str
-    recipe_type: Literal['ct_shaped', 'ct_shapeless', 'avaritia_extreme_shaped']
+    recipe_type: Literal['ct_shaped', 'ct_shapeless', 'avaritia_extreme_shaped', 'hypercube']
     output_raw: str
-    matrix: list[list[Optional[str]]] = Field(min_length=1, max_length=9)
+    matrix: list[list[Optional[str]]] = Field(min_length=1, max_length=18)
     name: Optional[str] = None
     target_path: str
     binding_mode: Literal['soft', 'strict'] = 'soft'
     remove_template: Optional[str] = Field(default=None, max_length=4096)
+    cube_parameter: int = Field(default=20, ge=0)
 
     @field_validator('matrix')
     @classmethod
-    def validate_matrix(cls, matrix: list[list[Optional[str]]]) -> list[list[Optional[str]]]:
+    def validate_matrix(cls, matrix: list[list[Optional[str]]], info: ValidationInfo) -> list[list[Optional[str]]]:
         if not matrix:
             raise ValueError('Matrix cannot be empty')
-        if len(matrix) > 9:
-            raise ValueError('Matrix height must not exceed 9 rows')
+        max_rows = 18 if info.data.get('recipe_type') == 'hypercube' else 9
+        max_columns = 3 if info.data.get('recipe_type') == 'hypercube' else 9
+        if len(matrix) > max_rows:
+            raise ValueError(f'Matrix height must not exceed {max_rows} rows')
         for row in matrix:
-            if len(row) > 9:
-                raise ValueError('Matrix width must not exceed 9 columns')
+            if len(row) > max_columns:
+                raise ValueError(f'Matrix width must not exceed {max_columns} columns')
         return matrix
 
 
@@ -168,23 +179,26 @@ class RenameCloudFileRequest(BaseModel):
 
 
 class UpdateRecipeRequest(BaseModel):
-    recipe_type: Literal['ct_shaped', 'ct_shapeless', 'avaritia_extreme_shaped']
+    recipe_type: Literal['ct_shaped', 'ct_shapeless', 'avaritia_extreme_shaped', 'hypercube']
     output_raw: str
-    matrix: list[list[Optional[str]]] = Field(min_length=1, max_length=9)
+    matrix: list[list[Optional[str]]] = Field(min_length=1, max_length=18)
     name: Optional[str] = None
     binding_mode: Literal['soft', 'strict'] = 'soft'
     remove_template: Optional[str] = Field(default=None, max_length=4096)
+    cube_parameter: int = Field(default=20, ge=0)
 
     @field_validator('matrix')
     @classmethod
-    def validate_matrix(cls, matrix: list[list[Optional[str]]]) -> list[list[Optional[str]]]:
+    def validate_matrix(cls, matrix: list[list[Optional[str]]], info: ValidationInfo) -> list[list[Optional[str]]]:
         if not matrix:
             raise ValueError('Matrix cannot be empty')
-        if len(matrix) > 9:
-            raise ValueError('Matrix height must not exceed 9 rows')
+        max_rows = 18 if info.data.get('recipe_type') == 'hypercube' else 9
+        max_columns = 3 if info.data.get('recipe_type') == 'hypercube' else 9
+        if len(matrix) > max_rows:
+            raise ValueError(f'Matrix height must not exceed {max_rows} rows')
         for row in matrix:
-            if len(row) > 9:
-                raise ValueError('Matrix width must not exceed 9 columns')
+            if len(row) > max_columns:
+                raise ValueError(f'Matrix width must not exceed {max_columns} columns')
         return matrix
 
 

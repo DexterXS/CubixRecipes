@@ -5,7 +5,7 @@ from typing import Optional
 
 
 ITEM_RAW_PATTERN = re.compile(
-    r'^<([a-zA-Z0-9_.-]+:[a-zA-Z0-9_./-]+)(?::([0-9*]+))?>(?:\.withTag\(([\s\S]*)\))?$'
+    r'^<([a-zA-Z0-9_.-]+:[a-zA-Z0-9_./-]+)(?::([0-9*]+))?>(?:\.withTag\(([\s\S]*)\))?(?:\s*\*\s*([0-9]+))?$'
 )
 
 MUTABLE_ENERGY_KEYS = frozenset(
@@ -35,7 +35,9 @@ def normalize_recipe_script_item(raw: Optional[str]) -> Optional[str]:
     match = ITEM_RAW_PATTERN.fullmatch(trimmed)
     if not match or not match.group(3) or not _has_mutable_energy_key(match.group(3)):
         return trimmed
-    return f'<{match.group(1)}:*>'
+    wildcard = f'<{match.group(1)}:*>'
+    quantity = match.group(4)
+    return f'{wildcard} * {quantity}' if quantity else wildcard
 
 
 def _has_mutable_energy_key(nbt_raw: str) -> bool:

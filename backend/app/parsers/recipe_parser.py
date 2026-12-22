@@ -13,7 +13,13 @@ CALL_PREFIXES = (
     'recipes.addShaped',
     'recipes.addShapeless',
     'mods.avaritia.ExtremeCrafting.addShaped',
+    'mods.cubixhypercube.CubeWorkbench.addRecipe',
 )
+HYPERCUBE_FACE_NAMES = ('front', 'back', 'left', 'right', 'top', 'bottom')
+HYPERCUBE_FACE_SIZE = 3
+HYPERCUBE_FACE_COUNT = 6
+HYPERCUBE_MATRIX_ROWS = HYPERCUBE_FACE_COUNT * HYPERCUBE_FACE_SIZE
+ITEM_QUANTITY_RE = re.compile(r'^\*\s*([0-9]+)$')
 
 
 @dataclass
@@ -29,13 +35,16 @@ class RecipeParser:
         stripped = self._normalize_input_text(text)
         if self._looks_like_item_query(stripped) and '.addShaped' not in stripped and '.addShapeless' not in stripped:
             return ParseResult(kind='item_query', item=self.parse_item_ref(stripped), diagnostics=[])
-        if any(prefix in stripped for prefix in CALL_PREFIXES):
-            recipe = self._parse_recipe(stripped, source_kind=source_kind)
+        code = self._strip_comments(stripped)
+        if any(prefix in code for prefix in CALL_PREFIXES):
+            recipe = self._parse_recipe(code, source_kind=source_kind)
             return ParseResult(kind='recipe', recipe=recipe, diagnostics=recipe.diagnostics)
         raise ValueError('Unsupported input format')
 
     def parse_item_ref(self, raw: str) -> ItemRef:
-        match = ITEM_RE.match(raw.strip())
+        raw_value = raw.strip()
+        item_raw, quantity = self._split_item_quantity(raw_value)
+        match = ITEM_RE.fullmatch(item_raw)
         if not match:
             raise ValueError(f'Invalid item reference: {raw}')
         canonical_modid, canonical_name, meta, _nbt = match.groups()
@@ -48,6 +57,7 @@ class RecipeParser:
                 name=name,
                 canonical_modid=canonical_modid,
                 canonical_name=canonical_name,
+                quantity=quantity,
             )
         if meta == '*':
             return ItemRef(
@@ -57,6 +67,7 @@ class RecipeParser:
                 meta_mode=MetaMode.WILDCARD,
                 canonical_modid=canonical_modid,
                 canonical_name=canonical_name,
+                quantity=quantity,
             )
         return ItemRef(
             raw=raw.strip(),
@@ -66,10 +77,18 @@ class RecipeParser:
             meta_value=int(meta),
             canonical_modid=canonical_modid,
             canonical_name=canonical_name,
+            quantity=quantity,
         )
 
     def _looks_like_item_query(self, text: str) -> bool:
-        return bool(ITEM_RE.match(text.strip()))
+        candidate = self._extract_item_reference(text)
+        if not candidate or candidate != text.strip():
+            return False
+        try:
+            self.parse_item_ref(text)
+            return True
+        except ValueError:
+            return False
 
     def parse_item_ref_safe(self, raw: str) -> tuple[Optional[ItemRef], Optional[str]]:
         try:
@@ -84,7 +103,16 @@ class RecipeParser:
         binding_mode: BindingMode | str = BindingMode.SOFT,
     ) -> list[list[Optional[str]]]:
         normalized = [[self._normalize_cell_value(cell) for cell in row] for row in matrix]
+        if recipe_type != 'hypercube':
+            normalized = [[self._strip_quantity_from_item(cell) for cell in row] for row in normalized]
         normalized_binding = self._coerce_binding_mode(binding_mode)
+        if recipe_type == 'hypercube':
+            if len(normalized) > HYPERCUBE_MATRIX_ROWS or any(len(row) > HYPERCUBE_FACE_SIZE for row in normalized):
+                raise ValueError('Hypercube matrix must be at most 18 rows by 3 columns')
+            normalized = [list(row[:HYPERCUBE_FACE_SIZE]) + [None] * max(0, HYPERCUBE_FACE_SIZE - len(row)) for row in normalized[:HYPERCUBE_MATRIX_ROWS]]
+            while len(normalized) < HYPERCUBE_MATRIX_ROWS:
+                normalized.append([None] * HYPERCUBE_FACE_SIZE)
+            return normalized
         if recipe_type == 'avaritia_extreme_shaped':
             size = max(9, len(normalized), max((len(row) for row in normalized), default=0))
             normalized = [list(row[:size]) + [None] * max(0, size - len(row)) for row in normalized[:size]]
@@ -111,6 +139,7 @@ class RecipeParser:
         recipe_uid: str = 'new-recipe',
         source_path: Optional[str] = None,
         binding_mode: BindingMode | str = BindingMode.SOFT,
+        cube_parameter: int = 20,
     ) -> Recipe:
         normalized_binding = self._coerce_binding_mode(binding_mode)
         normalized = self.normalize_editor_matrix(matrix, recipe_type, normalized_binding)
@@ -123,20 +152,24 @@ class RecipeParser:
                 if raw is not None:
                     item, error = self.parse_item_ref_safe(raw)
                     if error:
+                        if recipe_type == 'hypercube':
+                            raise ValueError(f'Hypercube cell ({row_index}, {col_index}) is invalid: {error}')
                         diagnostics.append(f'Cell ({row_index}, {col_index}) failed to parse: {error}')
                 cell_row.append(RecipeCell(row=row_index, col=col_index, raw=raw, item=item))
             cells.append(cell_row)
 
+        normalized_output = output_raw if recipe_type == 'hypercube' else self._strip_quantity_from_item(output_raw)
         return Recipe(
             recipe_uid=recipe_uid,
             recipe_type=recipe_type,
             binding_mode=normalized_binding,
-            output=self._parse_output_item(output_raw),
+            output=self._parse_output_item(normalized_output),
             matrix=cells,
             grid_w=max((len(row) for row in normalized), default=0),
             grid_h=len(normalized),
             source=RecipeSource(kind=source_kind, path=source_path),
             raw_text='',
+            cube_parameter=cube_parameter,
             name=name,
             diagnostics=diagnostics,
         )
@@ -150,6 +183,55 @@ class RecipeParser:
         normalized = normalized.replace('\\r\\n', '\n').replace('\\n', '\n').replace('\\t', ' ')
         return normalized.strip()
 
+    def _strip_comments(self, text: str) -> str:
+        """Remove CraftTweaker line/block comments without touching quoted NBT strings."""
+        result: list[str] = []
+        index = 0
+        quote: Optional[str] = None
+        escaped = False
+        while index < len(text):
+            char = text[index]
+            next_char = text[index + 1] if index + 1 < len(text) else ''
+            if escaped:
+                result.append(char)
+                escaped = False
+                index += 1
+                continue
+            if quote:
+                result.append(char)
+                if char == '\\':
+                    escaped = True
+                elif char == quote:
+                    quote = None
+                index += 1
+                continue
+            if char in {'"', "'"}:
+                quote = char
+                result.append(char)
+                index += 1
+                continue
+            if char == '/' and next_char == '/':
+                result.extend('  ')
+                index += 2
+                while index < len(text) and text[index] not in {'\r', '\n'}:
+                    result.append(' ')
+                    index += 1
+                continue
+            if char == '/' and next_char == '*':
+                result.extend('  ')
+                index += 2
+                while index < len(text):
+                    if text[index] == '*' and index + 1 < len(text) and text[index + 1] == '/':
+                        result.extend('  ')
+                        index += 2
+                        break
+                    result.append('\n' if text[index] in {'\r', '\n'} else ' ')
+                    index += 1
+                continue
+            result.append(char)
+            index += 1
+        return ''.join(result)
+
     def _parse_recipe(self, text: str, source_kind: str) -> Recipe:
         recipe_call = self._extract_recipe_call(text)
         remove_template = self._extract_remove_template(text, recipe_call)
@@ -158,6 +240,8 @@ class RecipeParser:
             recipe_type = 'avaritia_extreme_shaped'
         elif 'recipes.addShapeless' in func:
             recipe_type = 'ct_shapeless'
+        elif 'mods.cubixhypercube.CubeWorkbench.addRecipe' in func:
+            recipe_type = 'hypercube'
         else:
             recipe_type = 'ct_shaped'
         parsed_args = self._split_top_level_args(args)
@@ -174,8 +258,12 @@ class RecipeParser:
         recipe_body = parsed_args[start_index + 1 :]
         if recipe_type == 'ct_shapeless':
             matrix, diagnostics = self._parse_shapeless_body(recipe_body)
+            cube_parameter = 20
+        elif recipe_type == 'hypercube':
+            matrix, diagnostics, cube_parameter = self._parse_hypercube_body(recipe_body)
         else:
             matrix, diagnostics = self._parse_recipe_body(recipe_body)
+            cube_parameter = 20
         recipe = self.build_recipe_from_matrix(
             recipe_type=recipe_type,
             output_raw=output_raw,
@@ -184,6 +272,7 @@ class RecipeParser:
             name=name,
             recipe_uid=hashlib.sha1(text.encode('utf-8')).hexdigest()[:12],
             binding_mode=BindingMode.SOFT,
+            cube_parameter=cube_parameter,
         )
         recipe.raw_text = text
         recipe.diagnostics.extend(diagnostics)
@@ -248,6 +337,35 @@ class RecipeParser:
             return self._parse_matrix(first), []
         return self._parse_pattern_recipe(recipe_body)
 
+    def _parse_hypercube_body(self, recipe_body: list[str]) -> tuple[list[list[Optional[str]]], list[str], int]:
+        if not recipe_body:
+            raise ValueError('Hypercube recipe body is empty')
+        first = recipe_body[0].strip()
+        if first.startswith('['):
+            faces_raw = self._split_list_items(first)
+            parameter_raw = recipe_body[1].strip() if len(recipe_body) > 1 else ''
+        else:
+            faces_raw = recipe_body[:HYPERCUBE_FACE_COUNT]
+            parameter_raw = recipe_body[HYPERCUBE_FACE_COUNT].strip() if len(recipe_body) > HYPERCUBE_FACE_COUNT else ''
+        if len(faces_raw) != HYPERCUBE_FACE_COUNT:
+            raise ValueError('Hypercube recipe must contain exactly six 3x3 faces')
+        matrix: list[list[Optional[str]]] = []
+        for face_index, face_raw in enumerate(faces_raw):
+            face = self._parse_matrix(face_raw)
+            if len(face) != HYPERCUBE_FACE_SIZE or any(len(row) != HYPERCUBE_FACE_SIZE for row in face):
+                face_name = HYPERCUBE_FACE_NAMES[face_index]
+                raise ValueError(f'Hypercube face {face_name} must be a 3x3 matrix')
+            matrix.extend(face)
+        cube_parameter = 20
+        if parameter_raw:
+            try:
+                cube_parameter = int(parameter_raw)
+            except ValueError as exc:
+                raise ValueError('Hypercube cube parameter must be an integer') from exc
+            if cube_parameter < 0:
+                raise ValueError('Hypercube cube parameter must be non-negative')
+        return matrix, [], cube_parameter
+
     def _parse_pattern_recipe(self, recipe_body: list[str]) -> tuple[list[list[Optional[str]]], list[str]]:
         pattern_rows: list[str] = []
         index = 0
@@ -304,10 +422,10 @@ class RecipeParser:
         raise ValueError(f'Unsupported recipe key value: {raw}')
 
     def _parse_output_item(self, output_raw: str) -> ItemRef:
-        item_match = re.search(r'<[^>]+>', output_raw)
-        if not item_match:
+        item_ref = self._extract_item_reference(output_raw)
+        if not item_ref:
             raise ValueError(f'Cannot parse output item from: {output_raw}')
-        return self.parse_item_ref(item_match.group(0))
+        return self.parse_item_ref(item_ref)
 
     def _parse_matrix(self, matrix_raw: str) -> list[list[Optional[str]]]:
         rows_raw = self._split_list_items(matrix_raw)
@@ -351,15 +469,69 @@ class RecipeParser:
         item_end = item_match.end()
         suffix = raw[item_end:]
         suffix_stripped = suffix.lstrip()
-        if not suffix_stripped.startswith('.withTag('):
+        end_index = item_end
+        if not suffix_stripped:
             return item_match.group(0)
+        if suffix_stripped.startswith('.withTag('):
+            suffix_offset = item_end + (len(suffix) - len(suffix_stripped))
+            open_paren_index = suffix_offset + len('.withTag')
+            close_paren_index = self._find_matching_paren(raw, open_paren_index)
+            if close_paren_index is None:
+                return item_match.group(0)
+            end_index = close_paren_index + 1
+        elif suffix_stripped.startswith('*'):
+            return raw[item_match.start() :].strip()
+        else:
+            return item_match.group(0)
+        remainder = raw[end_index:].strip()
+        if remainder and remainder.startswith('*'):
+            end_index = len(raw)
+        return raw[item_match.start() : end_index].strip()
 
-        suffix_offset = item_end + (len(suffix) - len(suffix_stripped))
-        open_paren_index = suffix_offset + len('.withTag')
-        close_paren_index = self._find_matching_paren(raw, open_paren_index)
-        if close_paren_index is None:
-            return item_match.group(0)
-        return raw[item_match.start() : close_paren_index + 1].strip()
+    def _split_item_quantity(self, raw: str) -> tuple[str, int]:
+        item_ref = self._extract_item_reference(raw)
+        if not item_ref:
+            return raw, 1
+        item_match = re.search(r'<[^>]+>', item_ref)
+        if not item_match:
+            return item_ref, 1
+        end_index = item_match.end()
+        suffix = item_ref[end_index:]
+        suffix_stripped = suffix.lstrip()
+        if suffix_stripped.startswith('.withTag('):
+            suffix_offset = end_index + len(suffix) - len(suffix_stripped)
+            close_paren_index = self._find_matching_paren(item_ref, suffix_offset + len('.withTag'))
+            if close_paren_index is not None:
+                end_index = close_paren_index + 1
+        remainder = item_ref[end_index:].strip()
+        if not remainder:
+            return item_ref[:end_index].strip(), 1
+        quantity_match = ITEM_QUANTITY_RE.fullmatch(remainder)
+        if not quantity_match:
+            return item_ref, 1
+        quantity = int(quantity_match.group(1))
+        if not 1 <= quantity <= 64:
+            raise ValueError('Item quantity must be between 1 and 64')
+        return item_ref[:end_index].strip(), quantity
+
+    def _strip_quantity_from_item(self, raw: Optional[str]) -> Optional[str]:
+        if raw is None:
+            return None
+        item_ref = self._extract_item_reference(raw)
+        if not item_ref:
+            return raw
+        item_match = re.search(r'<[^>]+>', item_ref)
+        if not item_match:
+            return raw
+        end_index = item_match.end()
+        suffix = item_ref[end_index:]
+        suffix_stripped = suffix.lstrip()
+        if suffix_stripped.startswith('.withTag('):
+            suffix_offset = end_index + len(suffix) - len(suffix_stripped)
+            close_paren_index = self._find_matching_paren(item_ref, suffix_offset + len('.withTag'))
+            if close_paren_index is not None:
+                end_index = close_paren_index + 1
+        return item_ref[:end_index].strip()
 
     def _find_matching_paren(self, text: str, open_index: int) -> Optional[int]:
         if open_index >= len(text) or text[open_index] != '(':

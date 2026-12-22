@@ -3,7 +3,7 @@ import { matrixForRecipeSource, type RecipeBindingMode } from './recipeMatrix';
 import { normalizeRecipeIngredientRaw } from './recipeIngredientRaw';
 
 export function parseItemRaw(raw: string): { key: string; wildcardMeta: boolean; meta: number | null } | null {
-  const match = raw.trim().match(/^<([a-zA-Z0-9_.-]+:[a-zA-Z0-9_./-]+)(?::([0-9*]+))?>(?:\.withTag\(([\s\S]*)\))?$/);
+  const match = raw.trim().replace(/\s*\*\s*(?:[1-9]|[1-5]\d|6[0-4])$/, '').match(/^<([a-zA-Z0-9_.-]+:[a-zA-Z0-9_./-]+)(?::([0-9*]+))?>(?:\.withTag\(([\s\S]*)\))?$/);
   if (!match) return null;
   const rawMeta = (match[2] ?? '').toLowerCase();
   if (rawMeta === '*') {
@@ -59,6 +59,16 @@ export function serializeEditorRecipe(
       .map((cell) => normalizeRecipeIngredientRaw(cell));
     const rendered = `recipes.addShapeless(${scriptOutputRaw}, [${ingredients.join(', ')}]);`;
     return `${removeLine ? `${removeLine}\n` : ''}${rendered}\n`;
+  }
+  if (recipe.recipe_type === 'hypercube') {
+    if (matrix.length !== 18 || matrix.some(row => row.length !== 3)) throw new Error('Гиперкуб требует 6 граней 3×3');
+    const faces = ['front', 'back', 'left', 'right', 'top', 'bottom'].map((face, i) => {
+      const rows = matrix.slice(i * 3, i * 3 + 3).map(row =>
+        '[' + row.map(cell => normalizeRecipeIngredientRaw(cell) || 'null').join(', ') + ']');
+      return '  // ' + face + '\n  [' + rows.join(',\n   ') + ']';
+    });
+    return (removeLine ? removeLine + '\n' : '') + 'mods.cubixhypercube.CubeWorkbench.addRecipe(' +
+      scriptOutputRaw + ', [\n' + faces.join(',\n') + '\n], ' + (recipe.cube_parameter ?? 20) + ');\n';
   }
   const call = recipe.recipe_type === 'avaritia_extreme_shaped'
     ? 'mods.avaritia.ExtremeCrafting.addShaped'

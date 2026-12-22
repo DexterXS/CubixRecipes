@@ -1,7 +1,7 @@
 import { type CSSProperties, type ReactNode, useEffect, useState } from 'react';
 
 import { Panel } from '../../components/Panel';
-import { RecipeGrid } from '../../components/RecipeGrid';
+import { WorkbenchGrid } from '../../components/WorkbenchGrid';
 import { IconSurfaceSettingsHost, IconSurfaceSettingsTrigger } from '../icon-settings/IconSurfaceSettingsHost';
 import type { DisplayMode, ItemPanelAtlas, RecipeDraftTemplate } from '../../types';
 import { cloneDraftPreviewMatrix, updateDraftPreviewCell, type DraftPreviewMatrix } from './draftPreview';
@@ -284,6 +284,7 @@ export function DraftsWorkspaceRecipesPanel({
     isPrimaryTemplate,
     toggleTemplatesExpanded
   } = controller;
+  const [previewParameter, setPreviewParameter] = useState(20);
   const [previewMatrix, setPreviewMatrix] = useState<RecipeDraftTemplate['recipe']['matrix'] | null>(null);
   const [internalTemplatePage, setInternalTemplatePage] = useState(0);
 
@@ -297,6 +298,7 @@ export function DraftsWorkspaceRecipesPanel({
   const selectedTitle = selectedDraftItemRaw ? resolveCellTitle(selectedDraftItemRaw) : 'Предмет не выбран';
 
   useEffect(() => {
+    setPreviewParameter(activeDraftPreview?.recipe.cube_parameter ?? 20);
     setPreviewMatrix(activeDraftPreview?.recipe.matrix ?? null);
   }, [activeDraftPreview?.id, activeDraftPreview?.recipe.matrix]);
 
@@ -317,7 +319,8 @@ export function DraftsWorkspaceRecipesPanel({
     const matrix = draft.id === activeDraftPreview?.id
       ? cloneDraftPreviewMatrix(previewMatrix ?? draft.recipe.matrix)
       : undefined;
-    onOpenDraft(draft, matrix);
+    const updated = matrix && draft.recipe.recipe_type === 'hypercube' && previewParameter !== (draft.recipe.cube_parameter ?? 20);
+    onOpenDraft(updated ? { ...draft, sourceText: '', recipe: { ...draft.recipe, cube_parameter: previewParameter } } : draft, matrix);
   }
 
   function openDraftContextMenu(event: React.MouseEvent, draft: RecipeDraftTemplate) {
@@ -370,7 +373,7 @@ export function DraftsWorkspaceRecipesPanel({
                 </div>
                 <IconSurfaceSettingsHost surfaceId={activeGridMode === '9' ? 'draftPreview9' : 'draftPreview'} title="Настроить превью черновика" placement="bottom-right" trigger="none">
                   <div className="draft-preview-grid">
-                    <RecipeGrid matrix={previewMatrix ?? activeDraftPreview.recipe.matrix} atlas={itemPanelAtlas} atlasImageUrl={draftPreviewAtlasUrl} displayMode={displayMode} animationsEnabled={animationsEnabled} editorMode="edit" tooltipsDisabled extremeGroupGap={3} heldItemRaw={heldItemRaw} resolveCellTitle={resolveCellTitle} resolveIconStyle={resolveRecipeGridIconStyle} onItemHover={onItemHover} onCellClick={(row, col) => { if (heldItemRaw) updatePreviewCell(row, col, heldItemRaw); }} onCellContextMenu={(row, col) => updatePreviewCell(row, col, '')} onCellChange={updatePreviewCell} onCellDrop={(row, col, value) => updatePreviewCell(row, col, value)} />
+                    <WorkbenchGrid parameter={previewParameter} changeParameter={setPreviewParameter} matrix={previewMatrix ?? activeDraftPreview.recipe.matrix} atlas={itemPanelAtlas} atlasImageUrl={draftPreviewAtlasUrl} displayMode={displayMode} animationsEnabled={animationsEnabled} editorMode="edit" tooltipsDisabled extremeGroupGap={3} heldItemRaw={heldItemRaw} resolveCellTitle={resolveCellTitle} resolveIconStyle={resolveRecipeGridIconStyle} onItemHover={onItemHover} onCellClick={(row, col) => { if (heldItemRaw) updatePreviewCell(row, col, heldItemRaw); }} onCellContextMenu={(row, col) => updatePreviewCell(row, col, '')} onCellChange={updatePreviewCell} onCellDrop={(row, col, value) => updatePreviewCell(row, col, value)} />
                   </div>
                 </IconSurfaceSettingsHost>
               </div>

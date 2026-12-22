@@ -23,6 +23,7 @@ export interface ResolutionView {
 export interface RecipeView {
   recipe_uid: string;
   recipe_type: string;
+  cube_parameter?: number;
   binding_mode?: 'soft' | 'strict';
   name?: string | null;
   output: { raw: string };

@@ -25,6 +25,7 @@ class ItemRef:
     meta_value: Optional[int] = None
     canonical_modid: Optional[str] = None
     canonical_name: Optional[str] = None
+    quantity: int = 1
 
     @property
     def base_key(self) -> str:
@@ -65,6 +66,7 @@ class Recipe:
     grid_h: int
     source: RecipeSource
     raw_text: str
+    cube_parameter: int = 20
     name: Optional[str] = None
     diagnostics: list[str] = field(default_factory=list)
     output_resolution: Optional[dict[str, Any]] = None
