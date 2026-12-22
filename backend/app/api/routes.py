@@ -13,7 +13,7 @@ from urllib.parse import unquote
 from zipfile import ZipFile
 from contextvars import ContextVar
 
-from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
+from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 
@@ -88,6 +88,9 @@ def serialize_recipe(recipe: Recipe) -> dict:
         'recipe_type': recipe.recipe_type,
         'binding_mode': recipe.binding_mode.value,
         'name': recipe.name,
+        'recipe_group': recipe.recipe_group,
+        'preferred': recipe.preferred,
+        'output_amount': recipe.output.quantity,
         'output': {
             'raw': recipe.output.raw,
             'modid': recipe.output.modid,
@@ -126,6 +129,92 @@ def serialize_recipe(recipe: Recipe) -> dict:
         },
         'remove_template': recipe.remove_template,
         'diagnostics': {'parseWarnings': recipe.diagnostics, 'resolverHints': []},
+    }
+
+
+BROWSE_STATIONS = ('all', 'hypercube', 'cubixcraft', 'avaritia', 'crafting', 'inventory')
+
+
+def _recipe_has_ingredients(recipe: Recipe) -> bool:
+    return any(cell.raw for row in recipe.matrix for cell in row)
+
+
+def _recipe_inventory_eligible(recipe: Recipe) -> bool:
+    """Best-effort inventory label, not a replacement for Minecraft validation."""
+    if not _recipe_has_ingredients(recipe):
+        return False
+    if recipe.recipe_type == 'ct_shapeless':
+        return sum(1 for row in recipe.matrix for cell in row if cell.raw) <= 4
+    if recipe.recipe_type != 'ct_shaped':
+        return False
+    return recipe.grid_w <= 2 and recipe.grid_h <= 2
+
+
+def _recipe_browse_station(recipe: Recipe) -> str:
+    if recipe.recipe_type == 'hypercube':
+        return 'hypercube'
+    if recipe.recipe_type == 'cubixcraft_shaped':
+        return 'cubixcraft'
+    if recipe.recipe_type == 'avaritia_extreme_shaped':
+        return 'avaritia'
+    if recipe.recipe_type in {'ct_shaped', 'ct_shapeless'}:
+        return 'inventory' if _recipe_inventory_eligible(recipe) else 'crafting'
+    return 'crafting'
+
+
+def _recipe_matches_station(recipe: Recipe, station: str) -> bool:
+    if station == 'all':
+        return True
+    if station == 'inventory':
+        return recipe.recipe_type in {'ct_shaped', 'ct_shapeless'} and _recipe_inventory_eligible(recipe)
+    if station == 'crafting':
+        return recipe.recipe_type in {'ct_shaped', 'ct_shapeless'}
+    return _recipe_browse_station(recipe) == station
+
+
+def _recipe_matches_query(recipe: Recipe, query: str) -> bool:
+    if not query:
+        return True
+    needle = query.casefold()
+    output = recipe.output
+    fields = (
+        output.raw,
+        output.base_key,
+        output.canonical_key,
+        output.modid,
+        output.name,
+        output.canonical_modid or '',
+        output.canonical_name or '',
+        recipe.name or '',
+        recipe.recipe_group or '',
+        recipe.recipe_type,
+        recipe.source.path or '',
+    )
+    return any(needle in str(value).casefold() for value in fields)
+
+
+def _recipe_output_mod_id(recipe: Recipe) -> Optional[str]:
+    """Return the output registry namespace in a stable, case-insensitive form."""
+    value = recipe.output.canonical_modid or recipe.output.modid
+    value = str(value or '').strip().casefold()
+    return value or None
+
+
+def _compact_recipe(recipe: Recipe, selected_station: str) -> dict[str, Any]:
+    station = _recipe_browse_station(recipe)
+    return {
+        'recipe_uid': recipe.recipe_uid,
+        'recipe_type': recipe.recipe_type,
+        'output_raw': recipe.output.raw,
+        'output_amount': recipe.output.quantity,
+        'recipe_group': recipe.recipe_group,
+        'grid_w': recipe.grid_w,
+        'grid_h': recipe.grid_h,
+        'source_path': recipe.source.path,
+        'name': recipe.name,
+        'station': station,
+        'mod_id': _recipe_output_mod_id(recipe),
+        'eligible': _recipe_matches_station(recipe, selected_station),
     }
 
 
@@ -359,6 +448,66 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         user = getattr(request.state, 'auth_user', {}) or {}
         if not user.get('is_root_admin'):
             raise HTTPException(status_code=403, detail='Root admin access required')
+
+    def _active_cubix_variant_conflict(http_request: Optional[Request], file_path: Optional[str]) -> Optional[str]:
+        """Return the tracked active variant id for a path, if one exists.
+
+        The old CubixCraft overlay republishes active variants from its JSON
+        store.  Letting the generic editor overwrite that file would therefore
+        allow a later overlay refresh to resurrect the old source.  Until a
+        CAS-based variant editor exists, tracked files are a deliberate 409
+        boundary; untracked files remain fully editable.
+        """
+        if http_request is None or not file_path:
+            return None
+        context = getattr(http_request.state, 'server_context', None)
+        if context is None:
+            return None
+        variants_path = Path(context.admin_data_dir) / 'cubixcraft_variants.json'
+        try:
+            payload = json.loads(variants_path.read_text(encoding='utf-8'))
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError, TypeError) as exc:
+            raise HTTPException(status_code=503, detail='CubixCraft variant state is unreadable; refusing to overwrite the file') from exc
+        if not isinstance(payload, list):
+            return None
+        def _path_keys(value: str) -> set[str]:
+            path = Path(value).expanduser()
+            keys = {os.path.normpath(str(path)).replace('\\', '/')}
+            if path.is_absolute():
+                keys.add(str(path.resolve(strict=False)).replace('\\', '/'))
+            else:
+                config = getattr(context, 'config', None)
+                scripts_dir = getattr(config, 'scripts_dir', None)
+                if scripts_dir:
+                    keys.add(str((Path(scripts_dir) / path).resolve(strict=False)).replace('\\', '/'))
+            return keys
+
+        target_keys = _path_keys(str(file_path))
+        for variant in payload:
+            if not isinstance(variant, dict) or not variant.get('active'):
+                continue
+            candidate = variant.get('filePath')
+            if not isinstance(candidate, str):
+                continue
+            if target_keys.intersection(_path_keys(candidate)):
+                return str(variant.get('id') or '') or 'active'
+        return None
+
+    def _reject_active_cubix_variant_edit(http_request: Optional[Request], file_path: Optional[str], recipe_type: Optional[str] = None) -> None:
+        if recipe_type not in {None, 'cubixcraft_shaped'}:
+            return
+        variant_id = _active_cubix_variant_conflict(http_request, file_path)
+        if variant_id:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    'This .zs file contains an active CubixCraft variant '
+                    f'({variant_id}). Edit it in the CubixCraft variant editor '
+                    'or deactivate/sync the variant first.'
+                ),
+            )
 
     @router.get('/auth/me')
     def auth_me(request: Request):
@@ -1132,6 +1281,65 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         _log_api(log_service, 'POST', '/api/recipes/search-batch', {'items': len(unique_raws)}, '200', started_at, {'matched': sum(1 for count in matches.values() if count > 0)})
         return {'matches': matches}
 
+    @router.get('/recipes/browse')
+    def browse_recipes(
+        station: str = Query(default='all'),
+        q: str = Query(default=''),
+        mod_id: Optional[str] = Query(default=None),
+        page: int = Query(default=1, ge=1),
+        page_size: int = Query(default=50, ge=1, le=100),
+    ):
+        """Return a compact, read-only recipe catalog grouped by workbench."""
+        started_at = perf_counter()
+        station = station.strip().lower() or 'all'
+        if station not in BROWSE_STATIONS:
+            raise HTTPException(status_code=400, detail=f'Unknown station: {station}')
+        query = q.strip()
+        # Direct route tests may call the endpoint function without FastAPI
+        # resolving Query defaults first.  Keep that usage equivalent to an
+        # omitted HTTP parameter.
+        raw_mod_id = mod_id if isinstance(mod_id, str) else getattr(mod_id, 'default', None)
+        requested_mod_id = (raw_mod_id or '').strip().casefold()
+        recipes = [recipe for recipe in storage.list_recipes() if _recipe_matches_query(recipe, query)]
+        recipes.sort(key=lambda recipe: (
+            (recipe.source.path or '').casefold(),
+            recipe.source.start_offset if recipe.source.start_offset is not None else -1,
+            recipe.recipe_uid,
+        ))
+        # Mod options are scoped to the currently selected station and search
+        # query, but are computed before the chosen mod filter is applied.
+        station_recipes = [recipe for recipe in recipes if _recipe_matches_station(recipe, station)]
+        mod_counts: dict[str, int] = {}
+        for recipe in station_recipes:
+            output_mod_id = _recipe_output_mod_id(recipe)
+            if output_mod_id:
+                mod_counts[output_mod_id] = mod_counts.get(output_mod_id, 0) + 1
+        mod_counts = dict(sorted(mod_counts.items()))
+        if requested_mod_id:
+            recipes = [recipe for recipe in recipes if _recipe_output_mod_id(recipe) == requested_mod_id]
+        category_counts = {
+            category: sum(1 for recipe in recipes if _recipe_matches_station(recipe, category))
+            for category in BROWSE_STATIONS
+        }
+        filtered = [recipe for recipe in recipes if _recipe_matches_station(recipe, station)]
+        total = len(filtered)
+        start = (page - 1) * page_size
+        items = [_compact_recipe(recipe, station) for recipe in filtered[start:start + page_size]]
+        response_body = {
+            'items': items,
+            'station': station,
+            'q': query,
+            'mod_id': requested_mod_id,
+            'page': page,
+            'page_size': page_size,
+            'total': total,
+            'pages': (total + page_size - 1) // page_size,
+            'category_counts': category_counts,
+            'mod_counts': mod_counts,
+        }
+        _log_api(log_service, 'GET', '/api/recipes/browse', {'station': station, 'q': query, 'mod_id': requested_mod_id, 'page': page, 'page_size': page_size}, '200', started_at, {'total': total})
+        return response_body
+
     @router.get('/recipes/{recipe_uid}')
     def get_recipe(recipe_uid: str):
         started_at = perf_counter()
@@ -1144,16 +1352,18 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
             raise HTTPException(status_code=404, detail='Recipe not found') from exc
 
     @router.put('/recipes/{recipe_uid}')
-    def update_recipe(recipe_uid: str, request: UpdateRecipeRequest):
+    def update_recipe(recipe_uid: str, request: UpdateRecipeRequest, http_request: Request = None):
         started_at = perf_counter()
         try:
             existing = storage.get_recipe(recipe_uid)
         except KeyError as exc:
             _log_api(log_service, 'PUT', f'/api/recipes/{recipe_uid}', {'output_raw': request.output_raw}, '404', started_at, {'detail': 'Recipe not found'}, level='ERROR')
             raise HTTPException(status_code=404, detail='Recipe not found') from exc
+        if existing.recipe_type == 'cubixcraft_shaped' or request.recipe_type == 'cubixcraft_shaped':
+            _reject_active_cubix_variant_edit(http_request, existing.source.path, 'cubixcraft_shaped')
         remove_template = getattr(request, 'remove_template', None)
         try:
-            recipe = service.update_recipe(existing, request.output_raw, request.matrix, request.name, request.binding_mode, request.recipe_type, remove_template, request.cube_parameter, request.cube_rotatable)
+            recipe = service.update_recipe(existing, request.output_raw, request.matrix, request.name, request.binding_mode, request.recipe_type, remove_template, request.cube_parameter, request.cube_rotatable, request.recipe_group, getattr(request, 'output_amount', None), getattr(request, 'preferred', None))
         except ValueError as exc:
             _log_api(log_service, 'PUT', f'/api/recipes/{recipe_uid}', {'output_raw': request.output_raw}, '400', started_at, {'detail': str(exc)}, level='ERROR')
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -1179,7 +1389,7 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
     def create_recipe(request: CreateRecipeRequest):
         started_at = perf_counter()
         try:
-            recipe = service.create_recipe(request.templateType, request.output, request.grid, request.bindingMode, request.cube_parameter, request.cube_rotatable)
+            recipe = service.create_recipe(request.templateType, request.output, request.grid, request.bindingMode, request.cube_parameter, request.cube_rotatable, request.recipe_group, request.output_amount, request.preferred)
         except ValueError as exc:
             _log_api(log_service, 'POST', '/api/recipes/create', {'templateType': request.templateType, 'grid': request.grid}, '400', started_at, {'detail': str(exc)}, level='ERROR')
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -1208,18 +1418,19 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         return {'ok': True, 'path': path}
 
     @router.post('/recipes/save-as')
-    def save_as(request: SaveAsRequest):
+    def save_as(request: SaveAsRequest, http_request: Request = None):
         started_at = perf_counter()
         try:
+            _reject_active_cubix_variant_edit(http_request, request.target_path)
             recipe = storage.get_recipe(request.recipe_uid)
             remove_template = getattr(request, 'remove_template', None)
-            recipe = service.update_recipe(recipe, request.output_raw, request.matrix, request.name, request.binding_mode, request.recipe_type, remove_template, request.cube_parameter, request.cube_rotatable)
+            recipe = service.update_recipe(recipe, request.output_raw, request.matrix, request.name, request.binding_mode, request.recipe_type, remove_template, request.cube_parameter, request.cube_rotatable, request.recipe_group, getattr(request, 'output_amount', None), getattr(request, 'preferred', None))
         except KeyError:
             try:
-                recipe = service.create_recipe(request.recipe_type, request.output_raw, len(request.matrix), request.binding_mode, request.cube_parameter, request.cube_rotatable)
+                recipe = service.create_recipe(request.recipe_type, request.output_raw, len(request.matrix), request.binding_mode, request.cube_parameter, request.cube_rotatable, request.recipe_group, getattr(request, 'output_amount', None), getattr(request, 'preferred', False))
                 recipe.recipe_uid = request.recipe_uid
                 remove_template = getattr(request, 'remove_template', None)
-                recipe = service.update_recipe(recipe, request.output_raw, request.matrix, request.name, request.binding_mode, request.recipe_type, remove_template, request.cube_parameter, request.cube_rotatable)
+                recipe = service.update_recipe(recipe, request.output_raw, request.matrix, request.name, request.binding_mode, request.recipe_type, remove_template, request.cube_parameter, request.cube_rotatable, request.recipe_group, getattr(request, 'output_amount', None), getattr(request, 'preferred', None))
             except ValueError as exc:
                 _log_api(log_service, 'POST', '/api/recipes/save-as', {'target_path': request.target_path}, '400', started_at, {'detail': str(exc)}, level='ERROR')
                 raise HTTPException(status_code=400, detail=str(exc)) from exc

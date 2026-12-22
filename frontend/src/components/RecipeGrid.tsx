@@ -1,4 +1,4 @@
-import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useMemo, useRef } from 'react';
+import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useMemo, useState, useRef } from 'react';
 import { CellValue, DisplayMode, EditorMode, ItemPanelAtlas, ItemPanelAtlasEntry, ResolutionView } from '../types';
 import { ItemSprite } from '../features/icons/ItemSprite';
 import { normalizeSpriteSourceRect, spriteStyle } from '../services/atlas/spriteGeometry';
@@ -23,6 +23,9 @@ export interface RecipeGridProps {
   extremeGroupGap?: number;
   /** Optional content rendered above a cell's icon/input (used by CubeGrid). */
   renderCellOverlay?: (row: number, col: number, raw: string, isEmpty: boolean) => ReactNode;
+  /** Enables the compact quantity control used by CubixCraft's 9×9 grid. */
+  quantityEditor?: boolean;
+  onCellQuantityChange?: (row: number, col: number, amount: number) => void;
 }
 
 function shortenCellValue(value: string): string {
@@ -60,13 +63,17 @@ export function RecipeGrid({
   onCellDrop,
   onItemHover,
   extremeGroupGap = 8,
-  renderCellOverlay
+  renderCellOverlay,
+  quantityEditor = false,
+  onCellQuantityChange
 }: RecipeGridProps) {
   const size = Math.max(matrix.length, matrix[0]?.length ?? 0, 1);
   const cellClass = size >= 9 ? 'grid-cell size-9' : 'grid-cell size-3';
   const gridRef = useRef<HTMLDivElement>(null);
   const paintModeRef = useRef<PaintMode | null>(null);
   const paintedCellsRef = useRef<Set<string>>(new Set());
+  const [quantityPopover, setQuantityPopover] = useState<{ row: number; col: number } | null>(null);
+  const [quantityDraft, setQuantityDraft] = useState('1');
   const atlasByKeyMeta = useMemo(() => {
     const byKeyMeta = new Map<string, ItemPanelAtlasEntry>();
     Object.values(atlas?.entries ?? {}).forEach((entry) => {
@@ -183,6 +190,9 @@ export function RecipeGrid({
             const isEmpty = raw === null || raw === '' || raw === 'null';
             const isInvalid = !isEmpty && !String(raw).startsWith('<');
             const value = isEmpty ? '' : String(raw);
+            const quantityMatch = value.match(/\s*\*\s*(\d+)\s*$/);
+            const quantity = Math.max(1, Math.min(1_000_000_000, Number.parseInt(quantityMatch?.[1] ?? '1', 10) || 1));
+            const quantityIsOpen = quantityPopover?.row === rowIndex && quantityPopover.col === colIndex;
             const iconUrl = cell?.resolution?.icon_url ?? null;
             const externalAtlasStyle = value ? resolveIconStyle?.(value) : undefined;
             const atlasEntry = value ? resolveAtlasEntry(value) : undefined;
@@ -282,6 +292,45 @@ export function RecipeGrid({
                   onChange={(event) => onCellChange(rowIndex, colIndex, event.target.value)}
                 />
                 <span className="cell-preview" title={nativeTitle}>{value ? shortenCellValue(value) : ''}</span>
+                {quantityEditor && editorMode !== 'view' && !isEmpty ? (
+                  <button
+                    type="button"
+                    className={`cell-quantity-badge ${quantityIsOpen ? 'is-open' : ''}`.trim()}
+                    aria-label={`Количество ${rowIndex + 1},${colIndex + 1}`}
+                    onMouseDown={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setQuantityDraft(String(quantity));
+                      setQuantityPopover((current) => current && current.row === rowIndex && current.col === colIndex ? null : { row: rowIndex, col: colIndex });
+                    }}
+                  >×{quantity}</button>
+                ) : null}
+                {quantityEditor && editorMode !== 'view' && quantityIsOpen ? (
+                  <div className="cell-quantity-popover" role="dialog" aria-label="Количество предмета" onMouseDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
+                    <label>Кол-во
+                      <input
+                        autoFocus
+                        type="number"
+                        min="1"
+                          max="1000000000"
+                        step="1"
+                        value={quantityDraft}
+                        onChange={(event) => setQuantityDraft(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key !== 'Enter') return;
+                          const next = Math.max(1, Math.min(1_000_000_000, Math.trunc(Number(quantityDraft) || 1)));
+                          onCellQuantityChange?.(rowIndex, colIndex, next);
+                          setQuantityPopover(null);
+                        }}
+                        onBlur={() => {
+                          const next = Math.max(1, Math.min(1_000_000_000, Math.trunc(Number(quantityDraft) || 1)));
+                          onCellQuantityChange?.(rowIndex, colIndex, next);
+                          setQuantityPopover(null);
+                        }}
+                      />
+                    </label>
+                  </div>
+                ) : null}
                 {visualTooltip}
                 {renderCellOverlay?.(rowIndex, colIndex, value, isEmpty)}
               </div>

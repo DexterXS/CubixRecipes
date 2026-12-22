@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import json
 import re
 from dataclasses import dataclass
 from typing import Optional
@@ -14,11 +15,17 @@ CALL_PREFIXES = (
     'recipes.addShapeless',
     'mods.avaritia.ExtremeCrafting.addShaped',
     'mods.cubixhypercube.CubeWorkbench.addRecipe',
+    'mods.cubixcraft.Astral.addRecipe',
 )
 HYPERCUBE_FACE_NAMES = ('front', 'back', 'left', 'right', 'top', 'bottom')
 HYPERCUBE_FACE_SIZE = 3
 HYPERCUBE_FACE_COUNT = 6
 HYPERCUBE_MATRIX_ROWS = HYPERCUBE_FACE_COUNT * HYPERCUBE_FACE_SIZE
+CUBIXCRAFT_GRID_SIZE = 9
+# CubixCraft's editor allows values up to one billion.  Keep the backend in
+# lock-step with that limit so an editor round-trip cannot silently reject or
+# rewrite an existing high-quantity recipe.
+CUBIXCRAFT_MAX_AMOUNT = 1_000_000_000
 ITEM_QUANTITY_RE = re.compile(r'^\*\s*([0-9]+)$')
 
 
@@ -37,13 +44,13 @@ class RecipeParser:
             return ParseResult(kind='item_query', item=self.parse_item_ref(stripped), diagnostics=[])
         code = self._strip_comments(stripped)
         if any(prefix in code for prefix in CALL_PREFIXES):
-            recipe = self._parse_recipe(code, source_kind=source_kind)
+            recipe = self._parse_recipe(code, source_kind=source_kind, preferred='// CubixRecipes:preferred' in stripped)
             return ParseResult(kind='recipe', recipe=recipe, diagnostics=recipe.diagnostics)
         raise ValueError('Unsupported input format')
 
-    def parse_item_ref(self, raw: str) -> ItemRef:
+    def parse_item_ref(self, raw: str, max_quantity: int = 64) -> ItemRef:
         raw_value = raw.strip()
-        item_raw, quantity = self._split_item_quantity(raw_value)
+        item_raw, quantity = self._split_item_quantity(raw_value, max_quantity=max_quantity)
         match = ITEM_RE.fullmatch(item_raw)
         if not match:
             raise ValueError(f'Invalid item reference: {raw}')
@@ -90,9 +97,9 @@ class RecipeParser:
         except ValueError:
             return False
 
-    def parse_item_ref_safe(self, raw: str) -> tuple[Optional[ItemRef], Optional[str]]:
+    def parse_item_ref_safe(self, raw: str, max_quantity: int = 64) -> tuple[Optional[ItemRef], Optional[str]]:
         try:
-            return self.parse_item_ref(raw), None
+            return self.parse_item_ref(raw, max_quantity=max_quantity), None
         except Exception as exc:
             return None, str(exc)
 
@@ -103,7 +110,7 @@ class RecipeParser:
         binding_mode: BindingMode | str = BindingMode.SOFT,
     ) -> list[list[Optional[str]]]:
         normalized = [[self._normalize_cell_value(cell) for cell in row] for row in matrix]
-        if recipe_type != 'hypercube':
+        if recipe_type not in {'hypercube', 'cubixcraft_shaped'}:
             normalized = [[self._strip_quantity_from_item(cell) for cell in row] for row in normalized]
         normalized_binding = self._coerce_binding_mode(binding_mode)
         if recipe_type == 'hypercube':
@@ -118,6 +125,13 @@ class RecipeParser:
             normalized = [list(row[:size]) + [None] * max(0, size - len(row)) for row in normalized[:size]]
             while len(normalized) < size:
                 normalized.append([None] * size)
+            return normalized
+        if recipe_type == 'cubixcraft_shaped':
+            if len(normalized) > CUBIXCRAFT_GRID_SIZE or any(len(row) > CUBIXCRAFT_GRID_SIZE for row in normalized):
+                raise ValueError('CubixCraft matrix must be at most 9 rows by 9 columns')
+            normalized = [list(row[:CUBIXCRAFT_GRID_SIZE]) + [None] * max(0, CUBIXCRAFT_GRID_SIZE - len(row)) for row in normalized[:CUBIXCRAFT_GRID_SIZE]]
+            while len(normalized) < CUBIXCRAFT_GRID_SIZE:
+                normalized.append([None] * CUBIXCRAFT_GRID_SIZE)
             return normalized
 
         if recipe_type == 'ct_shapeless' or normalized_binding == BindingMode.STRICT:
@@ -141,6 +155,8 @@ class RecipeParser:
         binding_mode: BindingMode | str = BindingMode.SOFT,
         cube_parameter: int = 0,
         cube_rotatable: bool = False,
+        recipe_group: Optional[str] = None,
+        preferred: bool = False,
     ) -> Recipe:
         normalized_binding = self._coerce_binding_mode(binding_mode)
         normalized_cube_parameter = max(0, min(int(cube_parameter), 32767))
@@ -154,13 +170,19 @@ class RecipeParser:
                 if raw is not None:
                     if recipe_type == 'hypercube':
                         self._is_hypercube_expression(raw)
-                    item, error = self.parse_item_ref_safe(raw)
+                    if recipe_type == 'cubixcraft_shaped' and self._extract_item_reference(raw) != raw.strip():
+                        raise ValueError(f'CubixCraft cell ({row_index}, {col_index}) must be one complete item token, optional withTag and quantity')
+                    item, error = self.parse_item_ref_safe(raw, max_quantity=CUBIXCRAFT_MAX_AMOUNT if recipe_type == 'cubixcraft_shaped' else 64)
+                    if recipe_type == 'cubixcraft_shaped' and item is not None and not 1 <= item.quantity <= CUBIXCRAFT_MAX_AMOUNT:
+                        raise ValueError(f'CubixCraft item quantity must be between 1 and {CUBIXCRAFT_MAX_AMOUNT}')
+                    if error and recipe_type == 'cubixcraft_shaped':
+                        raise ValueError(f'CubixCraft cell ({row_index}, {col_index}) is invalid: {error}')
                     if error and recipe_type != 'hypercube':
                         diagnostics.append(f'Cell ({row_index}, {col_index}) failed to parse: {error}')
                 cell_row.append(RecipeCell(row=row_index, col=col_index, raw=raw, item=item))
             cells.append(cell_row)
 
-        normalized_output = output_raw if recipe_type == 'hypercube' else self._strip_quantity_from_item(output_raw)
+        normalized_output = output_raw if recipe_type in {'hypercube', 'cubixcraft_shaped'} else self._strip_quantity_from_item(output_raw)
         if recipe_type == 'hypercube':
             self._validate_hypercube_branch(normalized_output)
             if self._extract_item_reference(normalized_output) != normalized_output.strip():
@@ -169,7 +191,11 @@ class RecipeParser:
             if output_item.meta_mode == MetaMode.WILDCARD or output_item.modid == 'ore':
                 raise ValueError('Hypercube output must be a specific item without wildcard metadata')
         else:
-            output_item = self._parse_output_item(normalized_output)
+            if recipe_type == 'cubixcraft_shaped' and self._extract_item_reference(normalized_output) != normalized_output.strip():
+                raise ValueError('CubixCraft output must be one complete item token, optional withTag and quantity')
+            output_item = self.parse_item_ref(normalized_output, max_quantity=CUBIXCRAFT_MAX_AMOUNT if recipe_type == 'cubixcraft_shaped' else 64)
+        if recipe_type == 'cubixcraft_shaped' and not 1 <= output_item.quantity <= CUBIXCRAFT_MAX_AMOUNT:
+            raise ValueError(f'CubixCraft output quantity must be between 1 and {CUBIXCRAFT_MAX_AMOUNT}')
         return Recipe(
             recipe_uid=recipe_uid,
             recipe_type=recipe_type,
@@ -182,6 +208,8 @@ class RecipeParser:
             raw_text='',
             cube_parameter=normalized_cube_parameter,
             cube_rotatable=cube_rotatable,
+            recipe_group=recipe_group,
+            preferred=preferred,
             name=name,
             diagnostics=diagnostics,
         )
@@ -244,7 +272,7 @@ class RecipeParser:
             index += 1
         return ''.join(result)
 
-    def _parse_recipe(self, text: str, source_kind: str) -> Recipe:
+    def _parse_recipe(self, text: str, source_kind: str, preferred: bool = False) -> Recipe:
         recipe_call = self._extract_recipe_call(text)
         remove_template = self._extract_remove_template(text, recipe_call)
         func, args = self._split_call(recipe_call)
@@ -254,6 +282,8 @@ class RecipeParser:
             recipe_type = 'ct_shapeless'
         elif 'mods.cubixhypercube.CubeWorkbench.addRecipe' in func:
             recipe_type = 'hypercube'
+        elif 'mods.cubixcraft.Astral.addRecipe' in func:
+            recipe_type = 'cubixcraft_shaped'
         else:
             recipe_type = 'ct_shaped'
         parsed_args = self._split_top_level_args(args)
@@ -261,19 +291,29 @@ class RecipeParser:
             raise ValueError('Recipe call must contain at least output and recipe body')
 
         name = None
+        recipe_group = None
         start_index = 0
-        if parsed_args[0].startswith('"'):
+        if recipe_type == 'cubixcraft_shaped':
+            recipe_group = self._parse_cubixcraft_group(parsed_args[0])
+            start_index = 1
+        elif parsed_args[0].startswith('"'):
             name = ast.literal_eval(parsed_args[0])
             start_index = 1
 
+        required_args = 2
+        if len(parsed_args) < start_index + required_args:
+            raise ValueError('CubixCraft recipe must contain group, output and 9x9 matrix') if recipe_type == 'cubixcraft_shaped' else ValueError('Recipe call must contain at least output and recipe body')
         output_raw = parsed_args[start_index].strip()
         recipe_body = parsed_args[start_index + 1 :]
+        cube_parameter = 0
         cube_rotatable = False
         if recipe_type == 'ct_shapeless':
             matrix, diagnostics = self._parse_shapeless_body(recipe_body)
             cube_parameter = 0
         elif recipe_type == 'hypercube':
             matrix, diagnostics, cube_parameter, cube_rotatable = self._parse_hypercube_body(recipe_body)
+        elif recipe_type == 'cubixcraft_shaped':
+            matrix, diagnostics = self._parse_cubixcraft_body(recipe_body)
         else:
             matrix, diagnostics = self._parse_recipe_body(recipe_body)
             cube_parameter = 0
@@ -288,11 +328,34 @@ class RecipeParser:
             binding_mode=BindingMode.SOFT,
             cube_parameter=cube_parameter,
             cube_rotatable=cube_rotatable,
+            recipe_group=recipe_group,
+            preferred=preferred,
         )
         recipe.raw_text = text
         recipe.diagnostics.extend(diagnostics)
         recipe.remove_template = remove_template
         return recipe
+
+    def _parse_cubixcraft_group(self, raw: str) -> str:
+        value = raw.strip()
+        try:
+            parsed = json.loads(value)
+        except (TypeError, ValueError):
+            try:
+                parsed = ast.literal_eval(value)
+            except (SyntaxError, ValueError) as exc:
+                raise ValueError('CubixCraft group must be a quoted string') from exc
+        if not isinstance(parsed, str) or not re.fullmatch(r'[A-Za-z0-9_.-]{0,64}', parsed):
+            raise ValueError('CubixCraft group must be a plain string')
+        return parsed
+
+    def _parse_cubixcraft_body(self, recipe_body: list[str]) -> tuple[list[list[Optional[str]]], list[str]]:
+        if len(recipe_body) != 1:
+            raise ValueError('CubixCraft recipe must contain exactly one 9x9 matrix')
+        matrix = self._parse_matrix(recipe_body[0], preserve_raw=True)
+        if len(matrix) > CUBIXCRAFT_GRID_SIZE or any(len(row) > CUBIXCRAFT_GRID_SIZE for row in matrix):
+            raise ValueError('CubixCraft matrix must be at most 9 rows by 9 columns')
+        return matrix, []
 
     def _extract_recipe_call(self, text: str) -> str:
         candidates = [(index, prefix) for prefix in CALL_PREFIXES if (index := text.find(prefix)) >= 0]
@@ -643,7 +706,7 @@ class RecipeParser:
             end_index = len(raw)
         return raw[item_match.start() : end_index].strip()
 
-    def _split_item_quantity(self, raw: str) -> tuple[str, int]:
+    def _split_item_quantity(self, raw: str, max_quantity: int = 64) -> tuple[str, int]:
         item_ref = self._extract_item_reference(raw)
         if not item_ref:
             return raw, 1
@@ -665,8 +728,8 @@ class RecipeParser:
         if not quantity_match:
             return item_ref, 1
         quantity = int(quantity_match.group(1))
-        if not 1 <= quantity <= 64:
-            raise ValueError('Item quantity must be between 1 and 64')
+        if not 1 <= quantity <= max_quantity:
+            raise ValueError(f'Item quantity must be between 1 and {max_quantity}')
         return item_ref[:end_index].strip(), quantity
 
     def _strip_quantity_from_item(self, raw: Optional[str]) -> Optional[str]:

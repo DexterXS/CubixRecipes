@@ -939,3 +939,12 @@ Last full rebuild: 2026-06-29
 - Recipe type `hypercube` uses 18 rows of 3 cells internally. Row offsets 0, 3, 6, 9, 12, 15 correspond to front, back, left, right, top, bottom. Preserve all empty slots and the numeric `cube_parameter` (0 means server config) and `cube_rotatable` (default false).
 - `frontend/src/components/WorkbenchGrid.tsx` selects RecipeGrid or CubeGrid. Recipe matrix sizing and local script serialization live in `frontend/src/features/recipe-editor/`. Stack sizes are trailing multipliers outside NBT.
 - Backend parser and recipe service convert the internal layout to/from six nested matrices in `mods.cubixhypercube.CubeWorkbench.addRecipe`. API schema and routes preserve craft ticks and rotatable for create/update/save-as; sparse imported faces are padded, and alternative ingredient expressions and supported modifiers retain their raw script form.
+
+### CubixCraft in the shared recipe editor
+- `cubixcraft_shaped` is distinct from Avaritia's 9×9 extreme recipe: `mods.cubixcraft.Astral.addRecipe(group, output, matrix)`. It preserves item quantities, the string recipe group, and preferred marker.
+- Shared editor: `frontend/src/pages/App.tsx`, `features/recipe-editor/recipeMatrix.ts`, `serializeEditorRecipe.ts`, `services/api/recipes.ts`, and `components/RecipeGrid.tsx`; use existing NEI/atlas and normal drafts/history.
+- Parser/service/storage/API carry `recipe_group` and preferred without treating CubixCraft as Avaritia. Legacy `CubixCraftWorkspace` stays available for variant publishing; `UnifiedCubixVariants.tsx` uses the common NEI and the safe inactive-draft endpoint. The separate `cubixcraft_variants.json` active/draft inventory must not be overwritten by ordinary script editing.
+
+### Browse recipes
+- `GET /api/recipes/browse` reads `ZsStorage.list_recipes()`, filters station and case-insensitive output namespace (`mod_id`), returns compact metadata, search-scoped category/mod counts and stable pagination. The existing detail endpoint resolves only the opened recipe. Inventory 2×2 is estimated from supported ordinary recipe geometry/count; crafting includes the inventory subset.
+- `RecipeCatalog.tsx` in the shared editor uses the endpoint and guards stale responses, asks before replacing unsaved work, and loads the original recipe by ID.

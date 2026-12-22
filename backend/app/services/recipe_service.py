@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import json
 import re
 from typing import Optional
 
 from app.domain.models import BindingMode, ItemRef, Recipe
-from app.parsers.recipe_parser import HYPERCUBE_FACE_NAMES, HYPERCUBE_FACE_SIZE, HYPERCUBE_MATRIX_ROWS, RecipeParser
+from app.parsers.recipe_parser import CUBIXCRAFT_GRID_SIZE, CUBIXCRAFT_MAX_AMOUNT, HYPERCUBE_FACE_NAMES, HYPERCUBE_FACE_SIZE, HYPERCUBE_MATRIX_ROWS, RecipeParser
 from app.services.recipe_item_rules import has_mutable_energy_nbt, normalize_recipe_script_expression, normalize_recipe_script_item
 from app.storage.zs_storage import ZsStorage
 
@@ -33,12 +34,19 @@ class RecipeService:
         binding_mode: BindingMode | str = BindingMode.SOFT,
         cube_parameter: int = 0,
         cube_rotatable: bool = False,
+        recipe_group: Optional[str] = None,
+        output_amount: Optional[int] = None,
+        preferred: bool = False,
     ) -> Recipe:
         if recipe_type == 'hypercube':
             matrix = [[None for _ in range(HYPERCUBE_FACE_SIZE)] for _ in range(HYPERCUBE_MATRIX_ROWS)]
+        elif recipe_type == 'cubixcraft_shaped':
+            matrix = [[None for _ in range(CUBIXCRAFT_GRID_SIZE)] for _ in range(CUBIXCRAFT_GRID_SIZE)]
         else:
             size = 9 if recipe_type == 'avaritia_extreme_shaped' else max(1, grid)
             matrix = [[None for _ in range(size)] for _ in range(size)]
+        if recipe_type == 'cubixcraft_shaped':
+            output_raw = self._apply_output_amount(output_raw or '<minecraft:stone>', output_amount)
         return self.parser.build_recipe_from_matrix(
             recipe_type=recipe_type,
             output_raw=output_raw or '<minecraft:stone>',
@@ -48,6 +56,8 @@ class RecipeService:
             binding_mode=binding_mode,
             cube_parameter=cube_parameter,
             cube_rotatable=cube_rotatable,
+            recipe_group=recipe_group or ('common' if recipe_type == 'cubixcraft_shaped' else None),
+            preferred=preferred,
         )
 
     def update_recipe(
@@ -61,12 +71,18 @@ class RecipeService:
         remove_template: Optional[str] = None,
         cube_parameter: Optional[int] = None,
         cube_rotatable: Optional[bool] = None,
+        recipe_group: Optional[str] = None,
+        output_amount: Optional[int] = None,
+        preferred: Optional[bool] = None,
     ) -> Recipe:
+        effective_type = recipe_type or recipe.recipe_type
         normalized_output = normalize_recipe_script_item(output_raw) or output_raw.strip()
-        normalize_cell = normalize_recipe_script_expression if (recipe_type or recipe.recipe_type) == 'hypercube' else normalize_recipe_script_item
+        if effective_type == 'cubixcraft_shaped':
+            normalized_output = self._apply_output_amount(normalized_output, output_amount)
+        normalize_cell = normalize_recipe_script_expression if effective_type == 'hypercube' else normalize_recipe_script_item
         normalized_matrix = [[normalize_cell(cell) for cell in row] for row in matrix]
         next_recipe = self.parser.build_recipe_from_matrix(
-            recipe_type=recipe_type or recipe.recipe_type,
+            recipe_type=effective_type,
             output_raw=normalized_output,
             matrix=normalized_matrix,
             source_kind=recipe.source.kind,
@@ -76,14 +92,27 @@ class RecipeService:
             binding_mode=binding_mode or recipe.binding_mode,
             cube_parameter=recipe.cube_parameter if cube_parameter is None else cube_parameter,
             cube_rotatable=recipe.cube_rotatable if cube_rotatable is None else cube_rotatable,
+            recipe_group=recipe.recipe_group if recipe_group is None else recipe_group,
+            preferred=recipe.preferred if preferred is None else preferred,
         )
         next_recipe.source.start_offset = recipe.source.start_offset
         next_recipe.source.end_offset = recipe.source.end_offset
         next_recipe.remove_template = remove_template if remove_template is not None else recipe.remove_template
         return next_recipe
 
+    def _apply_output_amount(self, output_raw: str, amount: Optional[int]) -> str:
+        """Apply the editor's explicit amount without producing ``* N * M``."""
+        if amount is None:
+            return output_raw
+        if not 1 <= amount <= CUBIXCRAFT_MAX_AMOUNT:
+            raise ValueError(f'CubixCraft output quantity must be between 1 and {CUBIXCRAFT_MAX_AMOUNT}')
+        base, _existing = self.parser._split_item_quantity(output_raw, max_quantity=CUBIXCRAFT_MAX_AMOUNT)
+        return base if amount == 1 else f'{base} * {amount}'
+
     def render_recipe(self, recipe: Recipe, remove_template: Optional[str] = None) -> str:
         output_raw = normalize_recipe_script_item(recipe.output.raw) or recipe.output.raw
+        if recipe.recipe_type == 'cubixcraft_shaped':
+            return self._render_cubixcraft(recipe)
         if recipe.recipe_type == 'ct_shapeless':
             ingredients = [
                 normalize_recipe_script_item(cell.raw) or ''
@@ -110,6 +139,24 @@ class RecipeService:
         else:
             rendered_recipe = f'recipes.addShaped({output_raw}, {matrix});'
         return self._with_remove_template(recipe, rendered_recipe, remove_template)
+
+    def _render_cubixcraft(self, recipe: Recipe) -> str:
+        if len(recipe.matrix) != CUBIXCRAFT_GRID_SIZE or any(len(row) != CUBIXCRAFT_GRID_SIZE for row in recipe.matrix):
+            raise ValueError('CubixCraft matrix must contain exactly 9 rows by 9 columns')
+        group = recipe.recipe_group or 'common'
+        rows = []
+        for row in recipe.matrix:
+            rendered = ', '.join(
+                normalize_recipe_script_item(cell.raw) if cell.raw is not None else 'null'
+                for cell in row
+            )
+            rows.append(f'        [{rendered}]')
+        rendered_recipe = (
+            f'mods.cubixcraft.Astral.addRecipe({json.dumps(group, ensure_ascii=False)}, '
+            f'{normalize_recipe_script_item(recipe.output.raw) or recipe.output.raw},\n'
+            '    [\n' + ',\n'.join(rows) + '\n    ]);'
+        )
+        return f'// CubixRecipes:preferred\n{rendered_recipe}' if recipe.preferred else rendered_recipe
 
     def _render_matrix(self, recipe: Recipe) -> str:
         rows = []

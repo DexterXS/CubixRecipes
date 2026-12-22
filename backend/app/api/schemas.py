@@ -22,12 +22,15 @@ class BatchSearchRequest(BaseModel):
 
 
 class CreateRecipeRequest(BaseModel):
-    templateType: Literal['ct_shaped', 'ct_shapeless', 'avaritia_extreme_shaped', 'hypercube']
+    templateType: Literal['ct_shaped', 'ct_shapeless', 'avaritia_extreme_shaped', 'hypercube', 'cubixcraft_shaped']
     output: Optional[str] = None
     grid: int = Field(default=3, ge=1, le=18)
     bindingMode: Literal['soft', 'strict'] = 'soft'
     cube_parameter: int = 0
     cube_rotatable: bool = False
+    recipe_group: Optional[str] = Field(default=None, max_length=64)
+    preferred: bool = False
+    output_amount: Optional[int] = Field(default=None, ge=1, le=1_000_000_000)
 
     @field_validator('grid')
     @classmethod
@@ -39,7 +42,7 @@ class CreateRecipeRequest(BaseModel):
 
 class SaveAsRequest(BaseModel):
     recipe_uid: str
-    recipe_type: Literal['ct_shaped', 'ct_shapeless', 'avaritia_extreme_shaped', 'hypercube']
+    recipe_type: Literal['ct_shaped', 'ct_shapeless', 'avaritia_extreme_shaped', 'hypercube', 'cubixcraft_shaped']
     output_raw: str
     matrix: list[list[Optional[str]]] = Field(min_length=1, max_length=18)
     name: Optional[str] = None
@@ -48,6 +51,9 @@ class SaveAsRequest(BaseModel):
     remove_template: Optional[str] = Field(default=None, max_length=4096)
     cube_parameter: int = 0
     cube_rotatable: bool = False
+    recipe_group: Optional[str] = Field(default=None, max_length=64)
+    preferred: Optional[bool] = None
+    output_amount: Optional[int] = Field(default=None, ge=1, le=1_000_000_000)
 
     @field_validator('matrix')
     @classmethod
@@ -181,7 +187,7 @@ class RenameCloudFileRequest(BaseModel):
 
 
 class UpdateRecipeRequest(BaseModel):
-    recipe_type: Literal['ct_shaped', 'ct_shapeless', 'avaritia_extreme_shaped', 'hypercube']
+    recipe_type: Literal['ct_shaped', 'ct_shapeless', 'avaritia_extreme_shaped', 'hypercube', 'cubixcraft_shaped']
     output_raw: str
     matrix: list[list[Optional[str]]] = Field(min_length=1, max_length=18)
     name: Optional[str] = None
@@ -189,6 +195,9 @@ class UpdateRecipeRequest(BaseModel):
     remove_template: Optional[str] = Field(default=None, max_length=4096)
     cube_parameter: int = 0
     cube_rotatable: bool = False
+    recipe_group: Optional[str] = Field(default=None, max_length=64)
+    preferred: Optional[bool] = None
+    output_amount: Optional[int] = Field(default=None, ge=1, le=1_000_000_000)
 
     @field_validator('matrix')
     @classmethod

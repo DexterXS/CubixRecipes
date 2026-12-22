@@ -1,7 +1,7 @@
 import { CellValue, RecipeView } from '../../types';
 
-export type RecipeType = 'hypercube' | 'ct_shaped' | 'ct_shapeless' | 'avaritia_extreme_shaped';
-export type RecipeCraftMode = 'shaped' | 'shapeless';
+export type RecipeType = 'hypercube' | 'ct_shaped' | 'ct_shapeless' | 'avaritia_extreme_shaped' | 'cubixcraft_shaped';
+export type RecipeCraftMode = 'shaped' | 'shapeless' | 'cubixcraft';
 export type RecipeBindingMode = 'soft' | 'strict';
 
 export function cloneMatrix(matrix: CellValue[][]): CellValue[][] {
@@ -54,7 +54,7 @@ export function trimMatrixEdges(matrix: CellValue[][]): CellValue[][] {
 }
 
 export function matrixForRecipeSource(matrix: CellValue[][], recipeType: string, bindingMode: RecipeBindingMode): CellValue[][] {
-  if (recipeType === 'hypercube' || recipeType === 'avaritia_extreme_shaped' || bindingMode === 'strict' || recipeType === 'ct_shapeless') {
+  if (recipeType === 'hypercube' || recipeType === 'avaritia_extreme_shaped' || recipeType === 'cubixcraft_shaped' || bindingMode === 'strict' || recipeType === 'ct_shapeless') {
     const width = Math.max(1, maxGridWidth(matrix));
     return matrix.length
       ? matrix.map((row) => [...row, ...Array.from({ length: Math.max(0, width - row.length) }, () => null)])
@@ -65,10 +65,16 @@ export function matrixForRecipeSource(matrix: CellValue[][], recipeType: string,
 
 export function recipeTypeFromCraftMode(mode: RecipeCraftMode, gridSize: number): RecipeType {
   if (gridSize === 18) return 'hypercube';
+  if (gridSize >= 9 && mode === 'cubixcraft') return 'cubixcraft_shaped';
   if (gridSize >= 9) return 'avaritia_extreme_shaped';
   return mode === 'shapeless' ? 'ct_shapeless' : 'ct_shaped';
 }
 
 export function craftModeFromRecipeType(recipeType: string): RecipeCraftMode {
+  if (recipeType === 'cubixcraft_shaped') return 'cubixcraft';
   return recipeType === 'ct_shapeless' ? 'shapeless' : 'shaped';
+}
+
+export function isCubixCraftRecipeType(recipeType: string): boolean {
+  return recipeType === 'cubixcraft_shaped';
 }

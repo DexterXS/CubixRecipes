@@ -68,6 +68,8 @@ class Recipe:
     raw_text: str
     cube_parameter: int = 0
     cube_rotatable: bool = False
+    recipe_group: Optional[str] = None
+    preferred: bool = False
     name: Optional[str] = None
     diagnostics: list[str] = field(default_factory=list)
     output_resolution: Optional[dict[str, Any]] = None

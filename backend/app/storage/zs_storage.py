@@ -38,7 +38,7 @@ class ZsStorage:
             'scan_errors': [],
             'unparsed_fragments': [],
         }
-        self._recipe_pattern = re.compile(r'(?:recipes\.remove\(.*?\);\s*)?(?:recipes\.addShaped|recipes\.addShapeless|mods\.avaritia\.ExtremeCrafting\.addShaped|mods\.cubixhypercube\.CubeWorkbench\.addRecipe)\(.*?\);', re.S)
+        self._recipe_pattern = re.compile(r'(?://\s*CubixRecipes:preferred\s*)?(?:recipes\.remove\(.*?\);\s*)?(?:recipes\.addShaped|recipes\.addShapeless|mods\.avaritia\.ExtremeCrafting\.addShaped|mods\.cubixhypercube\.CubeWorkbench\.addRecipe|mods\.cubixcraft\.Astral\.addRecipe)\(.*?\);', re.S)
 
     def scan(self, extra_paths: list[Union[str, Path]] = None) -> None:
         self._recipes.clear()
@@ -227,6 +227,10 @@ class ZsStorage:
 
     def get_recipe(self, recipe_uid: str) -> Recipe:
         return self._recipes[recipe_uid].recipe
+
+    def list_recipes(self) -> list[Recipe]:
+        """Return indexed recipes for read-only catalog views."""
+        return [stored.recipe for stored in self._recipes.values()]
 
     def save_existing(self, recipe_uid: str, rendered_block: str) -> Recipe:
         stored = self._recipes[recipe_uid]

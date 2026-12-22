@@ -26,13 +26,19 @@ export interface RecipeView {
   cube_parameter?: number;
   /** Optional CraftTweaker orientation flag for CubeWorkbench recipes. */
   cube_rotatable?: boolean;
+  /** CubixCraft recipe metadata; kept separate from the source item raw. */
+  recipe_group?: string | null;
+  preferred?: boolean;
+  active?: boolean;
+  output_amount?: number;
+  max_amount?: number;
   binding_mode?: 'soft' | 'strict';
   name?: string | null;
   output: { raw: string };
   output_resolution?: ResolutionView | null;
   grid_w: number;
   grid_h: number;
-  matrix: { raw: CellValue; resolution?: ResolutionView | null }[][];
+  matrix: { raw: CellValue; amount?: number; resolution?: ResolutionView | null }[][];
   source: {
     kind: string;
     path?: string | null;

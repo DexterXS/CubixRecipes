@@ -82,6 +82,21 @@ export function serializeEditorRecipe(
       scriptOutputRaw + ', [\n' + faces.join(',\n') + '\n], ' + (recipe.cube_parameter ?? 0) +
       (recipe.cube_rotatable ? ', true' : '') + ');\n';
   }
+  if (recipe.recipe_type === 'cubixcraft_shaped') {
+    const outputStack = outputRaw.match(/^(.*?)(?:\s*\*\s*(\d+))\s*$/s);
+    const outputBase = outputStack?.[1]?.trim() || outputRaw;
+    const sourceMatrix = matrixForRecipeSource(matrix, recipe.recipe_type, 'strict');
+    const rows = Array.from({ length: 9 }, (_, row) => {
+      const cells = Array.from({ length: 9 }, (_, col) => normalizeRecipeIngredientRaw(sourceMatrix[row]?.[col] ?? '', true) || 'null');
+      return `  [${cells.join(', ')}]`;
+    });
+    const outputAmount = Math.max(1, Math.min(1_000_000_000, Math.trunc(recipe.output_amount ?? (Number(outputStack?.[2]) || 1))));
+    const normalizedOutput = normalizeRecipeIngredientRaw(outputBase, true);
+    const outputWithAmount = outputAmount === 1 ? normalizedOutput : `${normalizedOutput} * ${outputAmount}`;
+    const marker = recipe.preferred ? '// CubixRecipes:preferred\n' : '';
+    const group = JSON.stringify((recipe.recipe_group ?? 'common').trim() || 'common');
+    return `${marker}mods.cubixcraft.Astral.addRecipe(${group}, ${outputWithAmount}, [\n${rows.join(',\n')}\n]);\n`;
+  }
   const call = recipe.recipe_type === 'avaritia_extreme_shaped'
     ? 'mods.avaritia.ExtremeCrafting.addShaped'
     : 'recipes.addShaped';

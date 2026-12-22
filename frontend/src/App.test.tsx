@@ -2416,3 +2416,37 @@ test('hypercube mode opens six 3×3 workbench faces and returns to a regular gri
   fireEvent.change(size, { target: { value: '3' } });
   expect(document.querySelector('.recipe-craft-board')?.querySelectorAll('.grid-cell')).toHaveLength(9);
 });
+
+test('CubixCraft is selected in the same editor and uses the ordinary NEI with large slot quantities', async () => {
+  render(<App authUser={adminUser} onLogout={vi.fn()} />);
+  const size = await screen.findByLabelText('recipe-grid-size');
+  fireEvent.change(size, { target: { value: '-9' } });
+  const board = document.querySelector('.recipe-craft-board')!;
+  expect(board.querySelectorAll('.grid-cell')).toHaveLength(81);
+  expect((screen.getByLabelText('recipe-craft-mode') as HTMLSelectElement).value).toBe('cubixcraft');
+  expect(screen.getByLabelText('cubixcraft-output-amount')).toBeTruthy();
+  expect(screen.getByText('Сохранённые варианты CubixCraft')).toBeTruthy();
+  fireEvent.change(await screen.findByLabelText('nei-search'), { target: { value: 'examplemod' } });
+  fireEvent.click(await screen.findByLabelText('nei-item-<examplemod:item>'));
+  fireEvent.click(screen.getByLabelText('craft-cell-0-0'));
+  fireEvent.click(await screen.findByLabelText('Количество 1,1'));
+  const dialog = screen.getByRole('dialog',{ name: 'Количество предмета' });
+  const quantity = within(dialog).getByRole('spinbutton');
+  fireEvent.change(quantity, {target:{value:'10000001'}});
+  fireEvent.keyDown(quantity, {key:'Enter'});
+  await waitFor(()=>expect(screen.getByLabelText('Количество 1,1').textContent).toBe('×10000001'));
+  fireEvent.change(size, { target: { value: '9' } });
+  expect((screen.getByLabelText('recipe-craft-mode') as HTMLSelectElement).value).toBe('shaped');
+  expect(document.querySelector('.recipe-craft-board')?.querySelectorAll('.grid-cell')).toHaveLength(81);
+});
+
+test('CubixCraft direct mode and recipe parameters are available from the compact phone selector', async () => {
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+  Object.defineProperty(window, 'innerHeight', { configurable: true, value: 780 });
+  render(<App authUser={adminUser} onLogout={vi.fn()} />);
+  const select = await screen.findByLabelText('Текущий размер сетки');
+  fireEvent.change(select,{target:{value:'-9'}});
+  expect(screen.getByLabelText('cubixcraft-output-amount')).toBeTruthy();
+  expect(screen.getByLabelText('cubixcraft-recipe-group')).toBeTruthy();
+  expect(document.querySelector('.recipe-craft-board')?.querySelectorAll('.grid-cell')).toHaveLength(81);
+});

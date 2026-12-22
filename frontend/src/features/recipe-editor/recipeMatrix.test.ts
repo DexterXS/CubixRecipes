@@ -28,6 +28,8 @@ test('recipe type and matrix sizing helpers keep supported grid sizes', () => {
   expect(normalizeGridSize(9)).toBe(9);
   expect(recipeTypeFromCraftMode('shapeless', 3)).toBe('ct_shapeless');
   expect(recipeTypeFromCraftMode('shaped', 9)).toBe('avaritia_extreme_shaped');
+  expect(recipeTypeFromCraftMode('cubixcraft', 9)).toBe('cubixcraft_shaped');
+  expect(matrixForRecipeSource([[null, '<minecraft:stone>*4']], 'cubixcraft_shaped', 'strict')).toEqual([[null, '<minecraft:stone>*4']]);
   expect(resizeMatrix([['<minecraft:stick>']], 2)).toEqual([
     ['<minecraft:stick>', null],
     [null, null],
