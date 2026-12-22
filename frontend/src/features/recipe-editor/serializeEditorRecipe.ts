@@ -19,6 +19,12 @@ export function parseItemRaw(raw: string): { key: string; wildcardMeta: boolean;
   return { key: match[1].toLowerCase(), wildcardMeta: false, meta: parsedMeta };
 }
 
+export function cubeRemoveStatement(outputRaw: string): string {
+  const raw = normalizeRecipeIngredientRaw(outputRaw).match(/^<[^>]+>/)?.[0];
+  if (!raw) throw new Error('Гиперкуб: укажите корректный предмет на выходе');
+  return `mods.cubixhypercube.CubeWorkbench.remove(${raw});`;
+}
+
 export function serializeEditorRecipe(
   recipe: RecipeView, matrix: CellValue[][], outputRaw: string,
   recipeBindingMode: RecipeBindingMode, removeTemplate: string | null | undefined
@@ -40,6 +46,11 @@ export function serializeEditorRecipe(
   function renderRemoveTemplate(template: string | null | undefined): string {
     const normalized = (template ?? '').trim();
     if (!normalized || normalized === 'none') return '';
+    // Hypercube has its own removal API. Do not emit a generic CraftTweaker
+    // recipes.remove (or shaped/shapeless removal) for a cube recipe.
+    if (recipe.recipe_type === 'hypercube') {
+      return cubeRemoveStatement(outputRaw);
+    }
     const matrixSource = renderSourceMatrix();
     const ingredients = `[${matrix.flat().filter((cell): cell is string => Boolean(cell && cell !== 'null')).map((cell) => normalizeRecipeIngredientRaw(cell)).join(', ')}]`;
     const rendered = normalized
@@ -64,11 +75,12 @@ export function serializeEditorRecipe(
     if (matrix.length !== 18 || matrix.some(row => row.length !== 3)) throw new Error('Гиперкуб требует 6 граней 3×3');
     const faces = ['front', 'back', 'left', 'right', 'top', 'bottom'].map((face, i) => {
       const rows = matrix.slice(i * 3, i * 3 + 3).map(row =>
-        '[' + row.map(cell => normalizeRecipeIngredientRaw(cell) || 'null').join(', ') + ']');
+        '[' + row.map(cell => normalizeRecipeIngredientRaw(cell, true) || 'null').join(', ') + ']');
       return '  // ' + face + '\n  [' + rows.join(',\n   ') + ']';
     });
     return (removeLine ? removeLine + '\n' : '') + 'mods.cubixhypercube.CubeWorkbench.addRecipe(' +
-      scriptOutputRaw + ', [\n' + faces.join(',\n') + '\n], ' + (recipe.cube_parameter ?? 20) + ');\n';
+      scriptOutputRaw + ', [\n' + faces.join(',\n') + '\n], ' + (recipe.cube_parameter ?? 0) +
+      (recipe.cube_rotatable ? ', true' : '') + ');\n';
   }
   const call = recipe.recipe_type === 'avaritia_extreme_shaped'
     ? 'mods.avaritia.ExtremeCrafting.addShaped'

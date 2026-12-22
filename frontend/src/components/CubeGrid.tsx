@@ -1,6 +1,7 @@
 import { type MouseEvent, type ReactNode, useMemo, useState } from 'react';
 import { RecipeGrid, type RecipeGridProps } from './RecipeGrid';
 import './CubeGrid.css';
+import { CubeIngredientEditor, CubeResourceSummary } from './CubeIngredientEditor';
 
 export type CubeFaceId = 'front' | 'back' | 'left' | 'right' | 'top' | 'bottom';
 
@@ -24,6 +25,8 @@ export interface CubeGridProps extends RecipeGridProps {
   mobile: boolean;
   cubeParameter: number;
   onParameter: (n: number) => void;
+  cubeRotatable: boolean;
+  onRotatable: (value: boolean) => void;
 }
 
 export interface CellQuantity {
@@ -34,9 +37,30 @@ export interface CellQuantity {
 
 const QUANTITY_SUFFIX = /\s*\*\s*([1-9]|[1-5]\d|6[0-4])\s*$/;
 
+/** CraftTweaker alternatives use `|`, but a pipe inside quoted NBT is data. */
+export function hasTopLevelAlternative(value: string): boolean {
+  let depth = 0;
+  let quote: string | null = null;
+  let escaped = false;
+  for (const char of value) {
+    if (escaped) { escaped = false; continue; }
+    if (char === '\\') { escaped = true; continue; }
+    if (quote) { if (char === quote) quote = null; continue; }
+    if (char === '"' || char === "'") { quote = char; continue; }
+    if (char === '{' || char === '[' || char === '(') { depth += 1; continue; }
+    if (char === '}' || char === ']' || char === ')') { depth = Math.max(0, depth - 1); continue; }
+    if (char === '|' && depth === 0) return true;
+  }
+  return false;
+}
+
 export function splitCellQuantity(raw: string | null | undefined): CellQuantity {
   const value = raw?.trim() ?? '';
   if (!value || value === 'null') return { itemRaw: '', quantity: 1, explicit: false };
+  // A composite CraftTweaker cell may contain several alternatives, each with
+  // its own stack suffix. Treat it as one expression so editing a badge never
+  // strips the other alternatives or a modifier such as .reuse().
+  if (hasTopLevelAlternative(value)) return { itemRaw: value, quantity: 1, explicit: false };
   const match = value.match(QUANTITY_SUFFIX);
   if (!match || match.index === undefined) return { itemRaw: value, quantity: 1, explicit: false };
   return { itemRaw: value.slice(0, match.index).trim(), quantity: Number(match[1]), explicit: true };
@@ -45,6 +69,7 @@ export function splitCellQuantity(raw: string | null | undefined): CellQuantity 
 export function withCellQuantity(raw: string | null | undefined, quantity: number): string {
   const itemRaw = splitCellQuantity(raw).itemRaw;
   if (!itemRaw) return '';
+  if (hasTopLevelAlternative(itemRaw)) return itemRaw;
   const safeQuantity = Math.max(1, Math.min(64, Math.round(quantity) || 1));
   return safeQuantity === 1 ? itemRaw : `${itemRaw} * ${safeQuantity}`;
 }
@@ -85,6 +110,8 @@ export function CubeGrid({
   mobile,
   cubeParameter,
   onParameter,
+  cubeRotatable,
+  onRotatable,
   onCellChange,
   onCellClick,
   onCellContextMenu,
@@ -95,9 +122,10 @@ export function CubeGrid({
   const [activeFace, setActiveFace] = useState(0);
   const [showAllFaces, setShowAllFaces] = useState(false);
   const [editing, setEditing] = useState<EditingCell | null>(null);
+  const [advanced, setAdvanced] = useState<{ row: number; col: number } | null>(null);
   const faceMatrices = useMemo(() => CUBE_FACES.map((_, index) => makeFaceMatrix(matrix, index)), [matrix]);
   const selectedFace = Math.max(0, Math.min(CUBE_FACES.length - 1, activeFace));
-  const parameter = Number.isFinite(cubeParameter) ? cubeParameter : 20;
+  const parameter = Math.max(0, Math.min(32767, Number.isFinite(cubeParameter) ? Math.round(cubeParameter) : 0));
 
   function selectFace(faceIndex: number) {
     setShowAllFaces(false);
@@ -130,16 +158,20 @@ export function CubeGrid({
     const quantity = current.quantity;
     const stop = (event: MouseEvent) => event.stopPropagation();
 
+    if (hasTopLevelAlternative(current.itemRaw)) {
+      return gridProps.editorMode === 'view' ? <span className="cube-quantity-badge cube-quantity-alternatives" title="Несколько вариантов">или</span> : <button type="button" className="cube-quantity-badge cube-quantity-alternatives" aria-label="Редактировать варианты" title="Варианты ингредиента" onMouseDown={stop} onClick={event => { stop(event); setAdvanced({row: CUBE_FACES[face].offset + row, col}); }}>или</button>;
+    }
+
     if (gridProps.editorMode === 'view') {
       return <span className="cube-quantity-badge" aria-label={`Количество: ${quantity}`}>×{quantity}</span>;
     }
     if (!isEditing) {
       return (
-        <button type="button" className="cube-quantity-badge cube-quantity-trigger"
+        <><button type="button" className="cube-quantity-badge cube-quantity-trigger"
           aria-label={`Изменить количество, сейчас ${quantity}`} onMouseDown={(event) => event.stopPropagation()}
           onClick={(event) => openQuantityEditor(face, row, col, event)}>
           ×{quantity}
-        </button>
+        </button><button type="button" className="cube-cell-advanced" aria-label="Варианты и модификаторы ингредиента" onMouseDown={stop} onClick={event => { stop(event); setAdvanced({row: CUBE_FACES[face].offset + row, col}); }}>⋯</button></>
       );
     }
     return (
@@ -198,12 +230,18 @@ export function CubeGrid({
     <div className={`cube-grid ${mobile ? 'is-mobile' : 'is-desktop'} ${mobile && showAllFaces ? 'show-all' : ''}`.trim()}
       data-mobile={mobile ? 'true' : 'false'} data-face-count={CUBE_FACES.length}>
       <div className="cube-toolbar" aria-label="Управление гиперкубом">
-        <label className="cube-parameter-control">
-          <span>Параметр</span>
-          <input type="number" min={0} step={1} aria-label="Параметр куба" value={parameter}
+        <div className="cube-parameter-control">
+          <span>Время крафта</span>
+          <input type="number" min={0} max={32767} step={1} aria-label="Время крафта, тики" value={parameter}
             disabled={gridProps.editorMode === 'view'}
-            onChange={(event) => { const next = Number(event.target.value); if (Number.isSafeInteger(next) && next >= 0) onParameter(next); }} />
-        </label>
+            onChange={(event) => { const next = Number(event.target.value); if (Number.isSafeInteger(next) && next >= 0) onParameter(Math.min(32767, next)); }} />
+          <small className="cube-parameter-hint">{parameter === 0 ? 'по конфигу сервера' : `${(parameter / 20).toFixed(2).replace(/\.00$/, '')} с`}</small>
+          <label className="cube-rotatable-control">
+            <input type="checkbox" aria-label="Любая ориентация" checked={cubeRotatable}
+              disabled={gridProps.editorMode === 'view'} onChange={(event) => onRotatable(event.target.checked)} />
+            <span>Любая ориентация (24)</span>
+          </label>
+        </div>
         {mobile ? (
           <div className="cube-face-switcher" aria-label="Переключатель граней">
             <button type="button" aria-label="Предыдущая грань" onClick={() => selectFace(selectedFace - 1)}>‹</button>
@@ -218,13 +256,14 @@ export function CubeGrid({
           </div>
         ) : null}
       </div>
+      <CubeResourceSummary matrix={matrix} />
       <div className="cube-face-grid">
         {CUBE_FACES.map((face, index) => {
           if (mobile && !showAllFaces && index !== selectedFace) return null;
           return renderFace(face, index);
         })}
       </div>
-
+      {advanced && <CubeIngredientEditor raw={matrix[advanced.row]?.[advanced.col]?.raw ?? ''} onClose={() => setAdvanced(null)} onApply={value => { onCellChange(advanced.row, advanced.col, value); setAdvanced(null); }} />}
     </div>
   );
 }

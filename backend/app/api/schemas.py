@@ -26,7 +26,8 @@ class CreateRecipeRequest(BaseModel):
     output: Optional[str] = None
     grid: int = Field(default=3, ge=1, le=18)
     bindingMode: Literal['soft', 'strict'] = 'soft'
-    cube_parameter: int = Field(default=20, ge=0)
+    cube_parameter: int = 0
+    cube_rotatable: bool = False
 
     @field_validator('grid')
     @classmethod
@@ -45,7 +46,8 @@ class SaveAsRequest(BaseModel):
     target_path: str
     binding_mode: Literal['soft', 'strict'] = 'soft'
     remove_template: Optional[str] = Field(default=None, max_length=4096)
-    cube_parameter: int = Field(default=20, ge=0)
+    cube_parameter: int = 0
+    cube_rotatable: bool = False
 
     @field_validator('matrix')
     @classmethod
@@ -185,7 +187,8 @@ class UpdateRecipeRequest(BaseModel):
     name: Optional[str] = None
     binding_mode: Literal['soft', 'strict'] = 'soft'
     remove_template: Optional[str] = Field(default=None, max_length=4096)
-    cube_parameter: int = Field(default=20, ge=0)
+    cube_parameter: int = 0
+    cube_rotatable: bool = False
 
     @field_validator('matrix')
     @classmethod

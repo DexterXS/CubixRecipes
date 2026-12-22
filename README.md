@@ -3,6 +3,7 @@
 CubixRecipes — локальное русскоязычное веб-приложение для парсинга, поиска, редактирования и сохранения рецептов CraftTweaker/MineTweaker/Avaritia, а также для базового разрешения иконок и названий предметов из ресурсов модов.
 
 ## Возможности
+- **Cubix HyperCube** — режим «Гиперкуб» в выборе размера сетки: 54 слота (6 граней по 3×3), количество 1–64, время в тиках/секундах (0 — значение из конфига мода), любая из 24 ориентаций, альтернативные ингредиенты и модификаторы CraftTweaker. Импорт и экспорт `mods.cubixhypercube.CubeWorkbench.addRecipe(...)`.
 - Парсинг `recipes.addShaped(...)` и `mods.avaritia.ExtremeCrafting.addShaped(...)`, включая как матрицу `[[...]]`, так и строковый pattern+key синтаксис.
 - Поддержка `null`, meta, wildcard `*`, legacy и 1.12 name-синтаксиса.
 - Clipboard/parser now also normalizes literal escaped whitespace sequences like `\n` and `\t`, so recipes pasted from chats/forums parse correctly.

@@ -1,0 +1,15 @@
+.cube-advanced-backdrop { position: fixed; inset: 0; z-index: 10000; background: #0008; display: grid; place-items: center; padding: 12px; }
+.cube-advanced-dialog { width: min(100%, 520px); max-height: min(85dvh, 680px); overflow: auto; box-sizing: border-box; background: var(--panel-bg, #161b26); color: var(--text, #fff); border: 1px solid var(--border, #424a5d); border-radius: 12px; padding: 14px; display: grid; gap: 10px; }
+.cube-advanced-dialog header, .cube-advanced-dialog footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cube-advanced-dialog p { margin: 0; color: var(--muted, #a5a9b5); font-size: 13px; }
+.cube-advanced-row { display: grid; grid-template-columns: minmax(0, 1fr) 68px 34px; gap: 6px; align-items: end; padding: 8px; border-radius: 8px; border: 1px solid var(--border, #424a5d); }
+.cube-advanced-row label { display: grid; gap: 3px; min-width: 0; font-size: 12px; }
+.cube-advanced-row textarea,.cube-advanced-row select,.cube-advanced-row input { width: 100%; min-width: 0; box-sizing: border-box; }
+.cube-advanced-row select { grid-column: 1 / -1; }
+.cube-advanced-dialog .cube-advanced-error { color: #ff7777; }
+.cube-resource-summary { width: 100%; min-width: 0; font-size: 12px; padding: 5px 8px; box-sizing: border-box; border: 1px solid var(--border, #424a5d); border-radius: 7px; }
+.cube-resource-summary summary { cursor: pointer; }
+.cube-resource-summary ul { list-style: none; padding: 4px 0; margin: 0; max-height: 180px; overflow: auto; }
+.cube-resource-summary li { display: flex; align-items: start; justify-content: space-between; gap: 8px; padding: 3px 0; }
+.cube-resource-summary code { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+.cube-resource-summary strong { white-space: nowrap; }

@@ -139,9 +139,11 @@ class RecipeParser:
         recipe_uid: str = 'new-recipe',
         source_path: Optional[str] = None,
         binding_mode: BindingMode | str = BindingMode.SOFT,
-        cube_parameter: int = 20,
+        cube_parameter: int = 0,
+        cube_rotatable: bool = False,
     ) -> Recipe:
         normalized_binding = self._coerce_binding_mode(binding_mode)
+        normalized_cube_parameter = max(0, min(int(cube_parameter), 32767))
         normalized = self.normalize_editor_matrix(matrix, recipe_type, normalized_binding)
         diagnostics: list[str] = []
         cells: list[list[RecipeCell]] = []
@@ -150,26 +152,36 @@ class RecipeParser:
             for col_index, raw in enumerate(row):
                 item = None
                 if raw is not None:
+                    if recipe_type == 'hypercube':
+                        self._is_hypercube_expression(raw)
                     item, error = self.parse_item_ref_safe(raw)
-                    if error:
-                        if recipe_type == 'hypercube':
-                            raise ValueError(f'Hypercube cell ({row_index}, {col_index}) is invalid: {error}')
+                    if error and recipe_type != 'hypercube':
                         diagnostics.append(f'Cell ({row_index}, {col_index}) failed to parse: {error}')
                 cell_row.append(RecipeCell(row=row_index, col=col_index, raw=raw, item=item))
             cells.append(cell_row)
 
         normalized_output = output_raw if recipe_type == 'hypercube' else self._strip_quantity_from_item(output_raw)
+        if recipe_type == 'hypercube':
+            self._validate_hypercube_branch(normalized_output)
+            if self._extract_item_reference(normalized_output) != normalized_output.strip():
+                raise ValueError('Hypercube output must be a single item, optional tag and quantity')
+            output_item = self.parse_item_ref(normalized_output)
+            if output_item.meta_mode == MetaMode.WILDCARD or output_item.modid == 'ore':
+                raise ValueError('Hypercube output must be a specific item without wildcard metadata')
+        else:
+            output_item = self._parse_output_item(normalized_output)
         return Recipe(
             recipe_uid=recipe_uid,
             recipe_type=recipe_type,
             binding_mode=normalized_binding,
-            output=self._parse_output_item(normalized_output),
+            output=output_item,
             matrix=cells,
             grid_w=max((len(row) for row in normalized), default=0),
             grid_h=len(normalized),
             source=RecipeSource(kind=source_kind, path=source_path),
             raw_text='',
-            cube_parameter=cube_parameter,
+            cube_parameter=normalized_cube_parameter,
+            cube_rotatable=cube_rotatable,
             name=name,
             diagnostics=diagnostics,
         )
@@ -256,14 +268,16 @@ class RecipeParser:
 
         output_raw = parsed_args[start_index].strip()
         recipe_body = parsed_args[start_index + 1 :]
+        cube_rotatable = False
         if recipe_type == 'ct_shapeless':
             matrix, diagnostics = self._parse_shapeless_body(recipe_body)
-            cube_parameter = 20
+            cube_parameter = 0
         elif recipe_type == 'hypercube':
-            matrix, diagnostics, cube_parameter = self._parse_hypercube_body(recipe_body)
+            matrix, diagnostics, cube_parameter, cube_rotatable = self._parse_hypercube_body(recipe_body)
         else:
             matrix, diagnostics = self._parse_recipe_body(recipe_body)
-            cube_parameter = 20
+            cube_parameter = 0
+            cube_rotatable = False
         recipe = self.build_recipe_from_matrix(
             recipe_type=recipe_type,
             output_raw=output_raw,
@@ -273,6 +287,7 @@ class RecipeParser:
             recipe_uid=hashlib.sha1(text.encode('utf-8')).hexdigest()[:12],
             binding_mode=BindingMode.SOFT,
             cube_parameter=cube_parameter,
+            cube_rotatable=cube_rotatable,
         )
         recipe.raw_text = text
         recipe.diagnostics.extend(diagnostics)
@@ -304,7 +319,13 @@ class RecipeParser:
         prefix = text[:call_index].strip()
         if not prefix:
             return None
-        matches = list(re.finditer(r'recipes\.remove\((?P<body>[\s\S]*?)\)\s*;', prefix))
+        is_hypercube = 'mods.cubixhypercube.CubeWorkbench.addRecipe' in recipe_call
+        remove_pattern = (
+            r'mods\.cubixhypercube\.CubeWorkbench\.remove\((?P<body>[\s\S]*?)\)\s*;'
+            if is_hypercube
+            else r'recipes\.remove\((?P<body>[\s\S]*?)\)\s*;'
+        )
+        matches = list(re.finditer(remove_pattern, prefix))
         if not matches:
             return None
         trailing = prefix[matches[-1].end():].strip()
@@ -337,7 +358,7 @@ class RecipeParser:
             return self._parse_matrix(first), []
         return self._parse_pattern_recipe(recipe_body)
 
-    def _parse_hypercube_body(self, recipe_body: list[str]) -> tuple[list[list[Optional[str]]], list[str], int]:
+    def _parse_hypercube_body(self, recipe_body: list[str]) -> tuple[list[list[Optional[str]]], list[str], int, bool]:
         if not recipe_body:
             raise ValueError('Hypercube recipe body is empty')
         first = recipe_body[0].strip()
@@ -347,24 +368,156 @@ class RecipeParser:
         else:
             faces_raw = recipe_body[:HYPERCUBE_FACE_COUNT]
             parameter_raw = recipe_body[HYPERCUBE_FACE_COUNT].strip() if len(recipe_body) > HYPERCUBE_FACE_COUNT else ''
-        if len(faces_raw) != HYPERCUBE_FACE_COUNT:
-            raise ValueError('Hypercube recipe must contain exactly six 3x3 faces')
+        if len(faces_raw) > HYPERCUBE_FACE_COUNT:
+            raise ValueError('Hypercube recipe cannot contain more than six faces')
+        # CubeWorkbench treats omitted faces as empty. Normalize the parsed
+        # shape here so storage and the editor always see the fixed 18x3 grid.
+        faces_raw = list(faces_raw) + ['[]'] * (HYPERCUBE_FACE_COUNT - len(faces_raw))
         matrix: list[list[Optional[str]]] = []
         for face_index, face_raw in enumerate(faces_raw):
-            face = self._parse_matrix(face_raw)
-            if len(face) != HYPERCUBE_FACE_SIZE or any(len(row) != HYPERCUBE_FACE_SIZE for row in face):
+            face = [] if face_raw.strip() in {'null', 'None'} else self._parse_matrix(face_raw, preserve_raw=True)
+            if len(face) > HYPERCUBE_FACE_SIZE or any(len(row) > HYPERCUBE_FACE_SIZE for row in face):
                 face_name = HYPERCUBE_FACE_NAMES[face_index]
-                raise ValueError(f'Hypercube face {face_name} must be a 3x3 matrix')
+                raise ValueError(f'Hypercube face {face_name} must be at most a 3x3 matrix')
+            face = [list(row[:HYPERCUBE_FACE_SIZE]) + [None] * max(0, HYPERCUBE_FACE_SIZE - len(row)) for row in face]
+            while len(face) < HYPERCUBE_FACE_SIZE:
+                face.append([None] * HYPERCUBE_FACE_SIZE)
             matrix.extend(face)
-        cube_parameter = 20
+        cube_parameter = 0
+        cube_rotatable = False
         if parameter_raw:
             try:
                 cube_parameter = int(parameter_raw)
             except ValueError as exc:
                 raise ValueError('Hypercube cube parameter must be an integer') from exc
-            if cube_parameter < 0:
-                raise ValueError('Hypercube cube parameter must be non-negative')
-        return matrix, [], cube_parameter
+            if cube_parameter <= 0:
+                cube_parameter = 0
+            cube_parameter = min(cube_parameter, 32767)
+        if len(recipe_body) > 2:
+            rotatable_raw = recipe_body[2].strip().lower()
+            if rotatable_raw not in {'true', 'false'}:
+                raise ValueError('Hypercube rotatable parameter must be true or false')
+            cube_rotatable = rotatable_raw == 'true'
+        return matrix, [], cube_parameter, cube_rotatable
+
+    def _is_hypercube_expression(self, raw: Optional[str]) -> bool:
+        """Strictly validate a CraftTweaker cell expression before preserving it."""
+        if not raw:
+            return False
+        if raw.strip().startswith('|') or raw.strip().endswith('|'):
+            raise ValueError('Hypercube alternatives cannot be empty')
+        branches = self._split_top_level_pipe(raw)
+        if not branches:
+            raise ValueError('Hypercube ingredient expression is empty')
+        for branch in branches:
+            if not branch.strip():
+                raise ValueError('Hypercube alternatives cannot be empty')
+            self._validate_hypercube_branch(branch)
+        return True
+
+    def _validate_hypercube_branch(self, branch: str) -> None:
+        text = branch.strip()
+        match = re.match(r'^<([A-Za-z0-9_.-]+):([A-Za-z0-9_./*-]+)(?::([0-9*]+))?>', text)
+        if not match:
+            raise ValueError(f'Invalid hypercube ingredient expression: {branch}')
+        index = match.end()
+        while index < len(text):
+            if text.startswith('.withTag(', index):
+                close = self._find_matching_paren(text, index + len('.withTag'))
+                if close is None:
+                    raise ValueError(f'Invalid hypercube ingredient modifier: {branch}')
+                self._validate_hypercube_tag(text[index + len('.withTag') + 1 : close], branch)
+                index = close + 1
+                continue
+            modifier = re.match(r'\.(reuse|giveBack|noReturn)\(\)', text[index:])
+            if modifier:
+                index += modifier.end()
+                continue
+            modifier = re.match(r'\.transformDamage(?:\((?:[0-9]+)?\))', text[index:])
+            if modifier:
+                index += modifier.end()
+                continue
+            quantity = re.match(r'\s*\*\s*([0-9]+)\s*$', text[index:])
+            if quantity:
+                value = int(quantity.group(1))
+                if not 1 <= value <= 64:
+                    raise ValueError('Item quantity must be between 1 and 64')
+                index = len(text)
+                continue
+            raise ValueError(f'Invalid hypercube ingredient suffix: {branch}')
+
+    def _validate_hypercube_tag(self, tag: str, branch: str) -> None:
+        """Validate the safe, object-shaped argument accepted by ``withTag``.
+
+        Tags are data, not a second CraftTweaker program.  In particular,
+        semicolons and calls outside quoted string values must never make it
+        through the raw-cell path.
+        """
+        value = tag.strip()
+        if not (value.startswith('{') and value.endswith('}')):
+            raise ValueError(f'Hypercube withTag must contain an object: {branch}')
+        curly = square = 0
+        quote: Optional[str] = None
+        escaped = False
+        for char in value:
+            if escaped:
+                escaped = False
+                continue
+            if char == '\\':
+                escaped = True
+                continue
+            if quote:
+                if char == quote:
+                    quote = None
+                continue
+            if char in {'"', "'"}:
+                quote = char
+                continue
+            if char == ';' or char in {'(', ')'}:
+                raise ValueError(f'Invalid hypercube withTag data: {branch}')
+            if char == '{':
+                curly += 1
+            elif char == '}':
+                curly -= 1
+                if curly < 0:
+                    raise ValueError(f'Invalid hypercube withTag data: {branch}')
+            elif char == '[':
+                square += 1
+            elif char == ']':
+                square -= 1
+                if square < 0:
+                    raise ValueError(f'Invalid hypercube withTag data: {branch}')
+        if quote or escaped or curly != 0 or square != 0:
+            raise ValueError(f'Invalid hypercube withTag data: {branch}')
+
+    def _split_top_level_pipe(self, raw: str) -> list[str]:
+        result, current = [], []
+        curly = square = paren = 0
+        quote = None
+        escaped = False
+        for char in raw:
+            if escaped:
+                current.append(char); escaped = False; continue
+            if char == '\\':
+                current.append(char); escaped = True; continue
+            if quote:
+                current.append(char)
+                if char == quote: quote = None
+                continue
+            if char in {'"', "'"}: quote = char; current.append(char); continue
+            if char == '{': curly += 1
+            elif char == '}': curly -= 1
+            elif char == '[': square += 1
+            elif char == ']': square -= 1
+            elif char == '(': paren += 1
+            elif char == ')': paren -= 1
+            if char == '|' and curly == square == paren == 0:
+                result.append(''.join(current).strip()); current = []; continue
+            current.append(char)
+        if current: result.append(''.join(current).strip())
+        if quote or curly != 0 or square != 0 or paren != 0:
+            raise ValueError('Unbalanced hypercube ingredient expression')
+        return result
 
     def _parse_pattern_recipe(self, recipe_body: list[str]) -> tuple[list[list[Optional[str]]], list[str]]:
         pattern_rows: list[str] = []
@@ -427,14 +580,14 @@ class RecipeParser:
             raise ValueError(f'Cannot parse output item from: {output_raw}')
         return self.parse_item_ref(item_ref)
 
-    def _parse_matrix(self, matrix_raw: str) -> list[list[Optional[str]]]:
+    def _parse_matrix(self, matrix_raw: str, preserve_raw: bool = False) -> list[list[Optional[str]]]:
         rows_raw = self._split_list_items(matrix_raw)
         matrix: list[list[Optional[str]]] = []
         for row_raw in rows_raw:
             row_text = row_raw.strip()
             if not row_text.startswith('['):
                 raise ValueError('Recipe matrix rows must be lists')
-            matrix.append([self._parse_matrix_cell_value(cell_raw) for cell_raw in self._split_list_items(row_text)])
+            matrix.append([self._parse_matrix_cell_value(cell_raw, preserve_raw=preserve_raw) for cell_raw in self._split_list_items(row_text)])
         return matrix
 
     def _split_list_items(self, list_raw: str) -> list[str]:
@@ -446,8 +599,10 @@ class RecipeParser:
             return []
         return self._split_top_level_args(inner)
 
-    def _parse_matrix_cell_value(self, raw: str) -> Optional[str]:
+    def _parse_matrix_cell_value(self, raw: str, preserve_raw: bool = False) -> Optional[str]:
         normalized = raw.strip()
+        if preserve_raw and normalized not in {'null', 'None'} and '<' in normalized:
+            return normalized
         if not normalized or normalized in {'null', 'None'}:
             return None
         item_ref = self._extract_item_reference(normalized)

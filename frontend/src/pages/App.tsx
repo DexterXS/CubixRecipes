@@ -4,6 +4,7 @@ import { ServerContextChip } from '../app/ServerContextChip';
 import { buildWorkspaceNavigation, type WorkspaceTab } from '../app/workspaceNavigation';
 import { Panel } from '../components/Panel';
 import { WorkbenchGrid } from '../components/WorkbenchGrid';
+import { isValidCubeIngredient } from '../components/CubeIngredientEditor';
 import { StatusBar } from '../components/StatusBar';
 import { ItemSprite } from '../features/icons/ItemSprite';
 import { ItemTooltipLayer } from '../components/ItemTooltipLayer';
@@ -15,7 +16,7 @@ import { NeiModGroups } from '../features/nei/NeiModGroups';
 import { useNeiGroups } from '../features/nei/useNeiGroups';
 import { useNeiModFilter } from '../features/nei/useNeiModFilter';
 import { NeiIconItem } from '../features/nei/NeiIconItem';
-import { parseItemRaw, serializeEditorRecipe } from '../features/recipe-editor/serializeEditorRecipe';
+import { cubeRemoveStatement, parseItemRaw, serializeEditorRecipe } from '../features/recipe-editor/serializeEditorRecipe';
 import { normalizeRecipeIngredientRaw } from '../features/recipe-editor/recipeIngredientRaw';
 import { AuctionBuilder } from '../features/auctions/AuctionBuilder';
 import type { AuctionItemOption } from '../features/auctions/auctionTypes';
@@ -94,6 +95,7 @@ const PERSISTENT_SCRIPTS_DIR = '/data/scripts';
 type ModalScaleKey = 'help' | 'layout' | 'craft' | 'nbtTree';
 type CraftBodyTemplate = {
   cubeParameter?: number;
+  cubeRotatable?: boolean;
   schemaVersion: 1;
   recipeType: string;
   bindingMode: RecipeBindingMode;
@@ -621,7 +623,8 @@ function normalizeCraftBodyTemplate(value: unknown): CraftBodyTemplate | null {
     schemaVersion: 1,
     recipeType,
     bindingMode,
-    cubeParameter: Number(value.cubeParameter ?? 20),
+    cubeParameter: Math.max(0, Math.min(32767, Number(value.cubeParameter ?? 0))),
+    cubeRotatable: value.cubeRotatable === true,
     matrix: resizeMatrix(value.matrix, size),
     copiedAt: Number(value.copiedAt) || Date.now()
   };
@@ -1071,7 +1074,7 @@ function collectRecipeIngredientRaws(block: string): string[] {
 
 function collectRecipeBlockMatches(source: string): RecipeBlockMatch[] {
   const blocks: RecipeBlockMatch[] = [];
-  const blockPattern = /(?:recipes\.remove\([\s\S]*?\);\s*)?(?:recipes\.addShaped|recipes\.addShapeless|mods\.avaritia\.ExtremeCrafting\.addShaped|mods\.cubixhypercube\.CubeWorkbench\.addRecipe)\([\s\S]*?\);/g;
+  const blockPattern = /(?:(?:recipes\.remove|mods\.cubixhypercube\.CubeWorkbench\.remove)\([\s\S]*?\);\s*)?(?:recipes\.addShaped|recipes\.addShapeless|mods\.avaritia\.ExtremeCrafting\.addShaped|mods\.cubixhypercube\.CubeWorkbench\.addRecipe)\([\s\S]*?\);/g;
   let match: RegExpExecArray | null;
   while ((match = blockPattern.exec(source)) !== null) {
     blocks.push({ block: match[0], start: match.index, end: match.index + match[0].length });
@@ -3681,7 +3684,8 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   function clearEditor() {
-    applyRecipe(defaultRecipe, '');
+    if (recipe.recipe_type === 'hypercube') enterHypercubeWorkspace();
+    else applyRecipe(defaultRecipe, '');
     setRecipeBackHistory([]);
     setRecipeForwardHistory([]);
     setSimilarRecipes(null);
@@ -4467,7 +4471,12 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   function changeCubeParameter(value: number) {
-    setRecipe(current => ({ ...current, cube_parameter: value }));
+    setRecipe(current => ({ ...current, cube_parameter: Math.max(0, Math.min(32767, Math.round(value))) }));
+    setSaveStatus(t('values.unsavedChanges'));
+  }
+
+  function changeCubeRotatable(value: boolean) {
+    setRecipe(current => ({ ...current, cube_rotatable: value }));
     setSaveStatus(t('values.unsavedChanges'));
   }
 
@@ -4532,7 +4541,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   function copyCurrentCraftBody() {
     const template = saveCraftBodyTemplate({
       schemaVersion: 1,
-      recipeType: recipe.recipe_type, cubeParameter: recipe.cube_parameter,
+      recipeType: recipe.recipe_type, cubeParameter: recipe.cube_parameter, cubeRotatable: recipe.cube_rotatable,
       bindingMode: recipeBindingMode,
       matrix: cloneMatrix(matrix),
       copiedAt: Date.now()
@@ -4560,6 +4569,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       binding_mode: nextBindingMode,
       grid_w: size === 18 ? 3 : size,
       cube_parameter: template.cubeParameter,
+      cube_rotatable: template.cubeRotatable,
       grid_h: size,
       matrix: nextMatrix.map((row) => row.map((raw) => ({ raw })))
     }));
@@ -4568,7 +4578,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   function handleRecipeItemDrop(target: CraftEditorTarget, raw: string) {
-    const normalized = normalizeRecipeIngredientRaw(raw);
+    const normalized = normalizeRecipeIngredientRaw(raw, recipe.recipe_type === 'hypercube');
     if (!normalized) return;
     setCellRaw(target, normalized);
   }
@@ -4587,7 +4597,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   function pickHeldItem(raw: string, source: MobileItemSource) {
-    const nextRaw = normalizeRecipeIngredientRaw(applyItemCaseAlias(raw));
+    const nextRaw = normalizeRecipeIngredientRaw(applyItemCaseAlias(raw), recipe.recipe_type === 'hypercube');
     if (!nextRaw) return;
     setHeldItemRaw(nextRaw);
     const type: MobilePlacementEventType = source === 'nei'
@@ -4632,6 +4642,16 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   function openLayoutSettings() {
     cancelMobilePlacementSession('settings-opened');
     setIsLayoutSettingsOpen(true);
+  }
+
+  function enterHypercubeWorkspace() {
+    const nextMatrix = resizeMatrix([], 18);
+    applyRecipe({ ...defaultRecipe, recipe_type: 'hypercube', binding_mode: 'strict', grid_w: 3, grid_h: 18,
+      cube_parameter: 0, cube_rotatable: false, output: { raw: '' }, matrix: nextMatrix.map(row => row.map(raw => ({ raw }))) }, '');
+    setRecipeBackHistory([]);
+    setRecipeForwardHistory([]);
+    setSimilarRecipes(null);
+    setSaveStatus(t('values.draft'));
   }
 
   function changeWorkspaceTab(nextTab: WorkspaceTab) {
@@ -4685,7 +4705,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   function handleNeiItemPick(raw: string, source: MobileItemSource = 'nei') {
-    const nextRaw = normalizeRecipeIngredientRaw(applyItemCaseAlias(raw));
+    const nextRaw = normalizeRecipeIngredientRaw(applyItemCaseAlias(raw), recipe.recipe_type === 'hypercube');
     setTouchItemInspection(null);
     if (heldItemRaw === nextRaw) {
       cancelHeldItem('same-item-toggle');
@@ -5221,6 +5241,9 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   function activeRemoveTemplate(): string | null {
     const id = activeRemoveTemplateId();
     if (id === 'none') return null;
+    if (recipe.recipe_type === 'hypercube') {
+      try { return cubeRemoveStatement(outputRaw); } catch { return null; }
+    }
     return removeTemplateOptions().find((option) => option.id === id)?.template ?? BUILTIN_REMOVE_TEMPLATES[0].template;
   }
 
@@ -5250,12 +5273,14 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
 
   function getValidOutputRaw(): string | null {
     const normalized = normalizeRecipeIngredientRaw(outputRaw);
-    return normalized && parseItemRaw(normalized) ? normalized : null;
+    const parsed = normalized ? parseItemRaw(normalized) : null;
+    if (recipe.recipe_type === 'hypercube' && (parsed?.wildcardMeta || parsed?.key.startsWith('ore:') || !isValidCubeIngredient(normalized))) return null;
+    return parsed ? normalized : null;
   }
 
   function requireOutputForSave(): string | null {
     if (recipe.recipe_type === 'hypercube' && matrix.some(row => row.some(raw =>
-      raw && raw !== 'null' && !parseItemRaw(raw)))) {
+      raw && raw !== 'null' && !isValidCubeIngredient(raw)))) {
       setStatus('Проверьте предметы гиперкуба. Допустимое количество в ячейке — от 1 до 64.');
       setSaveStatus(t('values.error'));
       return null;
@@ -5579,7 +5604,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     setStatus('Сохраняем...');
     setSaveStatus(t('values.pending'));
     try {
-      const updated = await updateRecipe({ recipeUid: recipe.recipe_uid, recipeType: recipe.recipe_type, cubeParameter: recipe.cube_parameter, outputRaw, matrix, name: recipe.name, bindingMode: recipeBindingMode, removeTemplate: activeRemoveTemplate() });
+      const updated = await updateRecipe({ recipeUid: recipe.recipe_uid, recipeType: recipe.recipe_type, cubeParameter: recipe.cube_parameter, cubeRotatable: recipe.cube_rotatable, outputRaw, matrix, name: recipe.name, bindingMode: recipeBindingMode, removeTemplate: activeRemoveTemplate() });
       applyRecipe(updated.updatedRecipe, input);
       setStatus(t('status.saved'));
       setSaveStatus(t('values.saved'));
@@ -5611,11 +5636,11 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     setSaveStatus(t('values.pending'));
     try {
       if (recipe.recipe_uid === 'new-recipe') {
-        const created = await createRecipeTemplate({ templateType: recipe.recipe_type, output: outputRaw, grid: matrix.length, bindingMode: recipeBindingMode });
-        const response = await saveRecipeAs({ recipeUid: created.recipe_uid, recipeType: created.recipe_type, outputRaw, matrix, name: created.name, targetPath, bindingMode: recipeBindingMode, removeTemplate: activeRemoveTemplate() });
+        const created = await createRecipeTemplate({ templateType: recipe.recipe_type, output: outputRaw, grid: matrix.length, bindingMode: recipeBindingMode, cubeParameter: recipe.cube_parameter, cubeRotatable: recipe.cube_rotatable });
+        const response = await saveRecipeAs({ recipeUid: created.recipe_uid, recipeType: created.recipe_type, cubeParameter: recipe.cube_parameter, cubeRotatable: recipe.cube_rotatable, outputRaw, matrix, name: created.name, targetPath, bindingMode: recipeBindingMode, removeTemplate: activeRemoveTemplate() });
         applyRecipe(response.recipe, input);
       } else {
-        const response = await saveRecipeAs({ recipeUid: recipe.recipe_uid, recipeType: recipe.recipe_type, cubeParameter: recipe.cube_parameter, outputRaw, matrix, name: recipe.name, targetPath, bindingMode: recipeBindingMode, removeTemplate: activeRemoveTemplate() });
+        const response = await saveRecipeAs({ recipeUid: recipe.recipe_uid, recipeType: recipe.recipe_type, cubeParameter: recipe.cube_parameter, cubeRotatable: recipe.cube_rotatable, outputRaw, matrix, name: recipe.name, targetPath, bindingMode: recipeBindingMode, removeTemplate: activeRemoveTemplate() });
         applyRecipe(response.recipe, input);
       }
       setStatus(`${t('status.saved')} → ${targetPath}`);
@@ -5641,7 +5666,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     try {
       const updated = await updateRecipe({
         recipeUid: match.recipe_uid,
-        recipeType: recipe.recipe_type, cubeParameter: recipe.cube_parameter,
+        recipeType: recipe.recipe_type, cubeParameter: recipe.cube_parameter, cubeRotatable: recipe.cube_rotatable,
         outputRaw,
         matrix,
         name: recipe.name,
@@ -5679,7 +5704,9 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           templateType: recipe.recipe_type,
           output: outputRaw,
           grid: matrix.length,
-          bindingMode: recipeBindingMode
+          bindingMode: recipeBindingMode,
+          cubeParameter: recipe.cube_parameter,
+          cubeRotatable: recipe.cube_rotatable
         });
         uidToUse = created.recipe_uid;
         typeToUse = created.recipe_type;
@@ -5687,7 +5714,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       }
       const response = await saveRecipeAs({
         recipeUid: uidToUse,
-        recipeType: typeToUse, cubeParameter: recipe.cube_parameter,
+        recipeType: typeToUse, cubeParameter: recipe.cube_parameter, cubeRotatable: recipe.cube_rotatable,
         outputRaw,
         matrix,
         name: nameToUse,
@@ -6135,7 +6162,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
                   <button type="button" aria-label="paste-craft-body" disabled={!craftBodyTemplate || (!canCreateTemplates && !canEditRecipes)} onClick={pasteCraftBody}>Вставить тело крафта</button>
                 </div>
               </details>
-              <WorkbenchGrid parameter={recipe.cube_parameter} changeParameter={changeCubeParameter}
+              <WorkbenchGrid parameter={recipe.cube_parameter} changeParameter={changeCubeParameter} rotatable={recipe.cube_rotatable} changeRotatable={changeCubeRotatable}
                 matrix={matrixWithResolution}
                 atlas={itemPanelAtlas}
                 atlasImageUrl={itemPanelAtlas ? normalizeAtlasImageUrl(itemPanelAtlas.image_url) : ''}
@@ -6407,7 +6434,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
 
   function renderNeiFavoriteItem(raw: string) {
     const title = resolveCellTitle(raw) || raw;
-    const recipeRaw = normalizeRecipeIngredientRaw(raw);
+    const recipeRaw = normalizeRecipeIngredientRaw(raw, recipe.recipe_type === 'hypercube');
     const availability = getRecipeAvailability(raw);
     return (
       <NeiIconItem
@@ -6432,13 +6459,13 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         onOpenActions={openNeiItemActions}
         onInspect={(nextRaw, x, y) => inspectNeiItem(nextRaw, x, y)}
         onDragStart={(event, nextRaw) => {
-          const normalized = normalizeRecipeIngredientRaw(nextRaw);
+          const normalized = normalizeRecipeIngredientRaw(nextRaw, recipe.recipe_type === 'hypercube');
           event.dataTransfer.setData('text/plain', normalized);
           event.dataTransfer.effectAllowed = 'copy';
           setHeldItemFromExternal(normalized, 'favorite-drag-start');
         }}
         onDragEnd={(nextRaw) => {
-          const normalized = normalizeRecipeIngredientRaw(nextRaw);
+          const normalized = normalizeRecipeIngredientRaw(nextRaw, recipe.recipe_type === 'hypercube');
           if (heldItemRaw === normalized) cancelHeldItem('favorite-drag-end');
         }}
       />
@@ -6478,7 +6505,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
 
   function renderNeiEntry(entry: ItemPanelEntry) {
     const raw = itemPanelRaw(entry);
-    let insertRaw = normalizeRecipeIngredientRaw(applyItemCaseAlias(raw));
+    let insertRaw = normalizeRecipeIngredientRaw(applyItemCaseAlias(raw), recipe.recipe_type === 'hypercube');
     const overrideGroup = oreDictOverrides[raw];
     if (overrideGroup) {
       insertRaw = `<${overrideGroup}>`;
@@ -6632,7 +6659,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       ? event.target.closest<HTMLElement>('.fast-item-panel__item')
       : null;
     const raw = target?.dataset.itemRaw || event.dataTransfer.getData('text/plain');
-    const normalized = raw ? normalizeRecipeIngredientRaw(raw) : '';
+    const normalized = raw ? normalizeRecipeIngredientRaw(raw, recipe.recipe_type === 'hypercube') : '';
     return normalized || null;
   }
 
@@ -6899,7 +6926,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
                 </div>
                 <IconSurfaceSettingsHost surfaceId={selectedRecipe.matrix.length === 9 ? 'craftGrid9' : 'craftGrid'} title="Настроить сетку рецепта">
                   <div className="grid-scroll-zone recipe-uses-grid">
-                    <WorkbenchGrid parameter={selectedRecipe.cube_parameter}
+                    <WorkbenchGrid parameter={selectedRecipe.cube_parameter} rotatable={selectedRecipe.cube_rotatable}
                       matrix={selectedRecipe.matrix}
                       atlas={itemPanelAtlas}
                       atlasImageUrl={itemPanelAtlas ? normalizeAtlasImageUrl(itemPanelAtlas.image_url) : ''}
@@ -8531,7 +8558,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
             <Panel title={getPanelLabel(uiPreferences.language, panelId)} subtitle={`${t('status.size')}: ${summary}`} {...common} className="grid-panel">
               <div className="grid-meta"><span>{t('status.size')}</span><strong>{summary}</strong><span>{t('fields.parsedCells')}</span><strong>{filledCells}</strong><span>{t('fields.nullCells')}</span><strong>{nullCells}</strong></div>
               <div className="grid-scroll-zone">
-                <WorkbenchGrid parameter={recipe.cube_parameter} changeParameter={changeCubeParameter} matrix={matrixWithResolution} atlas={itemPanelAtlas} atlasImageUrl={itemPanelAtlas ? normalizeAtlasImageUrl(itemPanelAtlas.image_url) : ''} displayMode={uiPreferences.display_mode} animationsEnabled={areAnimationsEnabled} editorMode={uiPreferences.editor_mode} extremeGroupGap={uiPreferences.workspace_layout.extreme_grid_gap ?? 8} heldItemRaw={heldItemRaw} tooltipsDisabled={isLayoutSettingsOpen || isCraftEditorOpen || isNbtEditorOpen || Boolean(customItemForm)} resolveCellTitle={resolveCellTitle} resolveIconStyle={resolveRecipeGridIconStyle} renderItemTooltip={renderItemTooltip} onItemHover={updateHoveredItemRaw} onCellClick={handleCraftCellClick} onCellContextMenu={handleCraftCellContextMenu} onCellDrop={(row, col, value) => handleRecipeItemDrop({ kind: 'cell', row, col }, value)} onCellChange={(row, col, value) => {
+                <WorkbenchGrid parameter={recipe.cube_parameter} changeParameter={changeCubeParameter} rotatable={recipe.cube_rotatable} changeRotatable={changeCubeRotatable} matrix={matrixWithResolution} atlas={itemPanelAtlas} atlasImageUrl={itemPanelAtlas ? normalizeAtlasImageUrl(itemPanelAtlas.image_url) : ''} displayMode={uiPreferences.display_mode} animationsEnabled={areAnimationsEnabled} editorMode={uiPreferences.editor_mode} extremeGroupGap={uiPreferences.workspace_layout.extreme_grid_gap ?? 8} heldItemRaw={heldItemRaw} tooltipsDisabled={isLayoutSettingsOpen || isCraftEditorOpen || isNbtEditorOpen || Boolean(customItemForm)} resolveCellTitle={resolveCellTitle} resolveIconStyle={resolveRecipeGridIconStyle} renderItemTooltip={renderItemTooltip} onItemHover={updateHoveredItemRaw} onCellClick={handleCraftCellClick} onCellContextMenu={handleCraftCellContextMenu} onCellDrop={(row, col, value) => handleRecipeItemDrop({ kind: 'cell', row, col }, value)} onCellChange={(row, col, value) => {
                   setMatrixCell(row, col, value);
                 }} />
               </div>

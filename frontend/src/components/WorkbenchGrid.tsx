@@ -14,13 +14,16 @@ function compact() { return window.matchMedia?.(query)?.matches ?? false; }
 type Props = ComponentProps<typeof RecipeGrid> & {
   parameter?: number;
   changeParameter?: (n: number) => void;
+  rotatable?: boolean;
+  changeRotatable?: (value: boolean) => void;
 };
 
-export function WorkbenchGrid({parameter, changeParameter, ...props}: Props) {
+export function WorkbenchGrid({parameter, changeParameter, rotatable, changeRotatable, ...props}: Props) {
   const mobile = useSyncExternalStore(subscribe, compact, () => false);
   if (props.matrix.length !== 18) return <RecipeGrid {...props} />;
   return <div className="cube-host">
-    <CubeGrid {...props} mobile={mobile} cubeParameter={parameter ?? 20}
-      onParameter={changeParameter ?? (() => {})} />
+    <CubeGrid {...props} mobile={mobile} cubeParameter={parameter ?? 0}
+      onParameter={changeParameter ?? (() => {})} cubeRotatable={rotatable ?? false}
+      onRotatable={changeRotatable ?? (() => {})} />
   </div>;
 }

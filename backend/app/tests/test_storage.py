@@ -29,6 +29,22 @@ def test_search_by_ingredient(tmp_path: Path):
     assert len(storage.search_by_ingredient('<minecraft:stick>')) == 0
 
 
+def test_search_by_ingredient_indexes_hypercube_alternatives(tmp_path: Path):
+    scripts = tmp_path / 'scripts'
+    scripts.mkdir()
+    face = '[[<mod:first>.reuse() | <mod:second> * 2, null, null], [null, null, null], [null, null, null]]'
+    text = (
+        'mods.cubixhypercube.CubeWorkbench.addRecipe('
+        '<minecraft:diamond>, [' + ', '.join([face] * 6) + ']);\n'
+    )
+    (scripts / 'hypercube.zs').write_text(text, encoding='utf-8')
+    storage = ZsStorage(scripts)
+    storage.scan()
+
+    assert len(storage.search_by_ingredient('<mod:first>')) == 1
+    assert len(storage.search_by_ingredient('<mod:second>')) == 1
+
+
 def test_replace_existing_recipe(tmp_path: Path):
     scripts = tmp_path / 'scripts'
     scripts.mkdir()

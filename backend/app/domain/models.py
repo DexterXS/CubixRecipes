@@ -66,7 +66,8 @@ class Recipe:
     grid_h: int
     source: RecipeSource
     raw_text: str
-    cube_parameter: int = 20
+    cube_parameter: int = 0
+    cube_rotatable: bool = False
     name: Optional[str] = None
     diagnostics: list[str] = field(default_factory=list)
     output_resolution: Optional[dict[str, Any]] = None

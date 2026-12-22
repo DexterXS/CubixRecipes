@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import re
 from typing import Optional
 
 from app.domain.models import BindingMode, ItemRef, Recipe
 from app.parsers.recipe_parser import HYPERCUBE_FACE_NAMES, HYPERCUBE_FACE_SIZE, HYPERCUBE_MATRIX_ROWS, RecipeParser
-from app.services.recipe_item_rules import normalize_recipe_script_item
+from app.services.recipe_item_rules import has_mutable_energy_nbt, normalize_recipe_script_expression, normalize_recipe_script_item
 from app.storage.zs_storage import ZsStorage
 
 
@@ -12,6 +13,7 @@ ALLOWED_REMOVE_TEMPLATE_PREFIXES = (
     'recipes.remove(',
     'recipes.removeShaped(',
     'recipes.removeShapeless(',
+    'mods.cubixhypercube.CubeWorkbench.remove(',
 )
 
 
@@ -29,7 +31,8 @@ class RecipeService:
         output_raw: Optional[str] = None,
         grid: int = 3,
         binding_mode: BindingMode | str = BindingMode.SOFT,
-        cube_parameter: int = 20,
+        cube_parameter: int = 0,
+        cube_rotatable: bool = False,
     ) -> Recipe:
         if recipe_type == 'hypercube':
             matrix = [[None for _ in range(HYPERCUBE_FACE_SIZE)] for _ in range(HYPERCUBE_MATRIX_ROWS)]
@@ -44,6 +47,7 @@ class RecipeService:
             recipe_uid='new-recipe',
             binding_mode=binding_mode,
             cube_parameter=cube_parameter,
+            cube_rotatable=cube_rotatable,
         )
 
     def update_recipe(
@@ -56,12 +60,11 @@ class RecipeService:
         recipe_type: Optional[str] = None,
         remove_template: Optional[str] = None,
         cube_parameter: Optional[int] = None,
+        cube_rotatable: Optional[bool] = None,
     ) -> Recipe:
         normalized_output = normalize_recipe_script_item(output_raw) or output_raw.strip()
-        normalized_matrix = [
-            [normalize_recipe_script_item(cell) for cell in row]
-            for row in matrix
-        ]
+        normalize_cell = normalize_recipe_script_expression if (recipe_type or recipe.recipe_type) == 'hypercube' else normalize_recipe_script_item
+        normalized_matrix = [[normalize_cell(cell) for cell in row] for row in matrix]
         next_recipe = self.parser.build_recipe_from_matrix(
             recipe_type=recipe_type or recipe.recipe_type,
             output_raw=normalized_output,
@@ -72,6 +75,7 @@ class RecipeService:
             source_path=recipe.source.path,
             binding_mode=binding_mode or recipe.binding_mode,
             cube_parameter=recipe.cube_parameter if cube_parameter is None else cube_parameter,
+            cube_rotatable=recipe.cube_rotatable if cube_rotatable is None else cube_rotatable,
         )
         next_recipe.source.start_offset = recipe.source.start_offset
         next_recipe.source.end_offset = recipe.source.end_offset
@@ -121,13 +125,15 @@ class RecipeService:
     def _render_hypercube(self, recipe: Recipe) -> str:
         if len(recipe.matrix) != HYPERCUBE_MATRIX_ROWS or any(len(row) != HYPERCUBE_FACE_SIZE for row in recipe.matrix):
             raise ValueError('Hypercube matrix must contain exactly 18 rows by 3 columns')
+        if has_mutable_energy_nbt(recipe.output.raw):
+            raise ValueError('Hypercube output cannot contain mutable energy NBT')
         faces: list[str] = []
         for face_index, face_name in enumerate(HYPERCUBE_FACE_NAMES):
             start = face_index * HYPERCUBE_FACE_SIZE
             rows = []
             for row_index, row in enumerate(recipe.matrix[start : start + HYPERCUBE_FACE_SIZE]):
                 rendered = ', '.join(
-                    normalize_recipe_script_item(cell.raw) if cell.raw is not None else 'null'
+                    normalize_recipe_script_expression(cell.raw) if cell.raw is not None else 'null'
                     for cell in row
                 )
                 comma = ',' if row_index < HYPERCUBE_FACE_SIZE - 1 else ''
@@ -135,9 +141,9 @@ class RecipeService:
             faces.append(f'  // {face_name}\n  [\n' + '\n'.join(rows) + '\n  ]')
         return (
             f'mods.cubixhypercube.CubeWorkbench.addRecipe('
-            f'{normalize_recipe_script_item(recipe.output.raw) or recipe.output.raw}, [\n'
+            f'{normalize_recipe_script_expression(recipe.output.raw) or recipe.output.raw}, [\n'
             + ',\n'.join(faces)
-            + f'\n], {recipe.cube_parameter});'
+            + f'\n], {recipe.cube_parameter}' + (', true);' if recipe.cube_rotatable else ');')
         )
 
     def _with_remove_template(self, recipe: Recipe, rendered_recipe: str, remove_template: Optional[str]) -> str:
@@ -157,7 +163,12 @@ class RecipeService:
         if not normalized.endswith(';'):
             normalized = f'{normalized};'
         if not normalized.startswith(ALLOWED_REMOVE_TEMPLATE_PREFIXES):
-            raise ValueError('Remove template must use recipes.remove, recipes.removeShaped, or recipes.removeShapeless')
+            raise ValueError('Remove template uses an unsupported removal function')
+        is_hypercube_remove = normalized.startswith('mods.cubixhypercube.CubeWorkbench.remove(')
+        if recipe.recipe_type == 'hypercube' and not is_hypercube_remove:
+            raise ValueError('Hypercube recipes must use CubeWorkbench.remove(output)')
+        if recipe.recipe_type != 'hypercube' and is_hypercube_remove:
+            raise ValueError('CubeWorkbench.remove is only valid for hypercube recipes')
         matrix = self._render_matrix(recipe)
         ingredients = '[' + ', '.join(
             normalize_recipe_script_item(cell.raw) or ''
@@ -174,7 +185,24 @@ class RecipeService:
         )
         if rendered.count(';') != 1 or not rendered.endswith(';'):
             raise ValueError('Remove template must render to exactly one statement')
+        if is_hypercube_remove:
+            self._validate_hypercube_remove(rendered, recipe)
         return rendered
+
+    def _validate_hypercube_remove(self, rendered: str, recipe: Recipe) -> None:
+        """Keep CubeWorkbench.remove restricted to this recipe's plain output."""
+        match = re.fullmatch(
+            r'mods\.cubixhypercube\.CubeWorkbench\.remove\(\s*(<[^>]+>)\s*\);',
+            rendered,
+        )
+        if not match:
+            raise ValueError('CubeWorkbench.remove must contain exactly one item output without quantity')
+        try:
+            removed = self.parser.parse_item_ref(match.group(1))
+        except ValueError as exc:
+            raise ValueError('CubeWorkbench.remove output is invalid') from exc
+        if removed.base_key != recipe.output.base_key:
+            raise ValueError('CubeWorkbench.remove output must match the recipe output')
 
     def _item_with_meta(self, item: ItemRef, meta: str) -> str:
         return f'<{item.canonical_key}:{meta}>'

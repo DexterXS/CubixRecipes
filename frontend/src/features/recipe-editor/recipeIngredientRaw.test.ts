@@ -26,4 +26,18 @@ describe('normalizeRecipeIngredientRaw', () => {
 
     expect(normalizeRecipeIngredientRaw(raw)).toBe(raw);
   });
+
+  test('sanitizes every top-level alternative and keeps quantities/modifiers', () => {
+    const raw = '<IC2:itemBatCrystal:1>.withTag({charge:1000,display:{Name:"A|B"}}).reuse() * 2 | <minecraft:iron_ingot> * 3';
+
+    expect(normalizeRecipeIngredientRaw(raw)).toBe(
+      '<IC2:itemBatCrystal:*>.withTag({display:{Name:"A|B"}}).reuse() * 2 | <minecraft:iron_ingot> * 3'
+    );
+  });
+
+  test('does not split a pipe embedded in quoted NBT', () => {
+    const raw = '<minecraft:written_book>.withTag({title:"a|b",pages:["one|two"]})';
+
+    expect(normalizeRecipeIngredientRaw(raw)).toBe(raw);
+  });
 });

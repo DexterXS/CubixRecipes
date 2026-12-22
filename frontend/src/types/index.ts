@@ -24,6 +24,8 @@ export interface RecipeView {
   recipe_uid: string;
   recipe_type: string;
   cube_parameter?: number;
+  /** Optional CraftTweaker orientation flag for CubeWorkbench recipes. */
+  cube_rotatable?: boolean;
   binding_mode?: 'soft' | 'strict';
   name?: string | null;
   output: { raw: string };

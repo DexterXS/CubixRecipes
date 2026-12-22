@@ -77,7 +77,7 @@ Last full rebuild: 2026-06-29
   - Depends on nearly all backend services and stores.
 - `backend/app/api/schemas.py`
   - Pydantic request models for parse/search/save/resolve/custom items/drafts/tasks/favorites/settings/auth/access/debug/mod replacement.
-  - Recipe create/update/save-as schemas accept `recipe_type/templateType='hypercube'`, 18×3 flattened matrices, and `cube_parameter` (default 20).
+  - Recipe create/update/save-as schemas accept `recipe_type/templateType='hypercube'`, 18×3 flattened matrices, and `cube_parameter` (0 means server config) and `cube_rotatable` (default false).
   - Key classes: `ParseRequest`, `SearchRequest`, `IngredientSearchRequest`, `BatchSearchRequest`, `CreateRecipeRequest`, `SaveAsRequest`, `UpdateRecipeRequest`, `ResolveRequest`, `CustomItemRequest`, `RecipeDraftTemplateRequest`, `RecipeTask*Request`, `Nei*Request`, `ProjectSettingsRequest`, `IconSurfaceRequest`, `RoleUpdateRequest`, `AccessControlRequest`, `DebugLogEventRequest`, `ModReplacementRequest`.
 
 ### Domain
@@ -86,7 +86,7 @@ Last full rebuild: 2026-06-29
   - Classes/enums: `MetaMode`, `BindingMode`, `ItemRef`, `RecipeCell`, `RecipeSource`, `Recipe`, `ResolutionResult`.
   - `ItemRef.modid/name/base_key` remain lowercase normalized lookup data; `canonical_modid/canonical_name/canonical_key` preserve source registry spelling for serialization.
   - Used by parser, storage, resolver, item catalog, debug, and recipe service.
-  - `ItemRef.quantity` stores validated 1..64 CraftTweaker stack counts; `Recipe.cube_parameter` stores the hypercube workbench parameter.
+  - `ItemRef.quantity` stores validated 1..64 CraftTweaker stack counts; `Recipe.cube_parameter` stores craft ticks; `Recipe.cube_rotatable` enables all 24 orientations.
 
 ### Config
 - `backend/app/config/project_config.py`
@@ -116,7 +116,7 @@ Last full rebuild: 2026-06-29
 ### Recipe Parsing and Rendering
 - `backend/app/parsers/recipe_parser.py`
   - Parses CraftTweaker/MineTweaker/Avaritia shaped, shapeless, pattern/key, item refs, metadata, wildcard, NBT suffixes, remove statements, escaped whitespace.
-  - Parses `mods.cubixhypercube.CubeWorkbench.addRecipe(...)` six 3×3 faces in front/back/left/right/top/bottom order, strips line/block comments, and exposes the internal form as 18×3 rows with `recipe_type='hypercube'` and `cube_parameter` defaulting to 20.
+  - Parses `mods.cubixhypercube.CubeWorkbench.addRecipe(...)` six 3×3 faces in front/back/left/right/top/bottom order, strips line/block comments, and exposes the internal form as 18×3 rows with `recipe_type='hypercube'` and `cube_parameter` defaulting to 0 (server config) and `cube_rotatable` defaulting to false.
   - Classes: `ParseResult`, `RecipeParser`.
   - Depends on `domain.models`.
 - `backend/app/services/recipe_service.py`
@@ -820,7 +820,7 @@ Last full rebuild: 2026-06-29
 - Backend files: `api/routes.py`, `api/schemas.py`, `domain/models.py`, `parsers/recipe_parser.py`, `services/recipe_service.py`, `storage/zs_storage.py`.
 - Frontend files: `pages/App.tsx`, `features/recipe-editor/recipeMatrix.ts`, `components/RecipeGrid.tsx`, `components/NbtTreeEditor.tsx`, `services/api/*`, `types/index.ts`.
 - APIs: `/parse`, `/recipes/create`, `/recipes/search`, `/recipes/uses`, `/recipes/search-batch`, `/recipes/{recipe_uid}`, `/recipes/save-as`, `/zs/files`, `/zs/files/create`.
-- Hypercube recipe payloads use `recipe_type/templateType='hypercube'`, a flattened 18×3 `matrix`, and integer `cube_parameter` (default 20); export rehydrates six 3×3 face matrices.
+- Hypercube recipe payloads use `recipe_type/templateType='hypercube'`, a flattened 18×3 `matrix`, and integer `cube_parameter` (0 means server config) and `cube_rotatable` (default false); export rehydrates six 3×3 face matrices.
 - Tests: `test_parser.py`, `test_storage.py`, `test_api_routes.py`, `App.test.tsx`, `recipeMatrix.test.ts`.
 - Script safety tests: `backend/app/tests/test_recipe_service.py` and `frontend/src/features/recipe-editor/recipeIngredientRaw.test.ts`.
 
@@ -936,6 +936,6 @@ Last full rebuild: 2026-06-29
 - `recipe_db_path` exists in config validation but is currently marked unused by backend.
 
 ### Cubix Hypercube
-- Recipe type `hypercube` uses 18 rows of 3 cells internally. Row offsets 0, 3, 6, 9, 12, 15 correspond to front, back, left, right, top, bottom. Preserve all empty slots and the numeric `cube_parameter` (default 20).
+- Recipe type `hypercube` uses 18 rows of 3 cells internally. Row offsets 0, 3, 6, 9, 12, 15 correspond to front, back, left, right, top, bottom. Preserve all empty slots and the numeric `cube_parameter` (0 means server config) and `cube_rotatable` (default false).
 - `frontend/src/components/WorkbenchGrid.tsx` selects RecipeGrid or CubeGrid. Recipe matrix sizing and local script serialization live in `frontend/src/features/recipe-editor/`. Stack sizes are trailing multipliers outside NBT.
-- Backend parser and recipe service convert the internal layout to/from six nested matrices in `mods.cubixhypercube.CubeWorkbench.addRecipe`. API schema and routes carry the numeric argument for update/save-as.
+- Backend parser and recipe service convert the internal layout to/from six nested matrices in `mods.cubixhypercube.CubeWorkbench.addRecipe`. API schema and routes preserve craft ticks and rotatable for create/update/save-as; sparse imported faces are padded, and alternative ingredient expressions and supported modifiers retain their raw script form.

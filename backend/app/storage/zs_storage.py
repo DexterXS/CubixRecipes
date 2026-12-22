@@ -9,6 +9,7 @@ from typing import Any, Optional, Union
 
 from app.domain.models import Recipe
 from app.parsers.recipe_parser import RecipeParser
+from app.services.recipe_item_rules import split_recipe_expression
 
 
 @dataclass
@@ -408,9 +409,25 @@ class ZsStorage:
     def _index_recipe_ingredients(self, uid: str, recipe: Recipe) -> None:
         for row in recipe.matrix:
             for cell in row:
-                if cell.raw is None or cell.item is None:
+                if cell.raw is None:
                     continue
-                for key in {cell.raw, cell.item.base_key}:
+                keys = {cell.raw}
+                # Hypercube alternatives and modifier-bearing expressions are
+                # deliberately kept as raw cells by the parser.  Index every
+                # item token inside them as well, so searching for either
+                # alternative still finds the recipe.
+                branches = split_recipe_expression(cell.raw)
+                for branch in branches:
+                    item_match = re.match(r'^\s*(<[^>]+>)', branch)
+                    if not item_match:
+                        continue
+                    try:
+                        keys.add(self.parser.parse_item_ref(item_match.group(1)).base_key)
+                    except ValueError:
+                        continue
+                if cell.item is not None:
+                    keys.add(cell.item.base_key)
+                for key in keys:
                     self._by_ingredient.setdefault(key, []).append(uid)
 
     def _scan_root_for_file(self, file_path: Path) -> tuple[Path, str]:

@@ -12,12 +12,15 @@ interface CreateRecipePayload {
   output?: string;
   grid: number;
   bindingMode?: 'soft' | 'strict';
+  cubeParameter?: number;
+  cubeRotatable?: boolean;
 }
 
 interface UpdateRecipePayload {
   recipeUid: string;
   recipeType: string;
   cubeParameter?: number;
+  cubeRotatable?: boolean;
   outputRaw: string;
   matrix: (string | null)[][];
   name?: string | null;
@@ -51,7 +54,8 @@ export async function updateRecipe(payload: UpdateRecipePayload): Promise<{ ok: 
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       recipe_type: payload.recipeType,
-      cube_parameter: payload.recipeType === 'hypercube' ? payload.cubeParameter ?? 20 : undefined,
+      cube_parameter: payload.recipeType === 'hypercube' ? payload.cubeParameter ?? 0 : undefined,
+      cube_rotatable: payload.recipeType === 'hypercube' ? payload.cubeRotatable ?? false : undefined,
       output_raw: payload.outputRaw,
       matrix: payload.matrix,
       name: payload.name ?? null,
@@ -92,7 +96,8 @@ export async function saveRecipeAs(payload: SaveAsPayload): Promise<{ ok: boolea
     body: JSON.stringify({
       recipe_uid: payload.recipeUid,
       recipe_type: payload.recipeType,
-      cube_parameter: payload.recipeType === 'hypercube' ? payload.cubeParameter ?? 20 : undefined,
+      cube_parameter: payload.recipeType === 'hypercube' ? payload.cubeParameter ?? 0 : undefined,
+      cube_rotatable: payload.recipeType === 'hypercube' ? payload.cubeRotatable ?? false : undefined,
       output_raw: payload.outputRaw,
       matrix: payload.matrix,
       name: payload.name ?? null,

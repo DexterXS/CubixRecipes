@@ -41,6 +41,9 @@
 }
 
 .cube-parameter-control input { width: 78px; }
+.cube-parameter-hint { color: #b7aecb; white-space: nowrap; font-size: 11px; }
+.cube-rotatable-control { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 12px; }
+.cube-quantity-alternatives { min-width: 22px; max-width: 34px; font-size: 10px; cursor: pointer; }
 
 .cube-face-switcher button,
 .cube-show-all {
@@ -209,3 +212,6 @@
   border: 1px solid #9580c5;
 }
 .cube-grid .cube-face .grid-cell .cube-quantity-trigger:hover { background: #493679; }
+
+.cube-cell-advanced { position:absolute; top:1px; right:1px; z-index:6; min-width:17px; min-height:17px; width:17px; height:17px; line-height:1; padding:0; border-radius:4px; background:#342b4c; color:#fff; font-weight:800; }
+.cube-grid.is-mobile .cube-cell-advanced { min-width:20px; min-height:20px; width:20px; height:20px; }
