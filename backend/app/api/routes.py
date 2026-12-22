@@ -172,7 +172,7 @@ def _recipe_matches_station(recipe: Recipe, station: str) -> bool:
     return _recipe_browse_station(recipe) == station
 
 
-def _recipe_matches_query(recipe: Recipe, query: str) -> bool:
+def _recipe_matches_query(recipe: Recipe, query: str, catalog_entry: Any = None) -> bool:
     if not query:
         return True
     needle = query.casefold()
@@ -189,6 +189,8 @@ def _recipe_matches_query(recipe: Recipe, query: str) -> bool:
         recipe.recipe_group or '',
         recipe.recipe_type,
         recipe.source.path or '',
+        getattr(catalog_entry, 'display_ru', '') if catalog_entry is not None else '',
+        getattr(catalog_entry, 'display_en', '') if catalog_entry is not None else '',
     )
     return any(needle in str(value).casefold() for value in fields)
 
@@ -200,8 +202,59 @@ def _recipe_output_mod_id(recipe: Recipe) -> Optional[str]:
     return value or None
 
 
-def _compact_recipe(recipe: Recipe, selected_station: str) -> dict[str, Any]:
+def _build_recipe_catalog_indexes(entries: list[Any]) -> tuple[dict[str, Any], dict[tuple[str, int], Any]]:
+    """Index the already-loaded active item catalog without scanning or resolving."""
+    raw_index: dict[str, Any] = {}
+    key_meta_index: dict[tuple[str, int], Any] = {}
+    for entry in entries or []:
+        raw = str(getattr(entry, 'raw', '') or '').strip()
+        if raw:
+            raw_index.setdefault(raw, entry)
+        # A key/meta fallback must not make an NBT variant look like a plain
+        # item. NBT entries are therefore available only through exact raw.
+        if getattr(entry, 'has_nbt', False) or str(getattr(entry, 'nbt_raw', '') or '').strip():
+            continue
+        key = str(getattr(entry, 'key', '') or '').strip().casefold()
+        if not key:
+            continue
+        try:
+            meta = int(getattr(entry, 'meta', 0) or 0)
+        except (TypeError, ValueError):
+            continue
+        key_meta_index.setdefault((key, meta), entry)
+    return raw_index, key_meta_index
+
+
+def _catalog_entry_for_recipe(recipe: Recipe, parser: RecipeParser, indexes: tuple[dict[str, Any], dict[tuple[str, int], Any]]) -> Any:
+    raw_index, key_meta_index = indexes
+    output_raw = parser._strip_quantity_from_item(recipe.output.raw) or recipe.output.raw
+    output_raw = str(output_raw or '').strip()
+    exact = raw_index.get(output_raw)
+    if exact is not None:
+        return exact
+    # Never fall back from an NBT-bearing output to a plain key/meta entry.
+    if '.withTag(' in output_raw:
+        return None
+    meta_mode = getattr(getattr(recipe.output, 'meta_mode', None), 'value', 'none')
+    if meta_mode == 'wildcard':
+        return None
+    meta = int(recipe.output.meta_value or 0) if meta_mode == 'exact' else 0
+    return key_meta_index.get((recipe.output.base_key.casefold(), meta))
+
+
+def _catalog_display_fields(entry: Any) -> tuple[Optional[str], Optional[str], Optional[str]]:
+    if entry is None:
+        return None, None, None
+    return (
+        str(getattr(entry, 'display_ru', '') or '') or None,
+        str(getattr(entry, 'display_en', '') or '') or None,
+        str(getattr(entry, 'icon_url', '') or '') or None,
+    )
+
+
+def _compact_recipe(recipe: Recipe, selected_station: str, catalog_entry: Any = None) -> dict[str, Any]:
     station = _recipe_browse_station(recipe)
+    display_ru, display_en, icon_url = _catalog_display_fields(catalog_entry)
     return {
         'recipe_uid': recipe.recipe_uid,
         'recipe_type': recipe.recipe_type,
@@ -214,6 +267,9 @@ def _compact_recipe(recipe: Recipe, selected_station: str) -> dict[str, Any]:
         'name': recipe.name,
         'station': station,
         'mod_id': _recipe_output_mod_id(recipe),
+        'display_ru': display_ru,
+        'display_en': display_en,
+        'icon_url': icon_url,
         'eligible': _recipe_matches_station(recipe, selected_station),
     }
 
@@ -1300,7 +1356,16 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         # omitted HTTP parameter.
         raw_mod_id = mod_id if isinstance(mod_id, str) else getattr(mod_id, 'default', None)
         requested_mod_id = (raw_mod_id or '').strip().casefold()
-        recipes = [recipe for recipe in storage.list_recipes() if _recipe_matches_query(recipe, query)]
+        all_recipes = storage.list_recipes()
+        catalog_indexes = _build_recipe_catalog_indexes(list(getattr(item_catalog_service, 'entries', []) or []))
+        catalog_entries = {
+            recipe.recipe_uid: _catalog_entry_for_recipe(recipe, parser, catalog_indexes)
+            for recipe in all_recipes
+        }
+        recipes = [
+            recipe for recipe in all_recipes
+            if _recipe_matches_query(recipe, query, catalog_entries.get(recipe.recipe_uid))
+        ]
         recipes.sort(key=lambda recipe: (
             (recipe.source.path or '').casefold(),
             recipe.source.start_offset if recipe.source.start_offset is not None else -1,
@@ -1324,7 +1389,10 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         filtered = [recipe for recipe in recipes if _recipe_matches_station(recipe, station)]
         total = len(filtered)
         start = (page - 1) * page_size
-        items = [_compact_recipe(recipe, station) for recipe in filtered[start:start + page_size]]
+        items = [
+            _compact_recipe(recipe, station, catalog_entries.get(recipe.recipe_uid))
+            for recipe in filtered[start:start + page_size]
+        ]
         response_body = {
             'items': items,
             'station': station,

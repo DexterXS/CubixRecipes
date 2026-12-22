@@ -40,4 +40,9 @@ describe('normalizeRecipeIngredientRaw', () => {
 
     expect(normalizeRecipeIngredientRaw(raw)).toBe(raw);
   });
+
+  test('keeps a pipe in a ProjectRed registry id and still splits real alternatives', () => {
+    const raw = '<ProjRed|Core:projectred.plate>.reuse() | <minecraft:iron_ingot>';
+    expect(normalizeRecipeIngredientRaw(raw)).toBe(raw);
+  });
 });

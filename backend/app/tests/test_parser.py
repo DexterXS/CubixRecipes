@@ -8,6 +8,7 @@ def test_parse_2x2_recipe():
     result = parser.parse(text)
     assert result.kind == 'recipe'
     assert result.recipe.output.raw == '<minecraft:stick>'
+    assert result.recipe.output.quantity == 4
     assert result.recipe.grid_w == 2
     assert result.recipe.grid_h == 2
     assert result.recipe.matrix[0][1].raw is None

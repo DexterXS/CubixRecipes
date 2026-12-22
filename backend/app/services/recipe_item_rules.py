@@ -5,7 +5,7 @@ from typing import Optional
 
 
 ITEM_RAW_PATTERN = re.compile(
-    r'^<([a-zA-Z0-9_.-]+:[a-zA-Z0-9_./-]+)(?::([0-9*]+))?>(?:\.withTag\(([\s\S]*)\))?(?:\s*\*\s*([0-9]+))?$'
+    r'^<([a-zA-Z0-9_|.-]+:[a-zA-Z0-9_./-]+)(?::([0-9*]+))?>(?:\.withTag\(([\s\S]*)\))?(?:\s*\*\s*([0-9]+))?$'
 )
 
 MUTABLE_ENERGY_KEYS = frozenset(
@@ -197,6 +197,7 @@ def split_recipe_expression(raw: str) -> list[str]:
     branches: list[str] = []
     current: list[str] = []
     depth = 0
+    angle = 0
     quote: Optional[str] = None
     escaped = False
     for char in raw.strip():
@@ -217,11 +218,15 @@ def split_recipe_expression(raw: str) -> list[str]:
             quote = char
             current.append(char)
             continue
-        if char in '({[':
+        if char == '<':
+            angle += 1
+        elif char == '>':
+            angle -= 1
+        elif char in '({[':
             depth += 1
         elif char in ')}]':
             depth -= 1
-        if char == '|' and depth == 0:
+        if char == '|' and depth == 0 and angle == 0:
             branch = ''.join(current).strip()
             if branch:
                 branches.append(branch)

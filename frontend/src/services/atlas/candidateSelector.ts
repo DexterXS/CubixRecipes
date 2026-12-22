@@ -21,7 +21,7 @@ export interface ParsedAtlasRaw {
 }
 
 export function parseAtlasRaw(raw: string): ParsedAtlasRaw | null {
-  const match = raw.trim().match(/^<([a-zA-Z0-9_.-]+:[a-zA-Z0-9_./-]+)(?::([0-9*]+))?>(?:\.withTag\([\s\S]*\))?$/);
+  const match = raw.trim().match(/^<([a-zA-Z0-9_|.-]+:[a-zA-Z0-9_./-]+)(?::([0-9*]+))?>(?:\.withTag\([\s\S]*\))?$/);
   if (!match) return null;
   const rawMeta = (match[2] ?? '').toLowerCase();
   if (rawMeta === '*') return { key: match[1].toLowerCase(), meta: null, wildcardMeta: true };

@@ -34,6 +34,20 @@ def _write_rgba_png(path: Path, pixels: list[tuple[int, int, int, int]], width: 
     )
 
 
+def _all_routes(app):
+    pending = list(getattr(app, 'routes', []))
+    seen = set()
+    while pending:
+        route = pending.pop(0)
+        if id(route) in seen:
+            continue
+        seen.add(id(route))
+        yield route
+        nested = getattr(route, 'original_router', None)
+        if nested is not None:
+            pending.extend(getattr(nested, 'routes', []))
+
+
 def test_health_endpoint_is_available(tmp_path: Path):
     app = create_app(str(tmp_path))
     health_route = next(route.endpoint for route in app.routes if getattr(route, 'path', '') == '/health')
@@ -1042,3 +1056,125 @@ def test_parse_route_tolerates_invalid_model_texture_reference(tmp_path: Path):
     assert response['kind'] == 'recipe'
     assert response['recipe']['output']['raw'] == '<energyadditions:easolartype10>'
     assert response['recipe']['output_resolution']['strategy'] == 'placeholder'
+
+
+def test_projred_pipe_recipe_parse_save_as_and_reread_keep_output_quantity(tmp_path: Path):
+    app = create_app(config_path=str(tmp_path / 'cubixrecipes.config.json'))
+    scripts = tmp_path / 'scripts'
+    scripts.mkdir()
+    settings_route = next(route.endpoint for route in _all_routes(app) if getattr(route, 'path', '') == '/api/settings/project' and 'PUT' in getattr(route, 'methods', set()))
+    settings_route(type('SettingsRequest', (), {'model_dump': lambda self=None: {
+        'scripts_dir': str(scripts), 'mods_dir': '', 'assets_dir': '', 'recipe_db_path': '',
+        'extra_icon_sources': [], 'extra_recipe_sources': [],
+    }})())
+    parse_route = next(route.endpoint for route in _all_routes(app) if getattr(route, 'path', '') == '/api/parse')
+    save_as = next(route.endpoint for route in _all_routes(app) if getattr(route, 'path', '') == '/api/recipes/save-as')
+    get_recipe = next(route.endpoint for route in _all_routes(app) if getattr(route, 'path', '') == '/api/recipes/{recipe_uid}')
+
+    parsed = parse_route(type('ParseRequest', (), {
+        'text': 'recipes.addShaped(<ProjRed|Illumination:lamp> * 4, [[<ProjRed|Core:wire>]]);'
+    })())
+    assert parsed['recipe']['output']['raw'] == '<ProjRed|Illumination:lamp>'
+    assert parsed['recipe']['output']['quantity'] == 4
+    assert parsed['recipe']['matrix'][0][0]['raw'] == '<ProjRed|Core:wire>'
+
+    saved = save_as(type('SaveAsRequest', (), {
+        'recipe_uid': 'new-projred',
+        'recipe_type': 'ct_shaped',
+        'output_raw': '<ProjRed|Illumination:lamp> * 16',
+        'matrix': [['<ProjRed|Core:wire>']],
+        'name': 'ProjectRed lamp',
+        'target_path': 'projred.zs',
+        'binding_mode': 'soft',
+        'output_amount': 16,
+        'preferred': None,
+        'cube_parameter': 0,
+        'cube_rotatable': False,
+        'recipe_group': None,
+        'remove_template': None,
+    })())
+    assert saved['ok'] is True
+    assert saved['recipe']['output']['raw'] == '<ProjRed|Illumination:lamp>'
+    assert saved['recipe']['output']['quantity'] == 16
+    source_path = tmp_path / 'scripts' / 'projred.zs'
+    assert '<ProjRed|Illumination:lamp> * 16' in source_path.read_text(encoding='utf-8')
+
+    reread = get_recipe(saved['new_uid'])
+    assert reread['output']['raw'] == '<ProjRed|Illumination:lamp>'
+    assert reread['output']['quantity'] == 16
+    parsed_again = parse_route(type('ParseRequest', (), {'text': source_path.read_text(encoding='utf-8')})())
+    assert parsed_again['recipe']['output']['quantity'] == 16
+    assert parsed_again['recipe']['output']['raw'] == '<ProjRed|Illumination:lamp>'
+
+
+def test_cubixcraft_variant_mutations_fail_closed_on_corrupt_state_and_sync_keeps_disabled(tmp_path: Path):
+    from app.api.cubixcraft_variants import (
+        delete_variant,
+        list_variants,
+        save_variant,
+        set_variant_state,
+        sync_published_variants,
+        _normalize_source,
+        _variant_id,
+    )
+
+    admin_data_dir = tmp_path / '.cubixrecipes_admin'
+    admin_data_dir.mkdir()
+    state_path = admin_data_dir / 'cubixcraft_variants.json'
+    state_path.write_text('{not valid json', encoding='utf-8')
+
+    class Request:
+        state = type('State', (), {
+            'auth_user': {'role': 'admin', 'email': 'admin@example.com'},
+            'server_context': type('Context', (), {'admin_data_dir': admin_data_dir})(),
+        })()
+
+        def __init__(self, payload=None):
+            self.payload = payload or {}
+
+        async def json(self):
+            return self.payload
+
+    with pytest.raises(HTTPException) as exc:
+        list_variants(Request())
+    assert exc.value.status_code == 503
+    for operation in (
+        lambda: asyncio.run(save_variant(Request({'filePath': 'recipes.zs', 'output': '<m:o>', 'source': 'source'}))),
+        lambda: asyncio.run(sync_published_variants(Request({'filePath': 'recipes.zs', 'recipes': []}))),
+        lambda: asyncio.run(set_variant_state('missing', Request({'active': False}))),
+        lambda: delete_variant('missing', Request()),
+    ):
+        with pytest.raises(HTTPException) as exc:
+            operation()
+        assert exc.value.status_code == 503
+    assert state_path.read_text(encoding='utf-8') == '{not valid json'
+
+    source = '// CubixRecipes:preferred\nmods.cubixcraft.Astral.addRecipe("common", <minecraft:stick>, [[]]);'
+    state_path.write_text(json.dumps([{
+        'id': _variant_id('recipes.zs', '<minecraft:stick>', _normalize_source(source)),
+        'filePath': 'recipes.zs',
+        'output': '<minecraft:stick>',
+        'source': source,
+        'active': False,
+        'preferred': False,
+    }]), encoding='utf-8')
+    fresh_source = '// CubixRecipes:preferred\nmods.cubixcraft.Astral.addRecipe("common", <minecraft:diamond>, [[]]);'
+    response = asyncio.run(sync_published_variants(Request({
+        'filePath': 'recipes.zs',
+        'recipes': [
+            {'output': '<minecraft:stick>', 'source': source},
+            {'output': '<minecraft:diamond>', 'source': fresh_source},
+        ],
+    })))
+    assert response['ok'] is True
+    imported = {item['output']: item for item in response['variants']}
+    assert imported['<minecraft:stick>']['active'] is False
+    assert imported['<minecraft:stick>']['preferred'] is False
+    assert imported['<minecraft:diamond>']['active'] is True
+    assert imported['<minecraft:diamond>']['preferred'] is True
+    stored = json.loads(state_path.read_text(encoding='utf-8'))
+    assert len(stored) == 2
+    by_output = {item['output']: item for item in stored}
+    assert by_output['<minecraft:stick>']['active'] is False
+    assert by_output['<minecraft:stick>']['preferred'] is False
+    assert by_output['<minecraft:diamond>']['preferred'] is True

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { ItemSprite } from '../icons/ItemSprite';
 
 import {
   browseRecipes,
@@ -12,6 +13,8 @@ import './RecipeCatalog.css';
 interface RecipeCatalogProps {
   onOpenRecipe: (recipeUid: string) => Promise<void> | void;
   english?: boolean;
+  resolveOutputTitle?: (raw: string) => string;
+  renderOutputIcon?: (raw: string, iconUrl?: string | null, title?: string) => ReactNode;
 }
 
 const STATIONS: Array<{ value: RecipeBrowseStation; ru: string; en: string }> = [
@@ -23,20 +26,22 @@ const STATIONS: Array<{ value: RecipeBrowseStation; ru: string; en: string }> = 
   { value: 'inventory', ru: 'Подходит для инвентаря 2×2', en: 'Fits inventory 2×2' }
 ];
 
-function outputLabel(item: RecipeBrowseItem): string {
+function outputRaw(item: RecipeBrowseItem): string {
+  return (item.output_raw || 'Без результата').replace(/\s*\*\s*\d+\s*$/s, '').trim();
+}
+
+function outputLabel(item: RecipeBrowseItem, name: string): string {
   const amount = Number.isFinite(item.output_amount) && (item.output_amount ?? 1) > 1
     ? ` ×${item.output_amount}`
     : '';
-  const raw = (item.output_raw || 'Без результата').replace(/\s*\*\s*\d+\s*$/s, '').trim();
-  return `${raw}${amount}`;
+  return `${name}${amount}`;
 }
 
 function gridLabel(item: RecipeBrowseItem, english: boolean): string {
   const width = item.grid_w ?? 0;
   const height = item.grid_h ?? 0;
   if (item.station === 'hypercube' || item.recipe_type === 'hypercube') {
-    const layers = item.cube_parameter && item.cube_parameter > 0 ? item.cube_parameter : (height === 18 ? 6 : undefined);
-    return layers ? `${layers}×3×3` : (english ? 'HyperCube' : 'Гиперкуб');
+    return '6×3×3';
   }
   if (item.station === 'inventory' || (width === 2 && height === 2)) {
     return english ? 'Fits inventory 2×2' : 'Подходит для инвентаря 2×2';
@@ -51,7 +56,7 @@ function stationLabel(station: string | undefined, english: boolean): string {
     ?? (english ? 'Recipe' : 'Рецепт');
 }
 
-export function RecipeCatalog({ onOpenRecipe, english = false }: RecipeCatalogProps) {
+export function RecipeCatalog({ onOpenRecipe, english = false, resolveOutputTitle, renderOutputIcon }: RecipeCatalogProps) {
   const [open, setOpen] = useState(false);
   const [station, setStation] = useState<RecipeBrowseStation>('all');
   const [modId, setModId] = useState('');
@@ -135,7 +140,7 @@ export function RecipeCatalog({ onOpenRecipe, english = false }: RecipeCatalogPr
                 aria-label={english ? 'Search recipes' : 'Поиск рецептов'}
                 value={query}
                 onChange={(event) => changeQuery(event.target.value)}
-                placeholder={english ? 'Output, group, file…' : 'Результат, группа, файл…'}
+                placeholder={english ? 'Name, ID, group, file…' : 'Название, ID, группа, файл…'}
               />
             </label>
             <label className="recipe-catalog-station">
@@ -156,17 +161,27 @@ export function RecipeCatalog({ onOpenRecipe, english = false }: RecipeCatalogPr
           {error ? <div className="recipe-catalog-state recipe-catalog-error" role="alert">{error}</div> : null}
           {!loading && !error && response && response.items.length === 0 ? <div className="recipe-catalog-state">{rangeLabel}</div> : null}
           <div className="recipe-catalog-list" aria-live="polite">
-            {response?.items.map((item) => (
+            {response?.items.map((item) => {
+              const raw = outputRaw(item);
+              const resolvedTitle = resolveOutputTitle?.(raw);
+              const name = (english ? item.display_en || item.display_ru : item.display_ru || item.display_en)
+                || (resolvedTitle && resolvedTitle !== raw ? resolvedTitle : '') || raw;
+              const title = outputLabel(item, name);
+              return (
               <button
                 key={item.recipe_uid}
                 type="button"
                 className="recipe-catalog-row"
                 disabled={openingUid !== null || loading}
                 onClick={() => void openRecipe(item)}
-                aria-label={`${english ? 'Open' : 'Открыть'} ${outputLabel(item)}`}
+                aria-label={`${english ? 'Open' : 'Открыть'} ${title}`}
               >
+                <span className="recipe-catalog-icon" aria-hidden="true">
+                  {renderOutputIcon?.(raw, item.icon_url, name) ?? <ItemSprite imageUrl={item.icon_url} alt="" fallback={<span>?</span>} />}
+                </span>
                 <span className="recipe-catalog-row-main">
-                  <strong>{outputLabel(item)}</strong>
+                  <strong title={title}>{title}</strong>
+                  {name !== raw ? <small className="recipe-catalog-raw" title={raw}>{raw}</small> : null}
                   <small>{stationLabel(item.station, english)} · {gridLabel(item, english)}</small>
                   {item.mod_id ? <small>{item.mod_id}</small> : null}
                 </span>
@@ -177,7 +192,7 @@ export function RecipeCatalog({ onOpenRecipe, english = false }: RecipeCatalogPr
                   {openingUid === item.recipe_uid ? <small>{english ? 'Opening…' : 'Открываю…'}</small> : null}
                 </span>
               </button>
-            ))}
+            ); })}
           </div>
           <div className="recipe-catalog-footer">
             <span>{rangeLabel}</span>

@@ -3,7 +3,7 @@ import { matrixForRecipeSource, type RecipeBindingMode } from './recipeMatrix';
 import { normalizeRecipeIngredientRaw } from './recipeIngredientRaw';
 
 export function parseItemRaw(raw: string): { key: string; wildcardMeta: boolean; meta: number | null } | null {
-  const match = raw.trim().replace(/\s*\*\s*(?:[1-9]|[1-5]\d|6[0-4])$/, '').match(/^<([a-zA-Z0-9_.-]+:[a-zA-Z0-9_./-]+)(?::([0-9*]+))?>(?:\.withTag\(([\s\S]*)\))?$/);
+  const match = raw.trim().replace(/\s*\*\s*(?:[1-9]|[1-5]\d|6[0-4])$/, '').match(/^<([a-zA-Z0-9_|.-]+:[a-zA-Z0-9_./-]+)(?::([0-9*]+))?>(?:\.withTag\(([\s\S]*)\))?$/);
   if (!match) return null;
   const rawMeta = (match[2] ?? '').toLowerCase();
   if (rawMeta === '*') {
@@ -29,10 +29,16 @@ export function serializeEditorRecipe(
   recipe: RecipeView, matrix: CellValue[][], outputRaw: string,
   recipeBindingMode: RecipeBindingMode, removeTemplate: string | null | undefined
 ): string {
+  function outputWithAmount(raw: string, amount: number | undefined, max = 64): string {
+    const base = raw.replace(/\s*\*\s*\d+\s*$/s, '').trim();
+    const legacyAmount = Number(raw.match(/\*\s*(\d+)\s*$/)?.[1]) || 1;
+    const safeAmount = Math.max(1, Math.min(max, Math.trunc(Number(amount ?? legacyAmount) || 1)));
+    return safeAmount > 1 ? `${base} * ${safeAmount}` : base;
+  }
   function outputRawWithMeta(meta: string): string {
     const scriptOutputRaw = normalizeRecipeIngredientRaw(outputRaw);
-    const parsed = parseItemRaw(scriptOutputRaw);
-    return parsed ? `<${parsed.key}:${meta}>` : scriptOutputRaw;
+    const token = scriptOutputRaw.match(/^<([a-zA-Z0-9_|.-]+:[a-zA-Z0-9_./-]+)(?::[0-9*]+)?>/);
+    return token ? `<${token[1]}:${meta}>` : scriptOutputRaw;
   }
 
   function renderSourceMatrix(): string {
@@ -56,7 +62,7 @@ export function serializeEditorRecipe(
     const rendered = normalized
       .split('{output_wildcard}').join(outputRawWithMeta('*'))
       .split('{output_meta0}').join(outputRawWithMeta('0'))
-      .split('{output}').join(normalizeRecipeIngredientRaw(outputRaw))
+      .split('{output}').join(normalizeRecipeIngredientRaw(outputRaw).replace(/\s*\*\s*\d+\s*$/, ''))
       .split('{matrix}').join(matrixSource)
       .split('{ingredients}').join(ingredients);
     return rendered.endsWith(';') ? rendered : `${rendered};`;
@@ -68,7 +74,7 @@ export function serializeEditorRecipe(
     const ingredients = matrix.flat()
       .filter((cell): cell is string => Boolean(cell && cell !== 'null'))
       .map((cell) => normalizeRecipeIngredientRaw(cell));
-    const rendered = `recipes.addShapeless(${scriptOutputRaw}, [${ingredients.join(', ')}]);`;
+    const rendered = `recipes.addShapeless(${outputWithAmount(scriptOutputRaw, recipe.output_amount)}, [${ingredients.join(', ')}]);`;
     return `${removeLine ? `${removeLine}\n` : ''}${rendered}\n`;
   }
   if (recipe.recipe_type === 'hypercube') {
@@ -79,7 +85,7 @@ export function serializeEditorRecipe(
       return '  // ' + face + '\n  [' + rows.join(',\n   ') + ']';
     });
     return (removeLine ? removeLine + '\n' : '') + 'mods.cubixhypercube.CubeWorkbench.addRecipe(' +
-      scriptOutputRaw + ', [\n' + faces.join(',\n') + '\n], ' + (recipe.cube_parameter ?? 0) +
+      outputWithAmount(scriptOutputRaw, recipe.output_amount) + ', [\n' + faces.join(',\n') + '\n], ' + (recipe.cube_parameter ?? 0) +
       (recipe.cube_rotatable ? ', true' : '') + ');\n';
   }
   if (recipe.recipe_type === 'cubixcraft_shaped') {
@@ -100,6 +106,6 @@ export function serializeEditorRecipe(
   const call = recipe.recipe_type === 'avaritia_extreme_shaped'
     ? 'mods.avaritia.ExtremeCrafting.addShaped'
     : 'recipes.addShaped';
-  const rendered = `${call}(${scriptOutputRaw}, ${renderSourceMatrix()});`;
+  const rendered = `${call}(${outputWithAmount(scriptOutputRaw, recipe.output_amount)}, ${renderSourceMatrix()});`;
   return `${removeLine ? `${removeLine}\n` : ''}${rendered}\n`;
 }

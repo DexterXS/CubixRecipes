@@ -31,7 +31,7 @@ export function normalizeRecipeIngredientRaw(raw: string | null | undefined, pre
 }
 
 function normalizeItemExpression(expression: string, preserveOtherTags: boolean): string {
-  const item = expression.match(/^<([a-zA-Z0-9_.-]+:[a-zA-Z0-9_./-]+)(?::([0-9*]+))?>/);
+  const item = expression.match(/^<([a-zA-Z0-9_|.-]+:[a-zA-Z0-9_./-]+)(?::([0-9*]+))?>/);
   if (!item) return expression;
   let cursor = item[0].length;
   let tagRaw: string | null = null;
@@ -71,6 +71,7 @@ function splitTopLevelAlternatives(source: string): string[] {
   const branches: string[] = [];
   let current = '';
   let depth = 0;
+  let angleDepth = 0;
   let quote: string | null = null;
   let escaped = false;
   for (const char of source) {
@@ -84,7 +85,9 @@ function splitTopLevelAlternatives(source: string): string[] {
     if (char === '"' || char === "'") { quote = char; current += char; continue; }
     if (char === '(' || char === '{' || char === '[') depth += 1;
     else if (char === ')' || char === '}' || char === ']') depth = Math.max(0, depth - 1);
-    if (char === '|' && depth === 0) {
+    else if (char === '<') angleDepth += 1;
+    else if (char === '>') angleDepth = Math.max(0, angleDepth - 1);
+    if (char === '|' && depth === 0 && angleDepth === 0) {
       if (current.trim()) branches.push(current.trim());
       current = '';
     } else current += char;

@@ -44,6 +44,9 @@ export interface RecipeBrowseItem {
   recipe_uid: string;
   recipe_type: string;
   output_raw: string;
+  display_ru?: string | null;
+  display_en?: string | null;
+  icon_url?: string | null;
   output_amount?: number;
   cube_parameter?: number;
   recipe_group?: string | null;

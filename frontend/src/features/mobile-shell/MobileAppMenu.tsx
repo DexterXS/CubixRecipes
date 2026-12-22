@@ -45,7 +45,7 @@ export function MobileAppMenu({
   const specialWorkspace = useSpecialWorkspace();
 
   const handleSelectTab = (tabId: string) => {
-    if (tabId === 'cubixcraft' || tabId === 'itemdb') {
+    if (tabId === 'itemdb') {
       setSpecialWorkspace(tabId);
       setOpen(false);
       return;
@@ -90,7 +90,7 @@ export function MobileAppMenu({
             <span className="mobile-menu-section-title">Разделы</span>
             <div className="mobile-menu-items">
               {tabs.map((tab) => {
-                const active = tab.id === 'cubixcraft' || tab.id === 'itemdb'
+                const active = tab.id === 'itemdb'
                   ? specialWorkspace === tab.id
                   : (!specialWorkspace && activeTab === tab.id);
                 return (

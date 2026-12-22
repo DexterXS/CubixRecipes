@@ -45,8 +45,12 @@ class RecipeService:
         else:
             size = 9 if recipe_type == 'avaritia_extreme_shaped' else max(1, grid)
             matrix = [[None for _ in range(size)] for _ in range(size)]
-        if recipe_type == 'cubixcraft_shaped':
-            output_raw = self._apply_output_amount(output_raw or '<minecraft:stone>', output_amount)
+        if output_amount is not None:
+            output_raw = self._apply_output_amount(
+                output_raw or '<minecraft:stone>',
+                output_amount,
+                max_amount=CUBIXCRAFT_MAX_AMOUNT if recipe_type == 'cubixcraft_shaped' else 64,
+            )
         return self.parser.build_recipe_from_matrix(
             recipe_type=recipe_type,
             output_raw=output_raw or '<minecraft:stone>',
@@ -77,8 +81,12 @@ class RecipeService:
     ) -> Recipe:
         effective_type = recipe_type or recipe.recipe_type
         normalized_output = normalize_recipe_script_item(output_raw) or output_raw.strip()
-        if effective_type == 'cubixcraft_shaped':
-            normalized_output = self._apply_output_amount(normalized_output, output_amount)
+        if output_amount is not None:
+            normalized_output = self._apply_output_amount(
+                normalized_output,
+                output_amount,
+                max_amount=CUBIXCRAFT_MAX_AMOUNT if effective_type == 'cubixcraft_shaped' else 64,
+            )
         normalize_cell = normalize_recipe_script_expression if effective_type == 'hypercube' else normalize_recipe_script_item
         normalized_matrix = [[normalize_cell(cell) for cell in row] for row in matrix]
         next_recipe = self.parser.build_recipe_from_matrix(
@@ -100,17 +108,21 @@ class RecipeService:
         next_recipe.remove_template = remove_template if remove_template is not None else recipe.remove_template
         return next_recipe
 
-    def _apply_output_amount(self, output_raw: str, amount: Optional[int]) -> str:
+    def _apply_output_amount(self, output_raw: str, amount: Optional[int], max_amount: int = 64) -> str:
         """Apply the editor's explicit amount without producing ``* N * M``."""
         if amount is None:
             return output_raw
-        if not 1 <= amount <= CUBIXCRAFT_MAX_AMOUNT:
-            raise ValueError(f'CubixCraft output quantity must be between 1 and {CUBIXCRAFT_MAX_AMOUNT}')
-        base, _existing = self.parser._split_item_quantity(output_raw, max_quantity=CUBIXCRAFT_MAX_AMOUNT)
+        if not 1 <= amount <= max_amount:
+            label = 'CubixCraft' if max_amount == CUBIXCRAFT_MAX_AMOUNT else 'Recipe'
+            raise ValueError(f'{label} output quantity must be between 1 and {max_amount}')
+        base, _existing = self.parser._split_item_quantity(output_raw, max_quantity=max_amount)
         return base if amount == 1 else f'{base} * {amount}'
 
     def render_recipe(self, recipe: Recipe, remove_template: Optional[str] = None) -> str:
         output_raw = normalize_recipe_script_item(recipe.output.raw) or recipe.output.raw
+        if recipe.recipe_type in {'ct_shaped', 'ct_shapeless', 'avaritia_extreme_shaped'}:
+            output_base = self.parser._strip_quantity_from_item(output_raw) or output_raw
+            output_raw = output_base if recipe.output.quantity == 1 else f'{output_base} * {recipe.output.quantity}'
         if recipe.recipe_type == 'cubixcraft_shaped':
             return self._render_cubixcraft(recipe)
         if recipe.recipe_type == 'ct_shapeless':
@@ -224,7 +236,7 @@ class RecipeService:
             if cell.raw is not None
         ) + ']'
         rendered = normalized.format(
-            output=normalize_recipe_script_item(recipe.output.raw) or recipe.output.raw,
+            output=self.parser._strip_quantity_from_item(normalize_recipe_script_item(recipe.output.raw) or recipe.output.raw) or recipe.output.raw,
             output_wildcard=self._item_with_meta(recipe.output, '*'),
             output_meta0=self._item_with_meta(recipe.output, '0'),
             matrix=matrix,

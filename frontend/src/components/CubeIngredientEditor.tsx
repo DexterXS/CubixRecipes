@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import './CubeIngredientEditor.css';
 
 type Branch = { item: string; count: string };
-const itemPattern = /^<[a-zA-Z0-9_.-]+:[a-zA-Z0-9_./-]+(?::(?:\d+|\*))?>/;
+const itemPattern = /^<[a-zA-Z0-9_|.-]+:[a-zA-Z0-9_./-]+(?::(?:\d+|\*))?>/;
 const quantityPattern = /\s*\*\s*(\d+)\s*$/;
 
 // A pipe in quoted or nested NBT is data, never an alternative separator.
@@ -17,9 +17,9 @@ export function splitCubeAlternatives(raw: string): string[] {
     if (ch === '\\') { escaped = true; continue; }
     if (quote) { if (ch === quote) quote = ''; continue; }
     if (ch === '"' || ch === "'") { quote = ch; continue; }
-    if ('({['.includes(ch)) stack.push(ch);
-    else if (')}]'.includes(ch)) {
-      if (stack.pop() !== ({ ')': '(', '}': '{', ']': '[' } as Record<string, string>)[ch]) throw Error('Несогласованные скобки в ингредиенте');
+    if ('({[<'.includes(ch)) stack.push(ch);
+    else if (')}]>'.includes(ch)) {
+      if (stack.pop() !== ({ ')': '(', '}': '{', ']': '[', '>': '<' } as Record<string, string>)[ch]) throw Error('Несогласованные скобки в ингредиенте');
     } else if (ch === '|' && stack.length === 0) { parts.push(raw.slice(begin, i).trim()); begin = i + 1; }
   }
   if (quote || escaped || stack.length) throw Error('Незакрытые кавычки или скобки');

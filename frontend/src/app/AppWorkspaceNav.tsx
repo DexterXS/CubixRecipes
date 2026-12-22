@@ -11,7 +11,7 @@ export function AppWorkspaceNav({ tabs, activeTab, onSelectTab }: AppWorkspaceNa
   const specialWorkspace = useSpecialWorkspace();
 
   const handleSelect = (tab: WorkspaceTab) => {
-    if (tab === 'cubixcraft' || tab === 'itemdb') {
+    if (tab === 'itemdb') {
       setSpecialWorkspace(tab);
       return;
     }
@@ -22,7 +22,7 @@ export function AppWorkspaceNav({ tabs, activeTab, onSelectTab }: AppWorkspaceNa
   return (
     <nav className="main-tabs app-workspace-nav" aria-label="workspace-tabs">
       {tabs.map((tab) => {
-        const active = tab.id === 'cubixcraft' || tab.id === 'itemdb'
+        const active = tab.id === 'itemdb'
           ? specialWorkspace === tab.id
           : (!specialWorkspace && activeTab === tab.id);
         return (

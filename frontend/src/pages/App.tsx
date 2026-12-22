@@ -29,7 +29,6 @@ import { defaultIconSurfaceSettings, defaultMobileIconSurfaceSettings, normalize
 import { useIconSurfaceCssVars } from '../features/icon-settings/useIconViewport';
 import { ItemTextureToolsPanel, type ItemPanelModSummary } from '../features/item-catalog/ItemTextureToolsPanel';
 import { DraftsWorkspace, DraftsWorkspaceStateProvider, type DraftCloudSelection } from '../features/drafts/DraftsWorkspace';
-import { FastItemPanel } from '../features/fast-crafts/FastItemPanel';
 import { ModReplacementPanel } from '../features/diagnostics/ModReplacementPanel';
 import { RecipeTasksBoard, type RecipeTaskItemOption, type RecipeTaskPrefillItem } from '../features/tasks/RecipeTasksBoard';
 import { applyTaskTextTemplate, loadTaskDefaultTemplate, taskTemplateDateInputValue, taskTemplateEmails } from '../features/tasks/taskDefaults';
@@ -896,9 +895,7 @@ function normalizeLocalDraftState(value: unknown): LocalDraftState | null {
     return null;
   }
 
-  const workspaceTab: WorkspaceTab = value.workspaceTab === 'fastEditor'
-    ? 'fastEditor'
-    : value.workspaceTab === 'recipe'
+  const workspaceTab: WorkspaceTab = value.workspaceTab === 'recipe'
       ? 'recipe'
       : value.workspaceTab === 'tasks'
         ? 'tasks'
@@ -912,6 +909,20 @@ function normalizeLocalDraftState(value: unknown): LocalDraftState | null {
   const craftEditorTarget = isCraftEditorTarget(value.craftEditorTarget) ? value.craftEditorTarget : { kind: 'output' };
   const modalScales = isObjectRecord(value.modalScales) ? value.modalScales : {};
   const uploadedDrafts = normalizeUploadedDrafts(value.uploadedDrafts);
+  // Older local drafts stored the output stack (for example `* 16`) only in
+  // the raw expression. Normalize it once on restore so the quantity editor
+  // does not silently turn a HyperCube output back into one item.
+  const persistedOutputRaw = typeof value.outputRaw === 'string' ? value.outputRaw : value.recipe.output.raw;
+  const legacyOutput = persistedOutputRaw.match(/^(.*?)(?:\s*\*\s*(\d+))\s*$/s);
+  const cleanOutputRaw = legacyOutput?.[1]?.trim() ?? persistedOutputRaw;
+  const existingOutputAmount = Math.trunc(Number(value.recipe.output_amount) || 1);
+  const restoredOutputAmount = Math.max(1, Math.min(isCubixCraftRecipeType(value.recipe.recipe_type) ? 1_000_000_000 : 64,
+    legacyOutput && existingOutputAmount <= 1 ? Number(legacyOutput[2]) || 1 : existingOutputAmount));
+  const restoredRecipe: RecipeView = {
+    ...value.recipe,
+    output: { ...value.recipe.output, raw: cleanOutputRaw },
+    output_amount: restoredOutputAmount
+  };
   const selectedDraftId = typeof value.selectedDraftId === 'string' && uploadedDrafts.some((draft) => draft.id === value.selectedDraftId)
     ? value.selectedDraftId
     : null;
@@ -919,8 +930,8 @@ function normalizeLocalDraftState(value: unknown): LocalDraftState | null {
   return {
     input: typeof value.input === 'string' ? value.input : '',
     matrix: value.matrix,
-    recipe: value.recipe,
-    outputRaw: typeof value.outputRaw === 'string' ? value.outputRaw : value.recipe.output.raw,
+    recipe: restoredRecipe,
+    outputRaw: cleanOutputRaw,
     strictBinding: value.strictBinding === true && value.recipe.binding_mode === 'strict',
     metaMode: typeof value.metaMode === 'string' ? value.metaMode : 'strict',
     workspaceTab,
@@ -963,7 +974,9 @@ function loadLocalDraftPayload(email: string, storageKey = localDraftStorageKey(
     const state = normalizeLocalDraftState(parsed.state);
     if (!state) return null;
     const craftHash = hashLocalDraftState(state);
-    if (parsed.craftHash !== craftHash) {
+    // Verify the exact stored payload before applying a backwards-compatible
+    // migration (e.g. legacy output * N or a retired workspace name).
+    if (parsed.craftHash !== craftHash && parsed.craftHash !== stableHash(JSON.stringify(parsed.state))) {
       return null;
     }
     return {
@@ -997,7 +1010,7 @@ function rawHasNbtTag(raw: string): boolean {
 
 function itemRawLookupIdentity(raw: string): string {
   const trimmed = raw.trim();
-  const match = trimmed.match(/^<([a-zA-Z0-9_.-]+:[a-zA-Z0-9_./-]+)(?::([0-9*]+))?>(?:\.withTag\(([\s\S]*)\))?$/);
+  const match = trimmed.match(/^<([a-zA-Z0-9_|.-]+:[a-zA-Z0-9_./-]+)(?::([0-9*]+))?>(?:\.withTag\(([\s\S]*)\))?$/);
   if (!match) return trimmed;
   const key = match[1].toLowerCase();
   const metaToken = (match[2] ?? '').toLowerCase();
@@ -1029,7 +1042,7 @@ function itemCatalogEntryToPanelEntry(entry: ItemCatalogEntry): ItemPanelEntry {
 
 function applyItemCaseAliasesToRaw(raw: string, aliases: Record<string, string>): string {
   const trimmed = raw.trim();
-  const match = trimmed.match(/^<([a-zA-Z0-9_.-]+:[a-zA-Z0-9_./-]+)(?::([0-9*]+))?>([\s\S]*)$/);
+  const match = trimmed.match(/^<([a-zA-Z0-9_|.-]+:[a-zA-Z0-9_./-]+)(?::([0-9*]+))?>([\s\S]*)$/);
   if (!match) return trimmed;
   const alias = aliases[match[1].toLowerCase()];
   if (!alias) return trimmed;
@@ -1284,7 +1297,7 @@ function renderNbtNode(node: NbtNode): string {
 
 function parseRawForEditor(raw: string): { modid: string; item: string; meta: number; nbtRoot: NbtCompoundNode } {
   const trimmed = raw.trim();
-  const match = trimmed.match(/^<([a-zA-Z0-9_.-]+):([a-zA-Z0-9_./-]+)(?::([0-9*]+))?>(?:\.withTag\(([\s\S]*)\))?$/);
+  const match = trimmed.match(/^<([a-zA-Z0-9_|.-]+):([a-zA-Z0-9_./-]+)(?::([0-9*]+))?>(?:\.withTag\(([\s\S]*)\))?$/);
   if (!match) {
     return { modid: 'minecraft', item: 'stone', meta: 0, nbtRoot: { kind: 'compound', entries: [] } };
   }
@@ -1710,7 +1723,6 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   const iconRequestRef = useRef<Set<string>>(new Set());
   const itemSearchIconCacheKeyRef = useRef(itemSearchIconCacheKey);
   const neiListRef = useRef<HTMLDivElement | null>(null);
-  const fastPanelDragRawRef = useRef<string | null>(null);
   const cursorPointRef = useRef({ x: 0, y: 0 });
   const heldCursorRef = useRef<HTMLDivElement | null>(null);
   const cursorFrameRef = useRef<number | null>(null);
@@ -2423,10 +2435,6 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     if (workspaceTab !== 'editor') {
       setIntegratedDraftsSuppressed(false);
     }
-  }, [workspaceTab]);
-
-  useEffect(() => {
-    if (workspaceTab !== 'fastEditor') fastPanelDragRawRef.current = null;
   }, [workspaceTab]);
 
   useEffect(() => {
@@ -3682,9 +3690,10 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         setRemoveTemplateSelection((current) => ({ ...current, [key]: id }));
       }
     }
-    const outputStack = isCubixCraftRecipeType(nextRecipe.recipe_type)
-      ? nextRecipe.output.raw.match(/^(.*?)(?:\s*\*\s*(\d+))\s*$/s)
-      : null;
+    // Older parser responses may leave the output stack quantity in raw. Keep
+    // the base item in the editor and expose the quantity in the dedicated
+    // output field for every recipe type.
+    const outputStack = nextRecipe.output.raw.match(/^(.*?)(?:\s*\*\s*(\d+))\s*$/s);
     const cleanOutput = outputStack?.[1]?.trim() || nextRecipe.output.raw;
     const nextWithCleanOutput = outputStack
       ? { ...nextRecipe, output: { ...nextRecipe.output, raw: cleanOutput }, output_amount: nextRecipe.output_amount ?? Number(outputStack[2]) }
@@ -4471,19 +4480,41 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   function setCellRaw(target: CraftEditorTarget, raw: string) {
     const nextValue = applyItemCaseAlias(raw);
     if (target.kind === 'output') {
-      const cachedIconUrl = getCachedItemIconUrl(nextValue) ?? getCachedItemIconUrl(raw);
-      setOutputRaw(nextValue);
+      const stack = nextValue.match(/^(.*?)(?:\s*\*\s*(\d+))\s*$/s);
+      const cleanValue = stack?.[1]?.trim() || nextValue;
+      const amount = stack
+        ? Math.max(1, Math.min(isCubixCraftRecipeType(recipe.recipe_type) ? 1_000_000_000 : 64, Number(stack[2]) || 1))
+        : recipe.output_amount ?? 1;
+      const cachedIconUrl = getCachedItemIconUrl(cleanValue) ?? getCachedItemIconUrl(raw);
+      setOutputRaw(cleanValue);
       setRecipe((current) => ({
         ...current,
-        output: { ...current.output, raw: nextValue },
+        output: { ...current.output, raw: cleanValue },
+        output_amount: amount,
         output_resolution: cachedIconUrl
-          ? { item_raw: nextValue, icon_url: cachedIconUrl, display_name: resolveCellTitle(nextValue), strategy: 'itempanel_cache' }
+          ? { item_raw: cleanValue, icon_url: cachedIconUrl, display_name: resolveCellTitle(cleanValue), strategy: 'itempanel_cache' }
           : current.output_resolution
       }));
       setSaveStatus(t('values.unsavedChanges'));
       return;
     }
     setMatrixCell(target.row, target.col, nextValue);
+  }
+
+  function setOutputAmount(value: number, recipeType = recipe.recipe_type) {
+    const max = isCubixCraftRecipeType(recipeType) ? 1_000_000_000 : 64;
+    const amount = Math.max(1, Math.min(max, Math.trunc(Number(value) || 1)));
+    setRecipe((current) => ({ ...current, output_amount: amount }));
+    setSaveStatus(t('values.unsavedChanges'));
+  }
+
+  function outputAmountWhenChangingType(nextType: string): number | null {
+    const currentAmount = Math.max(1, Math.trunc(Number(recipe.output_amount) || 1));
+    if (!isCubixCraftRecipeType(nextType) && currentAmount > 64) {
+      if (!window.confirm(`Текущее количество результата: ${currentAmount}. Для этого типа максимум 64. Уменьшить до 64?`)) return null;
+      return 64;
+    }
+    return currentAmount;
   }
 
   function changeCubeParameter(value: number) {
@@ -4504,8 +4535,10 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     }
     const nextSize = normalizeGridSize(Number(size));
     const nextMatrix = resizeMatrix(matrix.length === 18 || nextSize === 18 ? matrix.slice(0, 3) : matrix, nextSize);
-    if (nextSize === 18) setStrictBinding(true);
     const nextRecipeType = recipeTypeFromCraftMode(forcedMode ?? recipeCraftMode, nextSize);
+    const nextOutputAmount = outputAmountWhenChangingType(nextRecipeType);
+    if (nextOutputAmount === null) return;
+    if (nextSize === 18) setStrictBinding(true);
     const nextBindingMode = nextSize === 18 || nextRecipeType === 'cubixcraft_shaped' ? 'strict' : nextRecipeType === 'ct_shapeless' ? 'soft' : recipeBindingMode;
     setMatrix(nextMatrix);
     if (nextRecipeType === 'ct_shapeless') {
@@ -4517,6 +4550,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       binding_mode: nextBindingMode,
       grid_w: nextSize === 18 ? 3 : nextSize,
       grid_h: nextSize,
+      output_amount: nextOutputAmount,
       matrix: nextMatrix.map((row) => row.map((raw) => ({ raw })))
     }));
     setSaveStatus(t('values.unsavedChanges'));
@@ -4527,6 +4561,8 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     const currentSize = normalizeGridSize(matrix.length);
     const nextSize = mode === 'shapeless' && currentSize === 9 ? 3 : currentSize;
     const nextRecipeType = recipeTypeFromCraftMode(mode, nextSize);
+    const nextOutputAmount = outputAmountWhenChangingType(nextRecipeType);
+    if (nextOutputAmount === null) return;
     const nextMatrix = nextSize === matrix.length ? matrix : resizeMatrix(matrix, nextSize);
     const nextBindingMode = nextSize === 18 || nextRecipeType === 'cubixcraft_shaped' ? 'strict' : nextRecipeType === 'ct_shapeless' ? 'soft' : recipeBindingMode;
     setMatrix(nextMatrix);
@@ -4539,6 +4575,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       binding_mode: nextBindingMode,
       grid_w: nextSize === 18 ? 3 : nextSize,
       grid_h: nextSize,
+      output_amount: nextOutputAmount,
       matrix: nextMatrix.map((row) => row.map((raw) => ({ raw })))
     }));
     setSaveStatus(t('values.unsavedChanges'));
@@ -5317,7 +5354,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   function getValidOutputRaw(): string | null {
-    const stack = isCubixCraftRecipeType(recipe.recipe_type) ? outputRaw.match(/^(.*?)(?:\s*\*\s*(\d+))\s*$/s) : null;
+    const stack = outputRaw.match(/^(.*?)(?:\s*\*\s*(\d+))\s*$/s);
     const normalized = normalizeRecipeIngredientRaw(stack?.[1]?.trim() || outputRaw);
     const parsed = normalized ? parseItemRaw(normalized) : null;
     if (recipe.recipe_type === 'hypercube' && (parsed?.wildcardMeta || parsed?.key.startsWith('ore:') || !isValidCubeIngredient(normalized))) return null;
@@ -6032,10 +6069,10 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     const canSaveActions = Boolean(getValidOutputRaw()) && (canCreateTemplates || canEditRecipes);
     const heldItemTitle = heldItemRaw ? resolveCellTitle(heldItemRaw) : null;
     const craftGridOptions = [
-      { value: 2, symbol: '2', label: '2x2' },
-      { value: 3, symbol: '3', label: '3x3' },
-      { value: 9, symbol: '9', label: '9x9' },
-      { value: -9, symbol: '✦', label: 'CubixCraft 9x9' },
+      { value: 2, symbol: '2', label: 'Инвентарь 2×2' },
+      { value: 3, symbol: '3', label: 'Верстак 3×3' },
+      { value: 9, symbol: '9', label: 'Невероятный верстак 9×9' },
+      { value: -9, symbol: '✦', label: 'CubixCraft 9×9' },
       { value: 18, symbol: '⬡', label: 'Гиперкуб' }
     ];
     const selectedGridValue = isCubixCraftRecipeType(recipe.recipe_type) ? -9 : gridSize;
@@ -6068,10 +6105,10 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           className="recipe-builder-panel"
           actions={(
             <div className="recipe-panel-actions">
-              <select className="mobile-craft-grid-size" aria-label="Текущий размер сетки" value={selectedGridValue}
+              <select className="mobile-craft-grid-size" aria-label="Текущий вид крафта" value={selectedGridValue}
                 onChange={event => selectCraftGridSize(Number(event.target.value))}>
                 {craftGridOptions.map(option => <option key={option.value} value={option.value}>
-                  {option.value === 18 ? 'Куб' : option.label.replace('x', '×')}
+                  {option.value === 18 ? 'Куб' : option.value === 9 ? 'Avaritia 9×9' : option.label}
                 </option>)}
               </select>
               <div className="history-nav" aria-label="recipe-history-navigation">
@@ -6094,9 +6131,9 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         >
           <div className="recipe-builder-controls">
             <label className="field-block">
-              <span>Размер сетки</span>
+              <span>Вид крафта</span>
               <select aria-label="recipe-grid-size" value={selectedGridValue} onChange={(event) => selectCraftGridSize(Number(event.target.value))}>
-                {craftGridOptions.map((option) => <option key={option.value} value={option.value}>{option.value === 18 ? 'Гиперкуб' : option.label.replace('x', '×')}</option>)}
+                {craftGridOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
               </select>
             </label>
             <label className="field-block">
@@ -6123,9 +6160,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
                 <input aria-label="cubixcraft-output-amount" type="number" min="1" max="1000000000" step="1"
                   value={recipe.output_amount ?? 1}
                   onChange={(event) => {
-                    const amount = Math.max(1, Math.min(1_000_000_000, Math.trunc(Number(event.target.value) || 1)));
-                    setRecipe((current) => ({ ...current, output_amount: amount }));
-                    setSaveStatus(t('values.unsavedChanges'));
+                    setOutputAmount(Number(event.target.value));
                   }} />
               </label>
               <label className="field-block">
@@ -6197,7 +6232,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
                 <div className="craft-board-menu-popover">
                   <div className="craft-board-settings" aria-label="craft-board-settings">
                     <div className="craft-board-setting-group">
-                      <span className="craft-board-setting-title">Размер сетки</span>
+                      <span className="craft-board-setting-title">Вид крафта</span>
                       <div className="craft-board-setting-options">
                         {craftGridOptions.map((option) => {
                           const active = selectedGridValue === option.value;
@@ -6291,14 +6326,12 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
                   setMatrixCell(row, col, value);
                 }}
               />
-              {gridSize === 18 && outputRaw && (
+              {outputRaw && !isCubixCraftRecipeType(recipe.recipe_type) && (
                 <label className="cube-output-count">Результат
-                  <select disabled={!canCreateTemplates && !canEditRecipes}
-                    value={outputRaw.match(/\*\s*(\d+)$/)?.[1] ?? '1'}
-                    onChange={event => setCellRaw({kind:'output'}, outputRaw.replace(/\s*\*\s*\d+$/, '') +
-                      (event.target.value === '1' ? '' : ' * ' + event.target.value))}>
-                    {Array.from({length:64}, (_, i) => <option key={i} value={i+1}>{i+1}</option>)}
-                  </select>
+                  <input aria-label="craft-output-amount" type="number" min="1" max="64" step="1"
+                    disabled={!canCreateTemplates && !canEditRecipes}
+                    value={recipe.output_amount ?? 1}
+                    onChange={event => setOutputAmount(Number(event.target.value))} />
                 </label>
               )}
               <div className="craft-arrow" aria-hidden="true" />
@@ -6758,46 +6791,6 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
             </div>
           </IconSurfaceSettingsHost>
         </Panel>
-      </div>
-    );
-  }
-
-  function readFastPanelItemRaw(event: DragEvent<HTMLElement>): string | null {
-    const target = event.target instanceof Element
-      ? event.target.closest<HTMLElement>('.fast-item-panel__item')
-      : null;
-    const raw = target?.dataset.itemRaw || event.dataTransfer.getData('text/plain');
-    const normalized = raw ? normalizeRecipeIngredientRaw(raw, recipe.recipe_type === 'hypercube' || isCubixCraftRecipeType(recipe.recipe_type)) : '';
-    return normalized || null;
-  }
-
-  function handleFastPanelDragStart(event: DragEvent<HTMLDivElement>) {
-    const raw = readFastPanelItemRaw(event);
-    fastPanelDragRawRef.current = raw;
-    if (raw) setHeldItemFromExternal(raw, 'fast-panel-drag-start');
-  }
-
-  function handleFastPanelDragEnd(event: DragEvent<HTMLDivElement>) {
-    const raw = fastPanelDragRawRef.current ?? readFastPanelItemRaw(event);
-    fastPanelDragRawRef.current = null;
-    if (!raw) return;
-    if (heldItemRaw === raw) cancelHeldItem('fast-panel-drag-end');
-  }
-
-  function renderFastItemPanel() {
-    return (
-      <div
-        className="workspace-panel-shell panel-nei panel-fast-item-panel"
-        onDragStart={handleFastPanelDragStart}
-        onDragEnd={handleFastPanelDragEnd}
-      >
-        <IconSurfaceSettingsHost surfaceId="nei" title="Настроить иконки NEI быстрого редактора">
-          <FastItemPanel
-            serverId={activeServerId}
-            onPick={(raw) => handleNeiItemPick(raw, 'nei')}
-            onHover={updateHoveredItemRaw}
-          />
-        </IconSurfaceSettingsHost>
       </div>
     );
   }
@@ -7595,7 +7588,12 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
             </div>
           ) : null}
         </Panel>
-        <RecipeCatalog onOpenRecipe={openRecipeFromCatalog} english={uiPreferences.language === 'en'} />
+        <RecipeCatalog
+          onOpenRecipe={openRecipeFromCatalog}
+          english={uiPreferences.language === 'en'}
+          resolveOutputTitle={resolveCellTitle}
+          renderOutputIcon={(raw, iconUrl, title) => renderCraftItemIcon(raw, iconUrl ?? getCachedItemIconUrl(raw), false, undefined, title)}
+        />
       </div>
     );
   }
@@ -8516,32 +8514,6 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       onExportDrafts: handleDraftBatchExport,
       onItemHover: updateHoveredItemRaw
     };
-    if (workspaceTab === 'fastEditor') {
-      const fastCraftsWorkspace = (
-        <CraftsWorkspace
-          mode="fastEditor"
-          favoritesPanel={canUseNeiFavorites ? renderNeiFavoritesPanel() : null}
-          recipeBuilder={renderRecipeBuilderPanel()}
-          recipeFiles={renderRecipeFilesPanel()}
-          neiPanel={renderFastItemPanel()}
-          draftItemsPanel={integratedDraftsEnabled ? <DraftsWorkspace {...integratedDraftProps} region="items" /> : null}
-          draftTemplatesPanel={integratedDraftsEnabled ? <DraftsWorkspace {...integratedDraftProps} region="recipes" /> : null}
-          selectedDraftItemRaw={selectedDraftItemRaw}
-          onClearDraftSelection={() => setSelectedDraftItemRaw(null)}
-          heldItemRaw={heldItemRaw}
-          mobilePanelBehavior={mobilePanelBehavior}
-          mobilePlacementSignals={mobilePlacementSignals}
-          onReleaseHeldItem={() => releaseHeldItem('background')}
-          placementScopeKey={`${authUser.email}:${activeServerId ?? 'none'}:fastEditor`}
-          mobileEnglish={uiPreferences.language === 'en'}
-        />
-      );
-      return integratedDraftsEnabled ? (
-        <DraftsWorkspaceStateProvider email={authUser.email} selectedDraftItemRaw={selectedDraftItemRaw} selectedDraftTemplates={selectedDraftTemplates}>
-          {fastCraftsWorkspace}
-        </DraftsWorkspaceStateProvider>
-      ) : fastCraftsWorkspace;
-    }
     const craftsWorkspace = (
       <CraftsWorkspace
         mode="editor"
@@ -8647,9 +8619,12 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
                   <div className="output-title-row"><h3>{outputDisplayName ?? t('values.unresolved')}</h3><span className={`badge ${recipe.output_resolution?.icon_url ? 'badge-success' : 'badge-warning'}`}>{recipe.output_resolution?.icon_url ? 'icon' : t('values.placeholder')}</span></div>
                   <label className="field-block"><span>{t('fields.rawOutput')}</span><input aria-label="output-raw" type="text" value={outputRaw} onChange={(event) => {
                     const value = event.target.value;
-                    setOutputRaw(value);
-                    setRecipe((current) => ({ ...current, output: { ...current.output, raw: value } }));
+                    const stack = value.match(/^(.*?)(?:\s*\*\s*(\d+))\s*$/s);
+                    const base = stack?.[1]?.trim() || value;
+                    setOutputRaw(base);
+                    setRecipe((current) => ({ ...current, output: { ...current.output, raw: base }, output_amount: stack ? Math.max(1, Math.min(isCubixCraftRecipeType(current.recipe_type) ? 1_000_000_000 : 64, Number(stack[2]) || 1)) : current.output_amount }));
                   }} /></label>
+                  <label className="field-block output-quantity-control"><span>Количество результата</span><input aria-label="output-amount" type="number" min="1" max={isCubixCraftRecipeType(recipe.recipe_type) ? 1_000_000_000 : 64} step="1" value={recipe.output_amount ?? 1} onChange={(event) => setOutputAmount(Number(event.target.value))} /></label>
                   <div className="kv-grid">
                     <div><span>{t('fields.displayName')}</span><strong>{outputDisplayName ?? t('values.unresolved')}</strong></div>
                     <div><span>{t('fields.rawId')}</span><strong>{outputRaw || '?'}</strong></div>
@@ -8684,7 +8659,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
                   <span>{recipe.recipe_type}</span>
                 </div>
                 <div className="settings-grid">
-                  <label className="field-block"><span>Сетка</span><select aria-label="settings-grid-size" value={isCubixCraftRecipeType(recipe.recipe_type) ? -9 : matrix.length} onChange={(event) => { const value = Number(event.target.value); if (value === -9) setGridSize(9, 'cubixcraft'); else setGridSize(value, value === 9 && isCubixCraftRecipeType(recipe.recipe_type) ? 'shaped' : undefined); }}>{[2, 3, 9, -9, 18].map((size) => <option key={size} value={size}>{size === 18 ? 'Гиперкуб' : size === -9 ? 'CubixCraft 9×9' : String(size) + '×' + size}</option>)}</select></label>
+                  <label className="field-block"><span>Вид крафта</span><select aria-label="settings-craft-view" value={isCubixCraftRecipeType(recipe.recipe_type) ? -9 : matrix.length} onChange={(event) => { const value = Number(event.target.value); if (value === -9) setGridSize(9, 'cubixcraft'); else setGridSize(value, value === 9 && isCubixCraftRecipeType(recipe.recipe_type) ? 'shaped' : undefined); }}>{[2, 3, 9, -9, 18].map((size) => <option key={size} value={size}>{size === 18 ? 'Гиперкуб' : size === -9 ? 'CubixCraft 9×9' : size === 9 ? 'Невероятный верстак 9×9' : size === 3 ? 'Верстак 3×3' : 'Инвентарь 2×2'}</option>)}</select></label>
                   <label className="field-block"><span>Тип</span><select aria-label="settings-craft-mode" disabled={matrix.length === 18} value={recipeCraftMode} onChange={(event) => setRecipeCraftMode(event.target.value as RecipeCraftMode)}><option value="shaped">Форменный</option><option value="shapeless" disabled={recipe.grid_w >= 9}>Бесформенный</option><option value="cubixcraft" disabled={recipe.grid_w !== 9}>CubixCraft 9×9</option></select></label>
                   <label className="field-block"><span>Позиция</span><select aria-label="settings-binding-mode" value={recipeBindingMode} disabled={matrix.length === 18 || recipe.recipe_type === 'ct_shapeless' || isCubixCraftRecipeType(recipe.recipe_type)} onChange={(event) => setRecipeBindingMode(event.target.value as RecipeBindingMode)}><option value="soft">Свободная</option><option value="strict">Точная</option></select></label>
                   <label className="field-block"><span>{t('fields.metaMode')}</span><select aria-label="meta-mode" value={metaMode} onChange={(event) => setMetaMode(event.target.value)}><option value="strict">{t('parseModes.strict')}</option><option value="wildcard">{t('parseModes.wildcard')}</option><option value="ignore">{t('parseModes.ignore')}</option></select></label>
@@ -8747,7 +8722,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       onSave={(profile, surfaces) => saveIconSurfaceProfile(profile, surfaces)}
       renderSampleIcon={() => renderCraftItemIcon(outputRaw || '<minecraft:stone>', recipe.output_resolution?.icon_url, recipe.output_resolution?.animated, recipe.output_resolution?.animation_meta?.frametime, outputDisplayName ?? outputRaw)}
     >
-    <main className={`app-shell theme-${uiPreferences.theme_mode} density-${uiPreferences.density_mode} mode-${uiPreferences.editor_mode} columns-${uiPreferences.workspace_layout.columns} ${uiPreferences.workspace_layout.compact_header ? 'compact-header' : ''} ${workspaceTab === 'editor' || workspaceTab === 'fastEditor' ? 'is-crafts-workspace' : ''}`.trim()} style={getAppShellStyle()} onMouseDownCapture={handleHeldItemOutsideMouseDown} onContextMenuCapture={handleHeldItemContextMenu}>
+    <main className={`app-shell theme-${uiPreferences.theme_mode} density-${uiPreferences.density_mode} mode-${uiPreferences.editor_mode} columns-${uiPreferences.workspace_layout.columns} ${uiPreferences.workspace_layout.compact_header ? 'compact-header' : ''} ${workspaceTab === 'editor' ? 'is-crafts-workspace' : ''}`.trim()} style={getAppShellStyle()} onMouseDownCapture={handleHeldItemOutsideMouseDown} onContextMenuCapture={handleHeldItemContextMenu}>
       <header className="mobile-crafts-header">
         <MobileAppMenu
           appName="CubixRecipes"
@@ -8764,7 +8739,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           onLanguageChange={(language) => patchUiPreferences({ language })}
           onOpenSettings={openLayoutSettings}
           onLogout={onLogout}
-          editorTools={workspaceTab === 'editor' || workspaceTab === 'fastEditor' ? renderRecipeFilesPanel() : undefined}
+          editorTools={workspaceTab === 'editor' ? renderRecipeFilesPanel() : undefined}
         />
         <strong className="mobile-crafts-brand">CubixRecipes</strong>
         {activeServerName ? (

@@ -40,6 +40,7 @@ const QUANTITY_SUFFIX = /\s*\*\s*([1-9]|[1-5]\d|6[0-4])\s*$/;
 /** CraftTweaker alternatives use `|`, but a pipe inside quoted NBT is data. */
 export function hasTopLevelAlternative(value: string): boolean {
   let depth = 0;
+  let angle = 0;
   let quote: string | null = null;
   let escaped = false;
   for (const char of value) {
@@ -49,7 +50,9 @@ export function hasTopLevelAlternative(value: string): boolean {
     if (char === '"' || char === "'") { quote = char; continue; }
     if (char === '{' || char === '[' || char === '(') { depth += 1; continue; }
     if (char === '}' || char === ']' || char === ')') { depth = Math.max(0, depth - 1); continue; }
-    if (char === '|' && depth === 0) return true;
+    if (char === '<') { angle += 1; continue; }
+    if (char === '>') { angle = Math.max(0, angle - 1); continue; }
+    if (char === '|' && depth === 0 && angle === 0) return true;
   }
   return false;
 }

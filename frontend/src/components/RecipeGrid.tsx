@@ -33,7 +33,7 @@ function shortenCellValue(value: string): string {
 }
 
 function parseAtlasRaw(raw: string): { key: string; meta: number; wildcardMeta: boolean } | null {
-  const match = raw.trim().match(/^<([a-zA-Z0-9_.-]+:[a-zA-Z0-9_./-]+)(?::([0-9*]+))?>/);
+  const match = raw.trim().match(/^<([a-zA-Z0-9_|.-]+:[a-zA-Z0-9_./-]+)(?::([0-9*]+))?>/);
   if (!match) return null;
   const rawMeta = match[2] ?? '0';
   return {

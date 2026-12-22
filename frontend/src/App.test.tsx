@@ -802,7 +802,8 @@ test('renders the cleaned static workspace for admins', async () => {
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
 
   expect(screen.getByRole('button', { name: 'Крафты' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Крафты — быстрый режим' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Крафты — быстрый режим' })).toBeFalsy();
+  expect(screen.queryByTestId('workspace-tab-cubixcraft')).toBeFalsy();
   expect(screen.getByRole('button', { name: 'Черновики' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Техраздел' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Файлы' })).toBeTruthy();
@@ -1764,6 +1765,28 @@ test('local user draft survives a reload', async () => {
   expect((screen.getByLabelText('nei-search') as HTMLInputElement).value).toBe('planks');
 });
 
+test('legacy fast-editor drafts keep output stack quantity and open the ordinary editor', async () => {
+  render(<App authUser={adminUser} onLogout={vi.fn()} />);
+  fireEvent.change(await screen.findByLabelText('nei-search'), { target: { value: 'planks' } });
+  await waitFor(() => expect(findLocalDraftPayload()?.state?.neiSearchQuery).toBe('planks'));
+  const storageKey = Object.keys(window.localStorage).find(key=>key.startsWith('cubixrecipes:local-draft:v1:'))!;
+  const payload = JSON.parse(window.localStorage.getItem(storageKey)!);
+  payload.state.workspaceTab = 'fastEditor';
+  payload.state.outputRaw = '<minecraft:stone> * 16';
+  payload.state.recipe.output.raw = '<minecraft:stone> * 16';
+  payload.state.recipe.output_amount = 1;
+  let hash = 2166136261;
+  const raw = JSON.stringify(payload.state);
+  for (let n=0; n<raw.length; n++) { hash ^= raw.charCodeAt(n); hash = Math.imul(hash, 16777619); }
+  payload.craftHash = (hash >>> 0).toString(16).padStart(8, '0');
+  cleanup();
+  window.localStorage.setItem(storageKey, JSON.stringify(payload));
+  render(<App authUser={adminUser} onLogout={vi.fn()} />);
+  expect(craftOutputRaw()).toBe('<minecraft:stone>');
+  expect((screen.getByLabelText('craft-output-amount') as HTMLInputElement).value).toBe('16');
+  expect(screen.queryByRole('button', {name:'Крафты — быстрый режим'})).toBeFalsy();
+});
+
 test('recipe builder supports 2x2, shapeless, and strict placement controls', async () => {
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
 
@@ -2444,7 +2467,7 @@ test('CubixCraft direct mode and recipe parameters are available from the compac
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
   Object.defineProperty(window, 'innerHeight', { configurable: true, value: 780 });
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
-  const select = await screen.findByLabelText('Текущий размер сетки');
+  const select = await screen.findByLabelText('Текущий вид крафта');
   fireEvent.change(select,{target:{value:'-9'}});
   expect(screen.getByLabelText('cubixcraft-output-amount')).toBeTruthy();
   expect(screen.getByLabelText('cubixcraft-recipe-group')).toBeTruthy();

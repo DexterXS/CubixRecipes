@@ -9,7 +9,11 @@ from typing import Optional
 
 from app.domain.models import BindingMode, ItemRef, MetaMode, Recipe, RecipeCell, RecipeSource
 
-ITEM_RE = re.compile(r"^<([a-zA-Z0-9_\-.]+):([a-zA-Z0-9_\-/\.]+)(?::([0-9*]+))?>(?:\.withTag\(([\s\S]*)\))?$")
+# CraftTweaker registry namespaces may contain the legacy pipe separator used
+# by ProjectRed (for example ``ProjRed|Illumination``).  The pipe is allowed
+# only inside the namespace portion of an item token; hypercube alternatives
+# are split separately at top level.
+ITEM_RE = re.compile(r"^<([a-zA-Z0-9_|\-.]+):([a-zA-Z0-9_\-/\.]+)(?::([0-9*]+))?>(?:\.withTag\(([\s\S]*)\))?$")
 CALL_PREFIXES = (
     'recipes.addShaped',
     'recipes.addShapeless',
@@ -193,7 +197,14 @@ class RecipeParser:
         else:
             if recipe_type == 'cubixcraft_shaped' and self._extract_item_reference(normalized_output) != normalized_output.strip():
                 raise ValueError('CubixCraft output must be one complete item token, optional withTag and quantity')
-            output_item = self.parse_item_ref(normalized_output, max_quantity=CUBIXCRAFT_MAX_AMOUNT if recipe_type == 'cubixcraft_shaped' else 64)
+            if recipe_type == 'cubixcraft_shaped':
+                output_item = self.parse_item_ref(normalized_output, max_quantity=CUBIXCRAFT_MAX_AMOUNT)
+            else:
+                # Keep the existing API representation (output.raw is the
+                # base item token) while retaining the script's output stack
+                # count in ItemRef.quantity for a lossless render.
+                output_item = self.parse_item_ref(output_raw, max_quantity=64)
+                output_item.raw = normalized_output or output_item.raw
         if recipe_type == 'cubixcraft_shaped' and not 1 <= output_item.quantity <= CUBIXCRAFT_MAX_AMOUNT:
             raise ValueError(f'CubixCraft output quantity must be between 1 and {CUBIXCRAFT_MAX_AMOUNT}')
         return Recipe(
@@ -480,7 +491,7 @@ class RecipeParser:
 
     def _validate_hypercube_branch(self, branch: str) -> None:
         text = branch.strip()
-        match = re.match(r'^<([A-Za-z0-9_.-]+):([A-Za-z0-9_./*-]+)(?::([0-9*]+))?>', text)
+        match = re.match(r'^<([A-Za-z0-9_|.-]+):([A-Za-z0-9_./*-]+)(?::([0-9*]+))?>', text)
         if not match:
             raise ValueError(f'Invalid hypercube ingredient expression: {branch}')
         index = match.end()
@@ -555,7 +566,7 @@ class RecipeParser:
 
     def _split_top_level_pipe(self, raw: str) -> list[str]:
         result, current = [], []
-        curly = square = paren = 0
+        curly = square = paren = angle = 0
         quote = None
         escaped = False
         for char in raw:
@@ -568,17 +579,19 @@ class RecipeParser:
                 if char == quote: quote = None
                 continue
             if char in {'"', "'"}: quote = char; current.append(char); continue
-            if char == '{': curly += 1
+            if char == '<': angle += 1
+            elif char == '>': angle -= 1
+            elif char == '{': curly += 1
             elif char == '}': curly -= 1
             elif char == '[': square += 1
             elif char == ']': square -= 1
             elif char == '(': paren += 1
             elif char == ')': paren -= 1
-            if char == '|' and curly == square == paren == 0:
+            if char == '|' and curly == square == paren == angle == 0:
                 result.append(''.join(current).strip()); current = []; continue
             current.append(char)
         if current: result.append(''.join(current).strip())
-        if quote or curly != 0 or square != 0 or paren != 0:
+        if quote or curly != 0 or square != 0 or paren != 0 or angle != 0:
             raise ValueError('Unbalanced hypercube ingredient expression')
         return result
 

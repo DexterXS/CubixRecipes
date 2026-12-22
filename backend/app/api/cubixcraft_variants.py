@@ -78,7 +78,16 @@ def _variant_id(file_path: str, output: str, source: str) -> str:
     return hashlib.sha256(payload).hexdigest()[:24]
 
 
-def _upsert(variants: list[dict[str, Any]], file_path: str, output: str, source: str, active: bool) -> dict[str, Any]:
+def _upsert(
+    variants: list[dict[str, Any]],
+    file_path: str,
+    output: str,
+    source: str,
+    active: bool,
+    *,
+    preserve_existing_active: bool = False,
+    preferred: bool | None = None,
+) -> dict[str, Any]:
     source = _normalize_source(source)
     variant_id = _variant_id(file_path, output, source)
     now = datetime.now(timezone.utc).isoformat()
@@ -93,12 +102,18 @@ def _upsert(variants: list[dict[str, Any]], file_path: str, output: str, source:
             'createdAt': now,
             'updatedAt': now,
         }
+        if preferred is not None:
+            existing['preferred'] = bool(preferred)
         variants.append(existing)
     else:
+        existing_active = bool(existing.get('active', False))
         existing['source'] = source
         existing['output'] = output
         existing['filePath'] = file_path
-        existing['active'] = active
+        # Importing published recipes must not silently re-enable a variant
+        # which an administrator explicitly disabled.  Explicit save/PATCH
+        # operations retain their historical behaviour.
+        existing['active'] = existing_active if preserve_existing_active else active
         existing['updatedAt'] = now
     return existing
 
@@ -117,7 +132,7 @@ def _canonical_output(recipe: Recipe) -> str:
 @router.get('')
 def list_variants(request: Request, file_path: str = ''):
     _require_editor(request)
-    variants = _load(_store_path(request))
+    variants = _load_strict(_store_path(request))
     if file_path:
         variants = [item for item in variants if item.get('filePath') == file_path]
     return {'variants': variants}
@@ -135,7 +150,7 @@ async def save_variant(request: Request):
         raise HTTPException(status_code=400, detail='filePath, output and source are required')
 
     path = _store_path(request)
-    variants = _load(path)
+    variants = _load_strict(path)
     variant = _upsert(variants, file_path, output, source, active)
     _save(path, variants)
     return {'ok': True, 'variant': variant}
@@ -151,7 +166,7 @@ async def sync_published_variants(request: Request):
         raise HTTPException(status_code=400, detail='filePath and recipes are required')
 
     path = _store_path(request)
-    variants = _load(path)
+    variants = _load_strict(path)
     synced: list[dict[str, Any]] = []
     for recipe in recipes:
         if not isinstance(recipe, dict):
@@ -160,7 +175,22 @@ async def sync_published_variants(request: Request):
         source = str(recipe.get('source') or '').strip()
         if not output or not source:
             continue
-        synced.append(_upsert(variants, file_path, output, source, True))
+        try:
+            parsed = RecipeParser().parse(source).recipe
+            preferred = bool(parsed.preferred) if parsed is not None else False
+        except Exception:
+            # Keep sync's existing tolerant import behaviour for malformed or
+            # legacy source, while still detecting the explicit marker.
+            preferred = '// CubixRecipes:preferred' in source
+        synced.append(_upsert(
+            variants,
+            file_path,
+            output,
+            source,
+            True,
+            preserve_existing_active=True,
+            preferred=preferred,
+        ))
     _save(path, variants)
     return {'ok': True, 'variants': synced}
 
@@ -255,7 +285,7 @@ async def set_variant_state(variant_id: str, request: Request):
     if 'active' not in payload:
         raise HTTPException(status_code=400, detail='active is required')
     path = _store_path(request)
-    variants = _load(path)
+    variants = _load_strict(path)
     target = next((item for item in variants if item.get('id') == variant_id), None)
     if target is None:
         raise HTTPException(status_code=404, detail='CubixCraft variant not found')
@@ -269,7 +299,7 @@ async def set_variant_state(variant_id: str, request: Request):
 def delete_variant(variant_id: str, request: Request):
     _require_editor(request)
     path = _store_path(request)
-    variants = _load(path)
+    variants = _load_strict(path)
     next_variants = [item for item in variants if item.get('id') != variant_id]
     if len(next_variants) == len(variants):
         raise HTTPException(status_code=404, detail='CubixCraft variant not found')

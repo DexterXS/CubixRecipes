@@ -1,6 +1,6 @@
 import type { UiLanguage } from '../types';
 
-export type WorkspaceTab = 'editor' | 'fastEditor' | 'cubixcraft' | 'itemdb' | 'recipe' | 'auctions' | 'tasks' | 'technical' | 'cloud';
+export type WorkspaceTab = 'editor' | 'itemdb' | 'recipe' | 'auctions' | 'tasks' | 'technical' | 'cloud';
 
 export type WorkspaceNavigationPermissions = {
   canCreateTemplates: boolean;
@@ -24,8 +24,6 @@ type WorkspaceNavigationCandidate = WorkspaceNavigationItem & {
 const labels = {
   ru: {
     recipes: 'Крафты',
-    fastEditor: 'Крафты — быстрый режим',
-    cubixcraft: 'CubixCraft',
     itemdb: 'База предметов',
     drafts: 'Черновики',
     auctions: 'Аукционы',
@@ -33,8 +31,6 @@ const labels = {
     technical: 'Техраздел',
     cloud: 'Файлы',
     recipesDescription: 'Редактор и NEI',
-    fastEditorDescription: 'Общая база изображений',
-    cubixcraftDescription: 'Крафт 9×9 с количеством',
     itemdbDescription: 'Паспорта и прогресс индексации',
     draftsDescription: 'Шаблоны и заготовки',
     auctionsDescription: 'План и команды',
@@ -44,8 +40,6 @@ const labels = {
   },
   en: {
     recipes: 'Recipes',
-    fastEditor: 'Recipes — fast mode',
-    cubixcraft: 'CubixCraft',
     itemdb: 'Item Database',
     drafts: 'Drafts',
     auctions: 'Auctions',
@@ -53,8 +47,6 @@ const labels = {
     technical: 'Tech',
     cloud: 'Files',
     recipesDescription: 'Editor and NEI',
-    fastEditorDescription: 'Shared image database',
-    cubixcraftDescription: '9×9 crafting with amounts',
     itemdbDescription: 'Item passports and indexing progress',
     draftsDescription: 'Templates and drafts',
     auctionsDescription: 'Schedule and commands',
@@ -76,20 +68,6 @@ export function buildWorkspaceNavigation(
       area: 'recipes',
       description: text.recipesDescription,
       visible: true
-    },
-    {
-      id: 'fastEditor',
-      label: text.fastEditor,
-      area: 'recipes',
-      description: text.fastEditorDescription,
-      visible: true
-    },
-    {
-      id: 'cubixcraft',
-      label: text.cubixcraft,
-      area: 'recipes',
-      description: text.cubixcraftDescription,
-      visible: permissions.canEditRecipes
     },
     {
       id: 'itemdb',

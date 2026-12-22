@@ -1,6 +1,25 @@
 from pathlib import Path
+import struct
+import zlib
 
 from app.api.routes import create_app
+
+
+def _write_rgba_png(path: Path) -> None:
+    """Write a tiny, non-transparent PNG accepted by the icon quality gate."""
+    pixels = [(255, 40, 40, 255), (40, 255, 80, 255), (50, 80, 255, 255), (255, 220, 40, 255)]
+    rows = [b'\x00' + bytes(sum((list(pixel) for pixel in pixels[row:row + 2]), [])) for row in (0, 2)]
+
+    def chunk(name: bytes, data: bytes) -> bytes:
+        body = name + data
+        return struct.pack('>I', len(data)) + body + struct.pack('>I', zlib.crc32(body) & 0xFFFFFFFF)
+
+    path.write_bytes(
+        b'\x89PNG\r\n\x1a\n'
+        + chunk(b'IHDR', struct.pack('>IIBBBBB', 2, 2, 8, 6, 0, 0, 0))
+        + chunk(b'IDAT', zlib.compress(b''.join(rows)))
+        + chunk(b'IEND', b'')
+    )
 
 
 def _all_routes(app):
@@ -20,6 +39,14 @@ def _all_routes(app):
 def test_recipe_browse_paginates_and_counts_stations_without_mutation(tmp_path: Path):
     scripts = tmp_path / 'scripts'
     scripts.mkdir()
+    catalog_csv = tmp_path / '.cubixrecipes_admin' / 'servers' / 'hitech' / 'itempanel' / 'itempanel.csv'
+    catalog_csv.parent.mkdir(parents=True)
+    catalog_csv.write_text(
+        'Item Name,Display Name,Display EN,Item meta\n'
+        'minecraft:emerald,Изумруд,Emerald,0\n'
+        'TestMod:widget,Виджет,Widget,0\n',
+        encoding='utf-8',
+    )
     hyper_faces = ', '.join('[[<minecraft:stone>, null, null], [null, null, null], [null, null, null]]' for _ in range(6))
     source = '\n'.join([
         'recipes.addShaped(<minecraft:torch>, [[<minecraft:coal>, <minecraft:stick>], [null, null]]);',
@@ -58,6 +85,10 @@ def test_recipe_browse_paginates_and_counts_stations_without_mutation(tmp_path: 
     assert page['category_counts']['inventory'] == 3
     assert before == after
     assert {'recipe_uid', 'recipe_type', 'output_raw', 'output_amount', 'recipe_group', 'grid_w', 'grid_h', 'source_path', 'name', 'station', 'eligible'} <= set(page['items'][0])
+    emerald_row = next(item for item in browse(station='all', q='Изумруд', page=1, page_size=100)['items'])
+    assert emerald_row['display_ru'] == 'Изумруд'
+    assert emerald_row['display_en'] == 'Emerald'
+    assert 'icon_url' in emerald_row
 
     inventory = browse(station='inventory', q='', page=1, page_size=100)
     assert inventory['total'] == 3
@@ -90,3 +121,86 @@ def test_recipe_browse_paginates_and_counts_stations_without_mutation(tmp_path: 
     second = browse(station='all', q='', page=2, page_size=2)
     assert [item['recipe_uid'] for item in page['items']] == [item['recipe_uid'] for item in browse(station='all', q='', page=1, page_size=2)['items']]
     assert not ({item['recipe_uid'] for item in page['items']} & {item['recipe_uid'] for item in second['items']})
+
+
+def test_recipe_browse_searches_catalog_display_names_without_resolving(tmp_path: Path):
+    scripts = tmp_path / 'scripts'
+    scripts.mkdir()
+    catalog_csv = tmp_path / '.cubixrecipes_admin' / 'servers' / 'hitech' / 'itempanel' / 'itempanel.csv'
+    catalog_csv.parent.mkdir(parents=True)
+    catalog_csv.write_text(
+        'Item Name,Display Name,Display EN,Item meta\n'
+        'TestMod:widget,Виджет,Widget,0\n',
+        encoding='utf-8',
+    )
+    recipe_file = scripts / 'browse.zs'
+    recipe_file.write_text('recipes.addShaped(<TestMod:widget>, [[<minecraft:stone>]]);\n', encoding='utf-8')
+    app = create_app(config_path=str(tmp_path / 'cubixrecipes.config.json'))
+    settings_route = next(
+        route.endpoint for route in _all_routes(app)
+        if getattr(route, 'path', '') == '/api/settings/project' and 'PUT' in getattr(route, 'methods', set())
+    )
+    settings_route(type('SettingsRequest', (), {'model_dump': lambda self=None: {
+        'scripts_dir': str(scripts), 'mods_dir': '', 'assets_dir': '', 'recipe_db_path': '',
+        'extra_icon_sources': [], 'extra_recipe_sources': [],
+    }})())
+    browse = next(route.endpoint for route in _all_routes(app) if getattr(route, 'path', '') == '/api/recipes/browse')
+
+    russian = browse(station='all', q='виджет', page=1, page_size=100)
+    english = browse(station='all', q='WIDGET', page=1, page_size=100)
+    assert russian['total'] == english['total'] == 1
+    assert russian['items'][0]['display_ru'] == 'Виджет'
+    assert russian['items'][0]['display_en'] == 'Widget'
+    assert russian['items'][0]['mod_id'] == 'testmod'
+
+
+def test_recipe_browse_returns_real_icon_and_keeps_nbt_and_meta_variants_distinct(tmp_path: Path):
+    scripts = tmp_path / 'scripts'
+    scripts.mkdir()
+    admin = tmp_path / '.cubixrecipes_admin' / 'servers' / 'hitech'
+    catalog_csv = admin / 'itempanel' / 'itempanel.csv'
+    catalog_csv.parent.mkdir(parents=True)
+    catalog_csv.write_text(
+        'Item Name,Display Name,Display EN,Item meta,NBT Raw\n'
+        'TestMod:widget,Обычный виджет,Plain widget,0,\n'
+        'TestMod:widget,Мета виджет,Meta widget,1,\n'
+        'TestMod:widget,Заряженный виджет,Charged widget,0,"{energy:100}"\n',
+        encoding='utf-8',
+    )
+    icons = admin / 'itempanel_icons'
+    icons.mkdir(parents=True)
+    _write_rgba_png(icons / 'Обычный виджет.png')
+    recipe_file = scripts / 'variants.zs'
+    recipe_file.write_text(
+        '\n'.join([
+            'recipes.addShaped(<TestMod:widget>, [[<minecraft:stone>]]);',
+            'recipes.addShaped(<TestMod:widget:1>, [[<minecraft:stone>]]);',
+            'recipes.addShaped(<TestMod:widget>.withTag({energy:100}), [[<minecraft:stone>]]);',
+        ]) + '\n',
+        encoding='utf-8',
+    )
+    app = create_app(config_path=str(tmp_path / 'cubixrecipes.config.json'))
+    settings_route = next(
+        route.endpoint for route in _all_routes(app)
+        if getattr(route, 'path', '') == '/api/settings/project' and 'PUT' in getattr(route, 'methods', set())
+    )
+    settings_route(type('SettingsRequest', (), {'model_dump': lambda self=None: {
+        'scripts_dir': str(scripts), 'mods_dir': '', 'assets_dir': '', 'recipe_db_path': '',
+        'extra_icon_sources': [], 'extra_recipe_sources': [],
+    }})())
+    browse = next(route.endpoint for route in _all_routes(app) if getattr(route, 'path', '') == '/api/recipes/browse')
+
+    rows = browse(station='all', q='', page=1, page_size=100)['items']
+    assert len(rows) == 3
+    by_output = {row['output_raw']: row for row in rows}
+    plain = by_output['<TestMod:widget>']
+    meta = by_output['<TestMod:widget:1>']
+    tagged = by_output['<TestMod:widget>.withTag({energy:100})']
+    assert plain['display_ru'] == 'Обычный виджет'
+    assert plain['display_en'] == 'Plain widget'
+    assert plain['icon_url'] == '/api/icons/itempanel%7C%D0%9E%D0%B1%D1%8B%D1%87%D0%BD%D1%8B%D0%B9%20%D0%B2%D0%B8%D0%B4%D0%B6%D0%B5%D1%82.png'
+    assert meta['display_ru'] == 'Мета виджет'
+    assert tagged['display_ru'] == 'Заряженный виджет'
+    # A tagged output must not fall back to the plain key/meta entry when its
+    # exact NBT catalog row is absent or mismatched.
+    assert tagged['display_ru'] != plain['display_ru']
