@@ -126,3 +126,8 @@
 .resource-accessibility small,.resource-appearance small {color:var(--resource-muted);font-size:10px}
 .resource-dialog .resource-role-clear {display:flex;align-items:center;gap:6px}
 .resource-dialog .resource-role-clear input {width:15px;min-height:15px;height:15px;padding:0}
+
+.resource-research {display:grid;gap:4px;padding:6px;border:1px solid var(--resource-border);border-radius:5px;font-size:11px;color:var(--resource-muted);margin:4px 0;}
+.resource-research summary {cursor:pointer;color:var(--resource-text);font-size:11px;}
+.resource-research>div {display:flex;flex-wrap:wrap;gap:7px;margin-top:5px;}
+.resource-research a {color:var(--accent,#79b7ff);overflow-wrap:anywhere;}

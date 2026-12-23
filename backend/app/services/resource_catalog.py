@@ -14,6 +14,7 @@ from app.services.derived_recipe_prices import item_token, fold_registry
 from app.services.manual_item_prices import manual_price_identity
 from app.services.recipe_item_rules import ITEM_RAW_PATTERN, split_recipe_expression
 from app.services.resource_semantics import infer, apply_annotation, weight
+from app.services.resource_research import research_marker, research_index
 from app.services.resource_enrichment import recipe_evidence, icon_evidence, field_coverage, has_semantic_overlap, coordinates
 from app.services.resource_visual_similarity import VISUAL_METHOD, visual_similarity, palette_signature, cosine
 from app.services.resource_mod_taxonomy import mod_profile, mod_tags
@@ -40,11 +41,13 @@ def _token(raw):
 
 
 class CatalogIndex:
-    def __init__(self, entries):
+    def __init__(self, entries, research=None):
         self.items = {}
         self.mod_counts = Counter()
         self.domain_counts = Counter()
         self.family_counts = Counter()
+        registry_case=defaultdict(set)
+        for entry in entries:registry_case[entry.canonical_key.casefold()].add(entry.canonical_key)
         mod_names={entry.canonical_key.split(':',1)[0] for entry in entries}
         folded_names=defaultdict(set)
         for name in mod_names:
@@ -66,6 +69,7 @@ class CatalogIndex:
             mod = entry.canonical_key.split(':',1)[0]
             self.mod_counts[mod] += 1
             base = infer(entry)
+            if research is not None:base=research.apply(base,entry,len(registry_case[entry.canonical_key.casefold()])==1)
             mod_data=self.mod_profiles.get(mod)
             if mod_data is None: # distinct case spelling: preserve source identity
                 mod_data=self.mod_profiles.setdefault(mod,mod_profile(mod,active_mods))
@@ -106,10 +110,11 @@ class CatalogIndex:
 def catalog_index(context):
     service=context.item_catalog_service
     entries=service.entries
-    key=(str(context.admin_data_dir), getattr(service,'last_cache_fingerprint',None),id(entries))
+    marker=research_marker(context)
+    key=(str(context.admin_data_dir), getattr(service,'last_cache_fingerprint',None),id(entries),marker)
     with _LOCK:
         if key not in _CACHE:
-            _CACHE[key]=CatalogIndex(entries)
+            _CACHE[key]=CatalogIndex(entries,research_index(context,marker))
         _CACHE.move_to_end(key)
         while len(_CACHE)>4: _CACHE.popitem(last=False)
         return _CACHE[key]
@@ -283,9 +288,10 @@ class ResourceCatalog:
             if mod and info['mod'].casefold()!=mod: continue
             if domain and (info['mod_profile']['domain'] or 'unknown')!=domain: continue
             if family and (info['mod_profile']['family'] or 'unknown')!=family: continue
-            item_tags=self._effective(token,data)[0]['tags'] if token in self.annotations else self.semantics[3][token]['tags']
+            effective=self._effective(token,data)[0] if token in self.annotations else self.semantics[3][token]
+            item_tags=effective['tags']
             if required and not required.issubset({v.casefold() for v in item_tags}): continue
-            if q and q not in data[3] and not any(q in v.casefold() for v in item_tags): continue
+            if q and q not in data[3] and q not in (effective.get('purpose') or '').casefold() and not any(q in v.casefold() for v in item_tags): continue
             if offset<=total<offset+limit: results.append(self._summary(token,data))
             total+=1
         source_path=getattr(self.ctx.item_catalog_service,'csv_path',None)

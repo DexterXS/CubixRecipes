@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections import Counter
 from app.services.resource_visual_similarity import palette_distribution, visual_features, semantic_coordinates
 
-FIELDS=('category','roles','material','form','colors','display_palette','rarity','purpose','appearance','accessibility')
+FIELDS=('category','roles','material','form','colors','display_palette','rarity','purpose','research','research_reference','appearance','accessibility')
 _GENERIC={'role:recipe_ingredient','role:recipe_output','role:crafting_material'}
 
 
@@ -55,6 +55,7 @@ def field_coverage(values) -> dict[str,int]:
             if field=='accessibility': data=(data or {}).get('tier') not in (None,'unknown')
             elif field=='appearance': data=(data or {}).get('source')=='nei_icon_exact'
             elif field=='display_palette': data=bool((value.get('appearance') or {}).get('palette'))
+            elif field=='research_reference': data=(value.get('research') or {}).get('scope')=='upstream_reference'
             if data: counts[field]+=1
     return dict(counts)
 

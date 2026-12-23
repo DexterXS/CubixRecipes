@@ -280,3 +280,16 @@ test('icon palette shows proportional observed colors, filters global hues and s
   fireEvent.click(await shadePalette.findByRole('button',{name:/тёмный · коричневый/}));
   await waitFor(()=>expect(fetcher.mock.calls.some(([url])=>new URL(String(url),'https://test.example').searchParams.get('tag')==='display_shade:dark_brown')).toBe(true));
 });
+
+
+test('research-backed item description exposes its exact source and distinguishes server scope',async()=>{
+  window.localStorage.setItem('active_server_id','hitech');
+  fetcher.mockImplementation((input:RequestInfo|URL,init?:RequestInit)=>{
+    if(String(input).includes('/profile?')){const p=profileFor(base);p.global.purpose='Используется для изготовления инструментов.';p.global.provenance.purpose='source-verified item documentation';p.global.research={purpose:p.global.purpose,scope:'upstream_1.7.10',tags:['function:manual_crafting'],sources:['https://example.com/version1710'],evidence:'Документация.'};return respond(p);}
+    return mockResourceCall(input,init);
+  });
+  render(<ItemDatabasePage activeServerId="hitech"/>);
+  expect(await screen.findByText('Используется для изготовления инструментов.')).toBeTruthy();
+  expect(screen.getByText(/Назначение проверено по источникам/)).toBeTruthy();
+  expect(screen.getByRole('link',{name:'Источник 1 ↗'}).getAttribute('href')).toBe('https://example.com/version1710');
+});

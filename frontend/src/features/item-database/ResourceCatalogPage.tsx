@@ -15,7 +15,7 @@ const textOrUnknown = (value: string | null | undefined) => value?.trim() || unk
 const arrayOrUnknown = (value: string[] | undefined) => value?.length ? value.map(semanticLabel).join(', ') : unknown;
 const stations: Record<string, string> = { hypercube: 'Гиперкуб', cubixcraft: 'CubixCraft', avaritia: 'Невероятный верстак', crafting: 'Верстак 3×3', inventory: 'Сетка 2×2', shaped: 'Форменный рецепт', shapeless: 'Бесформенный рецепт' };
 const number = (value: number) => value.toLocaleString('ru-RU', { maximumFractionDigits: 20 });
-const propertyNames: Record<string,string> = {category:'Категория',roles:'Роли',material:'Материал',form:'Форма',colors:'Цвет',rarity:'Редкость',purpose:'Назначение',appearance:'Точная иконка',display_palette:'Цвет отображаемой иконки',accessibility:'Доступность по рецептам'};
+const propertyNames: Record<string,string> = {category:'Категория',roles:'Роли',material:'Материал',form:'Форма',colors:'Цвет',rarity:'Редкость',purpose:'Назначение',research:'Есть источники',research_reference:'Версия источника не подтверждена',appearance:'Точная иконка',display_palette:'Цвет отображаемой иконки',accessibility:'Доступность по рецептам'};
 const accessibilityNames: Record<string,string> = {unknown:'Неизвестно',craftable:'Есть рецепт получения',ingredient:'Используется в рецептах',craftable_and_ingredient:'Есть получение и использование'};
 const priceText = (price: ResourcePrice) => {
   const valid = price.price !== null && Number.isFinite(price.price);
@@ -221,7 +221,7 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
         <button className="resource-quiet" type="button" onClick={onArchive}>🗄️ Архив production</button>
       </div>
     </header>
-    {result && <div className="resource-coverage"><span>📦 {number(result.coverage.catalog_items)} предметов</span><span>🏷️ {number(result.coverage.tagged_items)} с ярлыками (вкл. моды)</span><span>Цены сервера · по рецептам сайта</span>
+    {result && <div className="resource-coverage"><span>📦 {number(result.coverage.catalog_items)} предметов</span><span>🏷️ {number(result.coverage.tagged_items)} с ярлыками (вкл. моды)</span><span>Цены сервера · по рецептам сайта</span>{result.coverage.fields?.research!==undefined&&<span>📚 С источниками: {number(result.coverage.fields.research)} / {number(result.coverage.catalog_items)}</span>}
       {result.coverage.enrichment && <span className="resource-enrichment-progress" title="Анализ 2D-иконок выполняется в фоне, не определяет физический материал или редкость.">
         🎨 {result.coverage.enrichment.status==='complete'?'Анализ иконок завершён':result.coverage.enrichment.status==='error'?'Анализ частично недоступен':'Анализ иконок'} · {number(result.coverage.enrichment.processed)} / {number(result.coverage.enrichment.total)}
       </span>}
@@ -293,6 +293,11 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
           <div className="resource-detail-grid">
             <section className="resource-card">
               <h3>🧠 Назначение</h3><p className="resource-description">{textOrUnknown(readyProfile.global.purpose)}</p>
+              {readyProfile.global.research ? <details className="resource-research"><summary>📚 {readyProfile.global.provenance.purpose==='manual annotation'?'Ручное описание · сведения из источников':readyProfile.global.research.scope==='upstream_reference'?'Справка из документации':'Назначение проверено по источникам'} · {readyProfile.global.research.scope==='cubix'?'CubixWorld':readyProfile.global.research.scope==='upstream_reference'?'версия не подтверждена':'мод 1.7.10'}</summary>
+                {readyProfile.global.provenance.purpose==='manual annotation'&&<p>{readyProfile.global.research.purpose}</p>}
+                <small>{readyProfile.global.research.scope==='cubix'?'Сведения из материалов CubixWorld.':readyProfile.global.research.scope==='upstream_reference'?'Документация исходного мода; версия или порт HiTech не подтверждены.':'Документация мода 1.7.10; настройки HiTech могут отличаться.'}</small>
+                <div>{readyProfile.global.research.sources.map((url,i)=><a key={url} href={url} target="_blank" rel="noopener noreferrer" title={url}>Источник {i+1} ↗</a>)}</div>
+              </details> : <small className="resource-muted">{readyProfile.global.provenance.purpose==='manual annotation'?'Ручное описание':readyProfile.global.purpose?'По названию и классификации · ещё не проверено по документации':'Нет подтверждённого описания'}</small>}
               <div className="resource-tags">{readyProfile.global.tags.length ? readyProfile.global.tags.map(label => <button type="button" className="resource-tag" key={label} title={label} onClick={() => filterChange(setTag, label)}>#{semanticTag(label)}</button>) : <span className="resource-muted">Ярлыки не указаны</span>}</div>
               <div className="resource-fields">
                 <DetailField name="Категория" value={textOrUnknown(readyProfile.global.category ? semanticLabel(readyProfile.global.category) : null)} source={readyProfile.global.provenance.category}/>

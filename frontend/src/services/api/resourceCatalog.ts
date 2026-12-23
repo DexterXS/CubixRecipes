@@ -46,10 +46,11 @@ export type ResourcePrice = {
 export type ResourceRecipe = { uid: string; raw: string; name: string; recipe_type: string; output_amount?: number; station?: string | null };
 export type ResourcePaletteEntry = { color: string; shade?: string; hex: string; share: number };
 export type ResourceAppearance = { palette?: ResourcePaletteEntry[]; silhouette?: string | null; source: string; scope?: string; sample_step?: number; other_share?: number };
+export type ResourceResearch = { purpose: string; sources: string[]; scope: 'upstream_1.7.10' | 'cubix' | 'upstream_reference'; evidence: string; tags: string[] };
 export type ResourceSimilarityMode = 'semantic' | 'visual';
 export type ResourceProfile = {
   item: Omit<ResourceCatalogItem, 'tags' | 'category'> & { registry: string; ore_groups: string[]; mod_profile?: ResourceModProfile };
-  global: { category: string | null; material: string | null; form: string | null; colors: string[]; roles: string[]; tags: string[]; purpose: string | null; rarity: string | null; provenance: Record<string, string>; vector?: Record<string, number>; accessibility?: {tier:'unknown'|'craftable'|'ingredient'|'craftable_and_ingredient';source:string}; appearance?: ResourceAppearance };
+  global: { category: string | null; material: string | null; form: string | null; colors: string[]; roles: string[]; tags: string[]; purpose: string | null; rarity: string | null; provenance: Record<string, string>; vector?: Record<string, number>; accessibility?: {tier:'unknown'|'craftable'|'ingredient'|'craftable_and_ingredient';source:string}; appearance?: ResourceAppearance; research?: ResourceResearch };
   local: { price: ResourcePrice; server_snapshot?: {total: number | null; sources?: Array<{source:string;observed_at?:string}>; unavailable?:boolean; match_scope?:string}; recipe_counts: { produced: number; used: number }; produced_by: ResourceRecipe[]; used_in: ResourceRecipe[]; usage_by_mod?: Array<{mod:string;count:number}>; production_by_station?: Array<{station:string;count:number}>; notes: string | null };
   annotation: ResourceAnnotation;
 };

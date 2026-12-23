@@ -39,6 +39,16 @@ const labels: Record<string, string> = {
   placeable_block:'устанавливаемый блок',mining_machine:'добывающий механизм',creature_item:'предмет существа',
   weapon_component:'компонент оружия',item_transfer:'перемещение предметов',oak:'дуб',dark_oak:'тёмный дуб',
   birch:'берёза',spruce:'ель',acacia:'акация',jungle:'тропическое дерево',
+  manual_crafting:'ручной крафт',autocrafting:'автокрафт',extreme_crafting:'экстремальный крафт',astral_crafting:'астральный крафт',microblock_cutting:'нарезка микроблоков',
+  microblock:'микроблок',decor_interior:'декор интерьера',scene_decoration:'оформление сцен',npc_costume:'костюм NPC',
+  decor_winter:'зимний декор',decor_furniture:'мебель',decor_kitchen:'кухонный декор',decor_garden:'садовый декор',decor_bathroom:'декор ванной',decor_halloween:'хеллоуинский декор',decor_lighting:'декоративное освещение',
+  lighting:'освещение',wall_decoration:'настенный декор',lighting_component:'компонент светильника',coloring:'окрашивание',
+  channel_transfer:'передача каналов',signal_transfer:'передача сигнала',network:'сеть',genetic_manipulation:'генетические операции',
+  ore_processing:'обработка руды',energy_generation:'генерация энергии',crop_product:'урожай',machine_upgrade:'улучшение механизма',resource_storage:'хранение ресурсов',
+  item_transport:'транспорт предметов',casting:'литьё',molten_material:'расплавленный материал',compression:'сжатие',
+  melee_combat:'ближний бой',ranged_combat:'дальний бой',magic_combat:'магический бой',damage_blocking:'блокирование урона',mob_farming:'ферма мобов',
+  maintenance:'обслуживание',staff:'посох',shield:'щит',logic_gate:'логический элемент',insulated_wire:'изолированный провод',bundled_cable:'многожильный кабель',
+  spawn_item:'предмет призыва',image:'изображение',certus_quartz:'истинный кварц',nether_quartz:'кварц Нижнего мира',tool_forge:'кузня инструментов',chunk_color_palette:'палитра цвета чанка',
   red:'красный',blue:'синий',green:'зелёный',yellow:'жёлтый',black:'чёрный',white:'белый',orange:'оранжевый',
   purple:'фиолетовый',pink:'розовый',cyan:'бирюзовый',gray:'серый',brown:'коричневый',
 };
@@ -51,6 +61,11 @@ export function semanticTag(value: string) {
   const group=value.slice(0,split), id=value.slice(split+1);
   if (group==='domain') return modDomainLabel(id);
   if (group==='mod_family') return modFamilyLabel(id);
+  if (['function','subtype','mechanic','mechanism','system','craft_grid','interaction','use','effect','energy','process','feature','geometry','fuel','compatibility','state','dimension','progression'].includes(group)) {
+    if (group==='energy') return `Энергия: ${id.toUpperCase()}`;
+    if (group==='craft_grid') return `Сетка: ${id.replace('x','×')}`;
+    return labels[id] ?? id.replace(/_/g,' ');
+  }
   if (!groups.has(group)) return value;
   if (group==='display_color') return `иконка: ${labels[id] ?? id}`;
   if (group==='display_shade') return `оттенок: ${shadeLabel('',id)}`;
@@ -68,6 +83,9 @@ export function shadeLabel(color: string, shade?: string) {
 export function semanticSource(value?: string) {
   if (!value) return undefined;
   if (value === 'manual annotation') return 'Ручное описание';
+  if (value === 'upstream item documentation; current version unverified') return 'Исходная документация, версия не подтверждена';
+  if (value === 'source-verified item documentation') return 'По проверенной документации';
+  if (value === 'inferred + source-verified item documentation') return 'По классификации и документации';
   if (value === 'name/registry/OreDict lexical evidence') return 'По названию, ID или OreDict';
   if (value === 'inferred + manual annotation') return 'По названию и ручному описанию';
   if (value === 'icon_pixels' || value === 'nei_icon_exact') return 'По точной 2D-иконке NEI';
