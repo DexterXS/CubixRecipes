@@ -6,6 +6,7 @@ export interface Cube3DPreviewProps {
   faces: readonly CubePreviewFace[];
   matrices: readonly ({ raw: string | null }[][])[];
   activeFace: number;
+  readOnly?: boolean;
   onSelectFace: (index: number) => void;
   renderFaceGrid: (index: number) => ReactNode;
 }
@@ -26,7 +27,7 @@ const interactiveControl = (target: EventTarget | null) => target instanceof Ele
 
 /** Actual recipe grids are placed on the six CSS faces. Rotation touches only
  * the compositor transform; React and item resolution are off the pointer path. */
-export function Cube3DPreview({ faces, matrices, activeFace, onSelectFace, renderFaceGrid }: Cube3DPreviewProps) {
+export function Cube3DPreview({ faces, matrices, activeFace, onSelectFace, renderFaceGrid, readOnly = false }: Cube3DPreviewProps) {
   const object = useRef<HTMLDivElement>(null);
   const scene = useRef<HTMLDivElement>(null);
   const rotation = useRef<Rotation>(FACE_ROTATIONS[activeFace] ?? FACE_ROTATIONS[0]);
@@ -150,6 +151,6 @@ export function Cube3DPreview({ faces, matrices, activeFace, onSelectFace, rende
         </div>)}
       </div>
     </div>
-    <div className="cube-3d-hint">Свайп — поворот · нажми ячейку для предмета · удержание — настройки</div>
+    <div className="cube-3d-hint">{readOnly ? 'Перетаскивание или стрелки — поворот' : 'Свайп — поворот · нажми ячейку для предмета · удержание — настройки'}</div>
   </section>;
 }

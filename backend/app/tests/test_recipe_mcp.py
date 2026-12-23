@@ -86,6 +86,21 @@ class RecipeMcpTests(unittest.TestCase):
         similar=self.call('find_similar_resources',{'raw':'<minecraft:iron_ingot>','limit':2})
         self.assertEqual(similar['items'][0]['raw'],'<minecraft:gold_ingot>')
 
+    def test_design_tools_read_only(self):
+        before=self.call('list_drafts')['total']
+        rules=self.call('get_recipe_design_rules',{'station':'hypercube','output_kind':'machine'})
+        self.assertEqual(rules['stations'][0]['dimensions'],[18,3])
+        self.assertEqual(rules['templates'][0]['output_kind'],'machine')
+        review=self.call('review_recipe_design',self.spec)
+        self.assertTrue(review['advisory'])
+        self.assertEqual(review['geometry']['capacity'],54)
+        self.assertEqual(review['geometry']['occupied'],1)
+        self.assertTrue(review['geometry']['cube_rotatable'])
+        self.assertEqual(self.call('list_drafts')['total'],before)
+        descriptors=self.rpc('tools/list').json()['result']['tools']
+        for name in ('get_recipe_design_rules','review_recipe_design'):
+            self.assertTrue(next(t for t in descriptors if t['name']==name)['annotations']['readOnlyHint'])
+
     def test_resource_annotation_mcp_partial_updates(self):
         raw='<minecraft:iron_ingot>'
         self.call('annotate_resource',{'raw':raw,'expected_revision':0,'rarity':'common','category':'material'})
@@ -120,7 +135,7 @@ class RecipeMcpTests(unittest.TestCase):
         notification=self.client.post('/api/mcp',headers=self.headers,json={'jsonrpc':'2.0','method':'notifications/initialized'})
         self.assertEqual(notification.status_code,202)
         tools=self.rpc('tools/list').json()['result']['tools']
-        self.assertEqual(len(tools),29)
+        self.assertEqual(len(tools),31)
         self.assertNotIn('publish_recipe',[t['name'] for t in tools])
         self.assertEqual(self.call('get_context')['server_id'],'pc')
         self.assertEqual(self.call('list_manual_price_changes')['changes'],[])

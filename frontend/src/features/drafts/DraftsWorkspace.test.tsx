@@ -144,3 +144,29 @@ test('shows the current grid size as a status instead of dead mode buttons', () 
   expect(screen.queryByRole('button', { name: 'draft-grid-mode-3' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'draft-grid-mode-9' })).toBeNull();
 });
+
+test('shows the saved HyperCube as a read-only rotatable 3D preview on desktop', () => {
+  const cube = draft('cube-1');
+  cube.recipe = { ...cube.recipe, recipe_type: 'hypercube', grid_w: 3, grid_h: 18,
+    matrix: Array.from({length:18}, (_, row) => Array.from({length:3}, (_, col) => ({raw: row === 0 && col === 0 ? '<minecraft:stone> * 2' : null}))),
+    cube_parameter: 40, cube_rotatable: true };
+  const open = vi.fn();
+  const {container} = renderWorkspace(baseProps({selectedDraftTemplates:[cube],heldItemRaw:'<minecraft:dirt>',onOpenDraft:open}));
+  expect(screen.getByLabelText('draft-grid-mode-current').textContent).toContain('Гиперкуб');
+  expect(container.querySelectorAll('.cube-3d-face .grid-cell')).toHaveLength(54);
+  expect(container.querySelector('.cube-face-grid')).toBeNull();
+  expect(screen.getByText('Ресурсы на крафт · 1/54 ячеек')).toBeTruthy();
+  expect(screen.getByLabelText('Количество: 2')).toBeTruthy();
+  expect(screen.getByText(/Любая ориентация/)).toBeTruthy();
+  const scene = screen.getByRole('group',{name:'Поворот 3D-куба'});
+  const object = container.querySelector('.cube-3d-object') as HTMLElement;
+  const before = object.style.getPropertyValue('--cube-rotation-y');
+  fireEvent.keyDown(scene,{key:'ArrowRight'});
+  expect(object.style.getPropertyValue('--cube-rotation-y')).not.toBe(before);
+  const cell = container.querySelector('.cube-3d-face-front .grid-cell')!;
+  fireEvent.click(cell);
+  fireEvent.contextMenu(cell);
+  fireEvent.drop(cell,{dataTransfer:{getData:()=>'<minecraft:dirt>'}});
+  fireEvent.click(screen.getByRole('button',{name:'edit-selected-draft-template'}));
+  expect(open.mock.calls[0][1][0][0].raw).toBe('<minecraft:stone> * 2');
+});

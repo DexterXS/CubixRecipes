@@ -40,6 +40,11 @@ class RecipeSpec(Args):
     preferred: bool = False
     binding_mode: Literal['soft','strict'] = 'soft'
 
+class RecipeDesignRules(Args):
+    station: Literal['inventory','crafting','hypercube','avaritia','cubixcraft'] | None = None
+    raw: str | None = Field(default=None,min_length=1,max_length=8192)
+    output_kind: str | None = Field(default=None,min_length=1,max_length=80)
+
 class DraftCreate(Args):
     name: str = Field(min_length=1, max_length=255)
     recipe: RecipeSpec

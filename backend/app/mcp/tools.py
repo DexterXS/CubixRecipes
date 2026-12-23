@@ -10,6 +10,7 @@ from app.domain.models import MetaMode
 from app.mcp import models
 from app.mcp.costs import PriceLookup
 from app.services.resource_catalog import ResourceCatalog
+from app.services.recipe_design import get_design_rules, review_design
 from app.services.server_recipe_catalog import ServerRecipeCatalog
 from app.storage.server_recipe_snapshots import SnapshotStorageError
 from app.mcp.recipes import Catalogue, construct
@@ -38,6 +39,8 @@ INFO = {
 'get_price': (models.Item,'Lookup effective minimum price rule, including pending local overrides. No game mutation.',True),
 'get_calculated_price': (models.Item,'Estimate minimum crafted value using indexed recipes, alternatives and output quantities; incomplete indicates unknown X.',True),
 'list_manual_price_changes': (models.Empty,'List pending local minimum-price proposals for this server. Read-only; no transfer to the game server.',True),
+'get_recipe_design_rules': (models.RecipeDesignRules,'Read reusable workbench geometry, semantic ingredient placement and tier economy rules before generating recipes. For HyperCube use six 3×3 faces; no hidden slots.',True),
+'review_recipe_design': (models.RecipeSpec,'Review validated recipe geometry, resource roles, symmetry, adjacency and economic tier bounds; advisory only, no saves.',True),
 'validate_recipe': (models.RecipeSpec,'Validate item IDs, matrix size and safe syntax; render script and estimate minimum input/output value; nothing saved.',True),
 'list_drafts': (models.Page,'List drafts belonging to this account and server.',True),
 'get_draft': (models.RecipeID,'Read owned draft and revision (updatedAt).',True),
@@ -165,7 +168,8 @@ class RecipeTools:
                 observed={'sources':[],'unavailable':True}
             return {'server_id':self.ctx.server_id,'server_name':self.ctx.name,'items':len(self.catalogue.entries),
                     'recipes':len(self.ctx.storage.list_recipes()),'policy':'draft_only','server_recipe_sync':observed,'coverage':COVERAGE,'catalogue_scope':self.catalogue_scope(),
-                    'price_revision':self.prices.revision,'price_updated_at':self.prices.updated_at,'manual_price_revision':self._snapshots[1]['revision']}
+                    'price_revision':self.prices.revision,'price_updated_at':self.prices.updated_at,'manual_price_revision':self._snapshots[1]['revision'],
+                    'recipe_design_workflow':['get_resource_profile','find_recipes','get_recipe_design_rules','review_recipe_design','create_draft']}
         if name=='list_mods':
             from collections import Counter
             counts=Counter(e.canonical_key.split(':',1)[0] for e in self.catalogue.entries)
@@ -235,6 +239,13 @@ class RecipeTools:
             return result
         if name=='get_recipe':
             return self.safe_serialized(self.ctx.storage.get_recipe(args.id))
+        if name=='get_recipe_design_rules':
+            return get_design_rules(ResourceCatalog(self.ctx), args.station, args.raw, args.output_kind)
+        if name=='review_recipe_design':
+            _,_,validated=self.validate(args)
+            derived=derived_prices_for_context(self.ctx,self._snapshots)
+            return review_design(ResourceCatalog(self.ctx), args, validated['cost'], self.prices,
+                                 self.ctx.storage, {v['raw']:v for v in derived['prices']})
         if name=='validate_recipe':
             return self.validate(args)[2]
         if name=='list_drafts':

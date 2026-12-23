@@ -24,6 +24,7 @@ export const CUBE_FACES: readonly CubeFaceDefinition[] = [
 
 export interface CubeGridProps extends RecipeGridProps {
   mobile: boolean;
+  compactPreview?: boolean;
   cubeParameter: number;
   onParameter: (n: number) => void;
   cubeRotatable: boolean;
@@ -112,6 +113,7 @@ function faceCellKey(face: number, row: number, col: number): string {
 export function CubeGrid({
   matrix,
   mobile,
+  compactPreview = false,
   showQuantityEditors,
   cubeParameter,
   onParameter,
@@ -210,29 +212,33 @@ export function CubeGrid({
     return <RecipeGrid
       {...gridProps}
       matrix={faceMatrices[faceIndex]}
-      enableCellPaint={!direct3D}
+      editorMode={compactPreview ? "view" : gridProps.editorMode}
+      heldItemRaw={compactPreview ? null : gridProps.heldItemRaw}
+      enableCellPaint={!direct3D && !compactPreview}
       quantityEditor={false}
       onCellChange={(row, col, value) => {
+        if (compactPreview) return;
         const globalRow = face.offset + row;
         const previous = splitCellQuantity(matrix[globalRow]?.[col]?.raw);
         const next = splitCellQuantity(value);
         onCellChange(globalRow, col, next.itemRaw ? withCellQuantity(next.itemRaw, next.explicit ? next.quantity : previous.quantity) : '');
       }}
-      onCellClick={(row, col) => onCellClick(face.offset + row, col)}
+      onCellClick={(row, col) => { if (!compactPreview) onCellClick(face.offset + row, col); }}
       onCellContextMenu={(row, col, event) => {
+        if (compactPreview) return;
         const globalRow = face.offset + row;
         if (direct3D && gridProps.editorMode !== 'view' && isFilled(matrix[globalRow]?.[col]?.raw) && !event?.ctrlKey) {
           setAdvanced({ row: globalRow, col });
         } else onCellContextMenu(globalRow, col, event);
       }}
-      onCellDrop={onCellDrop ? (row, col, value) => onCellDrop(face.offset + row, col, value) : undefined}
+      onCellDrop={!compactPreview && onCellDrop ? (row, col, value) => onCellDrop(face.offset + row, col, value) : undefined}
       renderCellOverlay={(row, col, raw, isEmpty) => {
         if (!direct3D) return renderQuantityOverlay(faceIndex, row, col, raw, isEmpty);
         const globalRow = face.offset + row;
         const current = splitCellQuantity(matrix[globalRow]?.[col]?.raw ?? raw);
         if (isEmpty || !current.itemRaw) return null;
         const alternative = hasTopLevelAlternative(current.itemRaw);
-        if (!quantityControlsEnabled || gridProps.editorMode === 'view') {
+        if (compactPreview || !quantityControlsEnabled || gridProps.editorMode === 'view') {
           return alternative || current.quantity > 1 ? <span className="cube-quantity-badge" aria-label={alternative ? 'Несколько вариантов' : `Количество: ${current.quantity}`}>{alternative ? 'или' : `×${current.quantity}`}</span> : null;
         }
         return <button type="button" className="cube-quantity-badge cube-quantity-trigger" aria-label={`Количество и варианты, ячейка ${row+1},${col+1}`} onMouseDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); setAdvanced({row:globalRow,col}); }}>{alternative ? 'или' : `×${current.quantity}`}</button>;
@@ -263,6 +269,23 @@ export function CubeGrid({
         <span>Любая ориентация (24)</span>
       </label>
         </div>
+  );
+
+  if (compactPreview) return (
+    <div className="cube-grid is-mobile is-compact-preview" data-mobile={mobile ? 'true' : 'false'} data-face-count={CUBE_FACES.length}>
+      <div className="cube-face-switcher" aria-label="Переключатель граней">
+        <button type="button" aria-label="Предыдущая грань" onClick={() => selectFace(selectedFace - 1)}>‹</button>
+        <select aria-label="Грань куба" value={selectedFace} onChange={(event) => selectFace(Number(event.target.value))}>
+          {CUBE_FACES.map((face, index) => <option key={face.id} value={index}>{face.label} ({filledCounts[index]}/9)</option>)}
+        </select>
+        <button type="button" aria-label="Следующая грань" onClick={() => selectFace(selectedFace + 1)}>›</button>
+      </div>
+      <Cube3DPreview faces={CUBE_FACES} matrices={faceMatrices} activeFace={selectedFace} onSelectFace={selectFace}
+        renderFaceGrid={index => renderFaceGrid(index, true)} readOnly />
+      <div className="cube-preview-status"><span>Время: {parameter === 0 ? 'по конфигу сервера' : `${(parameter / 20).toFixed(2).replace(/\.00$/, '')} с`}</span>
+        <span>{cubeRotatable ? 'Любая ориентация' : 'Фиксированная ориентация'}</span></div>
+      <CubeResourceSummary matrix={matrix} />
+    </div>
   );
 
   return (
