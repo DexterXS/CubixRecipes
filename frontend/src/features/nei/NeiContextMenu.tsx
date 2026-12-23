@@ -9,6 +9,8 @@ export type NeiMenuAction = {
   checked?: boolean;
   danger?: boolean;
   detail?: string;
+  help?: string;
+  ariaLabel?: string;
   children?: NeiMenuAction[];
   onSelect?: () => void;
   separatorBefore?: boolean;
@@ -218,7 +220,8 @@ export default function NeiContextMenu({
                 aria-haspopup={hasChildren ? 'menu' : undefined}
                 aria-expanded={hasChildren ? isOpen : undefined}
                 disabled={item.disabled}
-                title={item.detail ? `${item.label} — ${item.detail}` : item.label}
+                aria-label={item.ariaLabel}
+                title={item.help || (item.detail ? `${item.label} — ${item.detail}` : item.label)}
                 onMouseEnter={() => {
                   if (isMobile || item.disabled) return;
                   cancelLeave();

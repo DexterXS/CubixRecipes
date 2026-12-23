@@ -1,0 +1,27 @@
+.recipe-save-trigger > button { padding: 6px 10px; white-space: nowrap; }
+.recipe-save-dialog { width: min(440px, 96vw); max-height: 90dvh; overflow-y: auto; }
+.recipe-save-dialog .modal-header { gap: 8px; padding: 12px 14px; }
+.recipe-save-dialog .modal-header h2 { font-size: 17px; margin: 0 0 3px; }
+.recipe-save-body { padding: 10px 14px 14px; display: grid; gap: 9px; }
+.recipe-save-dialog .modal-subtitle { font-size: 12px; }
+.recipe-save-quick { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.recipe-save-quick > :is(button,select) { padding: 5px 8px; min-height: 30px; max-width: 100%; font-size: 12px; }
+.recipe-save-dialog .cloud-save-preview { grid-template-columns: auto minmax(0,1fr); font-size: 12px; padding: 7px 9px; }
+.recipe-preset-backdrop { z-index: 3001; }
+.recipe-preset-list { max-height: 34dvh; overflow-y: auto; display: grid; gap: 3px; }
+.recipe-preset-row { display: flex; gap: 3px; align-items: center; border-bottom: 1px solid var(--border); padding: 4px 0; }
+.recipe-preset-row > div { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.recipe-preset-row strong { font-size: 13px; }
+.recipe-preset-row small { font-size: 11px; color: var(--muted); }
+.recipe-preset-row button { padding: 4px; min-width: 29px; font-size: 14px; }
+.recipe-preset-form { display: grid; gap: 7px; border-top: 1px solid var(--border); padding-top: 9px; }
+.recipe-preset-name { display: grid; grid-template-columns: 52px minmax(0,1fr); gap: 5px; }
+.recipe-preset-name input { min-width: 0; }
+.recipe-preset-emojis { display: flex; gap: 3px; flex-wrap: wrap; }
+.recipe-preset-emojis button { background: transparent; padding: 3px; border: 1px solid transparent; font-size: 16px; }
+.recipe-preset-emojis button[aria-pressed=true] { border-color: var(--accent); background: var(--field-bg); }
+.recipe-preset-default { display: flex; gap: 6px; align-items: center; font-size: 12px; }
+.recipe-preset-default input { width: auto; }
+@media (hover:none), (pointer:coarse) { .recipe-preset-row button, .recipe-preset-emojis button, .recipe-save-quick > :is(button,select) { min-height: 40px; min-width: 40px; } }
+.mobile-crafts-editor .recipe-save-trigger > button { min-height: 34px; padding: 6px 9px; font-size: 12px; }
+.recipe-save-quick select { width: auto; }

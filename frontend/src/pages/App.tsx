@@ -45,6 +45,10 @@ import { calculateRecipeCost } from '../features/item-prices/recipeCost';
 import { derivedKey, lookupDerivedPrice } from '../features/item-prices/derivedPrices';
 import { manualPriceIdentity } from '../services/api/manualItemPrices';
 import { ManualItemPriceDialog, parseManualPriceTarget } from '../features/item-prices/ManualItemPriceDialog';
+import { RecipeSaveMenu } from '../features/recipe-save/RecipeSaveMenu';
+import { CloudRecipeSaveDialog, SavePresetManager } from '../features/recipe-save/RecipeSaveDialogs';
+import { useSavePresets } from '../features/recipe-save/useSavePresets';
+import { defaultPresetFilename, modRecipeFilename, validateCloudRecipeFilename } from '../features/recipe-save/savePresets';
 import { RecipeCostStrip } from '../features/item-prices/RecipeCostStrip';
 import { McpPanel } from '../features/mcp/McpPanel';
 import { ItemPricesPanel } from '../features/item-prices/ItemPricesPanel';
@@ -526,29 +530,6 @@ function buildStructuredItemRaw(modidDraft: string, itemDraft: string, metaDraft
   const safeMeta = Number.isNaN(parsedMeta) ? 0 : Math.max(0, parsedMeta);
   const nbtRaw = buildNbtRawFromRoot(nbtRoot);
   return buildItemRawValue(`${modid}:${item}`, safeMeta, nbtRaw);
-}
-
-function validateCloudRecipeFilename(value: string): { filename: string | null; error: string | null } {
-  const trimmed = value.trim();
-  if (!trimmed) return { filename: null, error: 'Введите имя .zs файла.' };
-  if (/[\\/]/.test(trimmed) || trimmed.includes('..')) {
-    return { filename: null, error: 'Имя файла должно быть без папок и переходов ..' };
-  }
-  if (/[<>:"|?*\x00-\x1F]/.test(trimmed)) {
-    return { filename: null, error: 'В имени есть недопустимые символы.' };
-  }
-  const filename = trimmed.toLowerCase().endsWith('.zs') ? trimmed : `${trimmed}.zs`;
-  if (filename.toLowerCase() === '.zs') return { filename: null, error: 'Введите имя .zs файла.' };
-  return { filename, error: null };
-}
-
-function buildDefaultCloudRecipeFilename(sourcePath: string | null | undefined, outputRaw: string): string {
-  const sourceName = sourcePath?.split(/[\\/]/).pop();
-  if (sourceName && !validateCloudRecipeFilename(sourceName).error) {
-    return validateCloudRecipeFilename(sourceName).filename ?? sourceName;
-  }
-  const rawName = outputRaw.replace(/[<>:"/\\|?*\s]+/g, '_').replace(/^_+|_+$/g, '');
-  return `${rawName || 'new_recipe'}.zs`;
 }
 
 function stableHash(value: string): string {
@@ -1558,6 +1539,13 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   const [cloudUploadConflict, setCloudUploadConflict] = useState<CloudUploadConflictState | null>(null);
   const [cloudSaveNameDraft, setCloudSaveNameDraft] = useState('');
   const [cloudSaveError, setCloudSaveError] = useState('');
+  const [cloudSaving, setCloudSaving] = useState(false);
+  const cloudSavingRef = useRef(false);
+  const [savePresetsOpen, setSavePresetsOpen] = useState(false);
+  const canAddRecipeFiles = can(authUser, 'files:add');
+  const savePresets = useSavePresets(activeServerId ?? 'hitech', String(authUser.id), canAddRecipeFiles);
+  const cloudSaveScope = `${activeServerId ?? 'hitech'}:${authUser.id}`;
+  useEffect(() => { setIsCloudSaveModalOpen(false); setSavePresetsOpen(false); }, [cloudSaveScope]);
   const [craftEditorTarget, setCraftEditorTarget] = useState<CraftEditorTarget>(restoredDraft?.craftEditorTarget ?? { kind: 'output' });
   const [craftSourceDraft, setCraftSourceDraft] = useState(restoredDraft?.craftSourceDraft ?? '');
   const [craftSourceMode, setCraftSourceMode] = useState<'structured' | 'raw'>('structured');
@@ -2803,7 +2791,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        if (isLayoutSettingsOpen || isCraftEditorOpen || isNbtEditorOpen || isLocalSaveModalOpen || isCloudSaveModalOpen || isSaveConflictModalOpen || Boolean(cloudUploadConflict) || Boolean(recipeUsesModal) || Boolean(similarRecipes)) {
+        if (savePresetsOpen || isLayoutSettingsOpen || isCraftEditorOpen || isNbtEditorOpen || isLocalSaveModalOpen || isCloudSaveModalOpen || isSaveConflictModalOpen || Boolean(cloudUploadConflict) || Boolean(recipeUsesModal) || Boolean(similarRecipes)) {
           return;
         }
         cancelHeldItem('escape');
@@ -2813,7 +2801,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [cloudUploadConflict, isCloudSaveModalOpen, isCraftEditorOpen, isLayoutSettingsOpen, isLocalSaveModalOpen, isNbtEditorOpen, isSaveConflictModalOpen, recipeUsesModal, similarRecipes]);
+  }, [cloudUploadConflict, savePresetsOpen, isCloudSaveModalOpen, isCraftEditorOpen, isLayoutSettingsOpen, isLocalSaveModalOpen, isNbtEditorOpen, isSaveConflictModalOpen, recipeUsesModal, similarRecipes]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -5460,10 +5448,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   function currentRecipeFilename(): string {
-    const sourceName = recipe.source.path?.split(/[\\/]/).pop();
-    if (sourceName) return sourceName.toLowerCase().endsWith('.zs') ? sourceName : `${sourceName}.zs`;
-    const rawName = outputRaw.replace(/[<>:"/\\|?*\s]+/g, '_').replace(/^_+|_+$/g, '');
-    return `${rawName || 'recipe'}.zs`;
+    return modRecipeFilename(outputRaw);
   }
 
   function downloadCurrentRecipe() {
@@ -5517,9 +5502,9 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     setIsLocalSaveModalOpen(false);
   }
 
-  function openCloudSaveModal() {
-    if (!requireOutputForSave()) return;
-    setCloudSaveNameDraft(buildDefaultCloudRecipeFilename(recipe.source.path, outputRaw));
+  function openCloudSaveModal(filename = defaultPresetFilename(savePresets.value, outputRaw)) {
+    if (!requireOutputForSave() || !canAddRecipeFiles) return;
+    setCloudSaveNameDraft(filename);
     setCloudSaveError('');
     setIsCloudSaveModalOpen(true);
   }
@@ -5774,18 +5759,19 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
 
   async function handleSaveAs() {
     if (!requireOutputForSave()) return;
-    openCloudSaveModal();
+    openCloudSaveModal(modRecipeFilename(outputRaw));
   }
 
   async function submitCloudSave() {
-    if (!requireOutputForSave()) return;
+    if (cloudSavingRef.current || !canAddRecipeFiles || !requireOutputForSave()) return;
     const validation = validateCloudRecipeFilename(cloudSaveNameDraft);
     if (validation.error || !validation.filename) {
       setCloudSaveError(validation.error ?? 'Введите корректное имя .zs файла.');
       return;
     }
     const targetPath = validation.filename;
-    setIsCloudSaveModalOpen(false);
+    cloudSavingRef.current = true;
+    setCloudSaving(true);
     setCloudSaveError('');
     setStatus('Сохраняем как...');
     setSaveStatus(t('values.pending'));
@@ -5798,6 +5784,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         const response = await saveRecipeAs({ recipeUid: recipe.recipe_uid, recipeType: recipe.recipe_type, cubeParameter: recipe.cube_parameter, cubeRotatable: recipe.cube_rotatable, recipeGroup: recipe.recipe_group, preferred: recipe.preferred, outputAmount: recipe.output_amount, outputRaw, matrix, name: recipe.name, targetPath, bindingMode: recipeBindingMode, removeTemplate: activeRemoveTemplate() });
         applyRecipe(response.recipe, input);
       }
+      setIsCloudSaveModalOpen(false);
       setStatus(`${t('status.saved')} → ${targetPath}`);
       setSaveStatus(t('values.saved'));
       if (canManageCloudFiles) {
@@ -5807,7 +5794,11 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       const message = error instanceof Error ? error.message : 'Unknown error';
       setStatus(`${t('status.saveError')}: ${message}`);
       setSaveStatus(t('values.error'));
+      setCloudSaveError(message);
       setIsCloudSaveModalOpen(true);
+    } finally {
+      cloudSavingRef.current = false;
+      setCloudSaving(false);
     }
   }
 
@@ -5894,9 +5885,10 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     }
   }
 
-  async function handleSaveToCloud() {
+  async function handleSaveToCloud(filename = defaultPresetFilename(savePresets.value, outputRaw)) {
     const validOutput = requireOutputForSave();
-    if (!validOutput) return;
+    if (!validOutput || !canAddRecipeFiles) return;
+    setCloudSaveNameDraft(filename);
     setStatus('Поиск существующих рецептов...');
     try {
       const { matches } = await searchRecipesByOutput(validOutput);
@@ -5909,16 +5901,13 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         setIsSaveConflictModalOpen(true);
         setStatus('Найдены существующие рецепты.');
       } else {
-        await handleSaveAs();
+        openCloudSaveModal(filename);
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
       setStatus(`Не удалось выполнить поиск рецептов: ${message}`);
-      if (recipe.source.kind === 'generated' || recipe.recipe_uid === 'new-recipe') {
-        await handleSaveAs();
-      } else {
-        await handleSave();
-      }
+      openCloudSaveModal(filename);
+      setCloudSaveError(`Не удалось проверить существующие рецепты: ${message}`);
     }
   }
 
@@ -6188,15 +6177,10 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
                 <span className="history-status">История: назад {recipeBackHistory.length}, вперед {recipeForwardHistory.length}</span>
                 <button type="button" className="ghost-button history-button" aria-label="recipe-history-forward" title="История вперед" disabled={!recipeForwardHistory.length} onClick={() => restoreRecipeFromHistory(1)}>История вперед →</button>
               </div>
-              <details className="recipe-actions-menu" data-close-on-select>
-                <summary>Действия</summary>
-                <div className="recipe-actions-popover">
-                  <button type="button" className="secondary-button" aria-label="save-local" disabled={!canSaveActions} onClick={downloadCurrentRecipe}>Сохранить локально</button>
-                  <button type="button" aria-label="save-cloud" disabled={!canSaveActions} onClick={() => void handleSaveToCloud()}>Сохранить в облако</button>
-                  <button type="button" className="secondary-button" aria-label="save-draft-template" disabled={!canSaveActions} onClick={() => void handleSaveDraftTemplate()}>Сохранить в черновик</button>
-                  <button type="button" className="ghost-button" disabled={!canCreateTemplates && !canEditRecipes} onClick={clearEditor}>Очистить</button>
-                </div>
-              </details>
+              <RecipeSaveMenu canLocal={canSaveActions} canCloud={canSaveActions && canAddRecipeFiles} canDraft={canSaveActions && canCreateTemplates} canClear={canCreateTemplates || canEditRecipes} canManage={canAddRecipeFiles}
+                presets={savePresets.value} modFilename={modRecipeFilename(outputRaw)}
+                onLocal={downloadCurrentRecipe} onCloud={filename => void handleSaveToCloud(filename)} onSaveAs={() => void handleSaveAs()}
+                onDraft={() => void handleSaveDraftTemplate()} onClear={clearEditor} onManage={() => setSavePresetsOpen(true)} />
               <IconSurfaceSettingsTrigger surfaceId={gridSize === 9 ? 'craftGrid9' : 'craftGrid'} title="Настройки отображения сетки" size="compact" />
             </div>
           )}
@@ -7717,55 +7701,11 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
 
   function renderCloudSaveModal() {
     if (!isCloudSaveModalOpen) return null;
-    const validation = validateCloudRecipeFilename(cloudSaveNameDraft);
-    const visibleError = cloudSaveError || validation.error;
-    return (
-      <div className="modal-backdrop" role="presentation" onClick={() => { setIsCloudSaveModalOpen(false); setCloudSaveError(''); }}>
-        <form
-          className="modal cloud-save-modal"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Сохранить рецепт в облако"
-          onClick={(event) => event.stopPropagation()}
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submitCloudSave();
-          }}
-        >
-          <div className="modal-header">
-            <div>
-              <h2>Выгрузить в Облако</h2>
-              <span className="modal-subtitle">Сохранение доступно только в папку рецептов. Укажите имя файла, без пути.</span>
-            </div>
-            <button type="button" className="ghost-button" onClick={() => { setIsCloudSaveModalOpen(false); setCloudSaveError(''); }}>Закрыть</button>
-          </div>
-          <div className="settings-modal-body">
-            <label className="field-block">
-              <span>Имя .zs файла</span>
-              <input
-                aria-label="cloud-save-filename"
-                autoFocus
-                value={cloudSaveNameDraft}
-                onChange={(event) => {
-                  setCloudSaveNameDraft(event.target.value);
-                  setCloudSaveError('');
-                }}
-                placeholder="new_recipe.zs"
-              />
-            </label>
-            <div className="cloud-save-preview">
-              <span>Файл в облаке</span>
-              <strong>{validation.filename ?? '...'}</strong>
-            </div>
-            {visibleError ? <div className="inline-hint inline-hint-warning">{visibleError}</div> : null}
-            <div className="inline-actions cloud-save-actions">
-              <button type="button" className="ghost-button" onClick={() => { setIsCloudSaveModalOpen(false); setCloudSaveError(''); }}>Отмена</button>
-              <button type="submit" disabled={Boolean(validation.error)}>Сохранить</button>
-            </div>
-          </div>
-        </form>
-      </div>
-    );
+    return <CloudRecipeSaveDialog filename={cloudSaveNameDraft} error={cloudSaveError} saving={cloudSaving}
+      modFilename={modRecipeFilename(outputRaw)} presets={savePresets.value}
+      onChange={value => { setCloudSaveNameDraft(value); setCloudSaveError(''); }}
+      onClose={() => { setIsCloudSaveModalOpen(false); setCloudSaveError(''); }}
+      onSubmit={() => void submitCloudSave()} onManage={() => setSavePresetsOpen(true)} />;
   }
 
   function renderSaveConflictModal() {
@@ -7831,10 +7771,10 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
                 className="secondary-button"
                 onClick={() => {
                   setIsSaveConflictModalOpen(false);
-                  openCloudSaveModal();
+                  openCloudSaveModal(cloudSaveNameDraft || defaultPresetFilename(savePresets.value, outputRaw));
                 }}
               >
-                Сохранить в отдельный файл
+                Выбрать файл для сохранения
               </button>
               <button
                 type="button"
@@ -8876,6 +8816,8 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       {renderCloudUploadConflictModal()}
       {renderLocalSaveModal()}
       {renderCloudSaveModal()}
+      {savePresetsOpen && <SavePresetManager key={cloudSaveScope} value={savePresets.value} loading={savePresets.loading} saving={savePresets.saving} error={savePresets.error}
+        initialFilename={isCloudSaveModalOpen ? cloudSaveNameDraft : modRecipeFilename(outputRaw)} onSave={savePresets.save} refresh={savePresets.refresh} onClose={() => setSavePresetsOpen(false)} />}
       {renderSaveConflictModal()}
 
       <AppSettingsModal

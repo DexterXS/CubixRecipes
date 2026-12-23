@@ -33,6 +33,7 @@ const defaultUser: AuthUser = {
 };
 
 let mockRecipeDraftTemplates: any[] = [];
+let mockSavePresets: any = { revision: 0, presets: [], defaultId: null };
 let mockRecipeTasks: any[] = [];
 let mockRecipeTaskBoardMode = 'free';
 let mockRecipeTaskCounter = 1;
@@ -169,6 +170,7 @@ beforeEach(() => {
   Object.defineProperty(window, 'innerHeight', { configurable: true, value: 768 });
   window.localStorage.clear();
   mockRecipeDraftTemplates = [];
+  mockSavePresets = { revision: 0, presets: [], defaultId: null };
   mockRecipeTasks = [];
   mockRecipeTaskBoardMode = 'free';
   mockRecipeTaskCounter = 1;
@@ -775,6 +777,10 @@ beforeEach(() => {
         })
       }) as Promise<Response>;
     }
+    if (url === '/api/recipe-save-presets') {
+      if(init?.method==='PUT') { const value=JSON.parse(String(init.body)); mockSavePresets={...value,revision:value.revision+1}; }
+      return Promise.resolve({ok:true,headers:new Headers({'content-type':'application/json'}),json:async()=>structuredClone(mockSavePresets)}) as Promise<Response>;
+    }
     if (url === '/api/recipes/create') {
       const body = JSON.parse(String(init?.body ?? '{}'));
       return Promise.resolve({
@@ -963,13 +969,16 @@ test('dropdown menus close after actions and outside clicks', async () => {
   fireEvent.pointerDown(document.body);
   await waitFor(() => expect(craftMenu.open).toBe(false));
 
-  const actionsMenu = document.querySelector('.recipe-actions-menu') as HTMLDetailsElement;
-  expect(actionsMenu).toBeTruthy();
-  fireEvent.click(actionsMenu.querySelector('summary') as HTMLElement);
-  expect(actionsMenu.open).toBe(true);
-  const actionButtons = within(actionsMenu).getAllByRole('button');
-  fireEvent.click(actionButtons[actionButtons.length - 1]);
-  await waitFor(() => expect(actionsMenu.open).toBe(false));
+  const trigger = screen.getByRole('button',{name:'Действия'});
+  fireEvent.click(trigger);
+  expect(trigger.getAttribute('aria-expanded')).toBe('true');
+  fireEvent.mouseEnter(screen.getByRole('menuitem',{name:/Шаблоны сохранения/}));
+  expect(screen.getByRole('menuitem',{name:'По названию мода'})).toBeTruthy();
+  fireEvent.pointerDown(document.body);
+  await waitFor(()=>expect(trigger.getAttribute('aria-expanded')).toBe('false'));
+  fireEvent.click(trigger);
+  fireEvent.click(screen.getByRole('menuitem',{name:'Очистить'}));
+  await waitFor(()=>expect(trigger.getAttribute('aria-expanded')).toBe('false'));
 });
 
 test('selecting a replacement mod triggers a single scan', async () => {
@@ -1601,6 +1610,7 @@ test('cloud save uses a controlled filename modal instead of a path prompt', asy
   expect(promptSpy).not.toHaveBeenCalled();
   const dialog = await screen.findByRole('dialog', { name: 'Сохранить рецепт в облако' });
   const filenameInput = within(dialog).getByLabelText('cloud-save-filename') as HTMLInputElement;
+  expect(filenameInput.value).toBe('minecraft.zs');
   fireEvent.change(filenameInput, { target: { value: 'scripts/unsafe.zs' } });
 
   expect(within(dialog).getByText('Имя файла должно быть без папок и переходов ..')).toBeTruthy();
@@ -1619,6 +1629,35 @@ test('cloud save uses a controlled filename modal instead of a path prompt', asy
     expect(body.target_path).toBe('safe_recipe.zs');
   });
   expect(promptSpy).not.toHaveBeenCalled();
+});
+
+test('pinned destinations can be created as default, used for save, and unpinned without deleting recipes', async () => {
+  render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId="hitech" />);
+  openRecipeActions();
+  fireEvent.click(screen.getByRole('menuitem', {name:'Шаблоны сохранения'}));
+  fireEvent.click(screen.getByRole('menuitem', {name:'Настроить шаблоны…'}));
+  const manager=await screen.findByRole('dialog',{name:'Шаблоны сохранения'});
+  fireEvent.change(within(manager).getByLabelText('Название шаблона'),{target:{value:'Winter'}});
+  fireEvent.change(within(manager).getByLabelText('Файл шаблона'),{target:{value:'winter.zs'}});
+  fireEvent.click(within(manager).getByText('Сделать шаблоном по умолчанию'));
+  fireEvent.click(within(manager).getByRole('button',{name:'📌 Закрепить'}));
+  await waitFor(()=>expect(mockSavePresets.defaultId).toBeTruthy());
+  await waitFor(()=>expect(within(manager).getByText('winter.zs')).toBeTruthy());
+  fireEvent.click(within(manager).getByRole('button',{name:'×'}));
+  openRecipeActions();
+  fireEvent.click(screen.getByLabelText('save-cloud'));
+  const dialog=await screen.findByRole('dialog',{name:'Сохранить рецепт в облако'});
+  expect((within(dialog).getByLabelText('cloud-save-filename') as HTMLInputElement).value).toBe('winter.zs');
+  fireEvent.click(within(dialog).getByRole('button',{name:'Сохранить'}));
+  await waitFor(()=>expect((global.fetch as any).mock.calls.some(([url,init]:any[])=>url==='/api/recipes/save-as'&&JSON.parse(init.body).target_path==='winter.zs')).toBe(true));
+  await waitFor(()=>expect(screen.queryByRole('dialog',{name:'Сохранить рецепт в облако'})).toBeFalsy());
+  openRecipeActions(); fireEvent.click(screen.getByRole('menuitem',{name:/Шаблоны сохранения/}));
+  fireEvent.click(screen.getByRole('menuitem',{name:'Настроить шаблоны…'}));
+  const manager2=await screen.findByRole('dialog',{name:'Шаблоны сохранения'});
+  fireEvent.click(within(manager2).getByLabelText('Открепить Winter'));
+  await waitFor(()=>expect(mockSavePresets.presets).toHaveLength(0));
+  expect(mockSavePresets.defaultId).toBeNull();
+  expect((global.fetch as any).mock.calls.filter(([url,init]:any[])=>url.includes('/zs-cloud/files')&&init?.method==='DELETE')).toHaveLength(0);
 });
 
 test('local save can append current recipe into uploaded site file with remove template', async () => {

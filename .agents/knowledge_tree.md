@@ -33,6 +33,7 @@ Last full rebuild: 2026-06-29
   - `.cubixrecipes_admin/shared_images.db`: shared WAL SQLite image store used by the fast crafts NEI prototype; image bytes are deduplicated globally while source mappings remain server-scoped.
   - `.cubixrecipes_admin/servers/{server_id}/recipe_draft_templates.json`: shared/admin recipe draft templates.
   - `.cubixrecipes_admin/servers/{server_id}/recipe_draft_preferences.json`: per-user draft sort/group preferences keyed by normalized email.
+  - `.cubixrecipes_admin/servers/{server_id}/recipe_save_presets/{user_id}.json`: account/server-scoped pinned cloud save destinations, default preset and CAS revision; never edits .zs files.
   - `.cubixrecipes_admin/servers/{server_id}/recipe_tasks.json`: admin task board.
   - `/data/.cubixrecipes_admin/servers/{server_id}/auction_planner.json` when backend data-dir is configured, otherwise `.cubixrecipes_admin/servers/{server_id}/auction_planner.json`: per-server Auctions day-folder planner state, including folders, lots, selected IDs, UI mode, workflow mode, command stage, saved command-generator modes with per-command enabled/disabled flags, and the persistent lot database under `lotLibrary`.
   - `.cubixrecipes_admin/servers/{server_id}/custom_items/`: backend custom item files.
@@ -337,6 +338,7 @@ Last full rebuild: 2026-06-29
 - `GET /api/recipe-drafts/templates`
 - `POST /api/recipe-drafts/templates`
 - `DELETE /api/recipe-drafts/templates/{draft_id}`
+- `GET /api/recipe-save-presets` / `PUT /api/recipe-save-presets` (files:add for writes; account/server scope, revision CAS).
 - `GET /api/recipe-drafts/preferences`
 - `PUT /api/recipe-drafts/preferences` (requires `templates:create`)
 - `GET /api/settings/project`
@@ -381,6 +383,7 @@ Last full rebuild: 2026-06-29
   - Prior production records remain available in read-only archive mode. services/api/itemIntelligence.ts batches catalog seeds by 500 and records incomplete attempts per server for replay.
 - `frontend/src/features/recipe-editor/serializeEditorRecipe.ts`
   - Serializes edited previews and the active grid through the same recipe ingredient normalizer.
+- `frontend/src/features/recipe-save/`: compact emoji actions and nested pinned destinations (shared `NeiContextMenu`); namespace-based file names, save-as dialog, server-backed preset manager and scoped preference hook. Actual .zs appending still uses existing save-as API and explicit user selection.
 - `frontend/src/features/drafts/draftPreview.ts`
   - Copies the draft matrix and clears stale item resolutions on cell changes.
 - `frontend/src/app/AppWorkspaceNav.tsx`
