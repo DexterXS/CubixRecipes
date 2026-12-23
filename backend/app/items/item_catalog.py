@@ -17,7 +17,7 @@ from app.items.itempanel_merge import (
     read_snbt_lines,
     read_snbt_lines_from_text,
 )
-from app.items.oredict_parser import build_oredict_indexes
+from app.items.oredict_parser import OreDictVariantIndex
 
 
 @dataclass
@@ -55,7 +55,7 @@ class ItemCatalogEntry:
 
 
 class ItemCatalogService:
-    CACHE_VERSION = 3
+    CACHE_VERSION = 4
 
     def __init__(
         self,
@@ -385,14 +385,11 @@ class ItemCatalogService:
         if not self.oredict_path or not self.oredict_path.is_file():
             return
         try:
-            _, reverse = build_oredict_indexes(self.oredict_path)
+            index = OreDictVariantIndex(self.oredict_path)
         except Exception:
             return
         for entry in self.entries:
-            item_key = entry.key.lower()
-            groups = reverse.get(item_key, [])
-            if groups:
-                entry.ore_groups = groups
+            entry.ore_groups = index.groups(entry.canonical_key, entry.meta, entry.nbt_raw)
 
     def _has_icon(self, key: str, meta: int) -> bool:
         return (

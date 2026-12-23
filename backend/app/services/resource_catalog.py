@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import hashlib
-from math import sqrt
 import heapq
 from pathlib import Path
 import threading
@@ -15,14 +14,16 @@ from app.services.derived_recipe_prices import item_token, fold_registry
 from app.services.manual_item_prices import manual_price_identity
 from app.services.recipe_item_rules import ITEM_RAW_PATTERN, split_recipe_expression
 from app.services.resource_semantics import infer, apply_annotation, similarity, weight
+from app.services.resource_enrichment import recipe_evidence, icon_evidence, field_coverage, has_semantic_overlap, coordinates
 from app.services.resource_mod_taxonomy import mod_profile, mod_tags
 from app.storage.resource_annotations import ResourceAnnotationStore, default_annotation
 from app.services.item_price_store import PriceStoreError
 
 RECIPE_SCOPE = 'Indexed .zs recipes only; exact, wildcard and OreDict references recognized. Complex modifiers and native/mod/machine recipes may be absent. Station is inferred from editor layout, not checked gameplay or exclusive in-game station.'
-METHOD = 'Weighted sparse lexical/annotation tag cosine with weak curated mod-domain/family context (context-only overlap capped at 0.15); not learned embeddings, runtime mod dependencies or proof of interchangeability.'
+METHOD = 'Weighted sparse item semantics, recipe evidence, icon colors and explicit annotations. Recommendations require shared item-level role, material, form or specific tag; mod/color/rarity alone are insufficient. Not learned embeddings or proof of interchangeability.'
 _CACHE = OrderedDict()
 _RECIPE_CACHE = OrderedDict()
+_SEMANTIC_CACHE = OrderedDict()
 _LOCK = threading.RLock()
 
 
@@ -206,6 +207,34 @@ class ResourceCatalog:
         self.catalogue=catalog_index(context)
         self.store=ResourceAnnotationStore(context.admin_data_dir)
         self.annotations=self.store.read()
+        self.recipes=recipe_index(context,self.catalogue)
+        self.appearances,self.enrichment=self._icon_snapshot()
+        self.semantics=self._semantic_snapshot()
+
+    def _icon_snapshot(self):
+        # Implemented separately by resource icon enrichment service. All
+        # readers use a single published snapshot of color observations.
+        from app.services.resource_icon_enrichment import resource_icon_observations
+        return resource_icon_observations(self.ctx)
+
+    def _semantic_snapshot(self):
+        # Use the same merged semantic vector for list, profile, and similarity.
+        # New icon revisions or recipe graph revisions invalidate the projection.
+        key=str(self.ctx.admin_data_dir)
+        with _LOCK:
+            old=_SEMANTIC_CACHE.get(key)
+            if old is None or old[0] is not self.catalogue or old[1] is not self.recipes or old[2] is not self.appearances:
+                values={}
+                for token,(_,info,base,_) in self.catalogue.items.items():
+                    value=recipe_evidence(base,produced=bool(self.recipes.produced.get(token)),
+                                          used=bool(self.recipes.usage(token,info)))
+                    values[token]=icon_evidence(value,self.appearances.get(info['raw']))
+                # One projection per server; retain references for identity comparison.
+                _SEMANTIC_CACHE[key]=(self.catalogue,self.recipes,self.appearances,values,
+                                      field_coverage(values.values()),Counter(tag for value in values.values() for tag in value['tags']))
+            _SEMANTIC_CACHE.move_to_end(key)
+            while len(_SEMANTIC_CACHE)>2: _SEMANTIC_CACHE.popitem(last=False)
+            return _SEMANTIC_CACHE[key]
 
     def _find(self, raw):
         token=self.catalogue.resolve(_token(raw))
@@ -217,8 +246,9 @@ class ResourceCatalog:
         annotation=self.annotations.get(token)
         # Baseline semantic data is immutable and shared across indexed readers.
         # Only materialize overlays for explicitly annotated records.
-        if annotation is None: return data[2],default_annotation()
-        return apply_annotation(data[2],annotation),annotation
+        base=self.semantics[3][token]
+        if annotation is None: return base,default_annotation()
+        return apply_annotation(base,annotation),annotation
 
     def _summary(self, token, data):
         info=data[1]
@@ -236,20 +266,23 @@ class ResourceCatalog:
             raise ValueError('Specify at most 8 non-empty tags, each at most 80 characters')
         required={v.casefold().strip() for v in tags}
         if tag: required.add(tag)
-        results=[]; counts=self.catalogue.tag_counts.copy(); tagged=self.catalogue.tagged_items; total=0
+        results=[]; counts=self.semantics[5].copy(); tagged=sum(bool(v['tags']) for v in self.semantics[3].values()); total=0
+        fields=self.semantics[4].copy()
         for token in self.annotations:
             if token not in self.catalogue.items: continue
             data=self.catalogue.items[token]
-            old=data[2]['tags']
-            new=self._effective(token,data)[0]['tags']
-            counts.subtract(old); counts.update(new)
-            tagged+=int(bool(new))-int(bool(old))
+            old=self.semantics[3][token]
+            new=self._effective(token,data)[0]
+            counts.subtract(old['tags']); counts.update(new['tags'])
+            tagged+=int(bool(new['tags']))-int(bool(old['tags']))
+            old_fields=field_coverage([old]); new_fields=field_coverage([new])
+            for field in fields: fields[field]+=new_fields[field]-old_fields[field]
         for token,data in self.catalogue.items.items():
             info=data[1]
             if mod and info['mod'].casefold()!=mod: continue
             if domain and (info['mod_profile']['domain'] or 'unknown')!=domain: continue
             if family and (info['mod_profile']['family'] or 'unknown')!=family: continue
-            item_tags=self._effective(token,data)[0]['tags'] if token in self.annotations else data[2]['tags']
+            item_tags=self._effective(token,data)[0]['tags'] if token in self.annotations else self.semantics[3][token]['tags']
             if required and not required.issubset({v.casefold() for v in item_tags}): continue
             if q and q not in data[3] and not any(q in v.casefold() for v in item_tags): continue
             if offset<=total<offset+limit: results.append(self._summary(token,data))
@@ -264,7 +297,7 @@ class ResourceCatalog:
                 'tags':[{'id':k,'count':v} for k,v in sorted(((k,v) for k,v in counts.items() if v>0),key=lambda x:(-x[1],x[0]))[:300]],
                 'coverage':{'catalog_items':len(self.catalogue.items),'tagged_items':tagged,
                             'source':source+' + explicit user annotations; inferred lexical taxonomy and curated mod context (not runtime dependency verification)',
-                            'recipe_scope':RECIPE_SCOPE}}
+                            'recipe_scope':RECIPE_SCOPE,'fields':fields,'enrichment':self.enrichment}}
 
     def _price(self, token):
         try:
@@ -300,14 +333,8 @@ class ResourceCatalog:
         semantic={**semantic,'provenance':dict(semantic['provenance'])}
         # These are actual sparse-vector coordinates used by weighted cosine.
         # Numeric economic data is deliberately not part of this vector.
-        semantic['vector']={tag:round(sqrt(weight(tag)),6) for tag in semantic['tags']}
-        # Exact NEI sprite observation is lazy: no icon work for list or similarity.
-        from app.services.resource_icon_semantics import read_icon_semantics
-        appearance=read_icon_semantics(self.ctx,entry)
-        semantic['appearance']=appearance
-        if appearance is not None:
-            semantic['provenance']['appearance']='icon_pixels'
-        recipes=recipe_index(self.ctx,self.catalogue)
+        semantic['vector']=coordinates(semantic['tags'],weight)
+        recipes=self.recipes
         produced=recipes.produced.get(token,[])
         used=recipes.usage(token,info)
         usage_counts=Counter(recipes.summary[i]['output_mod'] for i in used)
@@ -336,10 +363,10 @@ class ResourceCatalog:
             if not source['tags']: return
             for key,other in self.catalogue.items.items():
                 if key==token: continue
-                tags=self._effective(key,other)[0]['tags'] if key in self.annotations else other[2]['tags']
+                tags=self._effective(key,other)[0]['tags'] if key in self.annotations else self.semantics[3][key]['tags']
                 signature=tuple(tags)
                 if signature not in score_cache:
-                    score_cache[signature]=similarity(source['tags'],tags)
+                    score_cache[signature]=similarity(source['tags'],tags) if has_semantic_overlap(source['tags'],tags) else (0.0,[])
                 score,shared=score_cache[signature]
                 if score>0: yield (score,key,shared)
         scores=heapq.nsmallest(limit,candidates(),key=lambda row:(-row[0],row[1]))
@@ -349,6 +376,7 @@ class ResourceCatalog:
         raw=payload.get('raw')
         if not isinstance(raw,str): raise ValueError('raw is required')
         token,_=self._find(raw)
+        prior=self.annotations.get(token,default_annotation())
         self.annotations[token]=self.store.save(token,payload.get('expected_revision'),{
-            field:payload.get(field) for field in ('tags','purpose','local_notes','rarity','color','form')})
+            field:payload.get(field,prior[field]) for field in ('tags','purpose','local_notes','rarity','color','form','category','material','roles')})
         return self.profile(raw)

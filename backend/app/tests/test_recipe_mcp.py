@@ -86,6 +86,14 @@ class RecipeMcpTests(unittest.TestCase):
         similar=self.call('find_similar_resources',{'raw':'<minecraft:iron_ingot>','limit':2})
         self.assertEqual(similar['items'][0]['raw'],'<minecraft:gold_ingot>')
 
+    def test_resource_annotation_mcp_partial_updates(self):
+        raw='<minecraft:iron_ingot>'
+        self.call('annotate_resource',{'raw':raw,'expected_revision':0,'rarity':'common','category':'material'})
+        updated=self.call('annotate_resource',{'raw':raw,'expected_revision':1,'material':'iron'})
+        self.assertEqual(updated['global']['rarity'],'common')
+        self.assertIn('rarity:common',updated['global']['vector'])
+        self.assertEqual(updated['annotation']['revision'],2)
+
     def test_server_snapshot_mcp_admin_sync_and_read_only_site(self):
         from app.tests.test_server_recipe_snapshots import summary,detail
         row=summary()
@@ -112,7 +120,7 @@ class RecipeMcpTests(unittest.TestCase):
         notification=self.client.post('/api/mcp',headers=self.headers,json={'jsonrpc':'2.0','method':'notifications/initialized'})
         self.assertEqual(notification.status_code,202)
         tools=self.rpc('tools/list').json()['result']['tools']
-        self.assertEqual(len(tools),28)
+        self.assertEqual(len(tools),29)
         self.assertNotIn('publish_recipe',[t['name'] for t in tools])
         self.assertEqual(self.call('get_context')['server_id'],'pc')
         self.assertEqual(self.call('list_manual_price_changes')['changes'],[])

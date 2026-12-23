@@ -112,8 +112,10 @@ def read_icon_semantics(context, entry) -> dict | None:
     if catalog is None:
         return None
     exact=catalog.entries_by_key.get((entry.canonical_key.lower(),entry.meta))
+    fallback=False
     if exact is None and entry.meta==0:
         exact=catalog.entries_by_key.get((entry.canonical_key.lower(),None))
+        fallback=exact is not None
     if exact is None:
         return None
     try:
@@ -128,7 +130,8 @@ def read_icon_semantics(context, entry) -> dict | None:
         with _lock:
             if key in _cache:
                 _cache.move_to_end(key)
-                return _cache[key]
+                cached=_cache[key]
+                return ({**cached,'source':'nei_icon_fallback','scope':'2D unqualified display art; exact meta not verified'} if fallback and cached else cached)
         data=path.read_bytes()
         result=None
         if _bounded_png(data) and catalog.inspect_png_bytes(data)==GOOD_ICON:
@@ -138,6 +141,6 @@ def read_icon_semantics(context, entry) -> dict | None:
             _cache[key]=result
             while len(_cache)>2048:
                 _cache.popitem(last=False)
-        return result
+        return ({**result,'source':'nei_icon_fallback','scope':'2D unqualified display art; exact meta not verified'} if fallback and result else result)
     except (OSError,ValueError,TypeError,IndexError,struct.error,zlib.error):
         return None

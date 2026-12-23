@@ -8,10 +8,41 @@ const labels: Record<string, string> = {
   pipe:'труба',circuit:'схема',machine:'механизм',power_storage:'накопление энергии',power_transfer:'передача энергии',
   power_generation:'генерация энергии',fluid_transfer:'передача жидкости',storage:'хранилище',tool:'инструмент',
   weapon:'оружие',armor:'броня',food:'еда',crafting_material:'крафтовый материал',building_material:'строительный материал',tool_component:'часть инструмента',component:'компонент',building:'строительство',technology:'технология',material:'материал',
+  plant:'растение',bee:'пчела',decoration:'декор',consumable:'расходник',fluid:'жидкость',resource:'ресурс',
+  magic:'магия',transport:'транспорт',utility:'утилита',economy:'экономика',progression:'прогрессия',
+  sapling:'саженец',seed:'семена',flower:'цветок',log:'бревно',plank:'доска',leaves:'листва',fruit:'плод',crop:'урожай',
+  honeycomb:'соты',larva:'личинка',pollen:'пыльца',resin:'смола',brick:'кирпич',stairs:'ступеньки',fence:'забор',
+  gate:'калитка',door:'дверь',pane:'панель',wall:'стена',roof:'крыша',pillar:'столб',tile:'плитка',carpet:'ковёр',lamp:'лампа',
+  decorative_block:'декоративный блок',module:'модуль',upgrade:'улучшение',processor:'процессор',machine_part:'деталь механизма',
+  mining_rig:'майнинг-установка',asic:'ASIC',oil_rig:'нефтяная вышка',refinery:'перерабатывающая установка',
+  energy_core:'энергетическое ядро',solar_panel:'солнечная панель',battery:'батарея',generator:'генератор',container:'контейнер',
+  bucket:'ведро',bottle:'бутылка',plant_growth:'выращивание растений',wood_resource:'древесный ресурс',
+  decorative:'декорация',agriculture:'фермерство',bee_breeding:'разведение пчёл',bee_product:'продукт пчеловодства',
+  machine_component:'компонент механизма',crypto_mining:'майнинг валюты',oil_extraction:'добыча нефти',oil_processing:'переработка нефти',
+  fluid_storage:'хранение жидкостей',
+  equipment:'снаряжение',creature:'существо',storage_cell:'ячейка хранения',assembler:'сборщик',controller:'контроллер',
+  terminal:'терминал',network_bus:'сетевая шина',interface:'интерфейс',network_drive:'сетевой накопитель',
+  network_monitor:'сетевой монитор',condenser:'конденсатор',core:'ядро',singularity:'сингулярность',charger:'зарядное устройство',
+  furnace:'печь',analyzer:'анализатор',amplifier:'усилитель',capacitor:'конденсатор',card:'карта',
+  button:'кнопка',lever:'рычаг',switch:'переключатель',fitting:'фитинг',spawn_egg:'яйцо призыва',spawner:'спавнер',
+  orb:'сфера',frame:'рамка',cover:'покрытие',capsule:'капсула',case:'корпус',plate_mold:'форма для пластин',
+  pan:'сковорода',shelf:'полка',quest_item:'предмет задания',instrument:'инструмент',quarry:'карьер',replicator:'репликатор',
+  radar:'радар',workbench:'верстак',apiary:'пасека',pipette:'пипетка',propolis:'прополис',royal_jelly:'маточное молочко',
+  butterfly:'бабочка',crate:'ящик',fuel:'топливо',reactor_part:'часть реактора',shears:'ножницы',treetap:'краник',
+  ammo:'боеприпас',trident:'трезубец',shuriken:'сюрикен',crowbar:'лом',blueprint:'чертёж',conveyor:'конвейер',
+  strongbox:'сейф',augment:'модификатор',trapdoor:'люк',root:'корень',moss:'мох',fungus:'гриб',soil:'почва',
+  anchor:'якорь',sponge:'губка',clock:'часы',hook:'крюк',cauldron:'котёл',skull:'череп',gunpowder:'порох',
+  paintball:'красящий шарик',chunk:'фрагмент',clothing:'одежда',treat:'лакомство',gpu:'графический процессор',
+  substation:'подстанция',crafting_template:'шаблон крафта',fiber:'волокно',ball:'шар',
+  data_storage:'хранение данных',data_network:'сеть данных',data_transfer:'передача данных',crafting_machine:'механизм крафта',
+  redstone_control:'управление редстоуном',entity_spawn:'призыв существа',cooking_tool:'кухонный инструмент',
+  placeable_block:'устанавливаемый блок',mining_machine:'добывающий механизм',creature_item:'предмет существа',
+  weapon_component:'компонент оружия',item_transfer:'перемещение предметов',oak:'дуб',dark_oak:'тёмный дуб',
+  birch:'берёза',spruce:'ель',acacia:'акация',jungle:'тропическое дерево',
   red:'красный',blue:'синий',green:'зелёный',yellow:'жёлтый',black:'чёрный',white:'белый',orange:'оранжевый',
   purple:'фиолетовый',pink:'розовый',cyan:'бирюзовый',gray:'серый',brown:'коричневый',
 };
-const groups = new Set(['material','form','role','color','category']);
+const groups = new Set(['material','form','role','color','category','rarity','species','display_color']);
 /** Translate only our documented lexical taxonomy. User-defined labels remain intact. */
 export function semanticLabel(value: string) { return labels[value] ?? value; }
 export function semanticTag(value: string) {
@@ -21,6 +52,7 @@ export function semanticTag(value: string) {
   if (group==='domain') return modDomainLabel(id);
   if (group==='mod_family') return modFamilyLabel(id);
   if (!groups.has(group)) return value;
+  if (group==='display_color') return `иконка: ${labels[id] ?? id} (прибл.)`;
   return labels[id] ?? value;
 }
 export function semanticSource(value?: string) {
@@ -28,6 +60,8 @@ export function semanticSource(value?: string) {
   if (value === 'manual annotation') return 'Ручное описание';
   if (value === 'name/registry/OreDict lexical evidence') return 'По названию, ID или OreDict';
   if (value === 'inferred + manual annotation') return 'По названию и ручному описанию';
+  if (value === 'icon_pixels' || value === 'nei_icon_exact') return 'По точной 2D-иконке NEI';
+  if (value === 'indexed_recipe_graph') return 'По индексированным рецептам сайта';
   return value;
 }
 

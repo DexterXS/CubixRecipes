@@ -25,6 +25,7 @@ INFO = {
 'get_context': (models.Empty,'Current server, catalogue size, source coverage and draft-only policy.',True),
 'search_resources': (models.ResourceSearch,'Search active resources by lexical tags (AND across tags list), names, mods; no old database or external AI.',True),
 'get_resource_profile': (models.Item,'Read exact resource variant, inferred/manual fields, indexed recipes and price status.',True),
+'annotate_resource': (models.ResourceAnnotation,'Admin: update exact resource annotations with revision protection. Omitted fields unchanged; null removes override. No game/recipe/price write. Use verified facts, not guessed rarity.',False),
 'find_similar_resources': (models.ResourceSimilar,'Compare sparse weighted tags (not learned embeddings); not proof of substitution.',True),
 'list_mods': (models.Empty,'List available mod namespaces and catalogue entry counts.',True),
 'find_uncatalogued_crafts': (models.SearchItems,'Find items without a matching indexed output; this is NOT proof of no native/mod recipe.',True),
@@ -151,6 +152,10 @@ class RecipeTools:
             return ResourceCatalog(self.ctx).search(args.q,args.mod,args.tag,args.offset,args.limit,args.tags,args.domain,args.family)
         if name=='get_resource_profile':
             return ResourceCatalog(self.ctx).profile(args.raw)
+        if name=='annotate_resource':
+            if not role_has_permission(self.user['role'],'recipes:edit',self.user['email']):
+                raise PermissionError('Resource annotations require recipe administrator access')
+            return ResourceCatalog(self.ctx).annotate(args.model_dump(exclude_unset=True))
         if name=='find_similar_resources':
             return ResourceCatalog(self.ctx).similar(args.raw,args.limit)
         if name=='get_context':

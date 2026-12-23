@@ -84,6 +84,9 @@ class ResourceTests(unittest.TestCase):
         self.assertEqual(set(direct['global']['vector']),set(direct['global']['tags']))
         self.assertNotIn('price',direct['global']['vector'])
         self.assertEqual(direct['local']['recipe_counts']['used'],1)
+        self.assertIn('role:recipe_ingredient',direct['global']['vector'])
+        self.assertEqual(direct['global']['accessibility']['tier'],'ingredient')
+        self.assertEqual(result['coverage']['fields']['accessibility'],5)
         self.assertEqual(direct['local']['usage_by_mod'],[{'mod':'mod','count':1}])
         self.assertEqual(self.profile('<mod:copper_ingot>')['local']['price']['status'],'manual')
         self.assertEqual(self.profile('<mod:iron_ingot:2>')['local']['price']['status'],'unknown')
@@ -106,6 +109,7 @@ class ResourceTests(unittest.TestCase):
         self.assertEqual(response.status_code,200,response.text)
         self.assertEqual(response.json()['annotation']['revision'],1)
         self.assertEqual(response.json()['global']['rarity'],'custom rare')
+        self.assertIn('rarity:custom rare',response.json()['global']['vector'])
         self.assertEqual(response.json()['global']['provenance']['rarity'],'manual annotation')
         self.assertEqual(self.client.patch('/api/resource-catalog/annotation',json=payload).status_code,409)
         self.assertEqual(self.profile('<mod:storage>.withTag({x:2})')['annotation']['revision'],0)
@@ -159,8 +163,29 @@ class ResourceTests(unittest.TestCase):
         self.assertLess(weight('mod_family:ae2'),weight('material:iron'))
         self.assertEqual(similarity(['domain:technology','mod_family:ae2'],['domain:technology','mod_family:ae2'])[0],0.15)
         nearby=self.client.get('/api/resource-catalog/similar',params={'raw':'<ic2_energistics:storage>'}).json()
-        self.assertIn('appliedenergistics2',[row['mod'] for row in nearby['items']])
-        self.assertLessEqual(nearby['items'][0]['score'],0.15)
+        self.assertNotIn('appliedenergistics2',[row['mod'] for row in nearby['items']])
+        self.assertFalse(any(set(row['shared_tags']) <= {'domain:technology','mod_family:ae2'} for row in nearby['items']))
+
+    def test_cubix_mining_rig_neighbours_not_armor(self):
+        context=self.contexts['pc']
+        context.item_catalog_service.entries=[
+            entry('<cubix_crypto:mining_rig_4_core>','Воздушный риг x4'),
+            entry('<cubix_crypto:immersion_mining_rig_6_core>','Погруженный риг x6'),
+            entry('<cubix_crypto:asic_1_core>','Cbxminer C360'),
+            entry('<cubix_crypto:oil_rig_core>','Нефтяная вышка'),
+            entry('<cubix:boots>','Ботинки новичка'),
+            entry('<cubix:sword>','Меч новичка'),
+        ]
+        profile=self.profile('<cubix_crypto:mining_rig_4_core>')
+        self.assertIn('role:crypto_mining',profile['global']['vector'])
+        self.assertEqual(profile['global']['form'],'mining_rig')
+        self.assertIsNone(profile['global']['rarity'])
+        nearby=self.client.get('/api/resource-catalog/similar',params={'raw':'<cubix_crypto:mining_rig_4_core>'}).json()
+        identities=[row['raw'] for row in nearby['items']]
+        self.assertEqual(identities[0],'<cubix_crypto:immersion_mining_rig_6_core>')
+        self.assertIn('<cubix_crypto:asic_1_core>',identities)
+        self.assertNotIn('<cubix:boots>',identities)
+        self.assertNotIn('<cubix:sword>',identities)
 
     def test_live_copper_plate_context_disambiguation(self):
         armor=infer(entry('<ThermalFoundation:armor.plateCopper>','Медная кираса'))

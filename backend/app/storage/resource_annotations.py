@@ -17,7 +17,7 @@ class AnnotationStoreError(RuntimeError):
 
 
 def default_annotation():
-    return {'revision':0,'tags':[],'purpose':None,'local_notes':None,'rarity':None,'color':None,'form':None}
+    return {'revision':0,'tags':[],'purpose':None,'local_notes':None,'rarity':None,'color':None,'form':None,'category':None,'material':None,'roles':None}
 
 
 def _optional_text(value, field, limit):
@@ -42,12 +42,21 @@ def validate_annotation(payload):
             raise ValueError('Empty or invalid tag')
         if value not in tags:
             tags.append(value)
+    roles=payload.get('roles')
+    if roles is not None:
+        if not isinstance(roles,list) or len(roles)>20:
+            raise ValueError('At most 20 roles allowed')
+        roles=list(dict.fromkeys(_optional_text(role,'role',80) for role in roles))
+        if any(not role or '\n' in role or '\t' in role for role in roles):
+            raise ValueError('Invalid role')
     return {'revision':revision,'tags':tags,
             'purpose':_optional_text(payload.get('purpose'),'purpose',1000),
             'local_notes':_optional_text(payload.get('local_notes'),'local_notes',2000),
             'rarity':_optional_text(payload.get('rarity'),'rarity',80),
             'color':_optional_text(payload.get('color'),'color',80),
-            'form':_optional_text(payload.get('form'),'form',80)}
+            'form':_optional_text(payload.get('form'),'form',80),
+            'category':_optional_text(payload.get('category'),'category',80),
+            'material':_optional_text(payload.get('material'),'material',80),'roles':roles}
 
 
 class ResourceAnnotationStore:

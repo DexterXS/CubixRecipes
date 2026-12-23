@@ -8,8 +8,10 @@ export function ResourceAnnotationDialog({ serverId, profile, onClose, onSaved, 
   const original = profile.annotation;
   const [values, setValues] = useState({
     tags: original.tags.join(', '), purpose: original.purpose ?? '', local_notes: original.local_notes ?? '',
-    rarity: original.rarity ?? '', color: original.color ?? '', form: original.form ?? ''
+    rarity: original.rarity ?? '', color: original.color ?? '', form: original.form ?? '',
+    category: original.category ?? '', material: original.material ?? '', roles: original.roles?.join(', ') ?? ''
   });
+  const [noRoles,setNoRoles] = useState(Array.isArray(original.roles) && original.roles.length===0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [conflict, setConflict] = useState(false);
@@ -27,7 +29,8 @@ export function ResourceAnnotationDialog({ serverId, profile, onClose, onSaved, 
       raw: profile.item.raw, expected_revision: original.revision,
       tags: [...new Set(values.tags.split(',').map(s => s.trim()).filter(Boolean))],
       purpose: trimmed(values.purpose), local_notes: trimmed(values.local_notes), rarity: trimmed(values.rarity),
-      color: trimmed(values.color), form: trimmed(values.form)
+      color: trimmed(values.color), form: trimmed(values.form), category: trimmed(values.category), material: trimmed(values.material),
+      roles: noRoles ? [] : trimmed(values.roles) ? [...new Set(values.roles.split(',').map(s=>s.trim()).filter(Boolean))] : null
     };
     try {
       const updated = await updateResourceAnnotation(serverId, patch, controller.signal);
@@ -47,12 +50,16 @@ export function ResourceAnnotationDialog({ serverId, profile, onClose, onSaved, 
         <label>Ярлыки (через запятую)<input ref={first} value={values.tags} onChange={event => field('tags', event.target.value)} disabled={busy} /></label>
         <label>Назначение<textarea rows={2} value={values.purpose} onChange={event => field('purpose', event.target.value)} disabled={busy} /></label>
         <div className="resource-edit-grid">
+          <label>Категория<input value={values.category} onChange={event => field('category', event.target.value)} disabled={busy} placeholder={profile.global.category ?? 'Авто'} /></label>
+          <label>Материал<input value={values.material} onChange={event => field('material', event.target.value)} disabled={busy} placeholder={profile.global.material ?? 'Авто'} /></label>
           <label>Редкость<input value={values.rarity} onChange={event => field('rarity', event.target.value)} disabled={busy} /></label>
           <label>Цвет<input value={values.color} onChange={event => field('color', event.target.value)} disabled={busy} /></label>
           <label>Форма<input value={values.form} onChange={event => field('form', event.target.value)} disabled={busy} /></label>
         </div>
+        <label>Роли (через запятую)<input value={values.roles} onChange={event=>field('roles',event.target.value)} disabled={busy || noRoles} placeholder={profile.global.roles.join(', ') || 'Авто'}/></label>
+        <label className="resource-role-clear"><input type="checkbox" checked={noRoles} onChange={event=>setNoRoles(event.target.checked)} disabled={busy}/> Не указывать роли</label>
         <label>Заметка для текущего сервера<textarea rows={3} value={values.local_notes} onChange={event => field('local_notes', event.target.value)} disabled={busy} /></label>
-        <small className="resource-muted">Пустые поля не добавляют новых сведений. Описание и заметка сохраняются для текущего сервера {serverId}.</small>
+        <small className="resource-muted">Пустые поля сохраняют автоматические сведения, если они доступны. Редкость указывайте только при наличии подтверждения. Описание и заметка сохраняются для текущего сервера {serverId}.</small>
         {error && <div role="alert" className="resource-error">{error}</div>}
         <footer>{conflict && <button type="button" className="resource-quiet" onClick={onReload}>Обновить карточку</button>}
           <button type="button" className="resource-quiet" disabled={busy} onClick={onClose}>Отмена</button>

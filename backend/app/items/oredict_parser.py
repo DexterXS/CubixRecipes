@@ -79,3 +79,60 @@ def _item_key(item_spec: str) -> str:
     if len(parts) >= 2:
         return f'{parts[0]}:{parts[1]}'
     return item_spec.lower()
+
+
+def _canonical_tag(value: str | None) -> str | None:
+    if not value:
+        return None
+    tokens = re.findall(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|[^\s]', value)
+    return ''.join(t for i,t in enumerate(tokens) if not (t==',' and i+1<len(tokens) and tokens[i+1] in (']','}')))
+
+
+class OreDictVariantIndex:
+    """Parse observed exact and wildcard registrations for catalogue metadata.
+
+    A bare reference applies to its metadata (or all meta if wildcard), while
+    a reference that explicitly includes NBT only matches that tag. This
+    deliberately avoids attaching other variants' ore groups to the item.
+    Legacy base-name lookup endpoints retain their previous API.
+    """
+    def __init__(self,path:Path):
+        from collections import defaultdict
+        from app.services.recipe_item_rules import ITEM_RAW_PATTERN
+
+        self.members = defaultdict(set)
+        self.folded = defaultdict(set)
+        group=None
+        if not path.is_file():
+            return
+        for line in _read_lines(path):
+            header=_HEADER_RE.match(line)
+            if header:
+                group=header.group(1)
+                continue
+            if not group:
+                continue
+            match=ITEM_RAW_PATTERN.fullmatch(line.strip())
+            if not match:
+                continue
+            registry,meta,tag,_=match.groups()
+            try:
+                if meta in ('*','32767'):
+                    meta_value=None
+                else:
+                    meta_value=int(meta or 0)
+            except ValueError:
+                continue
+            self.members[registry].add((meta_value,_canonical_tag(tag),group))
+            self.folded[registry.casefold()].add(registry)
+
+    def groups(self,registry:str,meta:int,nbt_raw:str|None=None) -> list[str]:
+        if registry not in self.members:
+            matches=self.folded.get(registry.casefold(),())
+            if len(matches)!=1:
+                return []
+            registry=next(iter(matches))
+        nbt=_canonical_tag(nbt_raw)
+        return sorted({group for registered_meta,registered_nbt,group in self.members[registry]
+                       if (registered_meta is None or registered_meta==meta)
+                       and (registered_nbt is None or registered_nbt==nbt)})

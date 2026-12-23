@@ -25,7 +25,7 @@ let storedTags: string[];
 function profileFor(item: ResourceCatalogItem, revision = 0): ResourceProfile {
   return {
     item: { ...item, registry: item.raw.slice(1,-1), ore_groups: [], mod_profile: modProfile(item.mod) },
-    global: { category: item.category, material: null, form: null, colors: [], roles: [], tags: storedTags, purpose: null, rarity: null, provenance: {}, vector: {'material:wood': 2}, ...(item.raw === second.raw ? { appearance: {source:'nei_icon_exact',palette:[{color:'brown',hex:'#805020',share:0.7}]} } : {}) },
+    global: { category: item.category, material: null, form: null, colors: [], roles: [], tags: storedTags, purpose: null, rarity: null, provenance: {}, accessibility: {tier:'craftable_and_ingredient',source:'indexed_recipe_graph'}, vector: {'material:wood': 2}, ...(item.raw === second.raw ? { appearance: {source:'nei_icon_exact',palette:[{color:'brown',hex:'#805020',share:0.7}]} } : item.raw===mobile.raw ? {appearance:{source:'nei_icon_fallback',palette:[{color:'blue',hex:'#1450aa',share:0.6}]}} : {}) },
     local: { price: { status: item.raw === base.raw ? 'unknown' : 'derived_partial', price: item.raw === base.raw ? null : 1.5 }, recipe_counts: { produced: 1, used: 2 },
       produced_by: [{ uid: 'r1', raw: item.raw, name: item.name, recipe_type: 'shaped', station: 'crafting' }], used_in: [], notes: null },
     annotation: { revision, tags: storedTags, purpose: null, local_notes: null, rarity: null, color: null, form: null }
@@ -47,7 +47,7 @@ function mockResourceCall(input: RequestInfo | URL, init?: RequestInit): Promise
     return respond({ total: q || mod || tag || domain || family ? items.length : 220, offset, limit: 100, items,
       mods: [{ ...modProfile('minecraft'), count: 2 }, { ...modProfile('mobile'), count: 1 }, { ...modProfile('ic2addon'), count: 1 }],
       domains: [{id:'vanilla',count:2},{id:'technology',count:1}], families:[{id:'minecraft',count:2},{id:'ic2',count:1}], tags: [{ id: 'wood', count: 2 }, { id: 'tool', count: 1 }],
-      coverage: { catalog_items: 220, tagged_items: 2, source: 'nei', recipe_scope: 'server' } });
+      coverage: { catalog_items: 220, tagged_items: 2, source: 'nei', recipe_scope: 'server', fields:{colors:14,rarity:3},enrichment:{status:'running',processed:30,total:220,observed:14,fallback:3} } });
   }
   if (request.pathname.endsWith('/profile')) {
     const raw = request.searchParams.get('raw');
@@ -77,6 +77,12 @@ test('active resource database uses NEI resources and never seeds old item intel
   window.localStorage.setItem('active_server_id', 'mobile');
   render(<ItemDatabasePage activeServerId="mobile" />);
   expect(await screen.findByRole('heading', { name: 'Мобильный предмет' })).toBeTruthy();
+  expect(screen.getByText('🎨 Цвета отображаемой иконки (прибл.)')).toBeTruthy();
+  expect(screen.getByText('Не подтверждает цвет точного варианта.')).toBeTruthy();
+  expect(screen.getByText('Не показатель редкости.')).toBeTruthy();
+  expect(screen.getByText('Есть получение и использование')).toBeTruthy();
+  expect(screen.getByText(/Анализ иконок · 30/)).toBeTruthy();
+  expect(screen.getByText('Покрытие свойств')).toBeTruthy();
   expect(screen.queryByText(/Stage A/)).toBeNull();
   expect(getItemCatalog).not.toHaveBeenCalled();
   expect(searchItemIntelligence).not.toHaveBeenCalled();
@@ -108,6 +114,11 @@ test('renders unknown values truthfully, switches similar item, filters and requ
   expect(card.getByText('1,5 куб + X / шт.')).toBeTruthy();
   expect(card.getByText('🎨 По иконке')).toBeTruthy();
   expect(card.getByText('коричневый')).toBeTruthy();
+  fireEvent.click(screen.getByText('Покрытие свойств'));
+  const refresh = screen.getByRole('button',{name:/Обновить сведения/});
+  fireEvent.click(refresh);
+  await waitFor(()=>expect((refresh as HTMLButtonElement).disabled).toBe(false));
+  expect(card.getByRole('heading',{name:'Доски'})).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Следующая страница' }));
   await waitFor(() => expect(fetcher.mock.calls.some(([url]) => String(url).includes('offset=100') && String(url).includes('limit=100'))).toBe(true));
   fireEvent.change(screen.getByLabelText('Поиск предметов'), { target: { value: 'Палка' } });
@@ -160,11 +171,14 @@ test('edits annotations using exact revision and server header, exposes current 
   const dialog = within(screen.getByRole('dialog', { name: 'Редактировать описание' }));
   fireEvent.change(dialog.getByLabelText('Ярлыки (через запятую)'), { target: { value: 'wood, tool, tool' } });
   fireEvent.change(dialog.getByLabelText('Назначение'), { target: { value: 'Рукоять' } });
+  fireEvent.change(dialog.getByLabelText('Категория'),{target:{value:'component'}});
+  fireEvent.change(dialog.getByLabelText('Материал'),{target:{value:'wood'}});
+  fireEvent.change(dialog.getByLabelText('Роли (через запятую)'),{target:{value:'crafting_material, tool_component'}});
   fireEvent.click(dialog.getByRole('button', { name: 'Сохранить' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   const call = fetcher.mock.calls.find(([url, init]) => String(url).endsWith('/annotation') && init.method === 'PATCH')!;
   expect(new Headers(call[1].headers).get('X-Server-Id')).toBe('hitech');
-  expect(JSON.parse(call[1].body)).toMatchObject({ raw: base.raw, expected_revision: 0, tags: ['wood','tool'], purpose: 'Рукоять' });
+  expect(JSON.parse(call[1].body)).toMatchObject({ raw: base.raw, expected_revision: 0, tags: ['wood','tool'], purpose: 'Рукоять',category:'component',material:'wood',roles:['crafting_material','tool_component'] });
   expect(await screen.findByRole('button', { name: '#tool' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: /Мин\. цены/ }));
   expect(navigate).toHaveBeenCalled();
@@ -213,4 +227,28 @@ test('reports unavailable source without displaying misleading zero counts', asy
   expect(screen.getByText('База временно недоступна')).toBeTruthy();
   expect(screen.queryByText('0 / 0')).toBeNull();
   expect(screen.queryByText('0 предметов')).toBeNull();
+});
+
+test('background coverage refresh preserves similar-item card outside current page', async()=>{
+  window.localStorage.setItem('active_server_id','hitech');
+  fetcher.mockImplementation(async(input:RequestInfo|URL,init?:RequestInit)=>{
+    const response=await mockResourceCall(input,init);
+    if(new URL(String(input),'https://test.example').pathname==='/api/resource-catalog'){
+      const data=await response.json();
+      return respond({...data,items:[base]});
+    }
+    return response;
+  });
+  render(<ItemDatabasePage activeServerId="hitech"/>);
+  const card=within(await screen.findByLabelText('Карточка предмета'));
+  expect(await card.findByRole('heading',{name:'Палка'})).toBeTruthy();
+  fireEvent.click(await card.findByRole('button',{name:/Доски/}));
+  expect(await card.findByRole('heading',{name:'Доски'})).toBeTruthy();
+  fireEvent.click(screen.getByText('Покрытие свойств'));
+  const refresh=screen.getByRole('button',{name:/Обновить сведения/}) as HTMLButtonElement;
+  fireEvent.click(refresh);
+  // Card stays visible while the request runs and after the updated list.
+  expect(card.getByRole('heading',{name:'Доски'})).toBeTruthy();
+  await waitFor(()=>expect(refresh.disabled).toBe(false));
+  expect(card.getByRole('heading',{name:'Доски'})).toBeTruthy();
 });

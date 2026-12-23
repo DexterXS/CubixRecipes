@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getAtlasV2Index, getItemPanelAtlas } from '../../services/api';
 import { listResources, readResourceProfile, readSimilarResources, type ResourceCatalogList, type ResourceModFacet, type ResourceModProfile, type ResourcePrice, type ResourceProfile, type ResourceRecipe, type SimilarResources } from '../../services/api/resourceCatalog';
 import { createAtlasLookup } from '../../services/atlas/atlasLookup';
@@ -14,6 +14,9 @@ const textOrUnknown = (value: string | null | undefined) => value?.trim() || unk
 const arrayOrUnknown = (value: string[] | undefined) => value?.length ? value.map(semanticLabel).join(', ') : unknown;
 const stations: Record<string, string> = { hypercube: 'Гиперкуб', cubixcraft: 'CubixCraft', avaritia: 'Невероятный верстак', crafting: 'Верстак 3×3', inventory: 'Сетка 2×2', shaped: 'Форменный рецепт', shapeless: 'Бесформенный рецепт' };
 const number = (value: number) => value.toLocaleString('ru-RU', { maximumFractionDigits: 20 });
+const propertyNames: Record<string,string> = {category:'Категория',roles:'Роли',material:'Материал',form:'Форма',colors:'Цвет',rarity:'Редкость',purpose:'Назначение',appearance:'Наблюдаемая иконка',accessibility:'Доступность по рецептам'};
+const accessibilityNames: Record<string,string> = {unknown:'Неизвестно',craftable:'Есть рецепт получения',ingredient:'Используется в рецептах',craftable_and_ingredient:'Есть получение и использование'};
+const silhouettes: Record<string,string> = {wide:'широкая',tall:'высокая',balanced:'сбалансированная'};
 const priceText = (price: ResourcePrice) => {
   const valid = price.price !== null && Number.isFinite(price.price);
   switch (price.status) {
@@ -83,6 +86,8 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
   const [revision, setRevision] = useState(0);
   const [profileRevision, setProfileRevision] = useState(0);
   const [editing, setEditing] = useState(false);
+  const [coverageRefreshing, setCoverageRefreshing] = useState(false);
+  const coverageRequest = useRef<AbortController|null>(null);
   const [atlas, setAtlas] = useState<Awaited<ReturnType<typeof getItemPanelAtlas>> | null>(null);
   const [atlasV2, setAtlasV2] = useState<Awaited<ReturnType<typeof getAtlasV2Index>> | null>(null);
   const detailRef = useRef<HTMLElement>(null);
@@ -136,6 +141,47 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
     return () => controller.abort();
   }, [serverId, selected, profileRevision]);
 
+  const refreshCoverage = useCallback(async (manual = false) => {
+    if (loading || editing || coverageRequest.current) return;
+    const controller = new AbortController();
+    coverageRequest.current = controller;
+    setCoverageRefreshing(true);
+    try {
+      const next = await listResources(serverId,{q:query.trim(),mod,tag,domain,family,offset,limit:PAGE_SIZE},controller.signal);
+      let updated: ResourceProfile|null = null;
+      if (selected && (manual || next.coverage.enrichment?.status === 'complete')) {
+        // Keep the existing card rendered, even if it is a similar item not
+        // present on this page. Only replace it when the new card is ready.
+        updated = await readResourceProfile(serverId,selected,controller.signal).catch(()=>null);
+      }
+      if (!controller.signal.aborted) {
+        setResult(next);
+        if (updated?.item.raw === selected) setProfile(updated);
+      }
+    } catch { /* transient refresh must not replace the usable list/card */ }
+    finally {
+      if (coverageRequest.current === controller) {
+        coverageRequest.current = null;
+        setCoverageRefreshing(false);
+      }
+    }
+  },[serverId,query,mod,tag,domain,family,offset,selected,loading,editing]);
+
+  useEffect(()=>{setCoverageRefreshing(false);return()=>{coverageRequest.current?.abort();coverageRequest.current=null;};},[refreshCoverage]);
+  useEffect(() => {
+    const status = result?.coverage.enrichment?.status;
+    if ((status !== 'pending' && status !== 'running' && status !== 'error') || loading || editing) return;
+    let last = Date.now();
+    const tick = () => {
+      if (document.visibilityState === 'visible' && Date.now()-last>=30_000) {
+        last=Date.now(); void refreshCoverage();
+      }
+    };
+    const timer = window.setInterval(tick,30_000);
+    document.addEventListener('visibilitychange',tick);
+    return () => {window.clearInterval(timer);document.removeEventListener('visibilitychange',tick);};
+  }, [result?.coverage.enrichment?.status, loading, editing, refreshCoverage]);
+
   const resetFilters = () => { setOffset(0); setMod(''); setDomain(''); setFamily(''); setTag(''); setQuery(''); setSelected(null); setProfile(null); };
   const filterChange = (setter: (value: string) => void, value: string) => {
     setOffset(0); setter(value); setEditing(false);
@@ -164,7 +210,18 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
         <button className="resource-quiet" type="button" onClick={onArchive}>🗄️ Архив production</button>
       </div>
     </header>
-    {result && <div className="resource-coverage"><span>📦 {number(result.coverage.catalog_items)} предметов</span><span>🏷️ {number(result.coverage.tagged_items)} с ярлыками (вкл. моды)</span><span>Цены сервера · по рецептам сайта</span></div>}
+    {result && <div className="resource-coverage"><span>📦 {number(result.coverage.catalog_items)} предметов</span><span>🏷️ {number(result.coverage.tagged_items)} с ярлыками (вкл. моды)</span><span>Цены сервера · по рецептам сайта</span>
+      {result.coverage.enrichment && <span className="resource-enrichment-progress" title="Анализ 2D-иконок выполняется в фоне, не определяет физический материал или редкость.">
+        🎨 {result.coverage.enrichment.status==='complete'?'Анализ иконок завершён':result.coverage.enrichment.status==='error'?'Анализ частично недоступен':'Анализ иконок'} · {number(result.coverage.enrichment.processed)} / {number(result.coverage.enrichment.total)}
+      </span>}
+      {(result.coverage.fields || result.coverage.enrichment) && <details className="resource-coverage-details">
+        <summary>Покрытие свойств</summary>
+        <div>{Object.entries(result.coverage.fields ?? {}).map(([field,count]) => <span key={field}>{propertyNames[field] || field}: <b>{number(count)} / {number(result.coverage.catalog_items)}</b></span>)}
+          {result.coverage.enrichment?.observed!==undefined&&<span>Точные иконки: <b>{number(result.coverage.enrichment.observed)}</b></span>}
+          {result.coverage.enrichment?.fallback!==undefined&&<span>Приближённые иконки: <b>{number(result.coverage.enrichment.fallback)}</b></span>}
+          <button type="button" className="resource-quiet" disabled={loading||editing||coverageRefreshing} onClick={()=>void refreshCoverage(true)}>↻ Обновить сведения</button></div>
+      </details>}
+    </div>}
     <div className="resource-toolbar">
       <input aria-label="Поиск предметов" placeholder="🔎 Название или ID" value={query} onChange={event => filterChange(setQuery, event.target.value)} />
       <select aria-label="Направление" value={domain} onChange={event => {
@@ -231,14 +288,20 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
                 <DetailField name="Роли" value={arrayOrUnknown(readyProfile.global.roles)} source={readyProfile.global.provenance.roles}/>
                 <DetailField name="Материал" value={textOrUnknown(readyProfile.global.material ? semanticLabel(readyProfile.global.material) : null)} source={readyProfile.global.provenance.material}/>
                 <DetailField name="Форма" value={textOrUnknown(readyProfile.global.form ? semanticLabel(readyProfile.global.form) : null)} source={readyProfile.global.provenance.form}/>
-                <DetailField name="Цвет · ярлык" value={arrayOrUnknown(readyProfile.global.colors)} source={readyProfile.global.provenance.colors}/>
+                <DetailField name="Цвет · сведения" value={arrayOrUnknown(readyProfile.global.colors)} source={readyProfile.global.provenance.colors}/>
                 <DetailField name="Редкость" value={textOrUnknown(readyProfile.global.rarity)} source={readyProfile.global.provenance.rarity}/>
               </div>
-              {readyProfile.global.appearance?.source === 'nei_icon_exact' && Boolean(readyProfile.global.appearance.palette?.length) && <div className="resource-appearance">
-                <strong>🎨 По иконке</strong><div>{readyProfile.global.appearance.palette!.filter(p => /^#[0-9a-f]{6}$/i.test(p.hex)).map((p, index) => <span key={index} className="resource-swatch"><i style={{ backgroundColor: p.hex }} title={p.hex} />{semanticLabel(p.color)}</span>)}</div>
+              {readyProfile.global.accessibility && <div className="resource-accessibility" title="Оценка только по рецептам, индексированным на сайте. Это не редкость, цена или доступность на игровом сервере.">
+                <strong>🧭 Доступность по рецептам сайта</strong><span>{accessibilityNames[readyProfile.global.accessibility.tier] || 'Неизвестно'}</span><small>Не показатель редкости.</small>
+              </div>}
+              {readyProfile.global.appearance && Boolean(readyProfile.global.appearance.palette?.length) && <div className="resource-appearance" title={readyProfile.global.appearance.scope || 'Наблюдение 2D-графики, не физического материала или формы.'}>
+                <strong>{readyProfile.global.appearance.source==='nei_icon_exact'?'🎨 По иконке':'🎨 Цвета отображаемой иконки (прибл.)'}</strong>
+                <div>{readyProfile.global.appearance.palette!.filter(p => /^#[0-9a-f]{6}$/i.test(p.hex)).map((p, index) => <span key={index} className="resource-swatch"><i style={{ backgroundColor: p.hex }} title={p.hex} />{semanticLabel(p.color)} <small>{Math.round(p.share*100)}%</small></span>)}</div>
+                {readyProfile.global.appearance.silhouette&&<small>Силуэт иконки: {silhouettes[readyProfile.global.appearance.silhouette]||readyProfile.global.appearance.silhouette} (2D)</small>}
+                {readyProfile.global.appearance.source!=='nei_icon_exact'?<small>Не подтверждает цвет точного варианта.</small>:<small>Точная привязка NEI · 2D изображение.</small>}
               </div>}
               {!!readyProfile.global.vector && Object.keys(readyProfile.global.vector).length > 0 && <details className="resource-vector">
-                <summary title="Координаты разреженного смыслового вектора; цена и редкость не участвуют в сравнении.">🧬 Смысловой вектор · {Object.keys(readyProfile.global.vector).length}</summary>
+                <summary title="Координаты разреженного смыслового вектора; цена не входит в вектор; известная или ручная редкость имеет низкий вес.">🧬 Смысловой вектор · {Object.keys(readyProfile.global.vector).length}</summary>
                 <div>{Object.entries(readyProfile.global.vector).map(([label, coordinate]) => <span key={label} title={label}>{semanticTag(label)} <b>{coordinate.toFixed(2)}</b></span>)}</div>
               </details>}
               {readyProfile.item.ore_groups?.length > 0 && <div className="resource-ore"><strong>OreDict</strong><span>{readyProfile.item.ore_groups.join(', ')}</span></div>}
@@ -259,7 +322,7 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
               {similarLoading ? <p className="resource-muted">Поиск похожих…</p> : similarError ? <p className="resource-muted">Не удалось загрузить похожие</p> : similar?.items.length ? <div className="resource-similar-list">
                 {similar.items.map(item => <button key={item.raw} className="resource-row" type="button" onClick={() => choose(item.raw)}>
                   {icon(item.raw, 24)}<span className="resource-row-copy"><strong>{item.name}</strong><small>{item.shared_tags.map(semanticTag).join(', ') || item.raw}</small></span>
-                </button>)}</div> : <p className="resource-muted">Нет совпадений по известным сведениям</p>}
+                </button>)}</div> : <p className="resource-muted">Нет смысловых совпадений. Общий мод или цвет сами по себе не подтверждают сходство.</p>}
             </section>
           </div>
           {editing && canEdit && <ResourceAnnotationDialog key={readyProfile.item.raw} serverId={serverId} profile={readyProfile}

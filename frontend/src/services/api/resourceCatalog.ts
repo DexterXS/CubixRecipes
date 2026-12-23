@@ -24,7 +24,7 @@ export type ResourceCatalogList = {
   domains?: CatalogFacet[];
   families?: CatalogFacet[];
   tags: CatalogFacet[];
-  coverage: { catalog_items: number; tagged_items: number; source: string; recipe_scope: string };
+  coverage: { catalog_items: number; tagged_items: number; source: string; recipe_scope: string; fields?: Record<string, number>; enrichment?: {status:'pending'|'running'|'complete'|'error';processed:number;total:number;observed?:number;fallback?:number;atlas_revision?:string|null;error?:string|null} };
 };
 export type ResourceAnnotation = {
   revision: number;
@@ -34,6 +34,9 @@ export type ResourceAnnotation = {
   rarity: string | null;
   color: string | null;
   form: string | null;
+  category?: string | null;
+  material?: string | null;
+  roles?: string[] | null;
 };
 export type ResourcePrice = {
   status: 'installed' | 'manual' | 'derived' | 'derived_partial' | 'ambiguous' | 'unknown';
@@ -43,7 +46,7 @@ export type ResourcePrice = {
 export type ResourceRecipe = { uid: string; raw: string; name: string; recipe_type: string; output_amount?: number; station?: string | null };
 export type ResourceProfile = {
   item: Omit<ResourceCatalogItem, 'tags' | 'category'> & { registry: string; ore_groups: string[]; mod_profile?: ResourceModProfile };
-  global: { category: string | null; material: string | null; form: string | null; colors: string[]; roles: string[]; tags: string[]; purpose: string | null; rarity: string | null; provenance: Record<string, string>; vector?: Record<string, number>; appearance?: {palette?: Array<{color: string; hex: string; share: number}>; silhouette?: string | null; source: string} };
+  global: { category: string | null; material: string | null; form: string | null; colors: string[]; roles: string[]; tags: string[]; purpose: string | null; rarity: string | null; provenance: Record<string, string>; vector?: Record<string, number>; accessibility?: {tier:'unknown'|'craftable'|'ingredient'|'craftable_and_ingredient';source:string}; appearance?: {palette?: Array<{color: string; hex: string; share: number}>; silhouette?: string | null; source: string;scope?:string;sample_step?:number} };
   local: { price: ResourcePrice; server_snapshot?: {total: number | null; sources?: Array<{source:string;observed_at?:string}>; unavailable?:boolean; match_scope?:string}; recipe_counts: { produced: number; used: number }; produced_by: ResourceRecipe[]; used_in: ResourceRecipe[]; usage_by_mod?: Array<{mod:string;count:number}>; production_by_station?: Array<{station:string;count:number}>; notes: string | null };
   annotation: ResourceAnnotation;
 };

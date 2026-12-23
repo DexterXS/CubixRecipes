@@ -64,6 +64,18 @@ class ResourceSearch(SearchItems):
     tag: str = Field(default='', max_length=80)
     tags: list[Annotated[str, Field(min_length=1,max_length=80)]] = Field(default_factory=list,max_length=8,description='All specified tags must match (AND), in addition to the optional single tag.')
 
+class ResourceAnnotation(Item):
+    expected_revision: int = Field(strict=True,ge=0)
+    category: str | None = Field(default=None,max_length=80)
+    material: str | None = Field(default=None,max_length=80)
+    form: str | None = Field(default=None,max_length=80)
+    color: str | None = Field(default=None,max_length=80)
+    rarity: str | None = Field(default=None,max_length=80,description='Only known rarity; do not infer supply scarcity from price.')
+    roles: list[Annotated[str,Field(min_length=1,max_length=80)]] | None = Field(default=None,max_length=20)
+    tags: list[Annotated[str,Field(min_length=1,max_length=80)]] = Field(default_factory=list,max_length=30)
+    purpose: str | None = Field(default=None,max_length=1000)
+    local_notes: str | None = Field(default=None,max_length=2000)
+
 class ResourceSimilar(Item):
     limit: int = Field(default=12, ge=1, le=50)
 

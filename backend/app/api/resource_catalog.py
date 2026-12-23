@@ -46,7 +46,7 @@ def get_similar(request:Request,raw:str=Query(...,min_length=1,max_length=8192),
 
 @router.patch('/api/resource-catalog/annotation')
 def update_annotation(request:Request,payload:dict[str,Any]):
-    allowed={'raw','expected_revision','tags','purpose','local_notes','rarity','color','form'}
+    allowed={'raw','expected_revision','tags','purpose','local_notes','rarity','color','form','category','material','roles'}
     if set(payload)-allowed or not {'raw','expected_revision','tags'}.issubset(payload):
         raise HTTPException(422,'Invalid annotation fields')
     return _invoke(lambda:_service(request,True).annotate(payload))
