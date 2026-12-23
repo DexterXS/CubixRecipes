@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getAtlasV2Index, getItemPanelAtlas } from '../../services/api';
-import { listResources, readResourceProfile, readSimilarResources, type ResourceCatalogList, type ResourceModFacet, type ResourceModProfile, type ResourcePrice, type ResourceProfile, type ResourceRecipe, type SimilarResources, type ResourceSimilarityMode } from '../../services/api/resourceCatalog';
+import { listResources, readResourceProfile, readSimilarResources, type ResourceCatalogList, type ResourceModFacet, type ResourceModProfile, type ResourcePrice, type ResourceProfile, type ResourceRecipe, type SimilarResources, type ResourceSimilarityMode, type ResourceStage } from '../../services/api/resourceCatalog';
 import { createAtlasLookup } from '../../services/atlas/atlasLookup';
 import { ItemSprite } from '../icons/ItemSprite';
 import { ResourceAnnotationDialog } from './ResourceAnnotationDialog';
 import { ResourceColorPalette } from './ResourceColorPalette';
+import { ResourceStageBadge, ResourceProgressionDetails, STAGES, STAGE_LABELS } from './ResourceProgression';
 import { semanticLabel, semanticTag, semanticSource, modDomainLabel, modFamilyLabel, modRelationLabel } from './resourceLabels';
 import './ResourceCatalogPage.css';
 
@@ -15,7 +16,7 @@ const textOrUnknown = (value: string | null | undefined) => value?.trim() || unk
 const arrayOrUnknown = (value: string[] | undefined) => value?.length ? value.map(semanticLabel).join(', ') : unknown;
 const stations: Record<string, string> = { hypercube: 'Гиперкуб', cubixcraft: 'CubixCraft', avaritia: 'Невероятный верстак', crafting: 'Верстак 3×3', inventory: 'Сетка 2×2', shaped: 'Форменный рецепт', shapeless: 'Бесформенный рецепт' };
 const number = (value: number) => value.toLocaleString('ru-RU', { maximumFractionDigits: 20 });
-const propertyNames: Record<string,string> = {category:'Категория',roles:'Роли',material:'Материал',form:'Форма',colors:'Цвет',rarity:'Редкость',purpose:'Назначение',research:'Есть источники',research_reference:'Версия источника не подтверждена',recipe_description:'Описание по крафтам сайта',appearance:'Точная иконка',display_palette:'Цвет отображаемой иконки',accessibility:'Доступность по рецептам'};
+const propertyNames: Record<string,string> = {category:'Категория',roles:'Роли',material:'Материал',form:'Форма',colors:'Цвет',rarity:'Редкость',purpose:'Назначение',research:'Есть источники',research_reference:'Версия источника не подтверждена',recipe_description:'Описание по крафтам сайта',appearance:'Точная иконка',display_palette:'Цвет отображаемой иконки',accessibility:'Доступность по рецептам',progression:'Этап развития'};
 const accessibilityNames: Record<string,string> = {unknown:'Неизвестно',craftable:'Есть рецепт получения',ingredient:'Используется в рецептах',craftable_and_ingredient:'Есть получение и использование'};
 const priceText = (price: ResourcePrice) => {
   const valid = price.price !== null && Number.isFinite(price.price);
@@ -73,6 +74,8 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
   const [domain, setDomain] = useState('');
   const [family, setFamily] = useState('');
   const [tag, setTag] = useState('');
+  const [stage, setStage] = useState('');
+  const stageFilter = stage === '' ? undefined : Number(stage) as ResourceStage;
   const [offset, setOffset] = useState(0);
   const [result, setResult] = useState<ResourceCatalogList | null>(null);
   const [loading, setLoading] = useState(true);
@@ -111,7 +114,7 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
     const controller = new AbortController();
     setLoading(true); setListError('');
     const timer = window.setTimeout(() => {
-      void listResources(serverId, { q: query.trim(), mod, tag, domain, family, offset, limit: PAGE_SIZE }, controller.signal)
+      void listResources(serverId, { q: query.trim(), mod, tag, domain, family, stage: stageFilter, offset, limit: PAGE_SIZE }, controller.signal)
         .then(value => {
           if (controller.signal.aborted) return;
           setResult(value);
@@ -125,7 +128,7 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
         .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     }, query ? 180 : 0);
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [serverId, query, mod, tag, domain, family, offset, revision]);
+  }, [serverId, query, mod, tag, domain, family, stageFilter, offset, revision]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -155,7 +158,7 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
     coverageRequest.current = controller;
     setCoverageRefreshing(true);
     try {
-      const next = await listResources(serverId,{q:query.trim(),mod,tag,domain,family,offset,limit:PAGE_SIZE},controller.signal);
+      const next = await listResources(serverId,{q:query.trim(),mod,tag,domain,family,stage:stageFilter,offset,limit:PAGE_SIZE},controller.signal);
       let updated: ResourceProfile|null = null;
       if (selected && (manual || next.coverage.enrichment?.status === 'complete')) {
         // Keep the existing card rendered, even if it is a similar item not
@@ -173,7 +176,7 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
         setCoverageRefreshing(false);
       }
     }
-  },[serverId,query,mod,tag,domain,family,offset,selected,loading,editing]);
+  },[serverId,query,mod,tag,domain,family,stageFilter,offset,selected,loading,editing]);
 
   useEffect(()=>{setCoverageRefreshing(false);return()=>{coverageRequest.current?.abort();coverageRequest.current=null;};},[refreshCoverage]);
   useEffect(() => {
@@ -190,12 +193,12 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
     return () => {window.clearInterval(timer);document.removeEventListener('visibilitychange',tick);};
   }, [result?.coverage.enrichment?.status, loading, editing, refreshCoverage]);
 
-  const resetFilters = () => { setOffset(0); setMod(''); setDomain(''); setFamily(''); setTag(''); setQuery(''); setSelected(null); setProfile(null); };
+  const resetFilters = () => { setOffset(0); setMod(''); setDomain(''); setFamily(''); setTag(''); setStage(''); setQuery(''); setSelected(null); setProfile(null); };
   const filterChange = (setter: (value: string) => void, value: string) => {
     setOffset(0); setter(value); setEditing(false);
   };
   const filterAllByColor = (tag: string) => {
-    setQuery(''); setMod(''); setDomain(''); setFamily(''); setOffset(0); setTag(tag); setEditing(false);
+    setQuery(''); setMod(''); setDomain(''); setFamily(''); setStage(''); setOffset(0); setTag(tag); setEditing(false);
   };
   const choose = (raw: string) => {
     setSelected(raw); if (raw !== selected) setProfile(null);
@@ -261,7 +264,11 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
         {tag && !result?.tags.some(facet => facet.id === tag) && <option value={tag}>{semanticTag(tag)}</option>}
         {result?.tags.map(facet => <option key={facet.id} value={facet.id}>{semanticTag(facet.id)} ({facet.count})</option>)}
       </select>
-      {(query || mod || tag || domain || family) && <button type="button" className="resource-quiet" onClick={resetFilters}>Сбросить</button>}
+      <select aria-label="Этап развития" value={stage} onChange={event => filterChange(setStage, event.target.value)}>
+        <option value="">Все этапы</option>
+        {STAGES.map(value => {const count = result?.progression_counts?.[`${value}`]; return <option key={value} value={value}>{value ? `${value}. ${STAGE_LABELS[value]}` : STAGE_LABELS[0]}{count !== undefined ? ` (${number(count)})` : ''}</option>;})}
+      </select>
+      {(query || mod || tag || domain || family || stage) && <button type="button" className="resource-quiet" onClick={resetFilters}>Сбросить</button>}
     </div>
 
     {listError ? <div className="resource-empty resource-error" role="alert">
@@ -272,9 +279,9 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
           {result && result.total > PAGE_SIZE && !loading && <span>{offset + 1}–{Math.min(offset + PAGE_SIZE, result.total)}</span>}</header>
         <div className="resource-list" aria-busy={loading}>
           {!loading && result?.items.map(item => <button key={item.raw} className={`resource-row${selected === item.raw ? ' selected' : ''}`} type="button" aria-pressed={selected === item.raw} onClick={() => choose(item.raw)}>
-            {icon(item.raw)}<span className="resource-row-copy"><strong>{item.name || item.display_ru || item.display_en || item.raw}</strong><small>{item.raw}</small></span><span className="resource-row-mod">{item.mod}</span>
+            {icon(item.raw)}<span className="resource-row-copy"><strong>{item.name || item.display_ru || item.display_en || item.raw}</strong><small>{item.raw}</small></span><span className="resource-row-mod">{item.mod}</span><ResourceStageBadge progression={item.progression}/>
           </button>)}
-          {!loading && result?.items.length === 0 && <p className="resource-empty">{query || mod || tag || domain || family ? 'По этому запросу ничего не найдено.' : 'На сервере нет опубликованных предметов в текущем источнике.'}</p>}
+          {!loading && result?.items.length === 0 && <p className="resource-empty">{query || mod || tag || domain || family || stage ? 'По этому запросу ничего не найдено.' : 'На сервере нет опубликованных предметов в текущем источнике.'}</p>}
         </div>
         {result && result.total > PAGE_SIZE && <footer><button className="resource-quiet" type="button" aria-label="Предыдущая страница" disabled={loading || offset === 0} onClick={() => { setSelected(null); setOffset(n => Math.max(0, n - PAGE_SIZE)); }}>‹</button>
           <span>{Math.floor(offset / PAGE_SIZE) + 1} / {Math.ceil(result.total / PAGE_SIZE)}</span>
@@ -307,6 +314,7 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
                 {!!readyProfile.global.colors.length && <DetailField name="Цвет · сведения" value={arrayOrUnknown(readyProfile.global.colors)} source={readyProfile.global.provenance.colors}/>}
                 <DetailField name="Редкость" value={textOrUnknown(readyProfile.global.rarity)} source={readyProfile.global.provenance.rarity}/>
               </div>
+              <ResourceProgressionDetails progression={readyProfile.global.progression}/>
               {readyProfile.global.accessibility && <div className="resource-accessibility" title="Оценка только по рецептам, индексированным на сайте. Это не редкость, цена или доступность на игровом сервере.">
                 <strong>🧭 Доступность по рецептам сайта</strong><span>{accessibilityNames[readyProfile.global.accessibility.tier] || 'Неизвестно'}</span><small>Не показатель редкости.</small>
               </div>}
@@ -336,7 +344,7 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
               </div>
               {similarLoading ? <p className="resource-muted">Поиск похожих…</p> : similarError ? <p className="resource-muted">Не удалось загрузить похожие</p> : similar?.items.length ? <div className="resource-similar-list">
                 {similar.items.map(item => <button key={item.raw} className="resource-row" type="button" onClick={() => choose(item.raw)}>
-                  {icon(item.raw, 24)}<span className="resource-row-copy"><strong>{item.name}</strong><small>{similarMode==='visual'&&Number.isFinite(item.score)?`≈ ${Math.round(item.score*100)}% · `:''}{item.shared_tags.map(semanticTag).join(', ') || item.raw}</small></span>
+                  {icon(item.raw, 24)}<span className="resource-row-copy"><strong>{item.name}</strong><small>{similarMode==='visual'&&Number.isFinite(item.score)?`≈ ${Math.round(item.score*100)}% · `:''}{item.shared_tags.map(semanticTag).join(', ') || item.raw}</small></span><ResourceStageBadge progression={item.progression}/>
                 </button>)}</div> : <p className="resource-muted">{similarMode==='visual'?'Нет совпадений по доступным палитрам иконок.':'Нет смысловых совпадений. Общий мод или цвет сами по себе не подтверждают сходство.'}</p>}
             </section>
           </div>

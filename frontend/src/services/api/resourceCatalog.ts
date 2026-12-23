@@ -1,5 +1,15 @@
 import { apiPath, ApiConflictError, readErrorMessage } from './client';
 
+export type ResourceStage = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+export type ResourceProgression = {
+  stage: ResourceStage | null;
+  stage_id: string;
+  label?: string | null;
+  confidence: 'high' | 'medium' | 'low' | 'unknown';
+  confidence_score: number | null;
+  reasons: string[];
+  limitations: string[];
+};
 export type ResourceCatalogItem = {
   raw: string;
   name: string;
@@ -11,6 +21,7 @@ export type ResourceCatalogItem = {
   category: string | null;
   has_icon: boolean;
   icon_url: string | null;
+  progression?: ResourceProgression;
 };
 export type CatalogFacet = { id: string; count: number };
 export type ResourceModProfile = { id: string; domain: string | null; family: string | null; relation: 'base' | 'addon' | 'module' | 'companion' | 'standalone' | 'unknown'; parent_mods: string[]; related_mods: string[]; source: 'curated' | 'unknown' };
@@ -24,6 +35,7 @@ export type ResourceCatalogList = {
   domains?: CatalogFacet[];
   families?: CatalogFacet[];
   tags: CatalogFacet[];
+  progression_counts?: Partial<Record<`${ResourceStage}`, number>>;
   coverage: { catalog_items: number; tagged_items: number; source: string; recipe_scope: string; fields?: Record<string, number>; enrichment?: {status:'pending'|'running'|'complete'|'error';processed:number;total:number;observed?:number;fallback?:number;atlas_revision?:string|null;error?:string|null} };
 };
 export type ResourceAnnotation = {
@@ -50,7 +62,7 @@ export type ResourceResearch = { purpose: string; sources: string[]; scope: 'ups
 export type ResourceSimilarityMode = 'semantic' | 'visual';
 export type ResourceProfile = {
   item: Omit<ResourceCatalogItem, 'tags' | 'category'> & { registry: string; ore_groups: string[]; mod_profile?: ResourceModProfile };
-  global: { category: string | null; material: string | null; form: string | null; colors: string[]; roles: string[]; tags: string[]; purpose: string | null; rarity: string | null; provenance: Record<string, string>; vector?: Record<string, number>; accessibility?: {tier:'unknown'|'craftable'|'ingredient'|'craftable_and_ingredient';source:string}; appearance?: ResourceAppearance; research?: ResourceResearch };
+  global: { category: string | null; material: string | null; form: string | null; colors: string[]; roles: string[]; tags: string[]; purpose: string | null; rarity: string | null; provenance: Record<string, string>; vector?: Record<string, number>; accessibility?: {tier:'unknown'|'craftable'|'ingredient'|'craftable_and_ingredient';source:string}; appearance?: ResourceAppearance; research?: ResourceResearch; progression?: ResourceProgression };
   local: { price: ResourcePrice; server_snapshot?: {total: number | null; sources?: Array<{source:string;observed_at?:string}>; unavailable?:boolean; match_scope?:string}; recipe_counts: { produced: number; used: number }; produced_by: ResourceRecipe[]; used_in: ResourceRecipe[]; usage_by_mod?: Array<{mod:string;count:number}>; production_by_station?: Array<{station:string;count:number}>; notes: string | null };
   annotation: ResourceAnnotation;
 };
@@ -77,10 +89,11 @@ async function resourceRequest<T>(serverId: string, suffix: string, signal?: Abo
   return result;
 }
 
-export function listResources(serverId: string, filters: { q: string; mod: string; tag: string; domain?: string; family?: string; offset: number; limit: number }, signal?: AbortSignal) {
+export function listResources(serverId: string, filters: { q: string; mod: string; tag: string; domain?: string; family?: string; stage?: ResourceStage; offset: number; limit: number }, signal?: AbortSignal) {
   const query = new URLSearchParams({ q: filters.q, mod: filters.mod, tag: filters.tag, offset: String(filters.offset), limit: String(filters.limit) });
   if (filters.domain) query.set('domain', filters.domain);
   if (filters.family) query.set('family', filters.family);
+  if (filters.stage !== undefined) query.set('stage', String(filters.stage));
   return resourceRequest<ResourceCatalogList>(serverId, '?' + query, signal);
 }
 export function readResourceProfile(serverId: string, raw: string, signal?: AbortSignal) {

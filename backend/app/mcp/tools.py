@@ -24,7 +24,8 @@ INFO = {
 'list_server_recipes': (models.ServerRecipeSearch,'Read current observed game recipes, compare output registry/meta/count only to website; not input equivalence.',True),
 'get_server_recipe': (models.ServerRecipeDetail,'Read exact historical/current observation by run and game recipe ID, with original detail or null.',True),
 'get_context': (models.Empty,'Current server, catalogue size, source coverage and draft-only policy.',True),
-'search_resources': (models.ResourceSearch,'Search active resources by lexical/source-verified tags (AND across tags list), descriptions, names, mods; no old database or external AI.',True),
+'search_resources': (models.ResourceSearch,'Search active resources by development stage (1–7; 0 unknown), lexical/source-verified tags (AND), descriptions, names or mods.',True),
+'get_progression_stages': (models.Empty,'Read seven estimated development stages, coverage and confidence counts from the active server catalogue; not verified unlock order.',True),
 'get_resource_profile': (models.Item,'Read exact resource variant, source-verified research and provenance, inferred/manual fields, indexed recipes and price status.',True),
 'annotate_resource': (models.ResourceAnnotation,'Admin: update exact resource annotations with revision protection. Omitted fields unchanged; null removes override. No game/recipe/price write. Use verified facts, not guessed rarity.',False),
 'find_similar_resources': (models.ResourceSimilar,'Compare sparse weighted semantic tags or displayed icon color/ shade shares using mode visual; not proof of substitution.',True),
@@ -40,7 +41,7 @@ INFO = {
 'get_calculated_price': (models.Item,'Estimate minimum crafted value using indexed recipes, alternatives and output quantities; incomplete indicates unknown X.',True),
 'list_manual_price_changes': (models.Empty,'List pending local minimum-price proposals for this server. Read-only; no transfer to the game server.',True),
 'get_recipe_design_rules': (models.RecipeDesignRules,'Read reusable workbench geometry, semantic ingredient placement and tier economy rules before generating recipes. For HyperCube use six 3×3 faces; no hidden slots.',True),
-'review_recipe_design': (models.RecipeSpec,'Review validated recipe geometry, resource roles, symmetry, adjacency and economic tier bounds; advisory only, no saves.',True),
+'review_recipe_design': (models.RecipeDesignReview,'Review validated recipe geometry, resource roles, symmetry, adjacency and economic tier bounds; advisory only, no saves.',True),
 'validate_recipe': (models.RecipeSpec,'Validate item IDs, matrix size and safe syntax; render script and estimate minimum input/output value; nothing saved.',True),
 'list_drafts': (models.Page,'List drafts belonging to this account and server.',True),
 'get_draft': (models.RecipeID,'Read owned draft and revision (updatedAt).',True),
@@ -152,7 +153,9 @@ class RecipeTools:
             if name=='get_server_recipe':
                 return server.detail(args.run_id,args.id)
         if name=='search_resources':
-            return ResourceCatalog(self.ctx).search(args.q,args.mod,args.tag,args.offset,args.limit,args.tags,args.domain,args.family)
+            return ResourceCatalog(self.ctx).search(args.q,args.mod,args.tag,args.offset,args.limit,args.tags,args.domain,args.family,args.stage)
+        if name=='get_progression_stages':
+            return ResourceCatalog(self.ctx).progression_summary()
         if name=='get_resource_profile':
             return ResourceCatalog(self.ctx).profile(args.raw)
         if name=='annotate_resource':
@@ -169,7 +172,7 @@ class RecipeTools:
             return {'server_id':self.ctx.server_id,'server_name':self.ctx.name,'items':len(self.catalogue.entries),
                     'recipes':len(self.ctx.storage.list_recipes()),'policy':'draft_only','server_recipe_sync':observed,'coverage':COVERAGE,'catalogue_scope':self.catalogue_scope(),
                     'price_revision':self.prices.revision,'price_updated_at':self.prices.updated_at,'manual_price_revision':self._snapshots[1]['revision'],
-                    'recipe_design_workflow':['get_resource_profile','find_recipes','get_recipe_design_rules','review_recipe_design','create_draft']}
+                    'recipe_design_workflow':['get_progression_stages','search_resources','get_resource_profile','find_recipes','get_recipe_design_rules','review_recipe_design','create_draft']}
         if name=='list_mods':
             from collections import Counter
             counts=Counter(e.canonical_key.split(':',1)[0] for e in self.catalogue.entries)
@@ -240,7 +243,7 @@ class RecipeTools:
         if name=='get_recipe':
             return self.safe_serialized(self.ctx.storage.get_recipe(args.id))
         if name=='get_recipe_design_rules':
-            return get_design_rules(ResourceCatalog(self.ctx), args.station, args.raw, args.output_kind)
+            return get_design_rules(ResourceCatalog(self.ctx), args.station, args.raw, args.output_kind, args.stage)
         if name=='review_recipe_design':
             _,_,validated=self.validate(args)
             derived=derived_prices_for_context(self.ctx,self._snapshots)

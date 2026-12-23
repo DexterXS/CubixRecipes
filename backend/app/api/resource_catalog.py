@@ -30,8 +30,8 @@ def _invoke(fn):
 @router.get('/api/resource-catalog')
 def list_resources(request:Request,q:str=Query('',max_length=160),mod:str=Query('',max_length=100),
                    tag:str=Query('',max_length=80),offset:int=Query(0,ge=0),limit:int=Query(30,ge=1,le=100),
-                   tags:list[str]|None=Query(default=None,max_length=8),domain:str=Query('',max_length=80),family:str=Query('',max_length=80)):
-    return _invoke(lambda:_service(request).search(q,mod,tag,offset,limit,tags,domain,family))
+                   tags:list[str]|None=Query(default=None,max_length=8),domain:str=Query('',max_length=80),family:str=Query('',max_length=80),stage:int|None=Query(default=None,ge=0,le=7)):
+    return _invoke(lambda:_service(request).search(q,mod,tag,offset,limit,tags,domain,family,stage))
 
 
 @router.get('/api/resource-catalog/profile')

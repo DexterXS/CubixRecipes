@@ -64,6 +64,21 @@ class ResourceTests(unittest.TestCase):
         self.assertEqual(response.status_code,200,response.text)
         return response.json()
 
+    def test_progression_filter_and_persisted_projection(self):
+        full=self.client.get('/api/resource-catalog',params={'limit':100}).json()
+        counts=full['progression_counts']
+        self.assertEqual(sum(counts.values()),full['coverage']['catalog_items'])
+        self.assertEqual(len(full['progression_summary']['stages']),7)
+        self.assertEqual({str(i) for i in range(8)},set(counts))
+        for stage in range(8):
+            found=self.client.get('/api/resource-catalog',params={'limit':100,'stage':stage}).json()
+            self.assertEqual(found['total'],counts[str(stage)])
+            self.assertTrue(all((i['progression']['stage'] or 0)==stage for i in found['items']))
+        self.assertEqual(self.client.get('/api/resource-catalog',params={'stage':8}).status_code,422)
+        self.assertTrue((self.root/'pc'/'resource_progression_v1.json.gz').is_file())
+        profile=self.profile('<mod:iron_ingot>')
+        self.assertIn('confidence',profile['global']['progression'])
+
     def test_list_exact_variants_price_coverage_and_no_graph(self):
         with patch('app.services.resource_catalog.derived_prices_for_context',side_effect=AssertionError('graph called')):
             result=self.client.get('/api/resource-catalog',params={'tag':'form:ingot','limit':1}).json()

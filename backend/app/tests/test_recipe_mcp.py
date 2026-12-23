@@ -86,6 +86,16 @@ class RecipeMcpTests(unittest.TestCase):
         similar=self.call('find_similar_resources',{'raw':'<minecraft:iron_ingot>','limit':2})
         self.assertEqual(similar['items'][0]['raw'],'<minecraft:gold_ingot>')
 
+    def test_progression_stage_discovery(self):
+        summary=self.call('get_progression_stages')
+        self.assertEqual(len(summary['stages']),7)
+        self.assertEqual(sum(summary['counts'].values()),3)
+        rows=self.call('search_resources',{'stage':2})
+        self.assertTrue(all(i['progression']['stage']==2 for i in rows['items']))
+        self.assertEqual(len(self.call('get_recipe_design_rules',{'stage':5})['stage_guidance'])>0,True)
+        checked=self.call('review_recipe_design',{**self.spec,'target_stage':5})
+        self.assertEqual(checked['progression']['target_stage'],5)
+
     def test_design_tools_read_only(self):
         before=self.call('list_drafts')['total']
         rules=self.call('get_recipe_design_rules',{'station':'hypercube','output_kind':'machine'})
@@ -135,7 +145,7 @@ class RecipeMcpTests(unittest.TestCase):
         notification=self.client.post('/api/mcp',headers=self.headers,json={'jsonrpc':'2.0','method':'notifications/initialized'})
         self.assertEqual(notification.status_code,202)
         tools=self.rpc('tools/list').json()['result']['tools']
-        self.assertEqual(len(tools),31)
+        self.assertEqual(len(tools),32)
         self.assertNotIn('publish_recipe',[t['name'] for t in tools])
         self.assertEqual(self.call('get_context')['server_id'],'pc')
         self.assertEqual(self.call('list_manual_price_changes')['changes'],[])

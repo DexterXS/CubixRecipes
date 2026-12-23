@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { ItemDatabasePage } from './ItemDatabasePage';
 import { getItemCatalog, searchItemIntelligence, getBasicEnrichmentStatus } from '../../services/api';
-import type { ResourceCatalogItem, ResourceModProfile, ResourceProfile } from '../../services/api/resourceCatalog';
+import type { ResourceCatalogItem, ResourceModProfile, ResourceProfile, ResourceProgression } from '../../services/api/resourceCatalog';
 
 vi.mock('../../services/api', () => ({
   getItemCatalog: vi.fn(async () => ({ entries: [] })),
@@ -16,16 +16,19 @@ vi.mock('../../services/api', () => ({
   getItemIntelligenceMods: async () => ({ mods: [] }),
   catalogBootstrapPending: () => false
 }));
-const base: ResourceCatalogItem = { raw: '<minecraft:stick>', name: 'Палка', display_ru: 'Палка', display_en: 'Stick', mod: 'minecraft', meta: 0, tags: ['wood'], category: 'component', has_icon: false, icon_url: null };
-const second: ResourceCatalogItem = { ...base, raw: '<minecraft:planks>', name: 'Доски', display_ru: 'Доски' };
-const tech: ResourceCatalogItem = { ...base, raw: '<ic2addon:plate>', name: 'Техническая пластина', mod: 'ic2addon' };
+const early: ResourceProgression = {stage:1,stage_id:'start',label:'Старт',confidence:'high',confidence_score:0.9,reasons:['Базовый материал'],limitations:['Не учитывает все крафты']};
+const late: ResourceProgression = {stage:5,stage_id:'late',label:'Позднее развитие',confidence:'medium',confidence_score:0.62,reasons:['Технологическая пластина'],limitations:['Рецепты не полностью индексированы']};
+const unknownStage: ResourceProgression = {stage:0,stage_id:'unknown',label:'Неизвестно',confidence:'unknown',confidence_score:null,reasons:[],limitations:[]};
+const base: ResourceCatalogItem = { raw: '<minecraft:stick>', name: 'Палка', display_ru: 'Палка', display_en: 'Stick', mod: 'minecraft', meta: 0, tags: ['wood'], category: 'component', has_icon: false, icon_url: null, progression:early };
+const second: ResourceCatalogItem = { ...base, raw: '<minecraft:planks>', name: 'Доски', display_ru: 'Доски', progression:unknownStage };
+const tech: ResourceCatalogItem = { ...base, raw: '<ic2addon:plate>', name: 'Техническая пластина', mod: 'ic2addon', progression:late };
 const modProfile = (id: string): ResourceModProfile => id === 'minecraft' ? {id,domain:'vanilla',family:'minecraft',relation:'base',parent_mods:[],related_mods:[],source:'curated'} : id === 'ic2addon' ? {id,domain:'technology',family:'ic2',relation:'addon',parent_mods:['IC2'],related_mods:['GregTech'],source:'curated'} : {id,domain:null,family:null,relation:'unknown',parent_mods:[],related_mods:[],source:'unknown'};
-const mobile: ResourceCatalogItem = { ...base, raw: '<mobile:item>', name: 'Мобильный предмет', mod: 'mobile' };
+const mobile: ResourceCatalogItem = { ...base, raw: '<mobile:item>', name: 'Мобильный предмет', mod: 'mobile', progression:undefined };
 let storedTags: string[];
 function profileFor(item: ResourceCatalogItem, revision = 0): ResourceProfile {
   return {
     item: { ...item, registry: item.raw.slice(1,-1), ore_groups: [], mod_profile: modProfile(item.mod) },
-    global: { category: item.category, material: null, form: null, colors: [], roles: [], tags: storedTags, purpose: null, rarity: null, provenance: {}, accessibility: {tier:'craftable_and_ingredient',source:'indexed_recipe_graph'}, vector: {'material:wood': 2}, ...(item.raw === second.raw ? { appearance: {source:'nei_icon_exact',palette:[{color:'brown',shade:'dark_brown',hex:'#805020',share:0.7}]} } : item.raw===mobile.raw ? {appearance:{source:'nei_icon_fallback',palette:[{color:'blue',shade:'dark_blue',hex:'#1450aa',share:0.6}]}} : {}) },
+    global: { progression:item.progression, category: item.category, material: null, form: null, colors: [], roles: [], tags: storedTags, purpose: null, rarity: null, provenance: {}, accessibility: {tier:'craftable_and_ingredient',source:'indexed_recipe_graph'}, vector: {'material:wood': 2}, ...(item.raw === second.raw ? { appearance: {source:'nei_icon_exact',palette:[{color:'brown',shade:'dark_brown',hex:'#805020',share:0.7}]} } : item.raw===mobile.raw ? {appearance:{source:'nei_icon_fallback',palette:[{color:'blue',shade:'dark_blue',hex:'#1450aa',share:0.6}]}} : {}) },
     local: { price: { status: item.raw === base.raw ? 'unknown' : 'derived_partial', price: item.raw === base.raw ? null : 1.5 }, recipe_counts: { produced: 1, used: 2 },
       produced_by: [{ uid: 'r1', raw: item.raw, name: item.name, recipe_type: 'shaped', station: 'crafting' }], used_in: [], notes: null },
     annotation: { revision, tags: storedTags, purpose: null, local_notes: null, rarity: null, color: null, form: null }
@@ -42,9 +45,10 @@ function mockResourceCall(input: RequestInfo | URL, init?: RequestInit): Promise
     const tag = request.searchParams.get('tag') || '';
     const domain = request.searchParams.get('domain') || '';
     const family = request.searchParams.get('family') || '';
+    const stage = request.searchParams.get('stage');
     const offset = Number(request.searchParams.get('offset')) || 0;
-    const items = (server === 'mobile' ? [mobile] : [base,second,tech]).filter(item => item.name.includes(q) && (!mod || item.mod === mod) && (!tag || storedTags.includes(tag)) && (!domain || modProfile(item.mod).domain === domain) && (!family || modProfile(item.mod).family === family));
-    return respond({ total: q || mod || tag || domain || family ? items.length : 220, offset, limit: 100, items,
+    const items = (server === 'mobile' ? [mobile] : [base,second,tech]).filter(item => item.name.includes(q) && (!mod || item.mod === mod) && (!tag || storedTags.includes(tag)) && (!domain || modProfile(item.mod).domain === domain) && (!family || modProfile(item.mod).family === family) && (stage===null || (item.progression?.stage ?? 0)===Number(stage)));
+    return respond({ total: q || mod || tag || domain || family || stage!==null ? items.length : 220, progression_counts:{'0':1,'1':1,'5':1}, offset, limit: 100, items,
       mods: [{ ...modProfile('minecraft'), count: 2 }, { ...modProfile('mobile'), count: 1 }, { ...modProfile('ic2addon'), count: 1 }],
       domains: [{id:'vanilla',count:2},{id:'technology',count:1}], families:[{id:'minecraft',count:2},{id:'ic2',count:1}], tags: [{ id: 'wood', count: 2 }, { id: 'tool', count: 1 }],
       coverage: { catalog_items: 220, tagged_items: 2, source: 'nei', recipe_scope: 'server', fields:{colors:14,rarity:3},enrichment:{status:'running',processed:30,total:220,observed:14,fallback:3} } });
@@ -292,4 +296,31 @@ test('research-backed item description exposes its exact source and distinguishe
   expect(await screen.findByText('Используется для изготовления инструментов.')).toBeTruthy();
   expect(screen.getByText(/Назначение проверено по источникам/)).toBeTruthy();
   expect(screen.getByRole('link',{name:'Источник 1 ↗'}).getAttribute('href')).toBe('https://example.com/version1710');
+});
+
+test('filters all seven progression stages and unknown through the server and displays confidence evidence', async () => {
+  window.localStorage.setItem('active_server_id','hitech');
+  render(<ItemDatabasePage activeServerId="hitech" />);
+  await screen.findByRole('heading', {name:'Палка'});
+  const filter = screen.getByRole('combobox',{name:'Этап развития'}) as HTMLSelectElement;
+  expect([...filter.options].map(option=>option.value)).toEqual(['','1','2','3','4','5','6','7','0']);
+  expect(screen.getByRole('option',{name:'5. Позднее развитие (1)'})).toBeTruthy();
+  expect(fetcher.mock.calls.some(([url]) => new URL(String(url),'https://test.example').searchParams.has('stage'))).toBe(false);
+  fireEvent.click(screen.getByRole('button',{name:'Следующая страница'}));
+  await waitFor(()=>expect(fetcher.mock.calls.some(([url])=>String(url).includes('offset=100'))).toBe(true));
+  fireEvent.change(filter,{target:{value:'5'}});
+  await screen.findByRole('heading',{name:'Техническая пластина'});
+  expect(fetcher.mock.calls.some(([url])=>{const p=new URL(String(url),'https://test.example').searchParams;return p.get('stage')==='5'&&p.get('offset')==='0'})).toBe(true);
+  expect(screen.getByText('Этап 5 · Позднее развитие')).toBeTruthy();
+  expect(screen.getByText('Уверенность: Средняя · 62%')).toBeTruthy();
+  fireEvent.click(screen.getByText(/Почему такой этап/));
+  expect(screen.getByText('Рецепты не полностью индексированы')).toBeTruthy();
+  fireEvent.change(filter,{target:{value:'0'}});
+  await screen.findByRole('heading',{name:'Доски'});
+  expect(screen.getByText('Этап неизвестен')).toBeTruthy();
+  expect(fetcher.mock.calls.some(([url])=>new URL(String(url),'https://test.example').searchParams.get('stage')==='0')).toBe(true);
+  fireEvent.click(screen.getByRole('button',{name:'Сбросить'}));
+  await screen.findByRole('heading',{name:'Палка'});
+  expect(filter.value).toBe('');
+  await waitFor(()=>expect(fetcher.mock.calls.filter(([url])=>String(url).includes('/resource-catalog?')).slice(-1).every(([url])=>!new URL(String(url),'https://test.example').searchParams.has('stage'))).toBe(true));
 });

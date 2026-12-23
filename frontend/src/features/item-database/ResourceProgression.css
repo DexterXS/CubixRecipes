@@ -1,0 +1,19 @@
+.resource-catalog .resource-toolbar {grid-template-columns:minmax(160px,2fr) repeat(5,minmax(105px,1fr)) auto;}
+.resource-stage-badge {display:inline-flex;align-items:center;justify-content:center;flex:none;gap:3px;max-width:100%;padding:2px 6px;border:1px solid var(--resource-border);border-radius:5px;font-size:10px;font-weight:650;line-height:1.35;color:var(--resource-text);background:var(--resource-field);white-space:nowrap;}
+.resource-stage-badge[data-stage='0'] {color:var(--resource-muted);}
+.resource-stage-badge[data-stage='1'],.resource-stage-badge[data-stage='2'] {border-color:#5f9a77;background:color-mix(in srgb,#5f9a77 14%,var(--resource-field));}
+.resource-stage-badge[data-stage='3'],.resource-stage-badge[data-stage='4'] {border-color:#618cc6;background:color-mix(in srgb,#618cc6 14%,var(--resource-field));}
+.resource-stage-badge[data-stage='5'],.resource-stage-badge[data-stage='6'] {border-color:#ad8c4f;background:color-mix(in srgb,#ad8c4f 14%,var(--resource-field));}
+.resource-stage-badge[data-stage='7'] {border-color:#a47cc5;background:color-mix(in srgb,#a47cc5 14%,var(--resource-field));}
+.resource-progression-details {display:grid;gap:5px;padding:8px;margin:6px 0;border:1px solid var(--resource-border);border-radius:6px;background:var(--resource-field);min-width:0;}
+.resource-progression-details header {display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;font-size:11px;}
+.resource-stage-information {display:flex;align-items:center;gap:5px 8px;flex-wrap:wrap;min-width:0;}
+.resource-stage-information .resource-stage-badge {white-space:normal;overflow-wrap:anywhere;}
+.resource-stage-confidence,.resource-stage-readonly {font-size:10px;color:var(--resource-muted);}
+.resource-stage-reasons {min-width:0;font-size:11px;color:var(--resource-muted);}
+.resource-stage-reasons summary {cursor:pointer;color:var(--resource-text);}
+.resource-stage-reasons strong {display:block;margin:6px 0 2px;color:var(--resource-text);font-size:11px;}
+.resource-stage-reasons ul {padding-inline-start:18px;margin:3px 0;overflow-wrap:anywhere;}
+.resource-stage-reasons li {margin:3px 0;}
+@media (max-width:1100px) {.resource-catalog .resource-toolbar {grid-template-columns:repeat(3,minmax(0,1fr));}.resource-catalog .resource-toolbar input {grid-column:1/-1;}}
+@media (max-width:760px) {.resource-catalog .resource-toolbar {grid-template-columns:repeat(2,minmax(0,1fr));}.resource-catalog .resource-toolbar input {grid-column:1/-1;}.resource-stage-badge {font-size:10px;padding:2px 5px;}}

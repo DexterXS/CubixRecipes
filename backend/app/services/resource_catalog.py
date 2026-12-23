@@ -20,6 +20,7 @@ from app.services.resource_visual_similarity import VISUAL_METHOD, visual_simila
 from app.services.resource_mod_taxonomy import mod_profile, mod_tags
 from app.storage.resource_annotations import ResourceAnnotationStore, default_annotation
 from app.services.item_price_store import PriceStoreError
+from app.services.resource_progression_index import resource_progression_snapshot, progression_info
 
 RECIPE_SCOPE = 'Indexed .zs recipes only; exact, wildcard and OreDict references recognized. Complex modifiers and native/mod/machine recipes may be absent. Station is inferred from editor layout, not checked gameplay or exclusive in-game station.'
 METHOD = 'Weighted sparse item semantics, recipe evidence, icon colors and explicit annotations. Recommendations require shared item-level role, material, form or specific tag; mod/color/rarity alone are insufficient. Not learned embeddings or proof of interchangeability.'
@@ -216,6 +217,7 @@ class ResourceCatalog:
         self.recipes=recipe_index(context,self.catalogue)
         self.appearances,self.enrichment=self._icon_snapshot()
         self.semantics=self._semantic_snapshot()
+        self._progression=None
 
     def _icon_snapshot(self):
         # Implemented separately by resource icon enrichment service. All
@@ -247,6 +249,15 @@ class ResourceCatalog:
             while len(_SEMANTIC_CACHE)>2: _SEMANTIC_CACHE.popitem(last=False)
             return _SEMANTIC_CACHE[key]
 
+    @property
+    def progression(self):
+        if self._progression is None:
+            self._progression=resource_progression_snapshot(self)
+        return self._progression
+
+    def progression_summary(self):
+        return progression_info(self.progression)
+
     def _find(self, raw):
         token=self.catalogue.resolve(_token(raw))
         if token not in self.catalogue.items:
@@ -265,11 +276,15 @@ class ResourceCatalog:
         info=data[1]
         semantic,_=self._effective(token,data)
         return {key:info[key] for key in ('raw','name','display_ru','display_en','mod','meta','has_icon','icon_url')} | {
-            'tags':semantic['tags'],'category':semantic['category']}
+            'tags':semantic['tags'],'category':semantic['category'],
+            'progression':{field:self.progression['items'][token].get(field) for field in ('stage','stage_id','label','confidence','confidence_score','reasons','limitations')}}
 
-    def search(self, q='', mod='', tag='', offset=0, limit=30, tags=None, domain='', family=''):
+    def search(self, q='', mod='', tag='', offset=0, limit=30, tags=None, domain='', family='', stage=None):
         if not 1<=limit<=100 or offset<0:
             raise ValueError('Invalid page')
+        if stage is not None and (type(stage) is not int or not 0<=stage<=7):
+            raise ValueError('Stage must be 0 (unknown) or 1–7')
+        progression=self.progression
         q=q.casefold().strip(); mod=mod.casefold().strip(); tag=tag.casefold().strip()
         domain=domain.casefold().strip(); family=family.casefold().strip()
         tags=[] if tags is None else tags
@@ -290,6 +305,7 @@ class ResourceCatalog:
             for field in fields: fields[field]+=new_fields[field]-old_fields[field]
         for token,data in self.catalogue.items.items():
             info=data[1]
+            if stage is not None and (progression['items'][token].get('stage') or 0)!=stage: continue
             if mod and info['mod'].casefold()!=mod: continue
             if domain and (info['mod_profile']['domain'] or 'unknown')!=domain: continue
             if family and (info['mod_profile']['family'] or 'unknown')!=family: continue
@@ -302,7 +318,8 @@ class ResourceCatalog:
         source_path=getattr(self.ctx.item_catalog_service,'csv_path',None)
         bundled=bool(source_path and not Path(source_path).resolve().is_relative_to(Path(self.ctx.admin_data_dir).resolve()))
         source='Bundled fallback catalogue' if bundled else 'Active NEI catalogue'
-        return {'total':total,'offset':offset,'limit':limit,'items':results,
+        return {'total':total,'offset':offset,'limit':limit,'items':results,'progression_counts':progression['counts'],
+                'progression_summary':{key:value for key,value in progression_info(progression).items() if key!='by_mod'},
                 'mods':[{**self.catalogue.mod_profiles[k],'count':v} for k,v in sorted(self.catalogue.mod_counts.items())],
                 'domains':[{'id':k,'count':v} for k,v in sorted(self.catalogue.domain_counts.items())],
                 'families':[{'id':k,'count':v} for k,v in sorted(self.catalogue.family_counts.items())],
@@ -342,7 +359,7 @@ class ResourceCatalog:
         token,data=self._find(raw)
         entry,info,_,_=data
         semantic,annotation=self._effective(token,data)
-        semantic={**semantic,'provenance':dict(semantic['provenance'])}
+        semantic={**semantic,'provenance':dict(semantic['provenance']), 'progression':self.progression['items'].get(token)}
         # These are actual sparse-vector coordinates used by weighted cosine.
         # Numeric economic data is deliberately not part of this vector.
         semantic['vector']=coordinates(semantic['tags'],weight,semantic.get('appearance'))
@@ -422,4 +439,5 @@ class ResourceCatalog:
         prior=self.annotations.get(token,default_annotation())
         self.annotations[token]=self.store.save(token,payload.get('expected_revision'),{
             field:payload.get(field,prior[field]) for field in ('tags','purpose','local_notes','rarity','color','form','category','material','roles')})
+        self._progression=None
         return self.profile(raw)

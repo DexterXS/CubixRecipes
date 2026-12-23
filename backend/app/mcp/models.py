@@ -44,6 +44,10 @@ class RecipeDesignRules(Args):
     station: Literal['inventory','crafting','hypercube','avaritia','cubixcraft'] | None = None
     raw: str | None = Field(default=None,min_length=1,max_length=8192)
     output_kind: str | None = Field(default=None,min_length=1,max_length=80)
+    stage: int | None = Field(default=None,ge=1,le=7)
+
+class RecipeDesignReview(RecipeSpec):
+    target_stage: int | None = Field(default=None,ge=1,le=7,description='Desired development stage, if specified.')
 
 class DraftCreate(Args):
     name: str = Field(min_length=1, max_length=255)
@@ -64,6 +68,7 @@ class KeyCreate(Args):
     days: int = Field(default=90, ge=1, le=365)
 
 class ResourceSearch(SearchItems):
+    stage: int | None = Field(default=None,ge=0,le=7,description='Development stage 1–7, 0 unknown, omitted all.')
     domain: str = Field(default='',max_length=80)
     family: str = Field(default='',max_length=80)
     tag: str = Field(default='', max_length=80)

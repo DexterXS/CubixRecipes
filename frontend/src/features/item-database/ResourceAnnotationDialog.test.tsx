@@ -49,3 +49,18 @@ test('save without changes closes without touching backend; explicit pin creates
   await waitFor(()=>expect(updateResourceAnnotation).toHaveBeenCalled());
   expect(vi.mocked(updateResourceAnnotation).mock.calls[0][1]).toEqual({raw:profile.item.raw,expected_revision:7,tags:['my_tag'],material:'wood'});
 });
+
+
+test('shows progression as read-only and never includes it in an annotation patch',async()=>{
+  const withStage:ResourceProfile={...profile,global:{...profile.global,progression:{stage:6,stage_id:'endgame',label:'Эндгейм',confidence:'medium',confidence_score:.75,reasons:['Технологическая цепочка'],limitations:['Часть рецептов недоступна']}}};
+  render(<ResourceAnnotationDialog {...props} profile={withStage}/>);
+  expect(screen.getByText('Этап 6 · Эндгейм')).toBeTruthy();
+  expect(screen.getByText('Уверенность: Средняя · 75%')).toBeTruthy();
+  fireEvent.click(screen.getByText(/Почему такой этап/));
+  expect(screen.getByText('Технологическая цепочка')).toBeTruthy();
+  expect(screen.getByText('Часть рецептов недоступна')).toBeTruthy();
+  fireEvent.change(field('Назначение'),{target:{value:'Изменено'}});
+  fireEvent.click(screen.getByRole('button',{name:'Сохранить'}));
+  await waitFor(()=>expect(updateResourceAnnotation).toHaveBeenCalled());
+  expect(vi.mocked(updateResourceAnnotation).mock.calls[0][1]).not.toHaveProperty('progression');
+});

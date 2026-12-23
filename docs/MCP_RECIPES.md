@@ -19,6 +19,10 @@ Hypercube: 18 строк по 3 ячейки (front, back, left, right, top, bot
 
 MCP не запускает игры, не может записать/удалить действующий .zs, менять каталог, цены, аукционы или аккаунты. Полномочия текущей учётной записи и whitelist проверяются при каждом запросе.
 
+### Этапы развития (read-only)
+
+`get_progression_stages`, фильтр `search_resources(stage=1..7)` и `review_recipe_design(target_stage=...)`: см. [методику прогрессии](RESOURCE_PROGRESSION.md). 0 — недостаточно данных.
+
 ### Resource semantics (read-only)
 
 - `search_resources`: `{q?,mod?,domain?,family?,tag?,tags?,offset?,limit?}` (limit 1–100; up to 8 tags with exact AND matching, in addition to the single tag), active NEI catalogue and visible manual annotations, term and tag counts.

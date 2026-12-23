@@ -3,6 +3,7 @@ import { type ResourceAnnotationPatch, type ResourceProfile, updateResourceAnnot
 import { ApiConflictError } from '../../services/api/client';
 import { modDomainLabel, modFamilyLabel, modRelationLabel, semanticLabel, semanticTag, shadeLabel } from './resourceLabels';
 import './ResourceAnnotationDialog.css';
+import { ResourceProgressionDetails } from './ResourceProgression';
 
 type Props = { serverId: string; profile: ResourceProfile; onClose: () => void; onSaved: (profile: ResourceProfile) => void; onReload: () => void };
 const scalarFields = ['purpose','category','material','form','color','rarity','local_notes'] as const;
@@ -104,6 +105,7 @@ export function ResourceAnnotationDialog({ serverId, profile, onClose, onSaved, 
             {global.roles.length>0&&<small className="resource-muted">Текущие роли: {global.roles.map(semanticLabel).join(', ')}. Наблюдаемые связи рецептов сохраняются.</small>}
           </div>
         </section>
+        <ResourceProgressionDetails progression={global.progression} readOnly />
         <section className="resource-edit-section" aria-label="Ярлыки и вектор">
           <h3>🏷️ Ярлыки и смысл</h3>
           <label>Ярлыки (через запятую)<input value={values.tags} onChange={event=>field('tags',event.target.value)} disabled={busy} placeholder="Дополнительные ручные ярлыки"/></label>

@@ -3,6 +3,7 @@ from app.services.recipe_item_rules import split_recipe_expression
 from app.services.derived_recipe_prices import item_token
 from app.services.recipe_design_geometry import design_templates, review_geometry
 from app.services.recipe_design_economy import economy_rules, review_economy
+from app.services.resource_progression import stages
 
 
 def semantic_for(catalog, raw):
@@ -66,11 +67,36 @@ def roles_for_matrix(catalog, matrix):
     return result, sorted(set(unknown))
 
 
-def get_design_rules(catalog, station=None, raw=None, kind=None):
+_STAGE_GUIDANCE = {
+    1: 'Базовые доступные ресурсы, простые формы, минимум промежуточных изделий.',
+    2: 'Обычные материалы и первые механизмы, начальные источники энергии.',
+    3: 'Обработка материалов, платы/компоненты, базовые сети и автоматизация.',
+    4: 'Модульные машины, несколько технологических подсистем и средние тиры.',
+    5: 'Улучшенная автоматизация, сложные межмодовые компоненты и поздние материалы.',
+    6: 'Продвинутые машины, дорогие ядра и многоступенчатые связи; уважай подтвержденные тировые ограничения.',
+    7: 'Финальные технологические цепочки, особые материалы, дорогие и осмысленные компоненты. Не повышай цену случайным заполнением.',
+}
+
+def _resource_stage(catalog, raw):
+    token=item_token(raw if raw.startswith('<') else '<' + raw + '>')
+    if token is None:
+        return None
+    try:
+        key,_=catalog._find(token)
+    except KeyError:
+        return None
+    return catalog.progression['items'].get(key)
+
+
+def get_design_rules(catalog, station=None, raw=None, kind=None, stage=None):
     semantic = semantic_for(catalog, raw) if raw else None
     inferred = output_kind(semantic)
     result = design_templates(station, kind or inferred)
+    output_progression=_resource_stage(catalog,raw) if raw else None
+    requested=stage or (output_progression or {}).get('stage')
     result.update({'output_raw': raw, 'inferred_output_kind': inferred,
+                   'output_progression':output_progression, 'target_stage':requested,
+                   'stage_guidance':_STAGE_GUIDANCE.get(requested),
                    'output_semantic_known': semantic is not None,
                    'economy': economy_rules(),
                    'policy': 'draft_only'})
@@ -111,6 +137,38 @@ def review_indexed_peer_costs(storage, prices, derived, economy):
     return economy
 
 
+def review_progression(catalog, spec):
+    output=_resource_stage(catalog, spec.output_raw)
+    target=getattr(spec,'target_stage',None) or (output or {}).get('stage')
+    stages_by_ingredient=[]
+    warnings=[]
+    seen=set()
+    for row in spec.matrix:
+        for cell in row:
+            if not cell or cell in seen:
+                continue
+            seen.add(cell)
+            options=[]
+            for raw in split_recipe_expression(cell):
+                stage=_resource_stage(catalog,raw)
+                options.append({'raw':raw, 'stage':(stage or {}).get('stage'),
+                                'confidence':(stage or {}).get('confidence','unknown')})
+            stages_by_ingredient.append({'expression':cell,'alternatives':options})
+            known=[option for option in options if option['stage'] is not None]
+            if target and options and len(known)!=len(options):
+                warnings.append({'code':'unknown_stage_ingredient','expression':cell,
+                                 'message':'У одной или нескольких альтернатив нет достаточной информации об этапе; проверь доступность.'})
+            elif target and options and len(known)==len(options) and all(option['stage']>target for option in known):
+                warnings.append({'code':'higher_stage_ingredient','expression':cell,
+                                 'message':'Все известные варианты этой ячейки оценены выше целевого этапа; проверь доступность.'})
+    if target and output and output.get('stage') and output['stage']!=target:
+        warnings.append({'code':'output_stage_mismatch','message':'Оценка этапа выходного предмета отличается от целевого; проверь намеренное изменение прогрессии.'})
+    return {'target_stage':target, 'output':output, 'ingredients':stages_by_ingredient,
+            'warnings':warnings, 'advisory':True,
+            'guidance':_STAGE_GUIDANCE.get(target),
+            'scope':'Estimated stages, not verified in-game unlocks; alternative and unknown data remain explicit.'}
+
+
 def review_design(catalog, spec, cost, prices, storage=None, derived=None):
     semantic = semantic_for(catalog, spec.output_raw)
     kind = output_kind(semantic)
@@ -123,5 +181,5 @@ def review_design(catalog, spec, cost, prices, storage=None, derived=None):
         review_indexed_peer_costs(storage, prices, derived, economy)
     return {'advisory': True, 'output_raw': spec.output_raw,
             'output_kind': kind, 'unknown_semantic_ingredients': unknown,
-            'geometry': geometry, 'economy': economy,
+            'geometry': geometry, 'economy': economy, 'progression': review_progression(catalog,spec),
             'policy': 'draft_only'}
