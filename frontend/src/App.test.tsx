@@ -896,7 +896,7 @@ test('renders the cleaned static workspace for admins', async () => {
 });
 
 test('Bestiary MCP edit link opens exactly the requested private draft in the real workspace', async () => {
-  const id='a'.repeat(32), original=global.fetch;
+  const id='a'.repeat(32), original=globalThis.fetch;
   const source='import mods.cubixbestiary.Bestiary;\nBestiary.addDimension("linked_world", "Link target");\n';
   window.history.replaceState(null,'','/?workspace=bestiary&server=hitech&draft='+id+'&mode=edit');
   const get=vi.fn(async (url:RequestInfo|URL,init?:RequestInit)=>{
@@ -936,7 +936,7 @@ test('Bestiary link for another server, malformed draft ID or unavailable permis
     window.history.replaceState(null,'','/?workspace=bestiary&server=hitech&draft='+id);
     render(<App authUser={defaultUser} activeServerId="hitech" />);
     expect(screen.getByText(/Нет доступа к личным черновикам/)).toBeTruthy();
-    expect((global.fetch as ReturnType<typeof vi.fn>).mock.calls.some(([url])=>String(url).startsWith('/api/bestiary-drafts/'))).toBe(false);
+    expect((globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.some(([url])=>String(url).startsWith('/api/bestiary-drafts/'))).toBe(false);
   }finally{cleanup();window.history.replaceState(null,'','/');window.sessionStorage.clear();}
 });
 
