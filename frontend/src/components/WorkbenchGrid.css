@@ -25,3 +25,13 @@
   .cube-board .cube-output-count { font-size: 11px; grid-template-columns: auto 48px; white-space: normal; }
   .cube-board .cube-output-count input { width: 48px; min-height: 29px; padding: 3px 4px; }
 }
+
+/* Only the mobile cube uses the available scrollport height to size its scene.
+   A tall recipe must start at the top, rather than centering a clipped board. */
+.mobile-crafts-editor .panel-recipe-builder .recipe-builder-grid:has(.cube-grid.is-mobile) {
+  container-type: size;
+  place-items: start center;
+}
+.mobile-crafts-editor .panel-recipe-builder .recipe-craft-board.cube-board:has(.cube-grid.is-mobile) {
+  margin: 0;
+}

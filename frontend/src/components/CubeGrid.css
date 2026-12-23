@@ -317,9 +317,12 @@
   align-items: center;
   gap: 5px;
 }
-.cube-grid.is-mobile .cube-parameter-control input { width: 64px; }
+.cube-grid.is-mobile .cube-parameter-control input:not([type="checkbox"]) { width: 64px; min-height: 32px; }
 .cube-grid.is-mobile .cube-parameter-hint { overflow: hidden; text-overflow: ellipsis; }
-.cube-grid.is-mobile .cube-rotatable-control { grid-column: 1 / -1; }
+.cube-grid.is-mobile .cube-rotatable-control { grid-column: 1 / -1; min-height: 30px; }
+.cube-grid.is-mobile .cube-rotatable-control input[type="checkbox"] { width: 20px; height: 20px; min-width: 20px; min-height: 20px; margin: 0 4px 0 0; }
+.cube-mobile-navigation { display: grid; gap: 5px; margin-bottom: 5px; }
+.cube-mobile-all { margin: 0 0 6px; }
 .cube-grid.is-mobile .cube-face-switcher {
   display: grid;
   grid-template-columns: 36px minmax(0, 1fr) 36px;
@@ -339,12 +342,14 @@
 }
 
 /* The interactive board fills each entire 3-D face, with seams but no gutters. */
-.cube-grid.is-mobile .cube-3d-preview { gap: 6px; padding: 7px 4px; overflow: visible; }
+.cube-grid.is-mobile .cube-3d-preview { gap: 3px; padding: 5px 3px; margin-bottom: 5px; overflow: visible; }
 .cube-grid.is-mobile .cube-3d-scene {
-  --cube-size: min(52vw, 200px);
-  --cube-size: min(54cqw, 200px);
-  margin-block: calc(var(--cube-size) * .27);
-  perspective: 900px;
+  --cube-size: min(44vw, 164px);
+  /* The editor scrollport is a size container; the nearer cube host is
+     inline-size only. cqh therefore measures available editor height. */
+  --cube-size: min(48cqw, 164px, max(92px, calc((100cqh - 132px) / 1.8)));
+  margin-block: calc(var(--cube-size) * .4);
+  perspective: 1100px;
   touch-action: none;
   user-select: none;
 }

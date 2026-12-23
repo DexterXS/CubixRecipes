@@ -63,3 +63,18 @@ test('a held finger keeps rotating after child lostpointercapture and outside th
   fireEvent.click(cell,{detail:1});expect(click).not.toHaveBeenCalled();
   pointer(window,'pointermove',220,10);expect(Number.parseFloat(obj.style.getPropertyValue('--cube-rotation-y'))).toBeCloseTo(148.5);
 });
+
+test('mobile prioritizes the interactive cube before secondary recipe parameters', () => {
+  const matrix=Array.from({length:18},()=>Array.from({length:3},()=>({raw:null})));
+  const onParameter=vi.fn(), onRotatable=vi.fn();
+  const {container,getByRole}=render(<CubeGrid matrix={matrix} mobile cubeParameter={0} onParameter={onParameter} cubeRotatable={false} onRotatable={onRotatable} displayMode="icons" animationsEnabled={false} editorMode="edit" onCellClick={vi.fn()} onCellChange={vi.fn()} onCellContextMenu={vi.fn()} resolveCellTitle={raw=>raw}/>);
+  const preview=container.querySelector('.cube-3d-preview')!;
+  const parameters=container.querySelector('.cube-parameter-control')!;
+  expect(preview.compareDocumentPosition(parameters) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  fireEvent.change(getByRole('spinbutton',{name:'Время крафта, тики'}),{target:{value:'80'}});
+  expect(onParameter).toHaveBeenCalledWith(80);
+  fireEvent.click(getByRole('checkbox',{name:'Любая ориентация'}));
+  expect(onRotatable).toHaveBeenCalledWith(true);
+  fireEvent.click(getByRole('button',{name:'Показать все грани'}));
+  expect(container.querySelector('.cube-face-grid')).toBeTruthy();
+});
