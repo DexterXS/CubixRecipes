@@ -1,4 +1,5 @@
 import { matchIndexedItemPrice, type ItemPriceIndex } from './itemPrices';
+import { lookupDerivedPrice, type DerivedPriceIndex } from './derivedPrices';
 import { findBalancedCallEnd, normalizeRecipeIngredientRaw, splitTopLevelAlternatives } from '../recipe-editor/recipeIngredientRaw';
 
 export type CostPart = {
@@ -7,6 +8,7 @@ export type CostPart = {
   min: number | null;
   max: number | null;
   reason?: string;
+  incomplete?: boolean;
 };
 export type RecipeCost = {
   filled: number;
@@ -18,7 +20,7 @@ export type RecipeCost = {
   resultMin: number | null;
 };
 
-function priceBranch(raw: string, countedSlots: boolean, index: ItemPriceIndex): { value: number | null; reason?: string } {
+function priceBranch(raw: string, countedSlots: boolean, index: ItemPriceIndex, derived?: DerivedPriceIndex): { value: number | null; reason?: string; incomplete?: boolean } {
   const match=raw.match(/^(<[^<>]+>)/);
   if (!match) return { value:null,reason:'Некорректный предмет' };
   let end=match[0].length;
@@ -38,6 +40,10 @@ function priceBranch(raw: string, countedSlots: boolean, index: ItemPriceIndex):
   const quantity=countedSlots && amount ? Number(amount[1]) : 1;
   if(!Number.isSafeInteger(quantity)||quantity<1)return {value:null,reason:'Некорректное количество'};
   const found=matchIndexedItemPrice(exactRaw,index);
+  if(found.status==='none'&&derived){
+    const fallback=lookupDerivedPrice(exactRaw,derived);
+    if(fallback)return {value:fallback.price*quantity,incomplete:fallback.incomplete,reason:fallback.incomplete?'Расчётная цена: часть компонентов без цены':undefined};
+  }
   if(found.status!=='exact') return {value:null,reason:found.status==='ambiguous'?'Несколько различных минимальных цен':found.status==='uncertain'?found.reason:'Минимальная цена отсутствует'};
   const value=found.price*quantity;
   return Number.isFinite(value)?{value}:{value:null,reason:'Не удалось определить сумму'};
@@ -51,7 +57,8 @@ export function calculateRecipeCost(
   recipeType: string,
   index: ItemPriceIndex,
   outputRaw: string | null,
-  outputCount: number
+  outputCount: number,
+  derived?: DerivedPriceIndex
 ): RecipeCost {
   const countedSlots=recipeType==='hypercube'||recipeType==='cubixcraft_shaped';
   const grouped=new Map<string,CostPart>();
@@ -63,16 +70,21 @@ export function calculateRecipeCost(
       const raw=normalizeRecipeIngredientRaw(entry,recipeType==='hypercube');
       let part=grouped.get(raw);
       if(!part){
-        const choices=splitTopLevelAlternatives(raw).map(v=>priceBranch(v,countedSlots,index));
-        const none=choices.find(v=>v.value===null);
-        const exact=choices.map(v=>v.value as number);
-        const reason=!choices.length?'Некорректный ингредиент':none?.reason;
-        part={raw,slots:0,min:reason?null:Math.min(...exact),max:reason?null:Math.max(...exact),reason};
+        const choices=splitTopLevelAlternatives(raw).map(v=>priceBranch(v,countedSlots,index,derived));
+        const incomplete=choices.some(v=>v.value===null||v.incomplete)||!choices.length;
+        const reason=!choices.length?'Некорректный ингредиент':choices.find(v=>v.reason)?.reason;
+        // Unknown branches cannot define a bounded upper price. Keep only
+        // their known subtotal and X; fully priced alternatives retain range.
+        const values=choices.map(v=>v.value ?? 0);
+        const partial=choices.filter(v=>v.value===null||v.incomplete).map(v=>v.value??0);
+        const lower=partial.length?Math.min(...partial):values.length?Math.min(...values):0;
+        const upper=incomplete?lower:values.length?Math.max(...values):0;
+        part={raw,slots:0,min:lower,max:upper,reason,incomplete};
         grouped.set(raw,part);
       }
       part.slots++;
-      if(part.min===null||part.max===null)unknown++;
-      else {knownMin+=part.min;knownMax+=part.max;}
+      if(part.incomplete||part.min===null||part.max===null)unknown++;
+      if(part.min!==null&&part.max!==null){knownMin+=part.min;knownMax+=part.max;}
     }
   }
   const resultCount=Math.max(1,Math.trunc(Number(outputCount)||1));

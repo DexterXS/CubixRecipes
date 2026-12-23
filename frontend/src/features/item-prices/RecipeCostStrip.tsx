@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { calculateRecipeCost, formatCost, priceNumber } from './recipeCost';
+import type { DerivedPriceIndex } from './derivedPrices';
 import type { ItemPriceIndex } from './itemPrices';
 import './RecipeCostStrip.css';
 
@@ -8,17 +9,18 @@ interface Props{
   matrix: readonly (readonly (string|null|undefined)[])[];
   recipeType:string;
   priceIndex:ItemPriceIndex;
+  derivedIndex?:DerivedPriceIndex;
   outputRaw:string|null;
   outputCount:number;
   available:boolean;
   loading:boolean;
   resolveTitle:(raw:string)=>string;
 }
-export function RecipeCostStrip({matrix,recipeType,priceIndex,outputRaw,outputCount,available,loading,resolveTitle}:Props){
+export function RecipeCostStrip({matrix,recipeType,priceIndex,derivedIndex,outputRaw,outputCount,available,loading,resolveTitle}:Props){
   const [open,setOpen]=useState(false);
   const trigger=useRef<HTMLButtonElement>(null);
   const close=useRef<HTMLButtonElement>(null);
-  const cost=useMemo(()=>calculateRecipeCost(matrix,recipeType,priceIndex,outputRaw,outputCount),[matrix,recipeType,priceIndex,outputRaw,outputCount]);
+  const cost=useMemo(()=>calculateRecipeCost(matrix,recipeType,priceIndex,outputRaw,outputCount,derivedIndex),[matrix,recipeType,priceIndex,outputRaw,outputCount,derivedIndex]);
   const summary=cost.filled ? formatCost(cost.knownMin,cost.knownMax,cost.unknown) : '—';
   useEffect(()=>{
     if(!open)return;
@@ -46,7 +48,7 @@ export function RecipeCostStrip({matrix,recipeType,priceIndex,outputRaw,outputCo
         <div className="recipe-cost-lines">
           {cost.parts.map(part=><div key={part.raw} className="recipe-cost-line">
              <div><strong>{resolveTitle(part.raw)||part.raw}</strong><code>{part.raw}</code>{part.reason&&<small>{part.reason}</small>}</div>
-             <span>×{part.slots} яч.</span><b>{part.min===null||part.max===null?'X куб':formatCost(part.min*part.slots,part.max*part.slots,0)}</b>
+             <span>×{part.slots} яч.</span><b>{part.min===null||part.max===null?'X куб':formatCost(part.min*part.slots,part.max*part.slots,part.incomplete?1:0)}</b>
           </div>)}
           {!cost.filled&&<p>Добавьте ингредиенты в рецепт.</p>}
         </div>

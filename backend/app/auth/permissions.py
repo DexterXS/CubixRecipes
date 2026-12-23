@@ -71,7 +71,7 @@ def permission_for_request(method: str, path: str) -> str:
         return 'mod-icons:manage'
     if path.startswith('/api/admin/mod-replacement'):
         return 'recipes:edit'
-    if path.startswith('/api/admin/item-prices'):
+    if path.startswith('/api/admin/item-prices') or path.startswith('/api/admin/manual-item-prices'):
         return 'prices:manage'
     if path.startswith('/api/admin/zs-cloud'):
         return 'files:manage'

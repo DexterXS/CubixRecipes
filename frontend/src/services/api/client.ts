@@ -112,6 +112,11 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     details: responseDetails,
     verbose_only: true
   });
+  const method=init?.method?.toUpperCase() ?? 'GET';
+  if(method!=='GET' && /(?:\/recipes\/(?:save-as|[^/?]+)$|\/admin\/zs-cloud\/files(?:\/[^?]*)?$|\/admin\/mod-replacement\/replace$|\/admin\/(?:oredict|itempanel)\/|\/admin\/cubixcraft-variants)/.test(path)
+      && !/\/recipes\/(?:search|search-batch|uses|create|browse)$/.test(path)) {
+    window.dispatchEvent(new Event('cubixrecipes:recipe-price-invalidate'));
+  }
   return data;
 }
 

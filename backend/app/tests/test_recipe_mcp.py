@@ -81,9 +81,11 @@ class RecipeMcpTests(unittest.TestCase):
         notification=self.client.post('/api/mcp',headers=self.headers,json={'jsonrpc':'2.0','method':'notifications/initialized'})
         self.assertEqual(notification.status_code,202)
         tools=self.rpc('tools/list').json()['result']['tools']
-        self.assertEqual(len(tools),17)
+        self.assertEqual(len(tools),19)
         self.assertNotIn('publish_recipe',[t['name'] for t in tools])
         self.assertEqual(self.call('get_context')['server_id'],'pc')
+        self.assertEqual(self.call('list_manual_price_changes')['changes'],[])
+        self.assertEqual(self.call('get_calculated_price',{'raw':'<minecraft:stone>'})['status'],'exact')
         listing=self.client.get('/api/mcp/keys',headers={'test-session':'7'}).json()
         self.assertNotIn(self.key['token'],json.dumps(listing))
         self.assertNotIn(self.key['token'],(self.root/'mcp_keys.json').read_text())

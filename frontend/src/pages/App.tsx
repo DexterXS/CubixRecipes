@@ -39,10 +39,16 @@ import { MobileHintButton } from '../features/recipe-editor/mobile/MobileHintBut
 import { UnifiedCubixVariants } from '../features/cubixcraft/UnifiedCubixVariants';
 import { cloneMatrix, craftModeFromRecipeType, isCubixCraftRecipeType, maxGridWidth, normalizeGridSize, recipeTypeFromCraftMode, resizeMatrix, toCellMatrix, type RecipeBindingMode, type RecipeCraftMode, type RecipeType } from '../features/recipe-editor/recipeMatrix';
 import { TechnicalPanelShell, type DiagnosticsSectionId, type TechnicalPanelSection } from '../features/diagnostics/TechnicalPanelShell';
+import NeiContextMenu, { type NeiMenuAction } from '../features/nei/NeiContextMenu';
+import { useRecipePriceEstimates } from '../features/item-prices/useRecipePriceEstimates';
+import { calculateRecipeCost } from '../features/item-prices/recipeCost';
+import { derivedKey, lookupDerivedPrice } from '../features/item-prices/derivedPrices';
+import { manualPriceIdentity } from '../services/api/manualItemPrices';
+import { ManualItemPriceDialog, parseManualPriceTarget } from '../features/item-prices/ManualItemPriceDialog';
 import { RecipeCostStrip } from '../features/item-prices/RecipeCostStrip';
 import { McpPanel } from '../features/mcp/McpPanel';
 import { ItemPricesPanel } from '../features/item-prices/ItemPricesPanel';
-import { buildItemPriceIndex, matchIndexedItemPrice, type ItemPriceIndex } from '../features/item-prices/itemPrices';
+import { matchIndexedItemPrice } from '../features/item-prices/itemPrices';
 import { DiagnosticsAccessPanel } from '../features/diagnostics/DiagnosticsAccessPanel';
 import { ItemCaseAliasPanel } from '../features/diagnostics/ItemCaseAliasPanel';
 import { DiagnosticsLogsPanel } from '../features/diagnostics/DiagnosticsLogsPanel';
@@ -1648,7 +1654,12 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   const itemPricesRequestRef = useRef(0);
   const itemPricesServerRef = useRef(activeServerId);
   itemPricesServerRef.current = activeServerId;
-  const itemPriceIndex: ItemPriceIndex = useMemo(() => buildItemPriceIndex(itemPricesLoadedServer === (activeServerId ?? null) ? itemPrices.prices : []), [itemPrices.prices, itemPricesLoadedServer, activeServerId]);
+  const priceServerId=activeServerId ?? 'hitech';
+  const importedPricesReady=itemPricesLoadedServer === (activeServerId ?? null);
+  const {manualSnapshot,manualReady,acceptManual,effectiveIndex:itemPriceIndex,derivedIndex,manualIds,refreshManual}=useRecipePriceEstimates(priceServerId,itemPrices,importedPricesReady);
+  const liveRecipeCost=useMemo(()=>calculateRecipeCost(matrix,recipe.recipe_type,itemPriceIndex,getValidOutputRaw(),recipe.output_amount??1,derivedIndex),[matrix,recipe.recipe_type,recipe.output_amount,outputRaw,itemPriceIndex,derivedIndex]);
+  const [manualPriceRaw,setManualPriceRaw]=useState<string|null>(null);
+  useEffect(()=>{setManualPriceRaw(null);},[priceServerId]);
   const replacementScanId = useRef(0);
   const [selectedReplacementMod, setSelectedReplacementMod] = useState<string>('');
   const [scannedReplacementItems, setScannedReplacementItems] = useState<Array<{ raw: string; display_name: string | null; icon_url: string | null; animated: boolean }>>([]);
@@ -6279,7 +6290,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
             </IconSurfaceSettingsHost>
           ) : null}
           <RecipeCostStrip key={activeServerId ?? 'no-server'}
-            matrix={matrix} recipeType={recipe.recipe_type} priceIndex={itemPriceIndex}
+            matrix={matrix} recipeType={recipe.recipe_type} priceIndex={itemPriceIndex} derivedIndex={derivedIndex}
             outputRaw={getValidOutputRaw()} outputCount={recipe.output_amount ?? 1}
             available={itemPriceIndex.rules.length > 0}
             loading={itemPricesLoadedServer !== (activeServerId ?? null) || itemPricesStatus.startsWith('Загружаю')}
@@ -6529,8 +6540,21 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     const hasRecipe = getRecipeAvailability(raw) === 'available';
     const hasNbtTag = entry ? itemPanelEntryHasNbtTag(entry) || rawHasNbtTag(raw) : rawHasNbtTag(raw);
     const priceMatch = matchIndexedItemPrice(raw, itemPriceIndex);
+    let calculated=priceMatch.status==='none'?lookupDerivedPrice(raw,derivedIndex):undefined;
+    let currentEstimate=false;
+    const currentOutputKey=derivedKey(getValidOutputRaw()??'');
+    if(priceMatch.status==='none'&&currentOutputKey&&currentOutputKey===derivedKey(raw)&&liveRecipeCost.filled>0){
+      const livePrice=liveRecipeCost.knownMin/liveRecipeCost.resultCount;
+      const incomplete=liveRecipeCost.unknown>0;
+      if(!calculated || (calculated.incomplete&&!incomplete) || (calculated.incomplete===incomplete&&livePrice<calculated.price)){
+        calculated={raw:currentOutputKey,price:livePrice,incomplete,unpriced_options:false,recipe_id:null,recipe_count:1};
+        currentEstimate=true;
+      }
+    }
+    const manual=priceMatch.status==='exact'&&manualIds.has(manualPriceIdentity(priceMatch.rule));
+    const label=manual?'Мин. (на сайте)':'Мин';
     const priceLines = priceMatch.status === 'exact'
-      ? [`Мин: ${formatMinimumPrice(priceMatch.price * 64)} куб за 64 шт`, `Мин: ${formatMinimumPrice(priceMatch.price)} куб за 1 шт`]
+      ? [`${label}: ${formatMinimumPrice(priceMatch.price * 64)} куб за 64 шт`, `${label}: ${formatMinimumPrice(priceMatch.price)} куб за 1 шт`]
       : priceMatch.status === 'ambiguous'
         ? (() => {
           const prices = priceMatch.candidates.map((candidate) => Number(candidate.price)).filter((price) => Number.isFinite(price));
@@ -6542,7 +6566,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         })()
         : priceMatch.status === 'uncertain'
           ? ['Мин: уточняется']
-          : [];
+          : calculated ? [`Расчётная мин.: ${calculated.incomplete&&calculated.price===0?'X куб':formatMinimumPrice(calculated.price)+' куб'+(calculated.incomplete?' + X':'')} за 1 шт${currentEstimate?' (текущий крафт)':!calculated.incomplete&&calculated.unpriced_options?' (другие варианты неполные)':''}`] : [];
     return (
       <span className="item-tooltip item-tooltip-inline nei-tooltip" aria-hidden="true">
         <span className="nei-tooltip-title">
@@ -6927,118 +6951,39 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   function renderNeiContextMenu() {
     if (!neiContextMenu) return null;
     const raw = neiContextMenu.raw;
-    const custom = customItems.find((item) => item.item_raw === raw);
-    const pickerOpen = Boolean(neiContextMenu.customPickerOpen && customItems.length);
-    const addedToTask = rawHasTask(raw);
-    const taskStatusText = taskLookupStatus === 'loading' ? 'проверяю' : addedToTask ? 'да' : 'нет';
-    const templateEnabled = loadTaskDefaultTemplate().enabled;
+    const custom = customItems.find(item => item.item_raw === raw);
     const favoriteRaw = applyItemCaseAlias(raw);
     const isFavorite = activeFavoriteRawSet.has(favoriteRaw) || activeFavoriteRawSet.has(raw);
-    return (
-      <div
-        className="context-menu nei-context-menu"
-        style={getContextMenuStyle(neiContextMenu.x, neiContextMenu.y, { width: 340, height: pickerOpen ? 720 : (custom ? 530 : 500) })}
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <strong>{raw}</strong>
-        <button type="button" onClick={() => openNeiContextRecipe(raw)}>Посмотреть крафт</button>
-        <button type="button" className="secondary-button" onClick={() => openNeiContextUses(raw)}>Посмотреть где используется</button>
-        {canManageTasks ? (
-          <div className="context-menu-status">
-            <span>Добавлено в задачу</span>
-            <strong className={addedToTask ? 'is-yes' : 'is-no'}>{taskStatusText}</strong>
-          </div>
-        ) : null}
-        {canUseNeiFavorites ? (
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={() => {
-              toggleNeiFavorite(raw);
-              setNeiContextMenu(null);
-            }}
-          >
-            {isFavorite ? 'Убрать из избранного' : 'Добавить в избранное'}
-          </button>
-        ) : null}
-        
-        {(() => {
-          const rawKey = parseItemRaw(raw)?.key.toLowerCase() ?? raw.toLowerCase();
-          const groups = oreDictGroups[rawKey] || [];
-          if (!groups.length) return null;
-          return (
-            <div className="context-menu-section" style={{ padding: '8px', background: 'var(--surface-sunken)', borderRadius: '4px', margin: '8px 0' }}>
-              <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '4px' }}>OreDict группы:</div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                {groups.map(group => {
-                  const isActive = oreDictOverrides[raw] === group;
-                  return (
-                    <button 
-                      key={group}
-                      type="button" 
-                      className={isActive ? 'primary-button' : 'ghost-button'}
-                      style={{ textAlign: 'left', padding: '4px 8px', fontSize: '13px' }}
-                      onClick={() => {
-                        setOreDictOverrides(curr => ({ ...curr, [raw]: isActive ? null : group }));
-                        setNeiContextMenu(null);
-                      }}
-                    >
-                      {isActive ? '✓ ' : ''}&lt;ore:{group}&gt;
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })()}
-
-        {canManageTasks ? <button type="button" onClick={() => handleNeiItemTaskPrefill(raw)}>Добавить в задачу</button> : null}
-        {canManageTasks ? (
-          <button
-            type="button"
-            className="secondary-button"
-            disabled={!templateEnabled}
-            onClick={() => void handleNeiItemTemplateTask(raw)}
-          >
-            Добавить задачу по шаблону
-          </button>
-        ) : null}
-        <button type="button" onClick={() => openCustomItemEditor(raw, 'user', 'local')}>Локальный custom item</button>
-        <button type="button" className="secondary-button" onClick={() => openCustomItemEditor(raw, 'user', 'backend')}>Backend custom item</button>
-        {canManageSettings ? <button type="button" className="secondary-button" onClick={() => openCustomItemEditor(raw, 'global', 'backend')}>Backend для всех</button> : null}
-        <button
-          type="button"
-          className="ghost-button"
-          disabled={!customItems.length}
-          onClick={() => setNeiContextMenu((current) => current ? { ...current, customPickerOpen: !current.customPickerOpen } : current)}
-        >
-          Выбрать custom item
-        </button>
-        {pickerOpen ? (
-          <div className="custom-picker-list" aria-label="custom-item-picker">
-            {customItems.map((item) => (
-              <button
-                key={`${item.storage ?? 'backend'}-${item.id}`}
-                type="button"
-                className="custom-picker-item"
-                onClick={() => {
-                  handleNeiItemPick(item.item_raw);
-                  setStatus(`Выбран custom item: ${item.display_name}`);
-                  setNeiContextMenu(null);
-                }}
-              >
-                <span>{item.storage === 'local' ? 'local' : item.scope === 'global' ? 'backend/global' : 'backend/user'}</span>
-                <strong>{item.display_name}</strong>
-                <code>{item.item_raw}</code>
-                {item.comment ? <small>{item.comment}</small> : null}
-              </button>
-            ))}
-          </div>
-        ) : null}
-        {custom ? <button type="button" className="danger-button" onClick={() => void removeCustomItem(custom)}>Удалить созданный предмет</button> : null}
-        <button type="button" className="ghost-button" onClick={() => setNeiContextMenu(null)}>Закрыть</button>
-      </div>
-    );
+    const groups = oreDictGroups[parseItemRaw(raw)?.key.toLowerCase() ?? raw.toLowerCase()] ?? [];
+    const taskStatus = taskLookupStatus === 'loading' ? 'Проверяю…' : rawHasTask(raw) ? 'В задаче: да' : 'В задаче: нет';
+    const actions: NeiMenuAction[] = [
+      { id:'recipe',label:'Посмотреть крафт',icon:'🛠️',onSelect:()=>openNeiContextRecipe(raw) },
+      { id:'uses',label:'Посмотреть где используется',icon:'🔍',onSelect:()=>openNeiContextUses(raw) },
+    ];
+    if(canUseNeiFavorites) actions.push({id:'favorites',icon:isFavorite?'🌟':'⭐',label:isFavorite?'Убрать из избранного':'Добавить в избранное',onSelect:()=>toggleNeiFavorite(raw)});
+    if(canManagePrices) actions.push({id:'price',icon:'💰',label:'Минимальная цена',disabled:!manualReady||!parseManualPriceTarget(raw),
+      detail:!manualReady?'Загрузка':undefined,onSelect:()=>setManualPriceRaw(raw)});
+    if(canManageTasks) actions.push({id:'tasks',icon:'📋',label:'Задачи',detail:taskStatus,separatorBefore:true,children:[
+      {id:'task-add',icon:'➕',label:'Добавить в задачу',onSelect:()=>handleNeiItemTaskPrefill(raw)},
+      {id:'task-template',icon:'📝',label:'Добавить задачу по шаблону',disabled:!loadTaskDefaultTemplate().enabled,onSelect:()=>void handleNeiItemTemplateTask(raw)}
+    ]});
+    if(groups.length) actions.push({id:'ore',icon:'🧱',label:'OreDict',detail:String(groups.length),children:groups.map(group=>({
+      id:'ore-'+group,label:'<ore:'+group+'>',checked:oreDictOverrides[raw]===group,onSelect:()=>setOreDictOverrides(curr=>({...curr,[raw]:curr[raw]===group?null:group}))
+    }))});
+    const customActions:NeiMenuAction[]=[
+      {id:'local',icon:'💻',label:'Локальный custom item',onSelect:()=>openCustomItemEditor(raw,'user','local')},
+      {id:'backend',icon:'☁️',label:'Backend custom item',onSelect:()=>openCustomItemEditor(raw,'user','backend')},
+    ];
+    if(canManageSettings)customActions.push({id:'global',icon:'🌐',label:'Backend для всех',onSelect:()=>openCustomItemEditor(raw,'global','backend')});
+    if(customItems.length)customActions.push({id:'choose-custom',icon:'📂',label:'Выбрать custom item',children:customItems.map(item=>({
+      id:`${item.storage ?? 'backend'}-${item.id}`,icon:'📦',label:item.display_name,detail:item.item_raw,
+      onSelect:()=>{handleNeiItemPick(item.item_raw);setStatus(`Выбран custom item: ${item.display_name}`);}
+    }))});
+    if(custom)customActions.push({id:'delete-custom',icon:'🗑️',label:'Удалить созданный предмет',danger:true,separatorBefore:true,onSelect:()=>void removeCustomItem(custom)});
+    actions.push({id:'custom',icon:'🔧',label:'Custom item',children:customActions});
+    actions.push({id:'close',icon:'✕',label:'Закрыть',separatorBefore:true,onSelect:()=>undefined});
+    return <NeiContextMenu x={neiContextMenu.x} y={neiContextMenu.y} raw={raw} title={resolveCellTitle(raw)}
+      actions={actions} onClose={()=>setNeiContextMenu(null)} />;
   }
 
   function renderDraftTemplateContextMenu() {
@@ -8235,12 +8180,20 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         return activeServerId && canCreateTemplates ? <McpPanel key={activeServerId} serverId={activeServerId} /> : null;
       case 'itemPrices':
         return (
+          <>
+          {canManagePrices&&<details className="manual-pending-prices">
+            <summary>💰 Локальные изменения: {manualSnapshot.changes.length}</summary>
+            <small>Ожидают отдельного переноса через MCP. Игровые цены не менялись.</small>
+            {manualSnapshot.changes.map(change=><button type="button" className="ghost-button" key={change.id} onClick={()=>setManualPriceRaw(`<${change.rule.registryName}${change.rule.meta?":"+change.rule.meta:""}>${change.rule.nbt?'.withTag('+change.rule.nbt+')':""}`)}>
+              <span>{change.rule.registryName}:{change.rule.meta??0}</span><strong>{formatMinimumPrice(change.rule.price)} куб / шт.</strong>
+            </button>)}
+          </details>}
           <ItemPricesPanel
             key={activeServerId ?? 'no-server'}
             canManage={canManagePrices}
             current={itemPrices}
             status={itemPricesStatus}
-            onRefresh={() => void refreshItemPrices()}
+            onRefresh={() => {void refreshItemPrices();void refreshManual();}}
             onImported={(next) => {
               if (itemPricesServerRef.current !== activeServerId) return;
               itemPricesRequestRef.current += 1;
@@ -8249,6 +8202,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
               setItemPricesStatus(`Импортировано правил: ${next.prices.length}`);
             }}
           />
+          </>
         );
       case 'recipe':
         return (
@@ -8912,6 +8866,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       {renderHotkeyDebugPanel()}
       {renderTouchItemInspection()}
       {renderNeiContextMenu()}
+      {manualPriceRaw&&canManagePrices&&<ManualItemPriceDialog key={priceServerId+manualPriceRaw} targetRaw={manualPriceRaw} serverId={priceServerId} manualSnapshot={manualSnapshot} installedRules={importedPricesReady?itemPrices.prices:[]} onSaved={acceptManual} onClose={()=>setManualPriceRaw(null)} />}
       {renderDraftTemplateContextMenu()}
       {renderDraftBatchCloudModal()}
       {renderCloudContextMenu()}

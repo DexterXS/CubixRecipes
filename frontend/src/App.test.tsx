@@ -210,6 +210,23 @@ beforeEach(() => {
         ] })
       }) as Promise<Response>;
     }
+    if (url === '/api/manual-item-prices') {
+      return Promise.resolve({ ok: true, headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ revision: 0, updated_at: null, prices: [], changes: [] }) }) as Promise<Response>;
+    }
+    if (url === '/api/item-prices/derived') {
+      return Promise.resolve({ ok: true, headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ server_id: 'hitech', revision: 1, manual_revision: 0, recipe_revision: 'test', limited: false, prices: [
+          { raw: '<minecraft:stick>', price: 0.1, incomplete: true, unpriced_options: false, recipe_id: 'test', recipe_count: 1 },
+          { raw: '<examplemod:item>', price: 0.123, incomplete: false, unpriced_options: false, recipe_id: 'test', recipe_count: 1 }
+        ] }) }) as Promise<Response>;
+    }
+    if (url === '/api/admin/manual-item-prices' && init?.method === 'POST') {
+      const proposed = JSON.parse(String(init.body));
+      const rule = { registryName: proposed.registryName, modId: proposed.registryName.split(':')[0], meta: proposed.meta, nbt: proposed.nbt, flags: proposed.flags, price: proposed.price };
+      return Promise.resolve({ ok: true, headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ revision: 1, updated_at: '2026-12-23T00:00:00Z', prices: [rule], changes: [{ id: 'test-price', rule, basePrice: null, baseRevision: 1, createdAt: '2026-12-23T00:00:00Z', updatedAt: '2026-12-23T00:00:00Z' }] }) }) as Promise<Response>;
+    }
     if (url === '/api/itempanel/catalog') {
       return Promise.resolve({
         ok: true,
@@ -882,6 +899,27 @@ test('right click clears a held item before opening context menus again', async 
   expect(document.querySelector('.nei-context-menu')).toBeTruthy();
 });
 
+test('compact NEI submenus open by pointer or keyboard and close outside or with Escape', async () => {
+  render(<App authUser={adminUser} onLogout={vi.fn()} />);
+  fireEvent.click(await screen.findByTestId('nei-mod-minecraft'));
+  const item = await screen.findByLabelText('nei-item-<minecraft:planks>');
+  fireEvent.contextMenu(item, { clientX: 120, clientY: 80 });
+  const group = await screen.findByRole('menuitem', { name: /^Custom item/ });
+  expect(screen.queryByRole('menuitem', { name: 'Локальный custom item' })).toBeNull();
+  group.focus();
+  fireEvent.keyDown(group, { key: 'ArrowRight' });
+  const nested = screen.getByRole('menuitem', { name: 'Локальный custom item' });
+  expect(nested.closest('.nei-context-menu')).toBeTruthy();
+  fireEvent.keyDown(nested, { key: 'Escape' });
+  expect(document.querySelector('.nei-context-menu')).toBeFalsy();
+
+  fireEvent.contextMenu(item, { clientX: 120, clientY: 80 });
+  fireEvent.click(await screen.findByRole('menuitem', { name: /^Custom item/ }));
+  expect(screen.getByRole('menuitem', { name: 'Локальный custom item' })).toBeTruthy();
+  fireEvent.mouseDown(screen.getByLabelText('craft-output-slot'));
+  expect(document.querySelector('.nei-context-menu')).toBeFalsy();
+});
+
 test('repeated NEI clicks keep the editor mounted', async () => {
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
   fireEvent.click(await screen.findByTestId('nei-mod-minecraft'));
@@ -1306,9 +1344,9 @@ test('mobile item actions can open recipes and uses from the long press menu', a
   await new Promise((resolve) => window.setTimeout(resolve, 560));
   fireEvent.click(await screen.findByLabelText('touch-item-actions-<minecraft:planks>'));
 
-  expect(await screen.findByRole('button', { name: 'Посмотреть крафт' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Посмотреть где используется' })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Посмотреть крафт' }));
+  expect(await screen.findByRole('menuitem', { name: 'Посмотреть крафт' })).toBeTruthy();
+  expect(screen.getByRole('menuitem', { name: 'Посмотреть где используется' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Посмотреть крафт' }));
 
   await waitFor(() => expect(craftOutputRaw()).toBe('<minecraft:planks>'));
   expect(document.querySelector('.nei-context-menu')).toBeFalsy();
@@ -1317,7 +1355,7 @@ test('mobile item actions can open recipes and uses from the long press menu', a
   fireEvent.pointerDown(reopenedItem, { pointerType: 'touch', clientX: 120, clientY: 160 });
   await new Promise((resolve) => window.setTimeout(resolve, 560));
   fireEvent.click(await screen.findByLabelText('touch-item-actions-<minecraft:planks>'));
-  fireEvent.click(await screen.findByRole('button', { name: 'Посмотреть где используется' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Посмотреть где используется' }));
 
   const dialog = await screen.findByRole('dialog', { name: 'Использования предмета' });
   expect(dialog).toBeTruthy();
@@ -1402,7 +1440,10 @@ test('admin can start a recipe task from the NEI context menu', async () => {
   const item = await screen.findByLabelText('nei-item-<examplemod:item>');
 
   fireEvent.contextMenu(item, { clientX: 120, clientY: 80 });
-  fireEvent.click(await screen.findByRole('button', { name: 'Добавить в задачу' }));
+  const taskGroup = await screen.findByRole('menuitem', { name: /^Задачи/ });
+  fireEvent.mouseEnter(taskGroup);
+  expect(taskGroup.getAttribute('aria-expanded')).toBe('true');
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Добавить в задачу' }));
 
   const board = await screen.findByLabelText('recipe-tasks-board');
   const panel = board.closest('.panel') as HTMLElement;
@@ -1432,7 +1473,8 @@ test('admin can create a recipe task from the NEI default template without leavi
   fireEvent.click(await screen.findByTestId('nei-mod-examplemod'));
   const item = await screen.findByLabelText('nei-item-<examplemod:item>');
   fireEvent.contextMenu(item, { clientX: 120, clientY: 80 });
-  fireEvent.click(await screen.findByRole('button', { name: 'Добавить задачу по шаблону' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: /^Задачи/ }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Добавить задачу по шаблону' }));
 
   await waitFor(() => expect(mockRecipeTasks.length).toBe(1));
   expect(mockRecipeTasks[0].itemRaw).toBe('<ExampleMod:Item>');
@@ -2159,8 +2201,9 @@ test('NEI context menu can save a local custom item with a comment', async () =>
   const item = await screen.findByLabelText('nei-item-<minecraft:planks>');
 
   fireEvent.contextMenu(item, { clientX: 120, clientY: 80 });
-  expect((await screen.findByRole('button', { name: 'Выбрать custom item' }) as HTMLButtonElement).disabled).toBe(true);
-  fireEvent.click(await screen.findByRole('button', { name: 'Локальный custom item' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: /^Custom item/ }));
+  expect(screen.queryByRole('menuitem', { name: 'Выбрать custom item' })).toBeNull();
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Локальный custom item' }));
 
   expect(screen.getByRole('dialog', { name: 'Редактор предмета' })).toBeTruthy();
   fireEvent.change(screen.getByLabelText('custom-item-name'), { target: { value: 'Разноцветные доски' } });
@@ -2174,12 +2217,13 @@ test('NEI context menu can save a local custom item with a comment', async () =>
   expect(saveCalls.length).toBe(0);
 
   fireEvent.contextMenu(item, { clientX: 120, clientY: 80 });
-  const pickerButton = await screen.findByRole('button', { name: 'Выбрать custom item' }) as HTMLButtonElement;
+  fireEvent.click(await screen.findByRole('menuitem', { name: /^Custom item/ }));
+  const pickerButton = await screen.findByRole('menuitem', { name: 'Выбрать custom item' }) as HTMLButtonElement;
   expect(pickerButton.disabled).toBe(false);
   fireEvent.click(pickerButton);
-  const picker = screen.getByLabelText('custom-item-picker');
+  const picker = screen.getByRole('menu', { name: 'Выбрать custom item' });
   expect(picker).toBeTruthy();
-  expect(within(picker).getByText('Разноцветные доски')).toBeTruthy();
+  expect(within(picker).getByRole('menuitem', { name: /Разноцветные доски/ })).toBeTruthy();
 });
 
 test('NEI context menu can save a backend custom item', async () => {
@@ -2188,7 +2232,8 @@ test('NEI context menu can save a backend custom item', async () => {
   const item = await screen.findByLabelText('nei-item-<minecraft:planks>');
 
   fireEvent.contextMenu(item, { clientX: 120, clientY: 80 });
-  fireEvent.click(await screen.findByRole('button', { name: 'Backend custom item' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: /^Custom item/ }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Backend custom item' }));
 
   fireEvent.change(screen.getByLabelText('custom-item-name'), { target: { value: 'Backend доски' } });
   fireEvent.change(screen.getByLabelText('custom-item-comment'), { target: { value: 'Нужно всем после обновления' } });
@@ -2503,6 +2548,41 @@ test('NEI item tooltip shows 64-item and exact tiny per-item minimums', async ()
     expect(screen.getAllByText('Мин: 0,16 куб за 64 шт').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Мин: 0,0025 куб за 1 шт').length).toBeGreaterThan(0);
   });
+});
+
+test('NEI shows calculated price only when installed prices are absent', async () => {
+  render(<App authUser={adminUser} onLogout={vi.fn()} />);
+  fireEvent.click(await screen.findByTestId('nei-mod-minecraft'));
+  const stick = await screen.findByLabelText('nei-item-<minecraft:stick>');
+  await waitFor(() => expect(within(stick).getByText('Расчётная мин.: 0,1 куб + X за 1 шт')).toBeTruthy());
+  expect(within(stick).queryByText(/за 64 шт/)).toBeNull();
+  fireEvent.click(await screen.findByTestId('nei-mod-examplemod'));
+  const example = await screen.findByLabelText('nei-item-<examplemod:item>');
+  expect(within(example).getByText('Мин: 0,0025 куб за 1 шт')).toBeTruthy();
+  expect(within(example).queryByText(/Расчётная мин\./)).toBeNull();
+});
+
+test('manual minimum price opens from NEI menu and saves a site-only proposal', async () => {
+  render(<App authUser={adminUser} onLogout={vi.fn()} />);
+  fireEvent.click(await screen.findByTestId('nei-mod-minecraft'));
+  const item = await screen.findByLabelText('nei-item-<minecraft:stick>');
+  await waitFor(() => expect(within(item).getByText('Расчётная мин.: 0,1 куб + X за 1 шт')).toBeTruthy());
+  fireEvent.contextMenu(item, { clientX: 120, clientY: 80 });
+  const priceAction = await screen.findByRole('menuitem', { name: /^Минимальная цена/ }) as HTMLButtonElement;
+  await waitFor(() => expect(priceAction.disabled).toBe(false));
+  fireEvent.click(priceAction);
+  expect(document.querySelector('.nei-context-menu')).toBeFalsy();
+  const dialog = within(await screen.findByRole('dialog', { name: 'Минимальная цена' }));
+  expect(dialog.getByText('minecraft:stick')).toBeTruthy();
+  expect(dialog.getByText(/Цена в игре не меняется/)).toBeTruthy();
+  fireEvent.change(dialog.getByLabelText('Цена за 1 шт. (куб.)'), { target: { value: '0,75' } });
+  fireEvent.click(dialog.getByRole('button', { name: 'Сохранить цену' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Минимальная цена' })).toBeNull());
+  const saves = (global.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.filter(([url, init]) => url === '/api/admin/manual-item-prices' && init?.method === 'POST');
+  expect(saves).toHaveLength(1);
+  expect(JSON.parse(String(saves[0][1].body))).toEqual({ registryName: 'minecraft:stick', meta: 0, nbt: null, flags: ['META'], price: 0.75, expected_revision: 0 });
+  await waitFor(() => expect(within(item).getByText('Мин. (на сайте): 0,75 куб за 1 шт')).toBeTruthy());
+  expect(within(item).queryByText(/Расчётная мин\./)).toBeNull();
 });
 
 test('ordinary tasks support emoji, checklist groups, fullscreen editor and nested tasks without a recipe', async () => {

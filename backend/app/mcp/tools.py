@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from pathlib import Path
 from app.auth.permissions import role_has_permission
-from app.services.item_price_store import ItemPriceStore
+from app.services.derived_price_cache import derived_prices_for_context, price_snapshots
+from app.services.derived_recipe_prices import item_token
 from app.services.recipe_service import RecipeService
 from app.domain.models import MetaMode
 from app.mcp import models
@@ -21,7 +22,9 @@ INFO = {
 'find_recipes': (models.RecipeSearch,'Find indexed recipes producing the specified item (metadata-aware).',True),
 'find_usages': (models.RecipeSearch,'Find indexed recipes using an item. Complex alternative/ore matching may not be indexed.',True),
 'get_recipe': (models.RecipeID,'Read exact indexed recipe, grid and recipe type by ID.',True),
-'get_price': (models.Item,'Lookup imported minimum price rule for exact item and amount, never invent a market price.',True),
+'get_price': (models.Item,'Lookup effective minimum price rule, including pending local overrides. No game mutation.',True),
+'get_calculated_price': (models.Item,'Estimate minimum crafted value using indexed recipes, alternatives and output quantities; incomplete indicates unknown X.',True),
+'list_manual_price_changes': (models.Empty,'List pending local minimum-price proposals for this server. Read-only; no transfer to the game server.',True),
 'validate_recipe': (models.RecipeSpec,'Validate item IDs, matrix size and safe syntax; render script and estimate minimum input/output value; nothing saved.',True),
 'list_drafts': (models.Page,'List drafts belonging to this account and server.',True),
 'get_draft': (models.RecipeID,'Read owned draft and revision (updatedAt).',True),
@@ -47,6 +50,7 @@ class RecipeTools:
         self.station = station
         self._catalogue = None
         self._prices = None
+        self._snapshots = None
 
     @property
     def catalogue(self):
@@ -57,7 +61,8 @@ class RecipeTools:
     @property
     def prices(self):
         if self._prices is None:
-            self._prices = PriceLookup(ItemPriceStore(self.ctx.admin_data_dir).read())
+            self._snapshots=price_snapshots(self.ctx)
+            self._prices = PriceLookup(self._snapshots[2])
         return self._prices
 
     def summary(self, recipe):
@@ -99,8 +104,11 @@ class RecipeTools:
         existing = [self.summary(r) for r in duplicate_candidates
                     if r.output.base_key == recipe.output.base_key and
                     (r.output.meta_value or 0)==(recipe.output.meta_value or 0)]
+        lookup=self.prices
+        derived=derived_prices_for_context(self.ctx,self._snapshots)
+        cost=lookup.recipe_cost(recipe,{v['raw']:v for v in derived['prices']})
         return recipe,script,{'valid':True,'recipe':self.safe_serialized(recipe),'script':script,
-                               'cost':self.prices.recipe_cost(recipe),'existing_indexed_recipes':existing[:30],
+                               'cost':cost,'existing_indexed_recipes':existing[:30],
                                'existing_count':len(existing),'coverage':COVERAGE}
 
     def call(self,name,raw):
@@ -113,7 +121,7 @@ class RecipeTools:
         if name=='get_context':
             return {'server_id':self.ctx.server_id,'server_name':self.ctx.name,'items':len(self.catalogue.entries),
                     'recipes':len(self.ctx.storage.list_recipes()),'policy':'draft_only','coverage':COVERAGE,'catalogue_scope':self.catalogue_scope(),
-                    'price_revision':self.prices.revision,'price_updated_at':self.prices.updated_at}
+                    'price_revision':self.prices.revision,'price_updated_at':self.prices.updated_at,'manual_price_revision':self._snapshots[1]['revision']}
         if name=='list_mods':
             from collections import Counter
             counts=Counter(e.canonical_key.split(':',1)[0] for e in self.catalogue.entries)
@@ -136,10 +144,26 @@ class RecipeTools:
             if ref.meta_mode==MetaMode.EXACT:
                 entries=[e for e in entries if e.meta==ref.meta_value]
             return {'total':len(entries),'items':[e.to_api() for e in entries[:100]]}
+        if name=='list_manual_price_changes':
+            if not role_has_permission(self.user['role'],'prices:manage',self.user['email']):
+                raise PermissionError('Manual price proposals require price administration access')
+            snapshot=price_snapshots(self.ctx)[1]
+            return {'server_id':self.ctx.server_id,'manual_revision':snapshot['revision'],
+                    'changes':snapshot['changes'],'transferred':False}
+        if name=='get_calculated_price':
+            raw=args.raw if args.raw.startswith('<') else '<'+args.raw+'>'
+            # Installed rule is always authoritative; never replace it with a lower estimate.
+            explicit=self.prices.match(raw)
+            if explicit['status']=='exact':
+                return {**explicit,'source':'effective minimum price rule','currency':'куб'}
+            snapshot=derived_prices_for_context(self.ctx,self._snapshots)
+            token=item_token(raw)
+            value=next((v for v in snapshot['prices'] if v['raw']==token),None)
+            return {'estimated':value,'coverage':snapshot['coverage'],'manual_revision':snapshot['manual_revision'],'revision':snapshot['revision'],'currency':'куб'}
         if name=='get_price':
             raw=args.raw if args.raw.startswith('<') else '<'+args.raw+'>'
             return {**self.prices.match(raw),'revision':self.prices.revision,'updated_at':self.prices.updated_at,
-                    'currency':'куб','source':'Imported minimum price rules'}
+                    'currency':'куб','source':'Effective minimum price rules (import plus pending local overrides)','manual_revision':self._snapshots[1]['revision']}
         if name=='list_recipes':
             results=[]
             for recipe in self.ctx.storage.list_recipes():

@@ -11,7 +11,7 @@ def canonical_nbt(value):
         return None
     # Strip insignificant whitespace outside quoted values only.
     tokens = re.findall(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|[^\s]', value)
-    return ''.join(tokens)
+    return ''.join(t for i,t in enumerate(tokens) if not (t==',' and i+1<len(tokens) and tokens[i+1] in (']','}')))
 
 
 class PriceLookup:
@@ -52,7 +52,11 @@ class PriceLookup:
         val = values.pop()
         return {'status':'exact','unit_price':float(val),'count':count,'total':float(val * count)}
 
-    def recipe_cost(self, recipe):
+    def recipe_cost(self, recipe, derived=None):
+        # Lazy import avoids a dependency cycle: the graph itself uses the
+        # direct-only matcher above.
+        if derived:
+            from app.services.derived_recipe_prices import item_token
         rows = []
         lower = upper = Decimal(0)
         complete = True
@@ -60,19 +64,35 @@ class PriceLookup:
             for cell in row:
                 if not cell.raw:
                     continue
-                choices = [{'raw': v, **self.match(v)} for v in split_recipe_expression(cell.raw)]
-                exact = [Decimal(str(r['total'])) for r in choices if r['status'] == 'exact']
-                if len(exact) != len(choices):
-                    complete = False
+                choices=[]
+                for raw in split_recipe_expression(cell.raw):
+                    matched=self.match(raw)
+                    if derived and matched['status']=='unknown' and matched.get('reason')=='No imported price rule':
+                        key=item_token(raw)
+                        estimated=derived.get(key)
+                        if estimated:
+                            count=ITEM_RAW_PATTERN.fullmatch(raw.strip()).group(4)
+                            quantity=int(count or 1)
+                            matched={'status':'derived_partial' if estimated['incomplete'] else 'derived',
+                                     'unit_price':estimated['price'],'count':quantity,
+                                     'total':float(Decimal(str(estimated['price']))*quantity)}
+                    choices.append({'raw':raw, **matched})
+                exact=[Decimal(str(r['total'])) for r in choices if r['status'] in {'exact','derived'}]
+                partial=[Decimal(str(r.get('total',0))) for r in choices if r['status'] not in {'exact','derived'}]
+                if partial or not choices:
+                    complete=False
+                    subtotal=min(partial) if partial else Decimal(0)
+                    lower+=subtotal
+                    upper+=subtotal
                 else:
-                    lower += min(exact)
-                    upper += max(exact)
+                    lower+=min(exact)
+                    upper+=max(exact)
                 rows.append({'row':cell.row,'col':cell.col,'alternatives':choices})
         output = self.match(recipe.output.raw)
         if output['status'] == 'exact':
             output['count'] = recipe.output.quantity
             output['total'] = float(Decimal(str(output['unit_price'])) * recipe.output.quantity)
-        return {'currency':'куб','source':'Imported minimum price rules, not market prices',
+        return {'currency':'куб','source':'Effective minimum price rules and available indexed recipe estimates, not market prices',
                 'revision':self.revision,'updated_at':self.updated_at,'complete':complete,
                 'input_min':float(lower) if complete else None, 'input_max':float(upper) if complete else None,
-                'known_cells_subtotal_min':float(lower), 'output':output, 'cells':rows}
+                'known_cells_subtotal_min':float(lower),'known_cells_subtotal_max':float(upper),'output':output,'cells':rows}

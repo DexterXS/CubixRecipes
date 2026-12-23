@@ -38,3 +38,13 @@ test('CubixCraft large stacks are counted and ordinary crafting ignores unsuppor
 test('empty matrices have no cost and missing output price is null',()=>{
   expect(calculateRecipeCost([[null,'null','']],'hypercube',rules,'<missing:part>',1)).toMatchObject({filled:0,unknown:0,knownMin:0,resultMin:null});
 });
+
+test('derived partial price contributes known subtotal and X, installed rule remains authoritative',()=>{
+  const derived=new Map([
+    ['<missing:part>',{raw:'<missing:part>',price:5,incomplete:true,unpriced_options:false,recipe_id:'a',recipe_count:1}],
+    ['<minecraft:iron_ingot>',{raw:'<minecraft:iron_ingot>',price:1,incomplete:false,unpriced_options:false,recipe_id:'b',recipe_count:1}]
+  ]);
+  const calc=calculateRecipeCost([['<missing:part> * 2','<minecraft:iron_ingot>']],'hypercube',rules,null,1,derived);
+  expect(calc).toMatchObject({knownMin:12,knownMax:12,unknown:1});
+  expect(formatCost(calc.knownMin,calc.knownMax,calc.unknown)).toBe('12 куб + X');
+});

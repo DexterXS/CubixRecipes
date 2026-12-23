@@ -1,0 +1,21 @@
+.manual-price-backdrop { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; padding: 12px; background: rgba(0,0,0,.62); }
+.manual-price-dialog { box-sizing: border-box; display: grid; gap: 12px; width: min(100%, 430px); max-height: 92dvh; overflow: auto; padding: 16px; background: var(--field-bg, #212631); color: var(--text, #fff); border: 1px solid var(--border, #6b7280); border-radius: 12px; box-shadow: 0 12px 48px rgba(0,0,0,.4); }
+.manual-price-dialog header, .manual-price-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.manual-price-dialog h2 { margin: 0; font-size: 18px; }
+.manual-price-dialog header button { font-size: 22px; min-width: 40px; }
+.manual-price-dialog form { display: grid; gap: 10px; }
+.manual-price-target, .manual-price-status, .manual-price-dialog small { overflow-wrap: anywhere; font-size: 13px; }
+.manual-price-dialog small { color: var(--muted, #a5a9b5); }
+.manual-price-dialog pre { max-height: 120px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; }
+.manual-price-dialog input:not([type=checkbox]) { min-height: 40px; }
+.manual-price-check { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.manual-price-check input { width: 18px; height: 18px; }
+.manual-price-actions { flex-wrap: wrap; justify-content: flex-end; }
+.manual-price-actions button { min-height: 40px; }
+.manual-price-error { color: var(--danger, #fca5a5); font-size: 13px; overflow-wrap: anywhere; }
+
+.manual-pending-prices{border:1px solid var(--border);border-radius:8px;padding:8px;margin:0 0 7px;background:var(--panel-strong);min-width:0}
+.manual-pending-prices summary{font-weight:600;cursor:pointer}
+.manual-pending-prices>small{display:block;color:var(--muted);font-size:11px;margin:6px 0}
+.manual-pending-prices>button{display:flex;justify-content:space-between;align-items:center;gap:6px;width:100%;margin-top:5px;text-align:left;overflow-wrap:anywhere}
+.manual-pending-prices>button>span{min-width:0;font-size:12px}

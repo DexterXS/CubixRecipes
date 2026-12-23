@@ -194,7 +194,7 @@ Last full rebuild: 2026-06-29
 - `backend/app/mcp/` — authenticated Streamable HTTP for AI crafting.
   - `router.py`: /api/mcp bearer transport, /api/mcp/keys session-authenticated issue/list/revoke; account role, whitelist and server binding checked every call.
   - `keys.py`: hashed, expiring keys stored in persistent global admin data. No key material in frontend logging.
-  - `tools.py`, `models.py`, `recipes.py`, `costs.py`: 17 schema-validated read/draft/export tools; safe .zs rendering, catalogue validation, conservative minimum price estimates, no live publication; uses existing recipe and draft services.
+  - `tools.py`, `models.py`, `recipes.py`, `costs.py`: 19 schema-validated read/draft/export and price-estimate tools; safe .zs rendering, catalogue validation, conservative minimum price estimates, no live publication; uses existing recipe and draft services.
   - `frontend/src/features/mcp/McpPanel.tsx`: technical-panel key management, one-time copy config by server.
 - `backend/app/storage/recipe_drafts.py`
   - JSON-backed shared/admin draft templates; owner-CAS update/delete, capacity rejection and MCP exact-draft deduplication.
@@ -963,6 +963,9 @@ Last full rebuild: 2026-06-29
 ### Minimum item prices
 - Backend price storage/API: `backend/app/services/item_price_store.py`, `backend/app/api/item_prices.py`, and server registration in `backend/app/main.py`; rules are server-scoped under the server's persistent admin data on the Railway mount; writes outside that mount fail closed. Rules use highest flag specificity (`META`/`NBT`) without guessing equal-specificity conflicts.
 - Frontend import/admin UI: `frontend/src/features/item-prices/ItemPricesPanel.tsx` and `ItemPricesPanel.css`, exposed as the `Минимальные цены` subsection of the Technical panel in `pages/App.tsx`. Local JSON validation precedes preview; merge and replace imports use revision checks and explicit confirmation for destructive replacement.
+- Manual pending price changes: `backend/app/services/manual_item_prices.py`, `api/manual_item_prices.py`, `frontend/src/features/item-prices/ManualItemPriceDialog.tsx` and `services/api/manualItemPrices.ts`. Manual rules live separately on the persistent per-server volume, exact-key merge overrides imported rule for local calculations. MCP lists pending deltas only; no game writes.
+- Derived estimates: `backend/app/services/derived_recipe_prices.py` (recursive cheapest complete route, quantities, alternative/ore variants, X, path-dependent cycle guard), `derived_price_cache.py` (per-server recipe-content and price revisions), `api/derived_item_prices.py`. Frontend `derivedPrices.ts`, `useRecipePriceEstimates.ts` preload a revision-matched index; no request per tooltip.
+- `frontend/src/features/nei/NeiContextMenu.tsx`: compact nested menu with desktop flyouts (flip/clamp), keyboard and touch navigation. App supplies actions, including manual minimum price edit.
 - Frontend matcher/tooltip: `frontend/src/features/item-prices/itemPrices.ts` indexes exact registry/meta/NBT rules and returns exact, ambiguous, uncertain, or absent matches. `pages/App.tsx` adds conservative tooltip lines (`куб за 64 шт` and per-item minimum); unknown/ambiguous rules never display a fabricated zero or price. `services/api/itemPrices.ts` owns minimum-price API calls and `services/api/client.ts` redacts full price payloads from verbose debug logs.
 - `frontend/src/features/item-prices/recipeCost.ts` and `RecipeCostStrip.tsx` provide live direct ingredient minimum-cost totals from the selected server’s price index (quantity, alternatives, X for unknown); compact strip with optional details. No recipe mutation.
 
