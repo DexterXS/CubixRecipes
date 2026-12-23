@@ -27,3 +27,16 @@ MCP не запускает игры, не может записать/удал�
 Price status distinguishes installed rules, pending manual overrides, derived estimates, partial estimates (known subtotal + unknown X), ambiguous and unknown. Rarity is never inferred from price. Recipe coverage is indexed scripts only (exact/wildcard/OreDict references); modified/unsupported inputs and native mod recipes may be missing. Station is inferred from editor layout, not tested gameplay. No legacy Intelligence DB or external model is used; none of these methods writes game or recipe files.
 
 Mod-domain/family metadata is a curated context map, not runtime dependency detection. Known addon/companion relationships are descriptive; unknown namespaces remain unknown. Context-only similarity is capped at 0.15. Resource profiles expose observed indexed recipe usage by output mod and production by editor-station eligibility.
+
+### Observed game recipe snapshots
+
+Website scripts and observed game recipes are separate. Before suggesting a new draft, read `get_context`, then `find_recipes` (which includes separately labeled `server_snapshot` output candidates), or use `list_server_recipes` and `get_server_recipe` to inspect original detail. The snapshot does not contain any fabricated composition; `detailsAvailable:false` or `has_detail:false` means ingredients cannot be inspected.
+
+- `sync_server_recipe_batch` (admin only): `{run_id,source,observed_at,expected_total,offset,recipes}`, original game summaries, max 100. Same page is idempotent, changed/overlapping pages rejected. No .zs or game writes.
+- `finalize_server_recipe_snapshot` (admin only): `{run_id}` makes the complete contiguous, newer observation current for the explicitly registered source. Old observations and all website scripts remain intact.
+- `sync_server_recipe_details` (admin only): `{run_id,recipes}` max 30 original inspected full detail records, validated against matching summary and preserved exactly.
+- `get_server_recipe_sync_status`: `{run_id?}` progress, current sources, historical runs and inspectability.
+- `list_server_recipes`: `{q?,mod?,source?,missing_site?,offset?,limit?}`. Current observed game summaries, site output presence (registry/meta/count only, not recipe equivalence), no NBT equivalence claim.
+- `get_server_recipe`: `{run_id,id}` original summary and detail or null. Historical runs are retained.
+
+Initially only `minecraft:crafting` is registered. Other managers are not inferred. Script editing/drafts and recipe cost algorithms remain independent of snapshot observations.

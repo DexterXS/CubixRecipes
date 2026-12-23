@@ -246,6 +246,9 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
             <section className="resource-card">
               <h3>💰 Цена и рецепты</h3><p className="resource-muted" title="Рецепты из файлов .zs, загруженных на сайт. Отсутствие не исключает крафты самого мода или машин.">По рецептам сайта · не весь игровой реестр</p>
               <div className="resource-price"><span>{price?.label}</span><strong>{price?.value}</strong>{readyProfile.local.price.status === 'manual' && <small>Цена игрового сервера не изменена.</small>}</div>
+              {readyProfile.local.server_snapshot && <div className="resource-ore" title={readyProfile.local.server_snapshot.match_scope || 'Зарегистрированный результат, состав и NBT не сравниваются'}>
+                <strong>📡 Снимок игры</strong><span>{readyProfile.local.server_snapshot.unavailable ? 'Снимок недоступен' : readyProfile.local.server_snapshot.sources?.length ? (readyProfile.local.server_snapshot.total === null ? 'Точный выход не определён' : `Регистраций выхода на сервере: ${number(readyProfile.local.server_snapshot.total)}`) : 'Синхронизация пока не опубликована'}</span>
+              </div>}
               <RecipeExamples title="🛠️ Получение" count={readyProfile.local.recipe_counts.produced} recipes={readyProfile.local.produced_by} onOpenRecipe={onOpenRecipe}/>
               <RecipeExamples title="🔧 Использование" count={readyProfile.local.recipe_counts.used} recipes={readyProfile.local.used_in} onOpenRecipe={onOpenRecipe}/>
               {!!readyProfile.local.usage_by_mod?.length && <div className="resource-ore"><strong title="По модам результата индексируемых крафтов, не зависимости между модами">🔗 Используется в модах</strong><span>{readyProfile.local.usage_by_mod.slice(0,5).map(x=>`${x.mod} (${number(x.count)})`).join(' · ')}</span></div>}

@@ -8,11 +8,13 @@ import {
   type RecipeBrowseStation
 } from '../../services/api/recipes';
 
+import { ServerRecipeCatalog } from './ServerRecipeCatalog';
 import './RecipeCatalog.css';
 
 interface RecipeCatalogProps {
   onOpenRecipe: (recipeUid: string) => Promise<void> | void;
   english?: boolean;
+  activeServerId?: string;
   resolveOutputTitle?: (raw: string) => string;
   renderOutputIcon?: (raw: string, iconUrl?: string | null, title?: string) => ReactNode;
 }
@@ -56,8 +58,14 @@ function stationLabel(station: string | undefined, english: boolean): string {
     ?? (english ? 'Recipe' : 'Рецепт');
 }
 
-export function RecipeCatalog({ onOpenRecipe, english = false, resolveOutputTitle, renderOutputIcon }: RecipeCatalogProps) {
+export function RecipeCatalog(props: RecipeCatalogProps) {
+  const serverId = props.activeServerId ?? window.localStorage.getItem('active_server_id') ?? 'hitech';
+  return <RecipeCatalogScope key={serverId} {...props} activeServerId={serverId}/>;
+}
+function RecipeCatalogScope({ onOpenRecipe, english = false, resolveOutputTitle, renderOutputIcon, activeServerId }: RecipeCatalogProps) {
   const [open, setOpen] = useState(false);
+  const [source, setSource] = useState<'cloud'|'server'>('cloud');
+  const [serverTotal, setServerTotal] = useState<number|null>(null);
   const [station, setStation] = useState<RecipeBrowseStation>('all');
   const [modId, setModId] = useState('');
   const [query, setQuery] = useState('');
@@ -68,7 +76,7 @@ export function RecipeCatalog({ onOpenRecipe, english = false, resolveOutputTitl
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!open) return undefined;
+    if (!open || source !== 'cloud') return undefined;
     let cancelled = false;
     setResponse((current) => current && current.station === station && current.q === query && current.page === page && (current.mod_id ?? '') === modId ? current : null);
     const timer = window.setTimeout(() => {
@@ -80,7 +88,7 @@ export function RecipeCatalog({ onOpenRecipe, english = false, resolveOutputTitl
         .finally(() => { if (!cancelled) setLoading(false); });
     }, query ? 220 : 0);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [modId, open, page, query, station]);
+  }, [modId, open, page, query, station, source]);
 
   function changeStation(next: RecipeBrowseStation) {
     setStation(next);
@@ -129,10 +137,15 @@ export function RecipeCatalog({ onOpenRecipe, english = false, resolveOutputTitl
       >
         <span aria-hidden="true">{open ? '▾' : '▸'}</span>
         <strong>{english ? 'Recipe catalog' : 'Каталог рецептов'}</strong>
-        {response ? <span className="recipe-catalog-total">{response.total}</span> : null}
+        {source === 'cloud' ? (response ? <span className="recipe-catalog-total">{response.total}</span> : null) : serverTotal !== null ? <span className="recipe-catalog-total">{serverTotal}</span> : null}
       </button>
       {open ? (
         <div className="recipe-catalog-body">
+          <div className="recipe-catalog-source-switch" aria-label={english ? 'Catalog source' : 'Источник каталога'}>
+            <button type="button" aria-pressed={source==='cloud'} onClick={()=>setSource('cloud')}>{english?'☁️ Cloud':'☁️ Облако'}</button>
+            <button type="button" aria-pressed={source==='server'} onClick={()=>setSource('server')}>{english?'📡 Server':'📡 Сервер'}</button>
+          </div>
+          {source==='server' ? <ServerRecipeCatalog serverId={activeServerId || 'hitech'} english={english} resolveOutputTitle={resolveOutputTitle} renderOutputIcon={renderOutputIcon} onCount={setServerTotal}/> : <>
           <div className="recipe-catalog-filters">
             <label className="recipe-catalog-search">
               <span>{english ? 'Search' : 'Поиск'}</span>
@@ -202,6 +215,7 @@ export function RecipeCatalog({ onOpenRecipe, english = false, resolveOutputTitl
               <button type="button" className="ghost-button" disabled={page >= pageCount || loading} onClick={() => setPage((value) => Math.min(pageCount, value + 1))} aria-label={english ? 'Next page' : 'Следующая страница'}>›</button>
             </div>
           </div>
+          </>}
         </div>
       ) : null}
     </section>

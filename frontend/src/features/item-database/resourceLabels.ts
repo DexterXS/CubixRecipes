@@ -3,11 +3,11 @@ const labels: Record<string, string> = {
   aluminium:'алюминий',nickel:'никель',zinc:'цинк',uranium:'уран',titanium:'титан',tungsten:'вольфрам',platinum:'платина',
   diamond:'алмаз',emerald:'изумруд',quartz:'кварц',coal:'уголь',glass:'стекло',wood:'древесина',stone:'камень',
   rubber:'резина',plastic:'пластик',cloth:'ткань',leather:'кожа',redstone:'редстоун',obsidian:'обсидиан',
-  ingot:'слиток',dust:'пыль',nugget:'самородок',ore:'руда',gem:'самоцвет',plate:'пластина',wire:'провод',
+  ingot:'слиток',dust:'пыль',nugget:'самородок',ore:'руда',gem:'самоцвет',plate:'пластина',slab:'полублок',armor_piece:'элемент брони',tool_head:'головка инструмента',wire:'провод',
   cable:'кабель',gear:'шестерня',rod:'стержень',block:'блок',sheet:'лист',foil:'фольга',crystal:'кристалл',cell:'ячейка',
   pipe:'труба',circuit:'схема',machine:'механизм',power_storage:'накопление энергии',power_transfer:'передача энергии',
   power_generation:'генерация энергии',fluid_transfer:'передача жидкости',storage:'хранилище',tool:'инструмент',
-  weapon:'оружие',armor:'броня',food:'еда',crafting_material:'крафтовый материал',technology:'технология',material:'материал',
+  weapon:'оружие',armor:'броня',food:'еда',crafting_material:'крафтовый материал',building_material:'строительный материал',tool_component:'часть инструмента',component:'компонент',building:'строительство',technology:'технология',material:'материал',
   red:'красный',blue:'синий',green:'зелёный',yellow:'жёлтый',black:'чёрный',white:'белый',orange:'оранжевый',
   purple:'фиолетовый',pink:'розовый',cyan:'бирюзовый',gray:'серый',brown:'коричневый',
 };

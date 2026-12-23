@@ -312,8 +312,14 @@ class ResourceCatalog:
         used=recipes.usage(token,info)
         usage_counts=Counter(recipes.summary[i]['output_mod'] for i in used)
         station_counts=Counter(recipes.summary[i]['station'] for i in produced if recipes.summary[i]['station'] is not None)
+        from app.services.server_recipe_catalog import ServerRecipeCatalog
+        from app.storage.server_recipe_snapshots import SnapshotStorageError
+        try:
+            server_snapshot=ServerRecipeCatalog(self.ctx).output_candidates(token,limit=0)
+        except SnapshotStorageError:
+            server_snapshot={'total':None,'items':[],'unavailable':True}
         return {'item':info,'global':semantic,
-                'local':{'price':self._price(token),'recipe_counts':{'produced':len(produced),'used':len(used)},
+                'local':{'price':self._price(token),'server_snapshot':server_snapshot,'recipe_counts':{'produced':len(produced),'used':len(used)},
                          'produced_by':[recipes.summary[i] for i in produced[:20]],
                          'used_in':[recipes.summary[i] for i in used[:20]],
                          'usage_by_mod':[{'mod':mod,'count':count} for mod,count in sorted(usage_counts.items(),key=lambda x:(-x[1],x[0]))[:10]],

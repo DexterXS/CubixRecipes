@@ -86,6 +86,24 @@ class RecipeMcpTests(unittest.TestCase):
         similar=self.call('find_similar_resources',{'raw':'<minecraft:iron_ingot>','limit':2})
         self.assertEqual(similar['items'][0]['raw'],'<minecraft:gold_ingot>')
 
+    def test_server_snapshot_mcp_admin_sync_and_read_only_site(self):
+        from app.tests.test_server_recipe_snapshots import summary,detail
+        row=summary()
+        args={'run_id':'observed','source':'minecraft:crafting','observed_at':'2026-12-23T07:00:00Z','expected_total':1,'offset':0,'recipes':[row]}
+        self.assertEqual(self.call('sync_server_recipe_batch',args)['received'],1)
+        self.assertEqual(self.call('list_server_recipes')['total'],0)
+        self.assertEqual(self.call('sync_server_recipe_details',{'run_id':'observed','recipes':[detail(row,0)]})['details_stored'],1)
+        self.assertTrue(self.call('finalize_server_recipe_snapshot',{'run_id':'observed'})['current'])
+        self.assertEqual(self.call('get_server_recipe_sync_status')['sources'][0]['received'],1)
+        self.assertEqual(self.call('list_server_recipes')['items'][0]['site_output_match_count'],1)
+        self.assertEqual(self.call('find_recipes',{'raw':'<minecraft:stone>'})['server_snapshot']['total'],1)
+        self.assertEqual(self.call('get_resource_profile',{'raw':'<minecraft:stone>'})['local']['server_snapshot']['total'],1)
+        self.assertEqual(self.call('get_server_recipe',{'run_id':'observed','id':row['id']})['detail'],detail(row,0))
+        self.assertEqual(len(self.contexts['pc'].storage.list_recipes()),1)
+        self.users[7]=self.other.__class__(7,self.user.email,None,None,'moderator',False)
+        denied=self.rpc('tools/call',{'name':'sync_server_recipe_batch','arguments':args}).json()['result']
+        self.assertTrue(denied['isError'])
+
     def test_protocol_and_security(self):
         self.assertEqual(self.rpc('tools/list',headers={}).status_code,401)
         self.assertEqual(self.rpc('tools/list',headers={**self.headers,'X-Server-Id':'mobile'}).status_code,403)
@@ -94,7 +112,7 @@ class RecipeMcpTests(unittest.TestCase):
         notification=self.client.post('/api/mcp',headers=self.headers,json={'jsonrpc':'2.0','method':'notifications/initialized'})
         self.assertEqual(notification.status_code,202)
         tools=self.rpc('tools/list').json()['result']['tools']
-        self.assertEqual(len(tools),22)
+        self.assertEqual(len(tools),28)
         self.assertNotIn('publish_recipe',[t['name'] for t in tools])
         self.assertEqual(self.call('get_context')['server_id'],'pc')
         self.assertEqual(self.call('list_manual_price_changes')['changes'],[])

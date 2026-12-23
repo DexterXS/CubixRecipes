@@ -34,6 +34,7 @@ Last full rebuild: 2026-06-29
   - `.cubixrecipes_admin/servers/{server_id}/recipe_draft_templates.json`: shared/admin recipe draft templates.
   - `.cubixrecipes_admin/servers/{server_id}/recipe_draft_preferences.json`: per-user draft sort/group preferences keyed by normalized email.
   - `.cubixrecipes_admin/servers/{server_id}/recipe_save_presets/{user_id}.json`: account/server-scoped pinned cloud save destinations, default preset and CAS revision; never edits .zs files.
+  - `.cubixrecipes_admin/servers/{server_id}/server_recipe_snapshots.sqlite3`: append-only observed game recipe snapshots, atomic source-current pointer; separately stored summaries/details and historical runs, no `.zs` mutation.
   - `.cubixrecipes_admin/servers/{server_id}/resource_annotations.json`: explicit per-variant semantic annotations with revision CAS; never writes game recipes or price rules.
   - `.cubixrecipes_admin/servers/{server_id}/recipe_tasks.json`: admin task board.
   - `/data/.cubixrecipes_admin/servers/{server_id}/auction_planner.json` when backend data-dir is configured, otherwise `.cubixrecipes_admin/servers/{server_id}/auction_planner.json`: per-server Auctions day-folder planner state, including folders, lots, selected IDs, UI mode, workflow mode, command stage, saved command-generator modes with per-command enabled/disabled flags, and the persistent lot database under `lotLibrary`.
@@ -196,7 +197,7 @@ Last full rebuild: 2026-06-29
 - `backend/app/mcp/` — authenticated Streamable HTTP for AI crafting.
   - `router.py`: /api/mcp bearer transport, /api/mcp/keys session-authenticated issue/list/revoke; account role, whitelist and server binding checked every call.
   - `keys.py`: hashed, expiring keys stored in persistent global admin data. No key material in frontend logging.
-  - `tools.py`, `models.py`, `recipes.py`, `costs.py`: 22 schema-validated resource/read/draft/export and price-estimate tools; safe .zs rendering, catalogue validation, conservative minimum price estimates, no live publication; uses existing recipe and draft services.
+  - `tools.py`, `models.py`, `recipes.py`, `costs.py`: 28 schema-validated resource/read/draft/export, price-estimate and non-deleting mirror sync tools; safe .zs rendering, catalogue validation, conservative minimum price estimates, no live publication; uses existing recipe and draft services.
   - `frontend/src/features/mcp/McpPanel.tsx`: technical-panel key management, one-time copy config by server.
 - `backend/app/storage/recipe_drafts.py`
   - JSON-backed shared/admin draft templates; owner-CAS update/delete, capacity rejection and MCP exact-draft deduplication.
@@ -339,6 +340,7 @@ Last full rebuild: 2026-06-29
 - `GET /api/recipe-drafts/templates`
 - `POST /api/recipe-drafts/templates`
 - `DELETE /api/recipe-drafts/templates/{draft_id}`
+- `GET /api/server-recipes/status`, `/api/server-recipes`, `/api/server-recipes/detail`: read-only current game snapshot catalogue. MCP admin sync batch/finalize/detail tools populate mirror only.
 - `GET /api/resource-catalog`, `/profile`, `/similar`; `PATCH /api/resource-catalog/annotation` (revision CAS, recipes:edit).
 - `GET /api/recipe-save-presets` / `PUT /api/recipe-save-presets` (files:add for writes; account/server scope, revision CAS).
 - `GET /api/recipe-drafts/preferences`
@@ -386,6 +388,7 @@ Last full rebuild: 2026-06-29
 - `backend/app/services/resource_catalog.py`, `resource_semantics.py`, `resource_mod_taxonomy.py`, `resource_icon_semantics.py`: shared REST/MCP read model, sparse lexical/manual vectors and curated mod domain/family relationships, cached indexed recipe edges, lazy exact 2D icon palette/silhouette; local usage-by-mod computed from cached recipe edges. Unknown values stay unknown; prices sourced from imported/manual/derived rules; scope is indexed scripts. `backend/app/storage/resource_annotations.py` persists user annotations; `api/resource_catalog.py` provides server-scoped routes. See `docs/RESOURCE_CATALOG.md`.
 - `frontend/src/features/recipe-editor/serializeEditorRecipe.ts`
   - Serializes edited previews and the active grid through the same recipe ingredient normalizer.
+- `backend/app/storage/server_recipe_snapshots.py`, `services/server_recipe_catalog.py`, `api/server_recipes.py`: atomic non-deleting per-source observation catalogue and output-only comparisons. `frontend/src/features/recipe-editor/ServerRecipeCatalog.tsx` adds read-only server source to existing catalogue. See `docs/SERVER_RECIPE_SYNC.md`.
 - `frontend/src/features/recipe-save/`: compact emoji actions and nested pinned destinations (shared `NeiContextMenu`); namespace-based file names, save-as dialog, server-backed preset manager and scoped preference hook. Actual .zs appending still uses existing save-as API and explicit user selection.
 - `frontend/src/features/drafts/draftPreview.ts`
   - Copies the draft matrix and clears stale item resolutions on cell changes.

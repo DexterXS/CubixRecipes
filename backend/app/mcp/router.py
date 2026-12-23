@@ -129,7 +129,7 @@ def make_mcp_router(server_manager,auth_service,access_store,admin_dir,serialize
             wanted=params.get('protocolVersion')
             result={'protocolVersion':wanted if isinstance(wanted,str) and wanted in PROTOCOLS else '2025-11-25',
                     'capabilities':{'tools':{'listChanged':False}},'serverInfo':{'name':'CubixRecipes','version':'1.0.0'},
-                    'instructions':'Draft-only. Check imported prices, registry and recipe coverage. Never infer absence of native mod recipes. Export selected drafts only; no live writes.'}
+                    'instructions':'Script writes are draft-only. Admin snapshot sync writes observed game catalogue only, never scripts or game data. Check imported prices, registry and recipe coverage. Never infer absence of native mod recipes. Export selected drafts only; no live writes.'}
         elif method=='ping':
             result={}
         elif method=='tools/list':

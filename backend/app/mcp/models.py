@@ -66,3 +66,26 @@ class ResourceSearch(SearchItems):
 
 class ResourceSimilar(Item):
     limit: int = Field(default=12, ge=1, le=50)
+
+class ServerRecipeRun(Args):
+    run_id: str = Field(min_length=1,max_length=128)
+
+class ServerRecipeBatch(ServerRecipeRun):
+    source: str = Field(min_length=1,max_length=128)
+    observed_at: str = Field(min_length=1,max_length=64)
+    expected_total: int = Field(strict=True,ge=1,le=200000)
+    offset: int = Field(strict=True,ge=0,le=200000)
+    recipes: list[dict] = Field(min_length=1,max_length=100,description='Raw game recipe summaries, preserved exactly. Do not invent missing fields.')
+
+class ServerRecipeDetailsBatch(ServerRecipeRun):
+    recipes: list[dict] = Field(min_length=1,max_length=30,description='Raw full game detail records. A matching summary and detailsAvailable=true are required.')
+
+class ServerRecipeStatus(Args):
+    run_id: str | None = Field(default=None,max_length=128)
+
+class ServerRecipeSearch(SearchItems):
+    source: str = Field(default='',max_length=128)
+    missing_site: bool = Field(default=False,description='Only include outputs with no exact registry/meta/count site match; this does not establish missing recipes.')
+
+class ServerRecipeDetail(ServerRecipeRun):
+    id: str = Field(min_length=1,max_length=128)

@@ -44,7 +44,7 @@ export type ResourceRecipe = { uid: string; raw: string; name: string; recipe_ty
 export type ResourceProfile = {
   item: Omit<ResourceCatalogItem, 'tags' | 'category'> & { registry: string; ore_groups: string[]; mod_profile?: ResourceModProfile };
   global: { category: string | null; material: string | null; form: string | null; colors: string[]; roles: string[]; tags: string[]; purpose: string | null; rarity: string | null; provenance: Record<string, string>; vector?: Record<string, number>; appearance?: {palette?: Array<{color: string; hex: string; share: number}>; silhouette?: string | null; source: string} };
-  local: { price: ResourcePrice; recipe_counts: { produced: number; used: number }; produced_by: ResourceRecipe[]; used_in: ResourceRecipe[]; usage_by_mod?: Array<{mod:string;count:number}>; production_by_station?: Array<{station:string;count:number}>; notes: string | null };
+  local: { price: ResourcePrice; server_snapshot?: {total: number | null; sources?: Array<{source:string;observed_at?:string}>; unavailable?:boolean; match_scope?:string}; recipe_counts: { produced: number; used: number }; produced_by: ResourceRecipe[]; used_in: ResourceRecipe[]; usage_by_mod?: Array<{mod:string;count:number}>; production_by_station?: Array<{station:string;count:number}>; notes: string | null };
   annotation: ResourceAnnotation;
 };
 export type SimilarResourceItem = ResourceCatalogItem & { score: number; shared_tags: string[] };

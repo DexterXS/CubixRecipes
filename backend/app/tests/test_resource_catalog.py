@@ -162,6 +162,21 @@ class ResourceTests(unittest.TestCase):
         self.assertIn('appliedenergistics2',[row['mod'] for row in nearby['items']])
         self.assertLessEqual(nearby['items'][0]['score'],0.15)
 
+    def test_live_copper_plate_context_disambiguation(self):
+        armor=infer(entry('<ThermalFoundation:armor.plateCopper>','Медная кираса'))
+        self.assertIn('role:armor',armor['tags'])
+        self.assertNotIn('form:plate',armor['tags'])
+        self.assertNotIn('role:crafting_material',armor['tags'])
+        slab=infer(entry('<ImmersiveEngineering:storageSlab>','Медная плита'))
+        self.assertIn('form:slab',slab['tags'])
+        self.assertNotIn('form:plate',slab['tags'])
+        head=infer(entry('<TConstruct:excavatorHead:13>','Медная пластина копалки',13))
+        self.assertIn('role:tool_component',head['tags'])
+        self.assertNotIn('form:plate',head['tags'])
+        actual=infer(entry('<IC2:itemDensePlates>','Плотная медная пластина'))
+        self.assertIn('form:plate',actual['tags'])
+        self.assertIn('material:copper',actual['tags'])
+
     def test_lexical_similarity_no_rarity_color_claims(self):
         unknown=infer(entry('<mod:unexplained>','Unexplained'))
         self.assertEqual(unknown['tags'],[])

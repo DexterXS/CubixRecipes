@@ -10,10 +10,18 @@ from app.domain.models import MetaMode
 from app.mcp import models
 from app.mcp.costs import PriceLookup
 from app.services.resource_catalog import ResourceCatalog
+from app.services.server_recipe_catalog import ServerRecipeCatalog
+from app.storage.server_recipe_snapshots import SnapshotStorageError
 from app.mcp.recipes import Catalogue, construct
 
 COVERAGE = 'Only recipes indexed in CubixRecipes scripts; missing recipe is not proof of no native/mod/machine recipe.'
 INFO = {
+'sync_server_recipe_batch': (models.ServerRecipeBatch,'Admin: append original game summary page to a server snapshot; idempotent and never writes .zs or game.',False),
+'finalize_server_recipe_snapshot': (models.ServerRecipeRun,'Admin: atomically mark a complete newer game snapshot current. Retains previous observations and every website script.',False),
+'sync_server_recipe_details': (models.ServerRecipeDetailsBatch,'Admin: append original inspected game details matching existing snapshot summaries, never invent composition or edit scripts.',False),
+'get_server_recipe_sync_status': (models.ServerRecipeStatus,'Read snapshot progress, registered/current sources and coverage.',True),
+'list_server_recipes': (models.ServerRecipeSearch,'Read current observed game recipes, compare output registry/meta/count only to website; not input equivalence.',True),
+'get_server_recipe': (models.ServerRecipeDetail,'Read exact historical/current observation by run and game recipe ID, with original detail or null.',True),
 'get_context': (models.Empty,'Current server, catalogue size, source coverage and draft-only policy.',True),
 'search_resources': (models.ResourceSearch,'Search active resources by lexical tags (AND across tags list), names, mods; no old database or external AI.',True),
 'get_resource_profile': (models.Item,'Read exact resource variant, inferred/manual fields, indexed recipes and price status.',True),
@@ -42,7 +50,7 @@ INFO = {
 def descriptors():
     return [{'name': name, 'description': desc, 'inputSchema': model.model_json_schema(),
              'annotations':{'readOnlyHint': ro,'destructiveHint':name=='delete_draft',
-                            'idempotentHint':ro,'openWorldHint':False}}
+                            'idempotentHint':ro or name in {'sync_server_recipe_batch','finalize_server_recipe_snapshot','sync_server_recipe_details'},'openWorldHint':False}}
             for name,(model,desc,ro) in INFO.items()]
 
 
@@ -122,6 +130,23 @@ class RecipeTools:
         args = model.model_validate(raw)
         if not role_has_permission(self.user['role'],'templates:create',self.user['email']):
             raise PermissionError('Current role does not allow recipe draft access')
+        if name in {'sync_server_recipe_batch','finalize_server_recipe_snapshot','sync_server_recipe_details',
+                    'get_server_recipe_sync_status','list_server_recipes','get_server_recipe'}:
+            server=ServerRecipeCatalog(self.ctx)
+            if not readonly and not role_has_permission(self.user['role'],'recipes:edit',self.user['email']):
+                raise PermissionError('Snapshot imports require recipe administrator access')
+            if name=='sync_server_recipe_batch':
+                return server.store.append_batch(args.run_id,args.source,args.observed_at,args.expected_total,args.offset,args.recipes)
+            if name=='finalize_server_recipe_snapshot':
+                return server.store.finalize(args.run_id)
+            if name=='sync_server_recipe_details':
+                return server.store.append_details(args.run_id,args.recipes)
+            if name=='get_server_recipe_sync_status':
+                return server.status(args.run_id)
+            if name=='list_server_recipes':
+                return server.search(args.q,args.mod,args.source,args.missing_site,args.offset,args.limit)
+            if name=='get_server_recipe':
+                return server.detail(args.run_id,args.id)
         if name=='search_resources':
             return ResourceCatalog(self.ctx).search(args.q,args.mod,args.tag,args.offset,args.limit,args.tags,args.domain,args.family)
         if name=='get_resource_profile':
@@ -129,8 +154,12 @@ class RecipeTools:
         if name=='find_similar_resources':
             return ResourceCatalog(self.ctx).similar(args.raw,args.limit)
         if name=='get_context':
+            try:
+                observed={'sources':ServerRecipeCatalog(self.ctx).status()['sources']}
+            except SnapshotStorageError:
+                observed={'sources':[],'unavailable':True}
             return {'server_id':self.ctx.server_id,'server_name':self.ctx.name,'items':len(self.catalogue.entries),
-                    'recipes':len(self.ctx.storage.list_recipes()),'policy':'draft_only','coverage':COVERAGE,'catalogue_scope':self.catalogue_scope(),
+                    'recipes':len(self.ctx.storage.list_recipes()),'policy':'draft_only','server_recipe_sync':observed,'coverage':COVERAGE,'catalogue_scope':self.catalogue_scope(),
                     'price_revision':self.prices.revision,'price_updated_at':self.prices.updated_at,'manual_price_revision':self._snapshots[1]['revision']}
         if name=='list_mods':
             from collections import Counter
@@ -192,7 +221,13 @@ class RecipeTools:
             found=(self.ctx.storage.search_by_output(raw) if name=='find_recipes' else self.ctx.storage.search_by_ingredient(raw))
             if name=='find_recipes' and ref.meta_mode!=MetaMode.WILDCARD:
                 found=[r for r in found if r.output.meta_mode==MetaMode.WILDCARD or (r.output.meta_value or 0)==(ref.meta_value or 0)]
-            return {**self.page([self.summary(r) for r in found],args,'recipes'),'coverage':COVERAGE}
+            result={**self.page([self.summary(r) for r in found],args,'recipes'),'coverage':COVERAGE}
+            if name=='find_recipes':
+                try:
+                    result['server_snapshot']=ServerRecipeCatalog(self.ctx).output_candidates(raw)
+                except SnapshotStorageError:
+                    result['server_snapshot']={'total':None,'items':[],'unavailable':True}
+            return result
         if name=='get_recipe':
             return self.safe_serialized(self.ctx.storage.get_recipe(args.id))
         if name=='validate_recipe':

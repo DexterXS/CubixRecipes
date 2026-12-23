@@ -7643,6 +7643,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           ) : null}
         </Panel>
         <RecipeCatalog
+          activeServerId={activeServerId}
           onOpenRecipe={async uid => { await openRecipeFromCatalog(uid); }}
           english={uiPreferences.language === 'en'}
           resolveOutputTitle={resolveCellTitle}

@@ -42,7 +42,8 @@ _FORMS = {
     'nugget': ('nugget','самородок','кусочек'),
     'ore': ('ore','руда','руды'),
     'gem': ('gem','самоцвет','драгоценный'),
-    'plate': ('plate','пластина','плита'),
+    'plate': ('plate','plates','пластина','пластины'),
+    'slab': ('slab','slabs','полублок','полублоки','storageslab'),
     'wire': ('wire','провод','проволока'),
     'cable': ('cable','кабель'),
     'gear': ('gear','шестерня','шестерёнка'),
@@ -64,7 +65,7 @@ _ROLES = {
     'storage': ('chest','сундук','tank','резервуар','контейнер'),
     'tool': ('wrench','гаечный','pickaxe','кирка','shovel','лопата','axe','топор','hammer','молот'),
     'weapon': ('sword','меч','bow'),
-    'armor': ('helmet','шлем','chestplate','нагрудник','leggings','поножи','boots','ботинки'),
+    'armor': ('helmet','шлем','chestplate','нагрудник','кираса','leggings','поножи','boots','ботинки','шлемы'),
     'food': ('bread','хлеб','apple','яблоко','cooked','жареный'),
 }
 _COLORS = {
@@ -111,6 +112,25 @@ def infer(entry) -> dict:
             material.add(_MAT_SUFFIX[match[2].lower()])
             form.add(match[1])
             provenance['ore_groups'] = 'oredict exact form/material names'
+    # Disambiguate contextual meanings of "plate" before emitting a material
+    # feature. Armor.plateCopper is wearable armor, storageSlab is a building
+    # slab, and the head of a Tinkers tool is a tool component, not a generic
+    # copper plate. These cases are observed in the real HiTech catalogue.
+    registry_path=entry.canonical_key.split(':',1)[-1].casefold()
+    if registry_path.startswith(('armor.','armour.','armor/','armour/')):
+        roles.add('armor')
+    if 'armor' in roles:
+        form={'armor_piece'}
+        roles.discard('crafting_material')
+    elif entry.canonical_key.split(':',1)[0].casefold()=='tconstruct' and (
+            re.search(r'(?:pickaxe|axe|shovel|hammer|excavator|mattock|scythe|sword|lumberaxe|broadaxe)head$',registry_path)
+            or {'head','excavator'} <= registry_tokens):
+        form={'tool_head'}
+        roles.discard('tool')
+        roles.add('tool_component')
+    elif 'slab' in form or registry_path.endswith('slab'):
+        form={'slab'}
+        roles.add('building_material')
     mat = next(iter(material)) if len(material) == 1 else None
     frm = next(iter(form)) if len(form) == 1 else None
     if frm in {'ingot','dust','nugget','ore','gem','plate','wire','gear','rod','sheet','foil','crystal'}:
@@ -118,7 +138,7 @@ def infer(entry) -> dict:
     role_category = {
         'machine':'machine', 'power_storage':'technology','power_transfer':'technology',
         'power_generation':'technology','fluid_transfer':'technology','storage':'storage',
-        'tool':'tool','weapon':'weapon','armor':'armor','food':'food',
+        'tool':'tool','tool_component':'component','building_material':'building','weapon':'weapon','armor':'armor','food':'food',
     }
     categories = {role_category[r] for r in roles if r in role_category}
     category = next(iter(categories)) if len(categories) == 1 else ('material' if not categories and 'crafting_material' in roles else None)
