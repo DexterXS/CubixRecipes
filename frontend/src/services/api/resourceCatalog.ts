@@ -55,7 +55,7 @@ export type ResourceProfile = {
 };
 export type SimilarResourceItem = ResourceCatalogItem & { score: number; shared_tags: string[] };
 export type SimilarResources = { raw: string; items: SimilarResourceItem[]; method: string; mode?: ResourceSimilarityMode };
-export type ResourceAnnotationPatch = Omit<ResourceAnnotation, 'revision'> & { raw: string; expected_revision: number };
+export type ResourceAnnotationPatch = Partial<Omit<ResourceAnnotation, 'revision' | 'tags'>> & { raw: string; expected_revision: number; tags: string[] };
 
 async function resourceRequest<T>(serverId: string, suffix: string, signal?: AbortSignal, body?: ResourceAnnotationPatch): Promise<T> {
   const active = window.localStorage.getItem('active_server_id');

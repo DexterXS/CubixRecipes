@@ -989,3 +989,5 @@ Last full rebuild: 2026-06-29
 - Bundled resource palette fallback: `backend/scripts/build_bundled_icon_palettes.py` deterministically measures `frontend/public/itempanel-atlas.{json,png}` into a bounded compressed backend asset; backend-only Railway uses the same displayed fallback art when the live primary atlas has no entries.
 
 - `frontend/src/features/diagnostics/modIconCoverage.ts` compares current catalog namespaces with generated ZIP atlas entries, showing missing mods and unique item/meta counts without conflating bundled fallback art or missing catalog/loading state.
+
+- `frontend/src/features/item-database/ResourceAnnotationDialog.tsx` displays current effective semantic fields and read-only visual/recipe/mod context; explicit pin/reset and partial revision-pinned PATCH preserve untouched automatic data.

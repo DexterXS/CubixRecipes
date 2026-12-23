@@ -172,7 +172,8 @@ test('edits annotations using exact revision and server header, exposes current 
   const dialog = within(screen.getByRole('dialog', { name: 'Редактировать описание' }));
   fireEvent.change(dialog.getByLabelText('Ярлыки (через запятую)'), { target: { value: 'wood, tool, tool' } });
   fireEvent.change(dialog.getByLabelText('Назначение'), { target: { value: 'Рукоять' } });
-  fireEvent.change(dialog.getByLabelText('Категория'),{target:{value:'component'}});
+  expect((dialog.getByLabelText('Категория') as HTMLInputElement).value).toBe('component');
+  fireEvent.click(dialog.getByRole('button',{name:'Закрепить значение: category'}));
   fireEvent.change(dialog.getByLabelText('Материал'),{target:{value:'wood'}});
   fireEvent.change(dialog.getByLabelText('Роли (через запятую)'),{target:{value:'crafting_material, tool_component'}});
   fireEvent.click(dialog.getByRole('button', { name: 'Сохранить' }));
