@@ -482,7 +482,20 @@ describe('Bestiary workshop integration', () => {
       else Reflect.deleteProperty(URL, 'revokeObjectURL');
     }
   });
-  test('world resource import writes actual article commands into the current draft',async()=>{
+  test('one book model: imported resources, edited source, cloud save and exported file are identical',async()=>{
+    let stored:Draft|undefined;
+    vi.stubGlobal('fetch',vi.fn(async(_url:RequestInfo|URL,init?:RequestInit)=>{
+      const url=String(_url);
+      if(init?.method==='POST'&&url.endsWith('/bestiary-drafts')){
+        const body=JSON.parse(String(init.body));
+        stored=draft('resource-book',body.filename,body.source);return response(stored,201);
+      }
+      if(init?.method==='GET'&&url.endsWith('/bestiary-drafts')){
+        if(!stored)return response({drafts:[]});const {source:_,...meta}=stored;return response({drafts:[meta]});
+      }
+      if(init?.method==='GET'&&url.endsWith('/bestiary-drafts/resource-book'))return response(stored);
+      throw Error('Unexpected endpoint '+url);
+    }));
     render(page());
     const source=sample+'Bestiary.addDimension("mine","Майнинг",null,6);\r\n';
     inputFile('cubix-original.zs',new TextEncoder().encode(source));
@@ -492,7 +505,27 @@ describe('Bestiary workshop integration', () => {
     expect(workbook().source.startsWith(source)).toBe(true);
     expect(workbook().dirty).toBe(true);
     expect(screen.queryByRole('button',{name:/Заполнить книгу/})).toBeNull();
-    expect(screen.getByText(/Статьи добавлены в файл/)).toBeTruthy();
+    click(/Исходник/);
+    const raw=screen.getByLabelText('Исходный скрипт') as HTMLTextAreaElement;
+    // Changes in the source edit the same records the resource preview uses.
+    fireEvent.change(raw,{target:{value:raw.value.replace('Угольная руда','МОЙ УГОЛЬ')}});
+    const canonical=workbook().source;
+    expect(canonical).toContain('МОЙ УГОЛЬ');
+    click(/^☁ Сохранить$/);
+    await waitFor(()=>expect(workbook().dirty).toBe(false));
+    expect(stored?.source).toBe(canonical);
+    const blob=vi.fn((_blob:Blob)=> 'blob:resourcebook');
+    const oldCreate=URL.createObjectURL,oldRevoke=URL.revokeObjectURL;
+    URL.createObjectURL=blob;URL.revokeObjectURL=vi.fn();
+    const anchor=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+    try{
+      click(/Скачать .zs/);
+      expect(new TextDecoder('utf-8',{ignoreBOM:true}).decode(await readBlob(blob.mock.calls[0][0] as unknown as Blob))).toBe(canonical);
+    }finally{URL.createObjectURL=oldCreate;URL.revokeObjectURL=oldRevoke;anchor.mockRestore();}
+    click(/Просмотр/);
+    click(/Миры/);click(/Ресурсы мира: Майнинг/);
+    expect(screen.getByText(/МОЙ УГОЛЬ/)).toBeTruthy();
+    expect(screen.queryByText(/Угольная руда —/)).toBeNull();
   });
 
 });

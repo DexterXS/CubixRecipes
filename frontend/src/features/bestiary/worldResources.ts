@@ -4,24 +4,13 @@ import { appendCall, quoteString, scanBestiary, type BestiaryCall } from './scri
 export type Resource = {name:string;raw:string|null;status:string;source:string;note?:string};
 export type WorldResources = {dimensionId:number;name:string;provider:string;description:string;resources:Resource[];source:string};
 const worlds = new Map<number, WorldResources>(rows.map(row => [row.dimensionId, row]));
-// Exact authored literal ID, never a guess from a title/key/provider or a
-// mobile dimension. Conflicting, missing or dynamic declarations are unknown.
+// Reference source only for explicit import. The book never reads this catalogue.
+import { literalDimensionId, resourceArticleId, trustedSourceLink } from './worldGuideIdentity';
+export { trustedSourceLink } from './worldGuideIdentity';
 export function findWorldResources(server:string|undefined, records:BestiaryCall[]):WorldResources|undefined {
-  if(server !== 'hitech') return undefined;
-  const declarations = records.filter(c=>c.name==='addDimension');
-  if(!declarations.length) return undefined;
-  const ids = declarations.map(c=>{
-    const arg=c.args[3];
-    return c.editable && c.args[0]?.kind==='string' && arg?.kind==='number' && /^-?(?:0|[1-9]\d*)$/.test(arg.raw) && Number.isSafeInteger(Number(arg.raw)) ? Number(arg.raw) : null;
-  });
-  const id=ids[0];
-  return id!==null && ids.every(v=>v===id) ? worlds.get(id) : undefined;
-}
-export function trustedSourceLink(value:string):string|undefined {
-  try {
-    const url=new URL(value);
-    return url.protocol==='https:' && !url.username && !url.password ? url.href : undefined;
-  } catch {return undefined;}
+  if(server!=='hitech') return undefined;
+  const id=literalDimensionId(records);
+  return id===undefined?undefined:worlds.get(id);
 }
 export function resourceStatus(status:string,ru:boolean):string {
   const labels:Record<string,[string,string]> = {
@@ -61,7 +50,7 @@ export function planResourceArticles(server:string, source:string) {
     const world=findWorldResources(server,group);
     if(!world||seen.has(world.dimensionId)) continue;
     seen.add(world.dimensionId);
-    const id='cubix_world_resources_'+(world.dimensionId<0?'minus_':'')+Math.abs(world.dimensionId);
+    const id=resourceArticleId(world.dimensionId);
     if(occupied.has(id)||occupied.has('article/'+id)) continue;
     const title=group[0].args[1]?.kind==='string' ? group[0].args[1].text! : world.name;
     articles.push({id,title,world});
@@ -84,7 +73,7 @@ export function appendResourceArticles(server:string, source:string) {
     emit('addArticleText',id,'Справочные сведения. Точные настройки генерации сервера не проверены; кандидаты не являются гарантией.');
     if(world.resources.length) {
       for(const row of world.resources) {
-        emit('addArticleText',id,row.name+' — '+resourceStatus(row.status,true)+'.'+(row.raw?' ID: '+row.raw+'.':'')+(row.note?' '+row.note:''));
+        emit('addArticleText',id,row.name+' — '+resourceStatus(row.status,true)+'.'+(row.raw?' ID: '+row.raw+'.':' Точный ID неизвестен.')+(row.note?' '+row.note:'')+' Источник: '+row.source);
       }
     } else emit('addArticleText',id,'Точный список ресурсов пока не подтверждён.');
     emit('addArticleHeading',id,'Источники');

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { BookPreview } from './BookPreview';
+import { appendResourceArticles } from './worldResources';
 
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
 
@@ -172,63 +173,65 @@ describe('read-only bestiary preview', () => {
     expect(detail().queryByText(/Каталог:/)).toBeNull();
   });
 
-  test('world resources are supplementary PC data matched only by exact dimension ID',()=>{
-    const source = 'Bestiary.addDimension("custom", "Мой мир", null, -233);\nBestiary.addDimension("similar", "Кристальный хаос", null, 123);\nBestiary.addDimension("crystal", "Кристаллы", null, -236);';
+  test('world resources exist in the book only after actual article import, and reflect source edits',()=>{
+    const source='Bestiary.addDimension("custom","Мой мир",null,-233);\nBestiary.addDimension("similar","Кристальный хаос",null,123);';
     const renderIcon=vi.fn((raw:string)=><span>{raw}</span>);
     const onEdit=vi.fn();
-    render(<BookPreview source={source} filename="refs.zs" lang="ru" server="hitech" onEdit={onEdit} renderIcon={renderIcon}/>);
+    const props={filename:'refs.zs',lang:'ru' as const,onEdit,renderIcon};
+    const view=render(<BookPreview source={source} {...props}/>);
     selectCategory(/Миры/);
+    expect(screen.queryByRole('button',{name:/Ресурсы мира/})).toBeNull();
     open(/Мой мир custom/);
-    open(/Ресурсы мира · 1/);
-    const guide=within(screen.getByRole('region',{name:'Справочник ресурсов'}));
-    expect(guide.getByText('Орихалковая руда')).toBeTruthy();
-    expect(guide.getByText('Официальный источник')).toBeTruthy();
-    expect(guide.getAllByRole('link',{name:/Источник/}).every(node=>node.getAttribute('href')==='https://cubixworld.net/autumn-update-2026')).toBe(true);
+    expect(screen.queryByText(/Орихалковая руда/)).toBeNull();
+    const imported=appendResourceArticles('hitech',source);
+    view.rerender(<BookPreview source={imported} {...props}/>);
+    open(/Ресурсы мира/);
+    expect(detail().getByText(/Орихалковая руда/)).toBeTruthy();
+    expect(detail().getByText(/Официальный источник/)).toBeTruthy();
+    expect(detail().getAllByRole('link').some(node=>node.getAttribute('href')==='https://cubixworld.net/autumn-update-2026')).toBe(true);
     expect(renderIcon).toHaveBeenCalledWith('<draconicrevolt:der_orichalcumore>');
+    const modified=imported.replace('Орихалковая руда —','МОЯ НОВАЯ РУДА —');
+    view.rerender(<BookPreview source={modified} {...props}/>);
+    expect(detail().getByText(/МОЯ НОВАЯ РУДА/)).toBeTruthy();
+    expect(detail().queryByText(/Орихалковая руда —/)).toBeNull();
     expect(onEdit).not.toHaveBeenCalled();
     open(/Предыдущая страница/);
-    expect(screen.getByRole('button',{name:/Ресурсы мира · 1/})).toBeTruthy();
-    selectCategory(/Миры/);
-    open(/Кристаллы crystal/);
-    open(/Ресурсы мира · 1/);
-    expect(screen.getByText('Точный ID неизвестен')).toBeTruthy();
-    selectCategory(/Миры/);
-    open(/Кристальный хаос similar/);
-    expect(screen.queryByRole('button',{name:/Ресурсы мира/})).toBeNull();
-    cleanup();
-    render(<BookPreview source={source} filename="refs.zs" lang="ru" server="hitech-mobile" onEdit={onEdit}/>);
-    selectCategory(/Миры/);
-    open(/Мой мир custom/);
+    expect(screen.getByRole('button',{name:/Ресурсы мира/})).toBeTruthy();
+    view.rerender(<BookPreview source={source} {...props}/>);
     expect(screen.queryByRole('button',{name:/Ресурсы мира/})).toBeNull();
   });
 
-  test('conflicting or nonnumeric declarations are never enriched; Nether guide paginates independently',()=>{
+  test('world shortcut opens the same authored article as the article index; no catalog fallback on any server',()=>{
     const source=[
-      'Bestiary.addDimension("dup", "Дубль", null, -233);',
-      'Bestiary.addDimension("dup", "Дубль", null, -236);',
-      'Bestiary.addDimension("string_id", "Строка", null, "-233");',
-      'Bestiary.addDimension("nether", "Ад", null, -1);',
+      'Bestiary.addDimension("dup","Дубль",null,-233);',
+      'Bestiary.addDimension("dup","Дубль",null,-236);',
+      'Bestiary.addDimension("nether","Ад",null,-1);',
       'Bestiary.addBiome("nether","Hell","Биом ада");',
       'Bestiary.addMob("nether","Hell","Zombie");',
+      'Bestiary.addArticle("cubix_world_resources_minus_233","Моя статья");',
+      'Bestiary.addArticleText("cubix_world_resources_minus_233","Только мои данные");'
     ].join('\n');
-    render(<BookPreview source={source} filename="refs.zs" lang="ru" server="hitech" onEdit={()=>{}}/>);
+    const imported=appendResourceArticles('hitech',source);
+    render(<BookPreview source={imported} filename="refs.zs" lang="ru" onEdit={()=>{}}/>);
     selectCategory(/Миры/);
     open(/Дубль dup/);
     expect(screen.queryByRole('button',{name:/Ресурсы мира/})).toBeNull();
     selectCategory(/Миры/);
-    open(/Строка string_id/);
-    expect(screen.queryByRole('button',{name:/Ресурсы мира/})).toBeNull();
-    selectCategory(/Миры/);
-    open(/Ад nether/);
-    open(/Ресурсы мира · 46/);
-    expect(screen.getByText('Адский камень')).toBeTruthy();
-    open(/Следующая страница/);
-    expect(screen.queryByText('Адский камень')).toBeNull();
-    expect(screen.getByText('2 / 8')).toBeTruthy();
+    open(/Ресурсы мира: Ад/);
+    expect(detail().getByText(/Адский камень/)).toBeTruthy();
     open(/^Ад$/);
     expect(screen.getByRole('button',{name:/Биом ада nether/})).toBeTruthy();
-    open(/Биом ада nether/);
-    expect(screen.getByRole('button',{name:/Зомби/})).toBeTruthy();
+    selectCategory(/Статьи/);
+    open(/Ресурсы: Ад/);
+    expect(detail().getByText(/Адский камень/)).toBeTruthy();
+    cleanup();
+    render(<BookPreview source={source} filename="refs.zs" lang="ru" onEdit={()=>{}}/>);
+    selectCategory(/Миры/);
+    open(/Ад nether/);
+    expect(screen.queryByRole('button',{name:/Ресурсы мира/})).toBeNull();
+    selectCategory(/Статьи/);
+    open(/Моя статья/);
+    expect(detail().getByText('Только мои данные')).toBeTruthy();
   });
 
   test('page flip returns real slices, mobile renders one leaf',()=>{
