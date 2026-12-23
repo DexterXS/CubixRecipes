@@ -889,6 +889,20 @@ test('renders the cleaned static workspace for admins', async () => {
   await waitFor(() => expect(global.fetch).toHaveBeenCalledWith('/api/admin/users', expect.anything()));
 });
 
+test('Bestiary opens separately from Entities through desktop and phone navigation', async () => {
+  render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId="hitech" />);
+  fireEvent.click(screen.getByTestId('workspace-tab-bestiary'));
+  expect(await screen.findByRole('heading', { name: 'Мастерская бестиария' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', {name:/Статьи.*0/}));
+  expect(screen.getByRole('heading', {name:'Создать статью'})).toBeTruthy();
+  fireEvent.click(screen.getByTestId('workspace-tab-entities'));
+  expect(screen.getByRole('heading', {name:'Сущности'})).toBeTruthy();
+  fireEvent.click(screen.getByLabelText('mobile-app-menu'));
+  const mobile = screen.getByLabelText('mobile-app-navigation');
+  fireEvent.click(within(mobile).getByRole('button', {name:'📖 Бестиарий'}));
+  expect(await screen.findByRole('heading', {name:'Мастерская бестиария'})).toBeTruthy();
+});
+
 test('Entities replaces CubixRPG and is read-only, navigable from desktop and phone menu', async () => {
   render(<App authUser={defaultUser} onLogout={vi.fn()} activeServerId="hitech" />);
   fireEvent.click(screen.getByTestId('workspace-tab-entities'));

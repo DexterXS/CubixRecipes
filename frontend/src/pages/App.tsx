@@ -1,4 +1,4 @@
-import { type CSSProperties, type DragEvent, type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, type DragEvent, type MouseEvent, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { AppWorkspaceNav } from '../app/AppWorkspaceNav';
 import { setSpecialWorkspace } from '../app/specialWorkspace';
 import { ServerContextChip } from '../app/ServerContextChip';
@@ -557,6 +557,8 @@ function localDraftStorageKey(email: string): string {
   return `${LOCAL_DRAFT_STORAGE_PREFIX}:${localDraftUserHash(email)}`;
 }
 
+const BestiaryPage=lazy(()=>import('../features/bestiary/BestiaryPage').then(module=>({default:module.BestiaryPage})));
+
 function serverLocalDraftStorageKey(email: string, serverId: string | undefined, sharedCraftDraft: boolean): string {
   const baseKey = localDraftStorageKey(email);
   return sharedCraftDraft || !serverId ? baseKey : `${baseKey}:server:${serverId}`;
@@ -909,6 +911,7 @@ function normalizeLocalDraftState(value: unknown): LocalDraftState | null {
 
   const workspaceTab: WorkspaceTab = value.workspaceTab === 'entities' || value.workspaceTab === 'cubixrpg' || value.workspaceTab === 'cubix-rpg'
       ? 'entities'
+      : value.workspaceTab === 'bestiary' ? 'bestiary'
       : value.workspaceTab === 'recipe'
       ? 'recipe'
       : value.workspaceTab === 'tasks'
@@ -8580,6 +8583,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   function renderWorkspace() {
+    if (workspaceTab === 'bestiary' && canCreateTemplates && activeServerId) return <Suspense fallback={<p role="status">{uiPreferences.language==='ru'?'Загрузка бестиария…':'Loading bestiary…'}</p>}><BestiaryPage key={JSON.stringify([activeServerId,authUser.email])} server={activeServerId} userKey={authUser.email} lang={uiPreferences.language} /></Suspense>;
     if (workspaceTab === 'entities') return <EntitiesPage language={uiPreferences.language} />;
     if (workspaceTab === 'recipe') {
       return (

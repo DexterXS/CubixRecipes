@@ -1,6 +1,6 @@
 import type { UiLanguage } from '../types';
 
-export type WorkspaceTab = 'editor' | 'itemdb' | 'entities' | 'recipe' | 'auctions' | 'tasks' | 'technical' | 'cloud';
+export type WorkspaceTab = 'editor' | 'itemdb' | 'entities' | 'bestiary' | 'recipe' | 'auctions' | 'tasks' | 'technical' | 'cloud';
 
 export type WorkspaceNavigationPermissions = {
   canCreateTemplates: boolean;
@@ -26,6 +26,7 @@ const labels = {
     recipes: 'Крафты',
     itemdb: 'База предметов',
     entities: 'Сущности',
+    bestiary: '📖 Бестиарий', bestiaryDescription: 'Книга, добыча и статьи',
     drafts: 'Черновики',
     auctions: 'Аукционы',
     tasks: 'Задачи',
@@ -44,6 +45,7 @@ const labels = {
     recipes: 'Recipes',
     itemdb: 'Item Database',
     entities: 'Entities',
+    bestiary: '📖 Bestiary', bestiaryDescription: 'Field guide, loot and articles',
     drafts: 'Drafts',
     auctions: 'Auctions',
     tasks: 'Tasks',
@@ -87,6 +89,7 @@ export function buildWorkspaceNavigation(
       description: text.entitiesDescription,
       visible: true
     },
+    { id: 'bestiary', label: text.bestiary, area: 'files', description: text.bestiaryDescription, visible: permissions.canCreateTemplates },
     {
       id: 'recipe',
       label: text.drafts,

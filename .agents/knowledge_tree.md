@@ -1008,3 +1008,7 @@ Last full rebuild: 2026-06-29
 - Variant progression expansion: separate source-backed `progression_variants_{network,breeding,building,tools,custom}.py` family evidence supplements exact landmarks before classification; ranges describe typical use/dependencies, not verified per-NBT unlocks. Snapshot algorithm version 2 refreshes previous projection, manual price proposals remain distinguished from installed game floors. MCP list_recipes/find_uncatalogued_crafts support stage filter and design review reports higher stage/uncertain range warnings.
 
 - Manual resource progression: authorized editor selects exact item stage via clickable badge, changes/reverts to auto. Revision-controlled persistent per-server annotations override estimated stage only for that item, reflected in stage filters/counts and MCP recipe design. Automatic estimates remain separate; stage-only corrections must not rebuild the whole graph.
+
+### CubixBestiary authoring
+- `frontend/src/features/bestiary/` owns section catalogue, literal-only span parser, nonexecuting raw and structured editor, and personal book shelf. Navigation lives beside the read-only entity catalogue in `workspaceNavigation.ts`/App; no game connection.
+- `backend/app/api/bestiary_drafts.py` and `storage/bestiary_drafts.py`: GET/POST /api/bestiary-drafts, GET/PUT/DELETE /api/bestiary-drafts/{id}; owner-private drafts, scoped to selected server and templates:create, persistent Railway volume, revision conflict on stale PUT. These never enter the recipe or Minecraft scripts directories.

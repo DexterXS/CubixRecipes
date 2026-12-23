@@ -81,6 +81,8 @@ def permission_for_request(method: str, path: str) -> str:
         return 'recipes:edit' if normalized_method != 'GET' else 'view'
     if path == '/api/recipe-save-presets':
         return 'files:add' if normalized_method != 'GET' else 'view'
+    if path == '/api/bestiary-drafts' or path.startswith('/api/bestiary-drafts/'):
+        return 'templates:create'
     if path == '/api/recipe-drafts/preferences':
         return 'templates:create' if normalized_method != 'GET' else 'view'
     if path.startswith('/api/recipe-drafts/templates'):

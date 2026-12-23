@@ -1,0 +1,554 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CatalogueView } from './CatalogueView';
+import type { Lang } from './catalog';
+import {
+  CloudError,
+  deleteDraft,
+  errorMessage,
+  listDrafts,
+  openDraft,
+  saveDraft,
+  type Meta
+} from './cloud';
+import {
+  decodeScript,
+  editRaw,
+  getRecovery,
+  maxBytes,
+  newWorkbook,
+  saveDownload,
+  type Workbook
+} from './document';
+import { scriptWarnings } from './script';
+import { validateCloudRecipeFilename } from '../recipe-save/savePresets';
+import './bestiary.css';
+type Props = { lang: Lang; server: string; userKey: string };
+export function BestiaryPage({ lang, server, userKey }: Props) {
+  const ru = lang === 'ru';
+  const key = 'cubix:bestiary:v1:' + JSON.stringify([server, userKey]);
+  const [w, setW] = useState<Workbook>(() => getRecovery(key));
+  const [mode, setMode] = useState<'book' | 'raw' | 'cloud'>('book');
+  const [generation, bump] = useState(0);
+  const [busy, working] = useState(false);
+  const [message, say] = useState('');
+  const [drafts, list] = useState<Meta[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [reload, refresh] = useState(0);
+  const [staged, setStaged] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+  const [recoveryFailed, markRecovery] = useState(false);
+  const [conflict, markConflict] = useState(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(key, JSON.stringify(w));
+      markRecovery(false);
+    } catch {
+      markRecovery(true);
+    }
+  }, [key, w]);
+  useEffect(() => {
+    const onExit = (e: BeforeUnloadEvent) => {
+      if (w.dirty || staged) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', onExit);
+    return () => window.removeEventListener('beforeunload', onExit);
+  }, [w.dirty, staged]);
+  const allow = useCallback(
+    () =>
+      !staged ||
+      window.confirm(
+        ru
+          ? 'В форме есть неприменённые поля. Оставить их без изменений?'
+          : 'Discard the un-applied form fields?'
+      ),
+    [staged, ru]
+  );
+  useEffect(() => {
+    const guard = (e: MouseEvent) => {
+      const a =
+        e.target instanceof Element ? e.target.closest('button,a') : null;
+      if (
+        a?.closest('.app-workspace-nav,[aria-label="mobile-app-navigation"]') &&
+        !a.matches('[data-testid="workspace-tab-bestiary"]') &&
+        !allow()
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    document.addEventListener('click', guard, true);
+    return () => document.removeEventListener('click', guard, true);
+  }, [allow]);
+  useEffect(() => {
+    if (mode !== 'cloud') return;
+    const abort = new AbortController();
+    setLoading(true);
+    setLoadError('');
+    listDrafts(server, abort.signal)
+      .then((result) => {
+        if (!abort.signal.aborted) list(result.drafts);
+      })
+      .catch((e) => {
+        if (!abort.signal.aborted) setLoadError(errorMessage(e, ru));
+      })
+      .finally(() => {
+        if (!abort.signal.aborted) setLoading(false);
+      });
+    return () => abort.abort();
+  }, [server, mode, reload, ru]);
+  const canReplace = () =>
+    allow() &&
+    (!w.dirty ||
+      window.confirm(
+        ru
+          ? 'В текущем файле есть изменения. Заменить его?'
+          : 'Replace the current file with unsaved changes?'
+      ));
+  const warnings = useMemo(() => scriptWarnings(w.source), [w.source]);
+  const bytes = useMemo(
+    () => new TextEncoder().encode(w.source).length,
+    [w.source]
+  );
+  const install = (next: Workbook) => {
+    setW(next);
+    setStaged(false);
+    bump((x) => x + 1);
+    markConflict(false);
+    setMode('book');
+  };
+  const patch = (source: string) => {
+    setW((v) => ({ ...v, dirty: true, source }));
+    say('');
+  };
+  const changeMode = (next: typeof mode) => {
+    if (next !== mode && allow()) {
+      setStaged(false);
+      setMode(next);
+      say('');
+    }
+  };
+  const validFile = (exporting = false) => {
+    const { filename, error } = validateCloudRecipeFilename(w.filename);
+    if (!filename)
+      throw Error(
+        ru ? (error ?? 'Неверное имя .zs.') : 'Invalid .zs filename.'
+      );
+    if (bytes > maxBytes)
+      throw Error(ru ? 'Файл больше 2 МиБ.' : 'File exceeds 2 MiB.');
+    if (exporting && warnings.length)
+      throw Error(
+        ru
+          ? 'Удалите изменяемый энергетический NBT перед скачиванием. В облаке можно сохранить исходный текст.'
+          : warnings[0]
+      );
+    return filename;
+  };
+  async function save(copy = false) {
+    if (staged) {
+      say(
+        ru
+          ? 'Сначала нажмите «Применить к файлу» в форме.'
+          : 'Apply the form to the file first.'
+      );
+      return;
+    }
+    working(true);
+    try {
+      const name = validFile();
+      const d = await saveDraft(
+        server,
+        name,
+        w.source,
+        copy ? null : w.id,
+        w.revision
+      );
+      if (!mounted.current) return;
+      setW({
+        id: d.id,
+        filename: d.filename,
+        revision: d.revision,
+        source: d.source,
+        dirty: false
+      });
+      markConflict(false);
+      refresh((v) => v + 1);
+      say(
+        (ru
+          ? 'Сохранено в личное облако · версия '
+          : 'Saved in your cloud · revision ') + d.revision
+      );
+    } catch (e) {
+      if (!mounted.current) return;
+      markConflict(e instanceof CloudError && e.status === 409 && !e.capacity);
+      say(
+        e instanceof CloudError || e instanceof TypeError
+          ? errorMessage(e, ru)
+          : e instanceof Error
+            ? e.message
+            : String(e)
+      );
+    } finally {
+      if (mounted.current) working(false);
+    }
+  }
+  async function removeCloud(meta: Meta) {
+    if (
+      !window.confirm(
+        ru
+          ? 'Удалить личный облачный черновик «' +
+              meta.filename +
+              '» (версия ' +
+              meta.revision +
+              ')? Отменить удаление нельзя. Локально открытая копия останется.'
+          : 'Permanently delete cloud draft ' +
+              meta.filename +
+              ' (revision ' +
+              meta.revision +
+              ')? Any open local copy will remain.'
+      )
+    )
+      return;
+    working(true);
+    try {
+      await deleteDraft(server, meta.id, meta.revision);
+      if (!mounted.current) return;
+      setW((v) =>
+        v.id === meta.id ? { ...v, id: null, revision: 0, dirty: true } : v
+      );
+      refresh((v) => v + 1);
+      say(
+        ru
+          ? 'Черновик удалён из облака.'
+          : 'Draft deleted from your cloud shelf.'
+      );
+    } catch (e) {
+      if (!mounted.current) return;
+      if (e instanceof CloudError && (e.status === 409 || e.status === 404)) {
+        say(
+          ru
+            ? 'Список изменился. Удаление не подтверждено; проверьте новую версию.'
+            : 'Shelf changed. Deletion not confirmed; review the refreshed list.'
+        );
+        refresh((v) => v + 1);
+      } else say(errorMessage(e, ru));
+    } finally {
+      if (mounted.current) working(false);
+    }
+  }
+  async function open(id: string) {
+    if (!canReplace()) return;
+    working(true);
+    try {
+      const d = await openDraft(server, id);
+      if (mounted.current) {
+        install({
+          id: d.id,
+          filename: d.filename,
+          revision: d.revision,
+          source: d.source,
+          dirty: false
+        });
+        say(ru ? 'Черновик открыт.' : 'Draft opened.');
+      }
+    } catch (e) {
+      if (mounted.current) say(errorMessage(e, ru));
+    } finally {
+      if (mounted.current) working(false);
+    }
+  }
+  async function importFile(f?: File) {
+    if (!f || !canReplace()) return;
+    if (!/\.zs$/i.test(f.name) || f.size > maxBytes) {
+      say(
+        ru
+          ? 'Выберите .zs до 2 МиБ. README нужен только как справка.'
+          : 'Choose a .zs up to 2 MiB. The README is only a guide.'
+      );
+      return;
+    }
+    working(true);
+    try {
+      const source = decodeScript(await f.arrayBuffer());
+      if (mounted.current) {
+        install({
+          id: null,
+          filename: f.name,
+          revision: 0,
+          source,
+          dirty: true
+        });
+        say(
+          ru
+            ? 'Файл открыт локально. Для копии в облаке нажмите «Сохранить».'
+            : 'Opened locally. Select Save to keep a cloud copy.'
+        );
+      }
+    } catch {
+      if (mounted.current)
+        say(
+          ru
+            ? 'Не удалось прочитать файл как UTF-8. Исходный черновик не изменён.'
+            : 'Not a valid UTF-8 file. Your existing draft is unchanged.'
+        );
+    } finally {
+      if (mounted.current) working(false);
+    }
+  }
+  const download = () => {
+    if (staged) {
+      say(
+        ru
+          ? 'Сначала примените поля к файлу.'
+          : 'Apply the form before downloading.'
+      );
+      return;
+    }
+    try {
+      saveDownload(validFile(true), w.source);
+      say(
+        ru
+          ? 'Файл передан браузеру для скачивания.'
+          : 'File sent to your browser for download.'
+      );
+    } catch (e) {
+      say(e instanceof Error ? e.message : String(e));
+    }
+  };
+  return (
+    <section className="best" aria-labelledby="best-title">
+      <header className="best-hero">
+        <span className="best-bookmark" aria-hidden="true">
+          📖
+        </span>
+        <div>
+          <div className="best-kicker">CUBIXWORLD · FIELD GUIDE</div>
+          <h1 id="best-title">
+            {ru ? 'Мастерская бестиария' : 'Bestiary workshop'}
+          </h1>
+          <p>
+            {ru
+              ? 'Соберите свою книгу: от первого биома до последней главы.'
+              : 'Build your field guide, from the first biome to the final chapter.'}
+          </p>
+        </div>
+        <span className="best-badge">
+          ✎ {ru ? 'Черновик' : 'Draft'} · {server}
+        </span>
+      </header>
+      <fieldset className="best-body" disabled={busy}>
+        <div className="best-toolbar">
+          <label className="best-file">
+            <span>{ru ? 'Файл книги' : 'Book file'}</span>
+            <input
+              aria-label={ru ? 'Имя файла' : 'Filename'}
+              value={w.filename}
+              onChange={(e) =>
+                setW({ ...w, filename: e.target.value, dirty: true })
+              }
+            />
+          </label>
+          <div className="best-row">
+            <button
+              type="button"
+              onClick={() => {
+                if (canReplace()) {
+                  install(newWorkbook());
+                  say('');
+                }
+              }}
+            >
+              ＋ {ru ? 'С нуля' : 'New'}
+            </button>
+            <button type="button" onClick={() => file.current?.click()}>
+              📂 {ru ? 'Открыть .zs' : 'Import .zs'}
+            </button>
+            <input
+              type="file"
+              className="best-hidden"
+              ref={file}
+              accept=".zs"
+              aria-label="Import .zs"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = '';
+                void importFile(f);
+              }}
+            />
+            <button
+              type="button"
+              className="best-primary"
+              onClick={() => void save()}
+            >
+              ☁ {ru ? 'Сохранить' : 'Save'}
+            </button>
+            <button type="button" onClick={download}>
+              ↓ {ru ? 'Скачать .zs' : 'Download .zs'}
+            </button>
+          </div>
+        </div>
+        <div className="best-tabs">
+          <div className="best-row">
+            {(['book', 'raw', 'cloud'] as const).map((m, i) => (
+              <button
+                type="button"
+                aria-pressed={mode === m}
+                onClick={() => changeMode(m)}
+                key={m}
+              >
+                {
+                  (ru
+                    ? ['🪶 Редактор', '⌘ Исходник', '☁ Мои книги']
+                    : ['🪶 Editor', '⌘ Source', '☁ My books'])[i]
+                }
+              </button>
+            ))}
+          </div>
+          <small>
+            {staged || w.dirty
+              ? ru
+                ? '● Не сохранено'
+                : '● Unsaved'
+              : w.id
+                ? ru
+                  ? '✓ В облаке'
+                  : '✓ In cloud'
+                : ru
+                  ? '○ Только здесь'
+                  : '○ Local only'}
+            {w.revision ? ' · v' + w.revision : ''}
+          </small>
+        </div>
+        {message && (
+          <div role="status" className="best-notice">
+            {message}{' '}
+            {conflict && (
+              <button type="button" onClick={() => void save(true)}>
+                {ru ? 'Сохранить отдельную копию' : 'Save separate copy'}
+              </button>
+            )}
+          </div>
+        )}
+        {recoveryFailed && (
+          <p className="best-warn">
+            {ru
+              ? 'Браузер не смог запомнить эту копию. Сохраните или скачайте перед выходом.'
+              : 'Browser recovery unavailable. Save or download before leaving.'}
+          </p>
+        )}
+        {warnings.length > 0 && (
+          <p className="best-warn">
+            {ru
+              ? 'В исходнике есть изменяемый энергетический NBT. До скачивания удалите этот тег или укажите wildcard-метаданные без него.'
+              : warnings[0]}
+          </p>
+        )}
+        {mode === 'book' && (
+          <CatalogueView
+            key={generation}
+            source={w.source}
+            lang={lang}
+            patch={patch}
+            setStaged={setStaged}
+            allowSwitch={allow}
+            goRaw={() => changeMode('raw')}
+          />
+        )}
+        {mode === 'raw' && (
+          <section className="best-box best-source">
+            <div className="best-titleline">
+              <h2>{ru ? 'Исходный .zs' : 'Script source'}</h2>
+              <code>UTF-8 · {bytes.toLocaleString()} B</code>
+            </div>
+            <p>
+              {ru
+                ? 'Текст не выполняется. Комментарии, порядок строк и неизвестные команды остаются в файле.'
+                : 'Inert text. Comments, statement order and unknown commands stay in the document.'}
+            </p>
+            <textarea
+              spellCheck={false}
+              aria-label={ru ? 'Исходный скрипт' : 'Script source'}
+              value={w.source}
+              onChange={(e) => patch(editRaw(w.source, e.target.value))}
+            />
+          </section>
+        )}
+        {mode === 'cloud' && (
+          <section className="best-box best-cloud">
+            <div className="best-titleline">
+              <div>
+                <div className="best-kicker">
+                  {ru ? 'ЛИЧНАЯ ПОЛКА' : 'PRIVATE SHELF'}
+                </div>
+                <h2>{ru ? 'Мои книги' : 'My books'}</h2>
+              </div>
+              <button type="button" onClick={() => refresh((x) => x + 1)}>
+                ↻ {ru ? 'Обновить' : 'Refresh'}
+              </button>
+            </div>
+            <p>
+              {ru
+                ? 'Только ваши черновики для выбранного сервера. Сохранение не применяет скрипт в игре.'
+                : 'Your drafts for this server only. Saving does not apply the script in-game.'}
+            </p>
+            {loading ? (
+              <p>{ru ? 'Загрузка…' : 'Loading…'}</p>
+            ) : loadError ? (
+              <p role="alert">{loadError}</p>
+            ) : drafts.length ? (
+              <div className="best-shelf">
+                {drafts.map((d) => (
+                  <div className="best-shelf-card" key={d.id}>
+                    <button type="button" onClick={() => void open(d.id)}>
+                      <b>📗 {d.filename}</b>
+                      <span>
+                        v{d.revision} · {Math.ceil(d.size_bytes / 1024)} KiB ·{' '}
+                        {new Date(d.updated_at).toLocaleDateString(
+                          ru ? 'ru' : 'en'
+                        )}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="best-remove"
+                      aria-label={
+                        (ru ? 'Удалить черновик ' : 'Delete draft ') +
+                        d.filename
+                      }
+                      title={ru ? 'Удалить из облака' : 'Delete from cloud'}
+                      onClick={() => void removeCloud(d)}
+                    >
+                      🗑
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="best-empty">
+                {ru
+                  ? 'Полка пока пуста. Откройте .zs или заполните книгу с нуля и нажмите «Сохранить».'
+                  : 'Your shelf is empty. Import or create a field guide, then select Save.'}
+              </p>
+            )}
+          </section>
+        )}
+        <footer className="best-foot">
+          🔒{' '}
+          {ru
+            ? 'Черновик не меняет игровой сервер. В игру попадёт только файл, который вы сами установите.'
+            : 'Drafts never change the game server. Only a file you install takes effect.'}
+        </footer>
+      </fieldset>
+    </section>
+  );
+}
