@@ -164,7 +164,7 @@ class ResourceIconEnrichmentTests(unittest.TestCase):
         self.assertEqual(rows['<mod:plate:2>.withTag({})']['palette'][0]['color'],'blue')
         self.assertEqual(rows['<mod:plate>']['icon_binding'],'legacy_display_fallback')
         self.assertGreaterEqual(status['diagnostics']['legacy_fallback_mappings'],2)
-        self.assertEqual(status['diagnostics']['pages_decoded'],1)
+        self.assertEqual(status['diagnostics']['pages_decoded'],2)
         self.read_page.assert_not_called()
         # Current manifest revision changed without changing Atlas v2.
         manifest['revision']='legacy-v2'
@@ -192,7 +192,7 @@ class ResourceIconEnrichmentTests(unittest.TestCase):
         self.assertEqual(rows['<mod:large:349525>']['source'],'nei_icon_exact')
         self.assertEqual(rows['<mod:large:349525>']['palette'][0]['color'],'blue')
         self.assertEqual(status['diagnostics']['v2_unverified_quality'],1)
-        self.assertEqual(status['diagnostics']['pages_decoded'],1)
+        self.assertEqual(status['diagnostics']['pages_decoded'],2)
 
     def test_explicit_key_meta_and_registry_fallback(self):
         self.entries.extend([
@@ -217,6 +217,32 @@ class ResourceIconEnrichmentTests(unittest.TestCase):
         self.assertEqual(tagged['display_meta'],1)
         self.assertEqual(tagged['palette'][0]['color'],'blue')
         self.assertEqual(status['diagnostics']['v2_explicit_key_recovered'],1)
+
+    def test_real_bundled_display_palettes_only_when_primary_empty(self):
+        # The real static atlas data is shipped compressed within backend,
+        # reproducing frontend's exact fallback when current manifest empty.
+        self.entries.extend([
+            entry('<AdvancedSolarPanel:BlockAdvSolarPanel:1>','AdvancedSolarPanel:BlockAdvSolarPanel',1),
+            entry('<cubix_crypto:mining_rig_4_core>','cubix_crypto:mining_rig_4_core')])
+        self.store.read_json=lambda *_:{'revision':self.revision,'candidates':[]}
+        self.catalog._atlas_manifest={'entries':{}}
+        rows,status=self.wait()
+        solar=rows['<AdvancedSolarPanel:BlockAdvSolarPanel:1>']
+        rig=rows['<cubix_crypto:mining_rig_4_core>']
+        self.assertEqual(solar['icon_binding'],'bundled_display_fallback')
+        self.assertEqual(solar['source'],'nei_icon_fallback')
+        self.assertEqual(solar['palette'][0],{'color':'blue','shade':'dark_blue','hex':'#3d4757','share':.595})
+        self.assertEqual(rig['palette'][0],{'color':'gray','shade':'dark_gray','hex':'#4b4c4b','share':.551})
+        self.assertEqual(status['diagnostics']['bundled_atlas_fallback_mappings'],11690)
+        self.read_page.assert_not_called()
+        # If any current primary entries exist, frontend uses only that
+        # primary manifest (plus V2), not the fallback. No static item mixing.
+        self.catalog._atlas_manifest=None
+        self.context.item_catalog_service.last_cache_fingerprint='catalog-v2'
+        rows,status=self.wait()
+        self.assertNotIn('<AdvancedSolarPanel:BlockAdvSolarPanel:1>',rows)
+        self.assertNotIn('<cubix_crypto:mining_rig_4_core>',rows)
+        self.assertGreater(status['diagnostics']['primary_atlas_primary_mappings'],0)
 
     def test_bounded_page_decode_rejects_bad_dimensions(self):
         valid=self.page('rev-one')

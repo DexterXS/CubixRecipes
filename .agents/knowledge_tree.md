@@ -985,3 +985,5 @@ Last full rebuild: 2026-06-29
 - `frontend/src/types/index.ts` defines `RecipeTaskChecklistItem` and `RecipeTaskChecklistGroup`; `frontend/src/services/api/tasks.ts` carries `emoji`, `parentId`, `checklistGroups`, and optional `expectedUpdatedAt` for stale-edit protection. Backend validation remains authoritative for cycle/depth/missing-parent checks.
 
 - Draft sidebar layout: `frontend/src/styles.css` uses panel-width container queries for search, grouping, pagination and batch export; the mobile sheet retains the same explicit rows.
+
+- Bundled resource palette fallback: `backend/scripts/build_bundled_icon_palettes.py` deterministically measures `frontend/public/itempanel-atlas.{json,png}` into a bounded compressed backend asset; backend-only Railway uses the same displayed fallback art when the live primary atlas has no entries.

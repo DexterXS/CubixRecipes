@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import re
+import base64
+import zlib
+import json
 from pathlib import Path
 
 from app.indexer.itempanel_icon_catalog import GOOD_ICON
@@ -90,7 +93,7 @@ def _candidate_add(candidate, primary, fallback, diagnostics, prefix, revision, 
     filename=candidate.get('page')
     if not isinstance(filename,str) or not _safe_page.fullmatch(filename):
         diagnostics[prefix+'_invalid_page']+=1;return
-    if not _rect(normalized):
+    if prefix!='bundled_atlas' and not _rect(normalized):
         diagnostics[prefix+'_invalid_geometry']+=1;return
     raw=candidate.get('raw')
     raw_key=_candidate_key(raw)
@@ -115,11 +118,11 @@ def _candidate_add(candidate, primary, fallback, diagnostics, prefix, revision, 
         diagnostics[prefix+'_invalid_source']+=1;return
     if not raw_key:
         diagnostics[prefix+'_explicit_key_recovered']+=1
-    exact=bool(not legacy and source=='primary' and verified_quality and match and
+    exact=bool(not legacy and prefix!='bundled_atlas' and source=='primary' and verified_quality and match and
                not match[3] and type(explicit_meta) is int)
     if source=='primary' and match and match[3]:
         diagnostics[prefix+'_primary_nbt_display']+=1
-    normalized.update(_backend='legacy' if legacy else 'v2',_exact=exact,_revision=revision,
+    normalized.update(_backend=prefix if prefix in {'primary_atlas','bundled_atlas'} else 'legacy' if legacy else 'v2',_exact=exact and prefix!='bundled_atlas',_revision=revision,
                       _registry=registry,_meta=meta,_raw_key=raw_key)
     bucket=primary if exact else fallback
     # Retain registry-only sources separately from exact raw identity so a
@@ -161,7 +164,7 @@ class DisplayCandidates:
     @staticmethod
     def _rank(candidate):
         return (candidate['source']=='primary',candidate['size']==32,
-                candidate['_revision'],candidate['_backend']=='v2')
+                '' if candidate['_backend']=='bundled_atlas' else candidate['_revision'],candidate['_backend']=='v2')
 
     def match(self,raw,registry,meta,eligible):
         raw_key=_candidate_key(raw)
@@ -170,10 +173,11 @@ class DisplayCandidates:
                            (2,self.by_meta.get((registry,meta),{})),
                            (1,self.by_registry.get(registry,{}))):
             for candidate in group.values():
-                unique=(candidate['_backend'],candidate['page'],_rect(candidate))
+                unique=(candidate['_backend'],candidate['page'],candidate.get('_palette_index') if candidate['_backend']=='bundled_atlas' else _rect(candidate))
                 if unique in found:continue
                 exact=bool(rank==3 and eligible and candidate['_exact'])
                 binding=('primary_exact' if exact else
+                         'bundled_display_fallback' if candidate['_backend']=='bundled_atlas' else
                          'legacy_display_fallback' if candidate['_backend']=='legacy' else
                          'display_raw_fallback' if rank==3 else
                          'display_same_meta_fallback' if rank==2 else 'display_registry_fallback')
@@ -185,7 +189,9 @@ class DisplayCandidates:
                     selected={**candidate,'_exact':exact,'_binding':binding}
                     self._selected[selection]=selected
                 found[unique]=(rank,selected)
-        ranked=sorted(found.values(),key=lambda row:(row[0],self._rank(row[1])),reverse=True)
+        # ResourceCatalogPage registers primary and V2; legacy direct ZIP
+        # art is useful only when the UI-visible primary/V2 sources fail.
+        ranked=sorted(found.values(),key=lambda row:(row[1]['_backend']!='legacy',row[0],self._rank(row[1])),reverse=True)
         return [candidate for _,candidate in ranked[:4]]
 
 
@@ -261,3 +267,86 @@ def _legacy_candidates(context, entries, diagnostics):
         diagnostics['legacy_manifest_invalid']+=1
         return {},True
 
+
+
+_BUNDLED_PALETTES=Path(__file__).resolve().parents[1]/'assets'/'bundled_icon_palettes.json.gz.b64'
+
+
+def _bundled_atlas_marker(context):
+    try:
+        stat=_BUNDLED_PALETTES.stat()
+        return (stat.st_size,stat.st_mtime_ns)
+    except OSError:return None
+
+
+def _bundled_candidates(diagnostics):
+    """Read palettes measured from the exact committed frontend fallback PNG."""
+    try:
+        if _BUNDLED_PALETTES.stat().st_size>2*1024*1024:
+            diagnostics['bundled_atlas_oversize']+=1;return {},{},True
+        compressed=base64.b64decode(_BUNDLED_PALETTES.read_bytes().strip(),validate=True)
+        decoder=zlib.decompressobj(16+zlib.MAX_WBITS)
+        payload=decoder.decompress(compressed,8*1024*1024+1)
+        if len(payload)>8*1024*1024 or not decoder.eof or decoder.unconsumed_tail:
+            raise ValueError('bundled palette index exceeds bounds')
+        data=json.loads(payload)
+        entries,palettes,revision=data['entries'],data['palettes'],data['revision']
+        if data['schema']!=1 or not isinstance(entries,dict) or len(entries)>_MAX_ENTRIES or not isinstance(palettes,list) or len(palettes)>_MAX_ENTRIES:
+            raise ValueError('unsupported bundled palette index')
+        observed=[]
+        for palette,other,silhouette,aspect,step in palettes:
+            observed.append({'palette':[{'color':color,'shade':shade,'hex':rgb,'share':share/1000}
+                                         for color,shade,rgb,share in palette],
+                             'other_share':other/1000,'silhouette':silhouette,'aspect_ratio':aspect,'sample_step':step})
+        fallback={}
+        for raw,(registry,meta,index) in entries.items():
+            if type(index) is not int or not 0<=index<len(observed):raise ValueError('invalid palette index')
+            candidate={'raw':raw,'key':registry,'meta':meta,'source':'primary','size':32,
+                       'page':'itempanel-atlas.png','revision':revision,
+                       '_palette_index':index,'_observation':observed[index]}
+            _candidate_add(candidate,{},fallback,diagnostics,'bundled_atlas',revision)
+        diagnostics['bundled_atlas_fallback_mappings']=len(fallback)
+        diagnostics['bundled_atlas_unique_palettes']=len(observed)
+        return {},fallback,False
+    except (OSError,ValueError,TypeError,KeyError,IndexError,zlib.error):
+        diagnostics['bundled_atlas_manifest_invalid']+=1
+        return {},{},True
+
+
+def _primary_atlas_candidates(context, diagnostics):
+    """Mirror getItemPanelAtlas: current server primary, otherwise bundled.
+
+    Bundled artwork is shared static display fallback, not a verified
+    observation of a current server's exact variant. This reproduces the
+    visible frontend fallback without any external request.
+    """
+    catalog=getattr(context,'itempanel_icon_catalog',None)
+    manifest=None
+    try:
+        if catalog is not None:manifest=catalog.get_atlas_manifest()
+    except (OSError,ValueError,TypeError,AttributeError):
+        diagnostics['primary_atlas_manifest_unavailable']+=1
+    backend='primary_atlas'
+    if not isinstance(manifest,dict) or not manifest.get('entries'):
+        return _bundled_candidates(diagnostics)
+    if not isinstance(manifest,dict) or not isinstance(manifest.get('entries'),dict) or len(manifest['entries'])>_MAX_ENTRIES*4:
+        diagnostics[backend+'_manifest_invalid']+=1;return {},{},True
+    revision=str(manifest.get('revision') or '')
+    if not revision:
+        revision=backend+'-unversioned'
+    page={'tileSize':manifest.get('tile_size'),'coordinateSpace':manifest.get('coordinate_space','pixel'),
+          'atlasWidth':manifest.get('atlas_width'),'atlasHeight':manifest.get('atlas_height'),
+          'padding':manifest.get('padding'),'spacing':manifest.get('spacing')}
+    primary,fallback={},{}
+    for raw,entry in manifest['entries'].items():
+        if not isinstance(entry,dict):
+            diagnostics[backend+'_invalid_record']+=1;continue
+        candidate={**entry,'raw':raw,'key':entry.get('item_key'),'meta':entry.get('meta'),
+                   'quality':entry.get('quality'),'source':'zip' if entry.get('source')=='zip' else 'primary',
+                   'page':'itempanel-atlas.png','revision':revision,
+                   'size':256 if isinstance(page['tileSize'],int) and page['tileSize']>=128 else 32,
+                   'coordinateSpace':entry.get('coordinate_space') or page['coordinateSpace']}
+        _candidate_add(candidate,primary,fallback,diagnostics,backend,revision,page)
+    diagnostics[backend+'_primary_mappings']=len(primary)
+    diagnostics[backend+'_fallback_mappings']=len(fallback)
+    return primary,fallback,False

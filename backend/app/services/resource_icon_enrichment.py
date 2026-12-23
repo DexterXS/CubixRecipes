@@ -20,9 +20,9 @@ from typing import Any
 
 from app.items.item_catalog import build_item_raw
 from app.services.resource_icon_semantics import read_icon_semantics, summarize_pixels
-from app.services.resource_icon_sources import _candidate_key, _legacy_service, _legacy_marker, _rect, _index_candidates, _legacy_candidates, DisplayCandidates
+from app.services.resource_icon_sources import _candidate_key, _legacy_service, _legacy_marker, _rect, _index_candidates, _legacy_candidates, DisplayCandidates, _primary_atlas_candidates, _bundled_atlas_marker
 
-_VERSION = 3
+_VERSION = 4
 _MAX_COMPRESSED = 16 * 1024 * 1024
 _MAX_PIXELS = 24 * 1024 * 1024
 _MAX_ENTRIES = 100_000
@@ -44,6 +44,7 @@ class _Snapshot:
     fallback: int = 0
     error: str | None = None
     legacy_marker: tuple | None = None
+    bundled_marker: tuple | None = None
     diagnostics: dict[str, int] = field(default_factory=dict)
     updated: float = field(default_factory=time.monotonic)
 
@@ -80,12 +81,12 @@ def _revision(context):
         return None
 
 
-def _cache_key(context, entries, revision, legacy_marker):
+def _cache_key(context, entries, revision, legacy_marker, bundled_marker):
     catalog = context.item_catalog_service
     fingerprint = getattr(catalog, 'last_cache_fingerprint', None)
     # Catalog fingerprint incorporates icon source fingerprints calculated on
     # scan. No source-directory walk on every UI/list/MCP request.
-    return hashlib.sha256(json.dumps([_VERSION, fingerprint or f'ephemeral-{id(entries)}', revision, legacy_marker, len(entries)],
+    return hashlib.sha256(json.dumps([_VERSION, fingerprint or f'ephemeral-{id(entries)}', revision, legacy_marker, bundled_marker, len(entries)],
                                     separators=(',', ':')).encode()).hexdigest()
 
 
@@ -214,14 +215,15 @@ def _work(scope, context, entries, state):
             legacy_service=_legacy_service(context)
             primary, fallback, v2_error = _index_candidates(service, state.revision, diagnostics)
             legacy, legacy_error = _legacy_candidates(context, entries, diagnostics)
-            unresolved=bool(v2_error or legacy_error)
+            direct_primary,direct_fallback,primary_error=_primary_atlas_candidates(context,diagnostics)
+            unresolved=bool(v2_error or legacy_error or primary_error)
             # Guard old case-folded registries that contain distinct canonical
             # spellings. NBT is preserved in the candidate key and is never
             # an exact original-image claim.
             identities=defaultdict(set)
             for entry in entries:
                 identities[_identity(entry)[0]].add(entry.canonical_key)
-            lookup=DisplayCandidates(primary,fallback,legacy)
+            lookup=DisplayCandidates(primary,fallback,legacy,direct_primary,direct_fallback)
             jobs=[]
             for entry in entries:
                 raw=_raw(entry)
@@ -251,25 +253,36 @@ def _work(scope, context, entries, state):
             page_rects=defaultdict(set)
             for _,_,_,candidates,_,_ in jobs[processed:]:
                 for candidate in candidates:
-                    if candidate:
+                    if candidate and candidate['_backend']!='bundled_atlas':
                         page_rects[(candidate['_backend'],candidate['page'])].add(_rect(candidate))
             # Tiny palette summaries only; one bounded inflated page at a time.
             page_summaries={}
             page_errors={}
 
             def sources_unchanged():
-                return _revision(context)==state.revision and _legacy_marker(context)==state.legacy_marker
+                return (_revision(context)==state.revision and _legacy_marker(context)==state.legacy_marker
+                        and _bundled_atlas_marker(context)==state.bundled_marker)
 
             def observe(candidate):
                 nonlocal unresolved
                 if candidate is None:return None
                 name=candidate['page'];backend=candidate['_backend'];page_key=(backend,name)
+                if backend=='bundled_atlas':
+                    diagnostics['observations_bundled']+=1
+                    return {**candidate['_observation'],'source':'nei_icon_fallback',
+                            'scope':'2D bundled frontend display artwork; not verified current server item pixels',
+                            'atlas_revision':candidate['_revision'],'icon_binding':'bundled_display_fallback',
+                            'icon_source':'bundled_frontend','display_registry':candidate['_registry'],'display_meta':candidate['_meta']}
                 rect=_rect(candidate)
                 if page_key not in page_summaries:
                     diagnostics['pages_requested']+=1
                     try:
-                        data=(legacy_service.read_atlas_png(name) if backend=='legacy' and legacy_service
-                              else service.read_page(name,state.revision) if service else None)
+                        if backend=='legacy' and legacy_service:
+                            data=legacy_service.read_atlas_png(name)
+                        elif backend=='primary_atlas':
+                            data=context.itempanel_icon_catalog.read_atlas_png()
+                        else:
+                            data=service.read_page(name,state.revision) if service else None
                     except (OSError,ValueError,TypeError):
                         data=None
                     if not data:
@@ -334,7 +347,7 @@ def _work(scope, context, entries, state):
                 if processed%_BATCH==0 or processed==len(jobs):
                     if processed%(_BATCH*4)==0 or processed==len(jobs):
                         _publish(scope,state,records,processed,'running',diagnostics=diagnostics)
-                    if processed%(_BATCH*4)==0 and processed<len(jobs) and not unresolved and (records or not (primary or fallback or legacy)):
+                    if processed%(_BATCH*4)==0 and processed<len(jobs) and not unresolved and (records or not (primary or fallback or legacy or direct_primary or direct_fallback)):
                         if not _is_current(scope,state):return
                         if not sources_unchanged():
                             _publish(scope,state,records,processed,'error','icon_sources_changed',diagnostics);return
@@ -346,7 +359,7 @@ def _work(scope, context, entries, state):
             # A zero result despite mapped candidates (or transient source
             # failures) is not durable completion. Retry from last good
             # checkpoint, preserving visible partial results in memory.
-            if unresolved or (not records and (primary or fallback or legacy)):
+            if unresolved or (not records and (primary or fallback or legacy or direct_primary or direct_fallback)):
                 _publish(scope,state,records,processed,'error','icon_sources_incomplete',diagnostics);return
             _save_checkpoint(path,state.key,records,processed,dict(diagnostics))
             _publish(scope,state,records,processed,'complete',diagnostics=diagnostics)
@@ -370,12 +383,13 @@ def resource_icon_observations(context) -> tuple[dict[str,dict],dict[str,Any]]:
                     'atlas_revision':None,'error':'unsupported_catalog','diagnostics':{}}
     revision = _revision(context)
     legacy_marker=_legacy_marker(context)
-    key = _cache_key(context,entries,revision,legacy_marker)
+    bundled_marker=_bundled_atlas_marker(context)
+    key = _cache_key(context,entries,revision,legacy_marker,bundled_marker)
     scope = str(Path(context.admin_data_dir).resolve())
     with _lock:
         state = _states.get(scope)
         if state is None or state.key != key or (state.status=='error' and time.monotonic()-state.updated>=30):
-            state = _Snapshot(key,revision,len(entries),legacy_marker=legacy_marker)
+            state = _Snapshot(key,revision,len(entries),legacy_marker=legacy_marker,bundled_marker=bundled_marker)
             _states[scope] = state
             threading.Thread(target=_work,args=(scope,context,entries,state),name='resource-icon-enrichment',daemon=True).start()
         _states.move_to_end(scope)
