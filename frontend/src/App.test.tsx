@@ -2497,6 +2497,6 @@ test('NEI item tooltip shows 64-item and exact tiny per-item minimums', async ()
   await screen.findByLabelText('nei-item-<examplemod:item>');
   await waitFor(() => {
     expect(screen.getAllByText('Мин: 0,16 куб за 64 шт').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Мин: 0,0025 за 1 шт').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Мин: 0,0025 куб за 1 шт').length).toBeGreaterThan(0);
   });
 });

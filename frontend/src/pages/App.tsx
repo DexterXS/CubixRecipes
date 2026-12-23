@@ -6518,7 +6518,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     const hasNbtTag = entry ? itemPanelEntryHasNbtTag(entry) || rawHasNbtTag(raw) : rawHasNbtTag(raw);
     const priceMatch = matchIndexedItemPrice(raw, itemPriceIndex);
     const priceLines = priceMatch.status === 'exact'
-      ? [`Мин: ${formatMinimumPrice(priceMatch.price * 64)} куб за 64 шт`, `Мин: ${formatMinimumPrice(priceMatch.price)} за 1 шт`]
+      ? [`Мин: ${formatMinimumPrice(priceMatch.price * 64)} куб за 64 шт`, `Мин: ${formatMinimumPrice(priceMatch.price)} куб за 1 шт`]
       : priceMatch.status === 'ambiguous'
         ? (() => {
           const prices = priceMatch.candidates.map((candidate) => Number(candidate.price)).filter((price) => Number.isFinite(price));
