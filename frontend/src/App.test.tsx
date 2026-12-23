@@ -201,6 +201,14 @@ beforeEach(() => {
     if (url.startsWith('/api/admin/mod-replacement/scan?')) {
       return Promise.resolve({ ok: true, headers: new Headers({ 'content-type': 'application/json' }), json: async () => ({ ok: true, items: [] }) }) as Promise<Response>;
     }
+    if (url === '/api/item-prices') {
+      return Promise.resolve({
+        ok: true, headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ revision: 1, updated_at: '2026-12-23T00:00:00Z', prices: [
+          { registryName: 'examplemod:item', modId: 'examplemod', meta: 0, flags: ['META'], price: 0.0025 }
+        ] })
+      }) as Promise<Response>;
+    }
     if (url === '/api/itempanel/catalog') {
       return Promise.resolve({
         ok: true,
@@ -2480,4 +2488,15 @@ test('CubixCraft direct mode and recipe parameters are available from the compac
   expect(screen.getByLabelText('cubixcraft-output-amount')).toBeTruthy();
   expect(screen.getByLabelText('cubixcraft-recipe-group')).toBeTruthy();
   expect(document.querySelector('.recipe-craft-board')?.querySelectorAll('.grid-cell')).toHaveLength(81);
+});
+
+
+test('NEI item tooltip shows 64-item and exact tiny per-item minimums', async () => {
+  render(<App authUser={adminUser} onLogout={vi.fn()} />);
+  fireEvent.change(await screen.findByLabelText('nei-search'), { target: { value: 'examplemod' } });
+  await screen.findByLabelText('nei-item-<examplemod:item>');
+  await waitFor(() => {
+    expect(screen.getAllByText('Мин: 0,16 куб за 64 шт').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Мин: 0,0025 за 1 шт').length).toBeGreaterThan(0);
+  });
 });

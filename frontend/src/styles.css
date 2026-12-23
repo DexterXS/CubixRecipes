@@ -342,6 +342,7 @@ main.app-shell { --ui-scale: 1; max-width: 1920px; margin: 0 auto; padding: 8px 
 .nei-tooltip-row strong { font-weight: 800; overflow-wrap: anywhere; text-align: right; }
 .nei-tooltip-row .is-yes { color: #22c55e; }
 .nei-tooltip-row .is-no { color: #ef4444; }
+.nei-tooltip-price-line { display: block; color: #facc15; font-size: 12px; font-weight: 800; line-height: 1.25; }
 .nei-name,
 .nei-raw { display: none; }
 .nei-favorites-panel .panel-body { gap: 10px; }

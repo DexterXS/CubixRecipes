@@ -5,6 +5,10 @@ export { apiPath };
 
 export class ApiConflictError extends Error {}
 
+function isItemPricesRequest(path: string): boolean {
+  return /\/item-prices(?:\/|\?|$)/i.test(path);
+}
+
 export async function readErrorMessage(response: Response): Promise<string> {
   let message = `HTTP ${response.status}`;
   try {
@@ -42,7 +46,9 @@ export function buildRequestHeaders(customHeaders?: HeadersInit): Record<string,
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const startedAt = performance.now();
-  const payloadPreview = typeof init?.body === 'string' ? init.body.slice(0, 600) : undefined;
+  const payloadPreview = isItemPricesRequest(path)
+    ? '[item-prices payload redacted]'
+    : typeof init?.body === 'string' ? init.body.slice(0, 600) : undefined;
   logFrontendEvent({
     level: 'INFO',
     category: 'API',
@@ -96,11 +102,14 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   const data = await response.json() as T;
+  const responseDetails = isItemPricesRequest(path)
+    ? { durationMs, status: response.status, response: '[item-prices payload redacted]' }
+    : { durationMs, status: response.status, response: data };
   logFrontendEvent({
     level: 'INFO',
     category: 'API',
     message: `${init?.method ?? 'GET'} ${path} succeeded`,
-    details: { durationMs, status: response.status, response: data },
+    details: responseDetails,
     verbose_only: true
   });
   return data;

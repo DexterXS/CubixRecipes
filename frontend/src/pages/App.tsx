@@ -39,6 +39,8 @@ import { MobileHintButton } from '../features/recipe-editor/mobile/MobileHintBut
 import { UnifiedCubixVariants } from '../features/cubixcraft/UnifiedCubixVariants';
 import { cloneMatrix, craftModeFromRecipeType, isCubixCraftRecipeType, maxGridWidth, normalizeGridSize, recipeTypeFromCraftMode, resizeMatrix, toCellMatrix, type RecipeBindingMode, type RecipeCraftMode, type RecipeType } from '../features/recipe-editor/recipeMatrix';
 import { TechnicalPanelShell, type DiagnosticsSectionId, type TechnicalPanelSection } from '../features/diagnostics/TechnicalPanelShell';
+import { ItemPricesPanel } from '../features/item-prices/ItemPricesPanel';
+import { buildItemPriceIndex, matchIndexedItemPrice, type ItemPriceIndex } from '../features/item-prices/itemPrices';
 import { DiagnosticsAccessPanel } from '../features/diagnostics/DiagnosticsAccessPanel';
 import { ItemCaseAliasPanel } from '../features/diagnostics/ItemCaseAliasPanel';
 import { DiagnosticsLogsPanel } from '../features/diagnostics/DiagnosticsLogsPanel';
@@ -49,7 +51,7 @@ import { DiagnosticsRuntimePanel } from '../features/diagnostics/DiagnosticsRunt
 import { type DebugEventCategory, type DebugEventDetails, type DebugEventItem, type DebugEventLevel } from '../features/diagnostics/DebugEventsList';
 import { apiPath, getBackendTargetHint, getItemPanelFallbackToFirstMetaEnabled } from '../config/runtime';
 import { createTranslator, getPanelLabel, getTabLabel } from '../i18n';
-import { ApiConflictError, cleanModIconArchive, createRecipeTask, createRecipeTemplate, deleteCustomItem, deleteModIconArchive, deleteRecipeDraftTemplate, deleteZsCloudFile, downloadZsCloudBackup, downloadZsCloudFile, generateItemCaseAliasReport, generateModIconAtlases, getAccessControlSettings, getAtlasV2Index, getItemCaseAliasReport, getItemCatalog, getItemCatalogVersion, getItemPanelAtlas, getItemPanelMergedCsvUrl, getModIconAdminStatus, getModIconArchiveDownloadUrl, getModIconAtlasManifest, getNeiFavorites, getProjectSettings, getOreDictGroups, getRecipeDraftPreferences, getRecipeByUid, listCustomItems, listRecipeDraftTemplates, listRecipeTasks, listUsers, listZsCloudBackups, listZsCloudFiles, mergeItemPanelFiles, parseText, renameZsCloudFile, resolveItemRaw, saveCustomItem, saveManualItemCaseAlias, saveNeiFavorites, saveRecipeAs, saveRecipeDraftPreferences, saveRecipeDraftTemplate, searchRecipesByOutput, searchRecipesByOutputs, searchRecipesUsingItem, updateAccessControlSettings, updateProjectSettings, updateProjectUiPreferences, updateRecipe, updateUserRole, uploadItemCaseAliasFmlLog, uploadItemPanelCsv, uploadItemPanelJson, uploadModIconArchive, uploadOreDictFile, uploadZsCloudFile, scanModReplacement, replaceModItems, listServers, type RecipeTaskPayload, type RecipeDraftPreferences } from '../services/api';
+import { ApiConflictError, cleanModIconArchive, createRecipeTask, createRecipeTemplate, deleteCustomItem, deleteModIconArchive, deleteRecipeDraftTemplate, deleteZsCloudFile, downloadZsCloudBackup, downloadZsCloudFile, generateItemCaseAliasReport, generateModIconAtlases, getAccessControlSettings, getAtlasV2Index, getItemCaseAliasReport, getItemCatalog, getItemCatalogVersion, getItemPanelAtlas, getItemPanelMergedCsvUrl, getModIconAdminStatus, getModIconArchiveDownloadUrl, getModIconAtlasManifest, getNeiFavorites, getProjectSettings, getOreDictGroups, getRecipeDraftPreferences, getRecipeByUid, listCustomItems, listMinimumItemPrices, listRecipeDraftTemplates, listRecipeTasks, listUsers, listZsCloudBackups, listZsCloudFiles, mergeItemPanelFiles, parseText, renameZsCloudFile, resolveItemRaw, saveCustomItem, saveManualItemCaseAlias, saveNeiFavorites, saveRecipeAs, saveRecipeDraftPreferences, saveRecipeDraftTemplate, searchRecipesByOutput, searchRecipesByOutputs, searchRecipesUsingItem, updateAccessControlSettings, updateProjectSettings, updateProjectUiPreferences, updateRecipe, updateUserRole, uploadItemCaseAliasFmlLog, uploadItemPanelCsv, uploadItemPanelJson, uploadModIconArchive, uploadOreDictFile, uploadZsCloudFile, scanModReplacement, replaceModItems, listServers, type RecipeTaskPayload, type RecipeDraftPreferences, type ItemPricesResponse, type ItemPricesDiff } from '../services/api';
 import { buildItemAssetCacheScope, readCachedItemPanelAtlas, releaseCachedItemPanelAtlas, writeCachedItemPanelAtlas } from '../services/itemAssetCache';
 import { buildBootstrapCacheScope, hydrateCachedItemPanelCatalog, hydrateCachedNeiFavorites, readCachedNeiFavorites, writeCachedItemPanelCatalog, writeCachedNeiFavorites } from '../services/bootstrapCache';
 import { clearCachedModIconAtlas, getModIconAtlasRevision, readCachedModIconAtlas, releaseCachedModIconAtlas, writeCachedModIconAtlas } from '../services/modIconAssetCache';
@@ -1638,6 +1640,12 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   const [debugFilters, setDebugFilters] = useState<DebugFilters>(() => loadBooleanRecord(DEBUG_FILTERS_STORAGE_KEY, defaultDebugFilters));
   const [debugLevelFilters, setDebugLevelFilters] = useState<DebugLevelFilters>(() => loadBooleanRecord(DEBUG_LEVEL_FILTERS_STORAGE_KEY, defaultDebugLevelFilters));
   const [debugSection, setDebugSection] = useState<DebugSection>('overview');
+  const [itemPrices, setItemPrices] = useState<ItemPricesResponse>({ revision: 0, updated_at: null, prices: [] });
+  const [itemPricesStatus, setItemPricesStatus] = useState('');
+  const itemPricesRequestRef = useRef(0);
+  const itemPricesServerRef = useRef(activeServerId);
+  itemPricesServerRef.current = activeServerId;
+  const itemPriceIndex: ItemPriceIndex = useMemo(() => buildItemPriceIndex(itemPrices.prices), [itemPrices.prices]);
   const replacementScanId = useRef(0);
   const [selectedReplacementMod, setSelectedReplacementMod] = useState<string>('');
   const [scannedReplacementItems, setScannedReplacementItems] = useState<Array<{ raw: string; display_name: string | null; icon_url: string | null; animated: boolean }>>([]);
@@ -1752,16 +1760,40 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   const canManageRoles = can(authUser, 'roles:manage');
   const canUseDebug = can(authUser, 'debug:manage');
   const canManageModIcons = can(authUser, 'mod-icons:manage');
+  const canManagePrices = can(authUser, 'prices:manage');
   const canUseNeiFavorites = can(authUser, 'nei-favorites:manage');
   const canManageCloudFiles = can(authUser, 'files:manage');
   const canManageTasks = can(authUser, 'tasks:manage');
   const canUseAuctions = canEditRecipes;
-  const canUseTechnicalPanel = canManageModIcons || canManageRoles || canUseDebug;
+  const canUseTechnicalPanel = canManageModIcons || canManagePrices || canManageRoles || canUseDebug;
   const canUseItemCaseAliases = canCreateTemplates || canEditRecipes || canManageModIcons;
   const canOpenSettings = canManageSettings || canUseNeiFavorites;
   const itemCaseAliases = itemCaseAliasReport?.itemAliases ?? EMPTY_ITEM_CASE_ALIASES;
   const isHotkeyDebugActive = canManageSettings && isHotkeyDebugEnabled;
   hotkeyDebugActiveRef.current = isHotkeyDebugActive;
+
+  async function refreshItemPrices() {
+    const requestId = ++itemPricesRequestRef.current;
+    const serverAtRequest = activeServerId ?? null;
+    setItemPricesStatus('Загружаю минимальные цены…');
+    try {
+      const next = await listMinimumItemPrices();
+      if (requestId !== itemPricesRequestRef.current || (activeServerId ?? null) !== serverAtRequest) return;
+      setItemPrices(next);
+      setItemPricesStatus(`Загружено правил: ${next.prices.length}`);
+    } catch (error) {
+      if (requestId !== itemPricesRequestRef.current || (activeServerId ?? null) !== serverAtRequest) return;
+      setItemPrices({ revision: 0, updated_at: null, prices: [] });
+      setItemPricesStatus(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  useEffect(() => {
+    itemPricesRequestRef.current += 1;
+    setItemPrices({ revision: 0, updated_at: null, prices: [] });
+    void refreshItemPrices();
+    return () => { itemPricesRequestRef.current += 1; };
+  }, [activeServerId]);
   const workspaceTabs = buildWorkspaceNavigation(uiPreferences.language, {
     canCreateTemplates,
     canEditRecipes,
@@ -6484,6 +6516,21 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     const modName = getItemPanelModName(raw, entry?.key ?? rawWithoutNbt(raw));
     const hasRecipe = getRecipeAvailability(raw) === 'available';
     const hasNbtTag = entry ? itemPanelEntryHasNbtTag(entry) || rawHasNbtTag(raw) : rawHasNbtTag(raw);
+    const priceMatch = matchIndexedItemPrice(raw, itemPriceIndex);
+    const priceLines = priceMatch.status === 'exact'
+      ? [`Мин: ${formatMinimumPrice(priceMatch.price * 64)} куб за 64 шт`, `Мин: ${formatMinimumPrice(priceMatch.price)} за 1 шт`]
+      : priceMatch.status === 'ambiguous'
+        ? (() => {
+          const prices = priceMatch.candidates.map((candidate) => Number(candidate.price)).filter((price) => Number.isFinite(price));
+          const min = Math.min(...prices);
+          const max = Math.max(...prices);
+          return prices.length && min !== max
+            ? [`Мин: несколько правил (${formatMinimumPrice(min)}–${formatMinimumPrice(max)} куб за 1 шт)`]
+            : ['Мин: несколько правил'];
+        })()
+        : priceMatch.status === 'uncertain'
+          ? ['Мин: уточняется']
+          : [];
     return (
       <span className="item-tooltip item-tooltip-inline nei-tooltip" aria-hidden="true">
         <span className="nei-tooltip-title">
@@ -6502,8 +6549,13 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           <span>NBT</span>
           <strong className={hasNbtTag ? 'is-yes' : 'is-no'}>{hasNbtTag ? 'да' : 'нет'}</strong>
         </span>
+        {priceLines.map((line) => <span className="nei-tooltip-price-line" key={line}>{line}</span>)}
       </span>
     );
+  }
+
+  function formatMinimumPrice(value: number): string {
+    return Number.isFinite(value) ? new Intl.NumberFormat('ru-RU', { maximumSignificantDigits: 15 }).format(value) : 'слишком большая';
   }
 
   function openCustomItemEditor(raw: string, scope: 'global' | 'user', storage: 'local' | 'backend' = 'local', target: CraftEditorTarget | null = null) {
@@ -8167,6 +8219,22 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         return renderOreDictPriorityPanel();
       case 'modReplacement':
         return renderModReplacementPanel();
+      case 'itemPrices':
+        return (
+          <ItemPricesPanel
+            key={activeServerId ?? 'no-server'}
+            canManage={canManagePrices}
+            current={itemPrices}
+            status={itemPricesStatus}
+            onRefresh={() => void refreshItemPrices()}
+            onImported={(next) => {
+              if (itemPricesServerRef.current !== activeServerId) return;
+              itemPricesRequestRef.current += 1;
+              setItemPrices(next);
+              setItemPricesStatus(`Импортировано правил: ${next.prices.length}`);
+            }}
+          />
+        );
       case 'recipe':
         return (
           <DiagnosticsRecipePanel
@@ -8425,6 +8493,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       { id: 'access', label: 'Доступ', description: 'Роли и whitelist', visible: canManageRoles },
       { id: 'caseAliases', label: 'Словарь регистра', description: 'Облако → itempanel', visible: canManageModIcons },
       { id: 'oreDictPriority', label: 'OreDict иконки', description: 'Приоритет модов', visible: canManageModIcons },
+      { id: 'itemPrices', label: 'Минимальные цены', description: 'Импорт правил и NEI', visible: canManagePrices },
       { id: 'modReplacement', label: 'Замена мода', description: 'Замена предметов мода в рецептах', visible: canEditRecipes },
       { id: 'runtime', label: 'Состояния', description: 'UI, API, загрузки', visible: canUseDebug },
       { id: 'logs', label: 'Логи', description: 'Фильтры и события', visible: canUseDebug },

@@ -6,6 +6,7 @@ export * from './client';
 export * from './favorites';
 export * from './itemIntelligence';
 export * from './itempanel';
+export * from './itemPrices';
 export * from './items';
 export * from './modIcons';
 export * from './modReplacement';

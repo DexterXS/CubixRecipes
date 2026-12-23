@@ -7,6 +7,7 @@ export type DiagnosticsSectionId =
   | 'iconLab'
   | 'access'
   | 'caseAliases'
+  | 'itemPrices'
   | 'oreDictPriority'
   | 'modReplacement'
   | 'recipe'

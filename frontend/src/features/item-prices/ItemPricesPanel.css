@@ -1,0 +1,10 @@
+.item-prices-panel { display: grid; gap: 12px; max-width: 860px; }
+.item-prices-toolbar { display: grid; grid-template-columns: minmax(180px, 260px) minmax(220px, 1fr); gap: 10px; align-items: end; }
+.item-prices-file { display: grid; gap: 6px; color: var(--muted); font-size: 12px; }
+.item-prices-file input { min-height: 38px; padding: 7px; }
+.item-prices-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.item-prices-meta, .item-prices-current { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.item-prices-meta strong, .item-prices-current strong { color: var(--text); }
+.item-prices-diff { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: color-mix(in srgb, var(--field-bg) 80%, transparent); font-size: 12px; }
+.item-prices-diff b { color: var(--text); }
+@media (max-width: 700px) { .item-prices-toolbar { grid-template-columns: 1fr; } .item-prices-actions > button { flex: 1 1 160px; } }
