@@ -1,6 +1,6 @@
 import type { UiLanguage } from '../types';
 
-export type WorkspaceTab = 'editor' | 'itemdb' | 'recipe' | 'auctions' | 'tasks' | 'technical' | 'cloud';
+export type WorkspaceTab = 'editor' | 'itemdb' | 'cubixrpg' | 'recipe' | 'auctions' | 'tasks' | 'technical' | 'cloud';
 
 export type WorkspaceNavigationPermissions = {
   canCreateTemplates: boolean;
@@ -25,6 +25,7 @@ const labels = {
   ru: {
     recipes: 'Крафты',
     itemdb: 'База предметов',
+    cubixrpg: 'CubixRPG',
     drafts: 'Черновики',
     auctions: 'Аукционы',
     tasks: 'Задачи',
@@ -32,6 +33,7 @@ const labels = {
     cloud: 'Файлы',
     recipesDescription: 'Редактор и NEI',
     itemdbDescription: 'Ресурсы, свойства и ценность',
+    cubixrpgDescription: 'Справочник боссов',
     draftsDescription: 'Шаблоны и заготовки',
     auctionsDescription: 'План и команды',
     tasksDescription: 'Рабочая доска',
@@ -41,6 +43,7 @@ const labels = {
   en: {
     recipes: 'Recipes',
     itemdb: 'Item Database',
+    cubixrpg: 'CubixRPG',
     drafts: 'Drafts',
     auctions: 'Auctions',
     tasks: 'Tasks',
@@ -48,6 +51,7 @@ const labels = {
     cloud: 'Files',
     recipesDescription: 'Editor and NEI',
     itemdbDescription: 'Resources, traits and value',
+    cubixrpgDescription: 'Boss compendium',
     draftsDescription: 'Templates and drafts',
     auctionsDescription: 'Schedule and commands',
     tasksDescription: 'Work board',
@@ -74,6 +78,13 @@ export function buildWorkspaceNavigation(
       label: text.itemdb,
       area: 'recipes',
       description: text.itemdbDescription,
+      visible: true
+    },
+    {
+      id: 'cubixrpg',
+      label: text.cubixrpg,
+      area: 'recipes',
+      description: text.cubixrpgDescription,
       visible: true
     },
     {

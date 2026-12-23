@@ -20,6 +20,7 @@ import { NeiIconItem } from '../features/nei/NeiIconItem';
 import { cubeRemoveStatement, parseItemRaw, serializeEditorRecipe } from '../features/recipe-editor/serializeEditorRecipe';
 import { normalizeRecipeIngredientRaw } from '../features/recipe-editor/recipeIngredientRaw';
 import { AuctionBuilder } from '../features/auctions/AuctionBuilder';
+import { CubixRpgPage } from '../features/cubix-rpg/CubixRpgPage';
 import type { AuctionItemOption } from '../features/auctions/auctionTypes';
 import { AppSettingsModal } from '../features/settings/AppSettingsModal';
 import { IconScaleLab } from '../features/icon-lab/IconScaleLab';
@@ -906,7 +907,9 @@ function normalizeLocalDraftState(value: unknown): LocalDraftState | null {
     return null;
   }
 
-  const workspaceTab: WorkspaceTab = value.workspaceTab === 'recipe'
+  const workspaceTab: WorkspaceTab = value.workspaceTab === 'cubixrpg'
+      ? 'cubixrpg'
+      : value.workspaceTab === 'recipe'
       ? 'recipe'
       : value.workspaceTab === 'tasks'
         ? 'tasks'
@@ -8577,6 +8580,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   function renderWorkspace() {
+    if (workspaceTab === 'cubixrpg') return <CubixRpgPage language={uiPreferences.language} />;
     if (workspaceTab === 'recipe') {
       return (
         <DraftsWorkspace

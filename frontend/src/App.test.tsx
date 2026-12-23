@@ -889,6 +889,22 @@ test('renders the cleaned static workspace for admins', async () => {
   await waitFor(() => expect(global.fetch).toHaveBeenCalledWith('/api/admin/users', expect.anything()));
 });
 
+test('CubixRPG is a read-only workspace navigable by a viewer from desktop and phone menu', async () => {
+  render(<App authUser={defaultUser} onLogout={vi.fn()} activeServerId="hitech" />);
+  fireEvent.click(screen.getByTestId('workspace-tab-cubixrpg'));
+  expect(screen.getByRole('heading', { name: 'CubixRPG' })).toBeTruthy();
+  expect(screen.getAllByRole('article')).toHaveLength(16);
+  expect(screen.getByText('cubixrpg.EntityLordOfScourge')).toBeTruthy();
+  expect(screen.queryByText('Создать рецепт')).toBeFalsy();
+  fireEvent.click(screen.getByTestId('workspace-tab-editor'));
+  expect(screen.getByText('Создать рецепт')).toBeTruthy();
+  fireEvent.click(screen.getByLabelText('mobile-app-menu'));
+  const menu = screen.getByLabelText('mobile-app-navigation');
+  fireEvent.click(within(menu).getByRole('button', { name: 'CubixRPG' }));
+  expect(await screen.findByRole('heading', { name: 'CubixRPG' })).toBeTruthy();
+  expect(screen.getAllByRole('article')).toHaveLength(16);
+});
+
 test('technical workspace uses side navigation sections', async () => {
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
 

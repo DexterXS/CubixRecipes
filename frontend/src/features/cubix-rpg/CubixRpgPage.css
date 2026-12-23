@@ -1,0 +1,68 @@
+.rpg-page { display: grid; gap: 12px; margin: 0 auto; max-width: 1540px; min-width: 0; color: var(--text); }
+.rpg-page-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 14px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; }
+.rpg-page-header h1 { margin: 0 0 3px; font-size: 24px; line-height: 1.15; }
+.rpg-page-header p, .rpg-source-note p { margin: 0; }
+.rpg-page-header p, .rpg-source-note, .rpg-result-count { color: var(--muted); }
+.rpg-read-only { flex-shrink: 0; border-radius: 6px; border: 1px solid var(--border); padding: 6px 8px; background: var(--field-bg); font-size: 12px; white-space: nowrap; }
+.rpg-source-note { margin: 0; padding: 10px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 9px; line-height: 1.45; font-size: 12px; }
+.rpg-source-note p + p { margin-top: 6px; }
+.rpg-source-note strong { color: var(--text); }
+.rpg-controls { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
+.rpg-search { flex: 1 1 240px; min-width: 0; display: grid; gap: 5px; }
+.rpg-search span { font-size: 12px; color: var(--muted); }
+.rpg-search input { min-height: 44px; }
+.rpg-filters { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
+.rpg-filter { min-height: 44px; padding: 6px 8px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--field-bg); color: var(--text); border-radius: 8px; font-size: 12px; }
+.rpg-filter span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.theme-light .rpg-filter { color: var(--text); }
+.rpg-filter.active { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--field-bg)); }
+.rpg-filter:focus-visible, .rpg-ritual summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rpg-result-count { align-self: center; font-size: 12px; white-space: nowrap; }
+.rpg-boss-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 10px; align-items: start; }
+.rpg-boss-card { --tier-color: #609ae4; display: grid; min-width: 0; gap: 10px; padding: 12px; border: 1px solid var(--border); border-top: 3px solid var(--tier-color); border-radius: 12px; background: var(--panel); }
+.rpg-tier-epic { --tier-color: #a78bfa; }
+.rpg-tier-highest { --tier-color: #eab308; }
+.theme-light .rpg-tier-ordinary { --tier-color: #1d4ed8; }
+.theme-light .rpg-tier-epic { --tier-color: #6d28d9; }
+.theme-light .rpg-tier-highest { --tier-color: #a16207; }
+.rpg-boss-header { display: flex; align-items: flex-start; gap: 10px; min-height: 52px; }
+.rpg-rank { display: flex; align-items: center; justify-content: center; width: 41px; height: 41px; flex: 0 0 41px; border-radius: 10px; color: var(--tier-color); border: 1px solid color-mix(in srgb, var(--tier-color) 45%, var(--border)); background: color-mix(in srgb, var(--tier-color) 12%, var(--panel)); font-size: 17px; font-weight: 800; }
+.rpg-boss-heading { min-width: 0; }
+.rpg-boss-heading h2 { margin: 3px 0 0; line-height: 1.2; font-size: 16px; overflow-wrap: anywhere; }
+.rpg-tier-badge { font-size: 11px; font-weight: 750; color: var(--tier-color); }
+.rpg-health { margin: 0; display: flex; justify-content: space-between; align-items: center; gap: 5px; padding: 8px 10px; border-radius: 8px; background: var(--field-bg); }
+.rpg-health dt, .rpg-stats dt, .rpg-entity span { font-size: 11px; color: var(--muted); }
+.rpg-health dd { margin: 0; color: var(--tier-color); font-weight: 800; font-size: 21px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rpg-health small { font-size: 11px; }
+.rpg-defenses { display: grid; gap: 6px; }
+.rpg-defense { display: grid; gap: 3px; }
+.rpg-defense > div:first-child { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; font-size: 11px; }
+.rpg-defense strong { font-weight: 750; font-variant-numeric: tabular-nums; }
+.rpg-defense-track { height: 4px; border-radius: 4px; overflow: hidden; background: var(--border); }
+.rpg-defense-track span { display: block; height: 100%; background: var(--tier-color); }
+.rpg-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0; }
+.rpg-stats > div { min-width: 0; display: grid; gap: 3px; border-radius: 7px; padding: 7px; background: var(--field-bg); }
+.rpg-stats dd { margin: 0; font-size: 14px; font-weight: 750; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.rpg-entity { display: grid; gap: 4px; min-width: 0; border-top: 1px solid var(--border); padding-top: 7px; }
+.rpg-entity code { font-size: 11px; overflow-wrap: anywhere; user-select: all; color: var(--text); }
+.rpg-ritual { border-top: 1px solid var(--border); }
+.rpg-ritual summary { min-height: 44px; padding: 12px 0 8px; cursor: pointer; color: var(--accent); font-size: 12px; font-weight: 700; }
+.rpg-ritual p { margin: 0 0 6px; color: var(--muted); line-height: 1.4; font-size: 11px; }
+.rpg-ritual .rpg-water { color: var(--accent); }
+.rpg-ritual ul { margin: 0; padding: 0; display: grid; gap: 5px; list-style: none; }
+.rpg-ritual li { display: flex; justify-content: space-between; gap: 6px; font-size: 12px; padding: 5px; border-radius: 6px; background: var(--field-bg); }
+.rpg-ritual li strong { flex-shrink: 0; }
+.rpg-empty { padding: 18px; text-align: center; color: var(--muted); }
+@media (max-width: 640px) {
+  .rpg-page { gap: 8px; padding: 8px 0 max(12px, env(safe-area-inset-bottom, 0px)); }
+  .rpg-page-header { padding: 10px; }
+  .rpg-page-header h1 { font-size: 20px; }
+  .rpg-page-header p { font-size: 12px; }
+  .rpg-read-only { font-size: 11px; padding: 5px 6px; }
+  .rpg-controls { gap: 8px; padding: 8px; }
+  .rpg-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .rpg-filter { justify-content: space-between; }
+  .rpg-boss-grid { grid-template-columns: 1fr; gap: 8px; }
+  .rpg-boss-card { padding: 10px; }
+  .rpg-boss-header { min-height: 0; }
+}
