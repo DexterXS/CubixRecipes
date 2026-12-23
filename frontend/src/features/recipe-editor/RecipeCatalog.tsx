@@ -9,10 +9,12 @@ import {
 } from '../../services/api/recipes';
 
 import { ServerRecipeCatalog } from './ServerRecipeCatalog';
+import type { ServerRecipeEditorPreview } from '../../services/api/serverRecipes';
 import './RecipeCatalog.css';
 
 interface RecipeCatalogProps {
   onOpenRecipe: (recipeUid: string) => Promise<void> | void;
+  onOpenServerRecipe?: (preview: ServerRecipeEditorPreview)=>boolean|Promise<boolean>;
   english?: boolean;
   activeServerId?: string;
   resolveOutputTitle?: (raw: string) => string;
@@ -62,7 +64,7 @@ export function RecipeCatalog(props: RecipeCatalogProps) {
   const serverId = props.activeServerId ?? window.localStorage.getItem('active_server_id') ?? 'hitech';
   return <RecipeCatalogScope key={serverId} {...props} activeServerId={serverId}/>;
 }
-function RecipeCatalogScope({ onOpenRecipe, english = false, resolveOutputTitle, renderOutputIcon, activeServerId }: RecipeCatalogProps) {
+function RecipeCatalogScope({ onOpenRecipe, onOpenServerRecipe, english = false, resolveOutputTitle, renderOutputIcon, activeServerId }: RecipeCatalogProps) {
   const [open, setOpen] = useState(true);
   const [source, setSource] = useState<'cloud'|'server'>('cloud');
   const [serverTotal, setServerTotal] = useState<number|null>(null);
@@ -145,7 +147,7 @@ function RecipeCatalogScope({ onOpenRecipe, english = false, resolveOutputTitle,
             <button type="button" aria-pressed={source==='cloud'} onClick={()=>setSource('cloud')}>{english?'☁️ Cloud':'☁️ Облако'}</button>
             <button type="button" aria-pressed={source==='server'} onClick={()=>setSource('server')}>{english?'📡 Server':'📡 Сервер'}</button>
           </div>
-          {source==='server' ? <ServerRecipeCatalog serverId={activeServerId || 'hitech'} english={english} resolveOutputTitle={resolveOutputTitle} renderOutputIcon={renderOutputIcon} onCount={setServerTotal}/> : <>
+          {source==='server' ? <ServerRecipeCatalog serverId={activeServerId || 'hitech'} english={english} resolveOutputTitle={resolveOutputTitle} renderOutputIcon={renderOutputIcon} onCount={setServerTotal} onOpenInEditor={onOpenServerRecipe}/> : <>
           <div className="recipe-catalog-filters">
             <label className="recipe-catalog-search">
               <span>{english ? 'Search' : 'Поиск'}</span>

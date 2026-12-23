@@ -1,4 +1,5 @@
 import { apiPath, readErrorMessage } from './client';
+import type { RecipeView } from '../../types';
 
 export type ServerRecipeRun = {
   run_id: string; source: string; observed_at?: string | number | null;
@@ -24,6 +25,8 @@ export type ServerRecipeDetail = {
   has_detail: boolean; site_output_match: boolean; site_output_match_count: number; site_output_match_status?: 'matched' | 'not_indexed' | 'unavailable'; coverage: string;
 };
 
+export type ServerRecipeEditorPreview = { supported:boolean; reason:string|null; reason_en?:string|null; reason_code:string|null; server_id:string; run_id:string; id:string; recipe:RecipeView|null };
+
 async function readSnapshot<T>(serverId: string, suffix: string, signal?: AbortSignal): Promise<T> {
   const active = window.localStorage.getItem('active_server_id');
   if (active && active !== serverId) throw new Error('Сервер изменился. Откройте каталог заново.');
@@ -46,4 +49,8 @@ export function listServerRecipes(serverId: string, filters: { q: string; mod: s
 }
 export function readServerRecipeDetail(serverId: string, runId: string, id: string, signal?: AbortSignal) {
   return readSnapshot<ServerRecipeDetail>(serverId, '/detail?' + new URLSearchParams({ run_id: runId, id }), signal);
+}
+
+export function readServerRecipeEditorPreview(serverId:string,runId:string,id:string,signal?:AbortSignal){
+  return readSnapshot<ServerRecipeEditorPreview>(serverId,'/editor-preview?'+new URLSearchParams({run_id:runId,id}),signal);
 }

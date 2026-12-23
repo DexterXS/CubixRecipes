@@ -36,3 +36,9 @@ def list_server_recipes(request:Request,q:str=Query('',max_length=160),mod:str=Q
 @router.get('/api/server-recipes/detail')
 def server_recipe_detail(request:Request,run_id:str=Query(...,min_length=1,max_length=128),id:str=Query(...,min_length=1,max_length=128)):
     return _invoke(lambda:_service(request).detail(run_id,id))
+
+
+@router.get('/api/server-recipes/editor-preview')
+def server_recipe_editor_preview(request:Request,run_id:str=Query(...,min_length=1,max_length=128),id:str=Query(...,min_length=1,max_length=128)):
+    from app.services.server_recipe_editor import server_recipe_editor_preview as preview
+    return _invoke(lambda:preview(_service(request).ctx,run_id,id))

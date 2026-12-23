@@ -42,6 +42,9 @@ export interface RecipeView {
   source: {
     kind: string;
     path?: string | null;
+    server_id?: string;
+    run_id?: string;
+    recipe_id?: string;
   };
   remove_template?: string | null;
 }

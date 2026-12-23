@@ -1342,7 +1342,8 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         matches = [serialize_recipe(_resolve_recipe_items(recipe, resolver, debug_service)) for recipe in storage.search_by_output(request.output_item_raw)]
         log_service.log('BACKEND', 'INFO', 'RECIPES', 'Recipe search completed', {'output_item_raw': request.output_item_raw, 'matches': len(matches)})
         _log_api(log_service, 'POST', '/api/recipes/search', {'output_item_raw': request.output_item_raw}, '200', started_at, {'matches': len(matches)})
-        return {'matches': matches}
+        from app.services.server_recipe_lookup import lookup_server_output
+        return {'matches': matches, **lookup_server_output(_current_context(),request.output_item_raw)}
 
     @router.post('/recipes/uses')
     def recipe_uses_route(request: IngredientSearchRequest):
@@ -1359,7 +1360,8 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         matches = {raw: len(storage.search_by_output(raw)) for raw in unique_raws}
         log_service.log('BACKEND', 'INFO', 'RECIPES', 'Recipe batch search completed', {'items': len(unique_raws), 'matched': sum(1 for count in matches.values() if count > 0)})
         _log_api(log_service, 'POST', '/api/recipes/search-batch', {'items': len(unique_raws)}, '200', started_at, {'matched': sum(1 for count in matches.values() if count > 0)})
-        return {'matches': matches}
+        from app.services.server_recipe_lookup import lookup_server_output_counts
+        return {'matches': matches, 'server_matches': lookup_server_output_counts(_current_context(),unique_raws)}
 
     @router.get('/recipes/browse')
     def browse_recipes(

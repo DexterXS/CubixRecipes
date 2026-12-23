@@ -340,6 +340,32 @@ class ServerRecipeSnapshotStore:
                     'detail':json.loads(record['detail']) if record['detail'] is not None else None,
                     'has_detail':record['detail'] is not None}
 
+    def output_counts(self, identities):
+        """One read transaction for a bounded NEI page; None means no reliable snapshot.
+
+        Keys are (registry, damage, optional count). The existing indexed output
+        table is used without parsing recipe JSON or touching cloud recipes.
+        """
+        identities=list(dict.fromkeys(identities))
+        if len(identities)>300: raise ValueError('Too many output identities')
+        totals={key:None for key in identities}
+        with self._db() as db:
+            if db is None or not db.execute('SELECT 1 FROM current_snapshots LIMIT 1').fetchone():
+                return totals
+            for registry,damage,count in identities:
+                rows=db.execute('SELECT DISTINCT o.registry FROM output_refs o JOIN current_snapshots c ON c.run_id=o.run_id WHERE o.registry_fold=?',(registry.casefold(),)).fetchall()
+                variants={row[0] for row in rows}
+                actual=registry if registry in variants else (next(iter(variants)) if len(variants)==1 else None)
+                if actual is None:
+                    if not variants:totals[(registry,damage,count)]=0
+                    continue
+                args=[registry.casefold(),actual,damage]
+                clause='WHERE o.registry_fold=? AND o.registry=? AND o.damage=?'
+                if count is not None:
+                    clause+=' AND o.count=?';args.append(count)
+                totals[(registry,damage,count)]=db.execute('SELECT COUNT(*) FROM (SELECT DISTINCT o.run_id,o.id FROM output_refs o JOIN current_snapshots c ON c.run_id=o.run_id '+clause+')',args).fetchone()[0]
+            return totals
+
     def output_candidates(self,registry,damage,count=None,limit=20):
         """Read indexed output identities; no recipe-composition comparison."""
         result={'total':0,'items':[],'sources':[],'match_scope':'Exact registry/meta (and output count if requested); NBT and ingredients not compared.', 'coverage':COVERAGE}

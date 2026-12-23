@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ItemSprite } from '../icons/ItemSprite';
-import { listServerRecipes, readServerRecipeDetail, readServerRecipeStatus, type ServerRecipeDetail, type ServerRecipeIngredient, type ServerRecipeList, type ServerRecipeListItem, type ServerRecipeStatus, type ServerRecipeSummary, type ServerStack } from '../../services/api/serverRecipes';
+import { listServerRecipes, readServerRecipeDetail, readServerRecipeStatus,readServerRecipeEditorPreview,type ServerRecipeEditorPreview, type ServerRecipeDetail, type ServerRecipeIngredient, type ServerRecipeList, type ServerRecipeListItem, type ServerRecipeStatus, type ServerRecipeSummary, type ServerStack } from '../../services/api/serverRecipes';
 import './ServerRecipeCatalog.css';
 
 type Shared = { english?: boolean; resolveOutputTitle?: (raw: string) => string; renderOutputIcon?: (raw: string, iconUrl?: string | null, title?: string) => ReactNode };
-type Props = Shared & { serverId: string; onCount?: (count: number | null) => void };
+type Props = Shared & { serverId: string; onCount?: (count: number | null) => void; onOpenInEditor?: (preview:ServerRecipeEditorPreview)=>boolean|Promise<boolean> };
 const PAGE = 30;
 const num = (n: number) => n.toLocaleString('ru-RU');
 const failure = (reason: unknown) => reason instanceof Error ? reason.message : String(reason);
@@ -17,13 +17,15 @@ const layoutLabel = (layout: string, english?: boolean) => {
 function stackRaw(stack: ServerStack) {
   // The compressed NBT is an opaque game snapshot, not CT SNBT.
   // Never synthesize a concrete script raw variant by guessing that data.
-  return `<${stack.delegate}${stack.damage ? ':' + stack.damage : ''}>`;
+  return `<${stack.delegate}${stack.damage === 32767 ? ':*' : stack.damage ? ':' + stack.damage : ''}>`;
 }
 function stackTitle(stack: ServerStack, resolve?: Shared['resolveOutputTitle']) {
   const raw = stackRaw(stack);
-  const title = resolve?.(raw);
-  return title && title !== raw ? title : raw;
+  const lookup = stack.damage===32767 ? `<${stack.delegate}>` : raw;
+  const title = resolve?.(lookup);
+  return title && title !== lookup && title !== raw ? title : raw;
 }
+function iconRaw(stack:ServerStack){return stack.damage===32767 ? `<${stack.delegate}>` : stackRaw(stack);}
 function outputsOf(recipe: ServerRecipeSummary) {
   if (recipe.outputs?.length) return recipe.outputs.filter(output => output.stack?.delegate);
   return recipe.result?.delegate ? [{ stack: recipe.result }] : [];
@@ -41,7 +43,7 @@ function StackPreview({ stack, english, resolveOutputTitle, renderOutputIcon, ch
   const raw = stackRaw(stack);
   const name = stackTitle(stack, resolveOutputTitle);
   return <div className="server-recipe-stack" title={raw}>
-    <span className="recipe-catalog-icon" aria-hidden="true">{renderOutputIcon?.(raw, undefined, name) ?? <ItemSprite alt="" fallback={<span>?</span>} />}</span>
+    <span className="recipe-catalog-icon" aria-hidden="true">{renderOutputIcon?.(iconRaw(stack), undefined, name) ?? <ItemSprite alt="" fallback={<span>?</span>} />}</span>
     <div><strong>{name}{stack.count !== undefined && stack.count>0 ? ` ×${stack.count}` : stack.count===0 ? (english ? ' · dynamic count' : ' · динамический результат') : ''}</strong>
       {name !== raw && <code>{raw}</code>}
       <small>{stack.tag ? (english ? 'NBT stored · base icon' : 'NBT сохранён · базовая иконка') : ''}{chance !== undefined && chance !== 1 ? ` · ${chance * 100}%` : ''}</small>
@@ -75,8 +77,11 @@ function Ingredients({ entries, width, height, layout, ...shared }: Shared & { e
     </div>
   </section>;
 }
-function SnapshotDetail({ item, serverId, onClose, ...shared }: Shared & { item: ServerRecipeListItem; serverId: string; onClose: () => void }) {
+function SnapshotDetail({ item, serverId, onClose, onOpenInEditor, ...shared }: Shared & { item: ServerRecipeListItem; serverId: string; onClose: () => void; onOpenInEditor?:Props['onOpenInEditor'] }) {
   const [detail, setDetail] = useState<ServerRecipeDetail | null>(null);
+  const [preview,setPreview] = useState<ServerRecipeEditorPreview|null>(null);
+  const [previewError,setPreviewError] = useState('');
+  const [opening,setOpening] = useState(false);
   const [error,setError] = useState('');
   const closeRef = useRef<HTMLButtonElement>(null);
   const english = shared.english;
@@ -91,13 +96,31 @@ function SnapshotDetail({ item, serverId, onClose, ...shared }: Shared & { item:
     }).catch(reason => { if (!controller.signal.aborted) setError(failure(reason)); });
     return () => controller.abort();
   },[serverId,item.run_id,item.id]);
+  useEffect(()=>{
+    if(!onOpenInEditor||!(detail?.has_detail??item.has_detail))return;
+    const controller=new AbortController();
+    void readServerRecipeEditorPreview(serverId,item.run_id,item.id,controller.signal).then(result=>{
+      if(!controller.signal.aborted){
+        if(result.server_id===serverId&&result.run_id===item.run_id&&result.id===item.id)setPreview(result);
+        else setPreviewError(english?'Snapshot identity changed.':'Идентификатор снимка изменился.');
+      }
+    }).catch(reason=>{if(!controller.signal.aborted)setPreviewError(failure(reason));});
+    return()=>controller.abort();
+  },[serverId,item.run_id,item.id,detail?.has_detail??item.has_detail,Boolean(onOpenInEditor)]);
+  async function openInEditor(){
+    if(!preview?.supported||!preview.recipe||!onOpenInEditor||opening)return;
+    setOpening(true);setPreviewError('');
+    try{if(await onOpenInEditor(preview))onClose();}
+    catch(reason){setPreviewError(failure(reason));}
+    finally{setOpening(false);}
+  }
   const recipe = detail?.detail ?? detail?.summary ?? item;
   const outputs = outputsOf(recipe);
   return createPortal(<div className="server-recipe-backdrop" onClick={event => { if (event.target === event.currentTarget) onClose(); }} onKeyDown={event => {
     if (event.key === 'Escape') {event.stopPropagation();onClose();}
   }}>
     <article role="dialog" aria-modal="true" aria-label={english ? 'Server recipe snapshot' : 'Рецепт сервера'} className="server-recipe-dialog">
-      <header><div><h2>{english ? '📋 Server recipe' : '📋 Рецепт сервера'}</h2><p>{english ? 'Read-only snapshot · not an editable .zs recipe' : 'Снимок только для просмотра · не редактируемый .zs'}</p></div>
+      <header><div><h2>{english ? '📋 Server recipe' : '📋 Рецепт сервера'}</h2><p>{english ? 'Read-only snapshot · editable as a new site copy' : 'Снимок сервера неизменяем; можно открыть новую копию на сайте'}</p></div>
         <button ref={closeRef} type="button" className="ghost-button" aria-label={english ? 'Close' : 'Закрыть'} onClick={onClose}>×</button></header>
       <div className="server-recipe-dialog-meta"><span>{sourceLabel(recipe.source,english)}</span><span>{layoutLabel(recipe.layout,english)}</span>{recipe.station && <code>{recipe.station}</code>}<code>{recipe.id}</code></div>
       <h3>{english ? 'Outputs' : 'Результаты'}</h3>
@@ -109,7 +132,10 @@ function SnapshotDetail({ item, serverId, onClose, ...shared }: Shared & { item:
           {detail.detail.mirrored !== undefined && <p className="server-recipe-muted">{english ? 'Mirror allowed' : 'Зеркальность'}: {detail.detail.mirrored ? (english ? 'Yes' : 'Да') : (english ? 'No' : 'Нет')}</p>}
           {detail.detail.conditions && Object.keys(detail.detail.conditions as object).length > 0 && <details><summary>{english ? 'Reported conditions' : 'Условия сервера'}</summary><pre>{JSON.stringify(detail.detail.conditions,null,2)}</pre></details>}
         </> : <p className="server-recipe-no-composition">{detail.summary.detailsAvailable ? (english ? 'Recipe composition is not stored in the snapshot yet.' : 'Состав ещё не загружен в снимок.') : (english ? 'This recipe handler does not expose composition.' : 'Обработчик сервера не раскрывает состав этого рецепта.')}</p>}
-      <footer><button type="button" className="ghost-button" onClick={onClose}>{english ? 'Close' : 'Закрыть'}</button></footer>
+      {onOpenInEditor&&(detail?.has_detail??item.has_detail)&&<div className="server-recipe-editor-status">
+        {previewError?<p role="alert" className="recipe-catalog-error">{previewError}</p>:preview&&!preview.supported?<p className="server-recipe-no-composition">{english?'Cannot transfer safely: ':'Нельзя точно перенести в редактор: '}{english?(preview.reason_en||preview.reason):preview.reason}</p>:!preview?<p className="server-recipe-muted">{english?'Checking editor compatibility…':'Проверяю совместимость с редактором…'}</p>:<p className="server-recipe-muted">{english?'Saving creates a new site recipe or draft. The game snapshot remains unchanged.':'Сохранение создаст новый рецепт сайта или черновик. Серверный оригинал останется неизменным.'}</p>}
+      </div>}
+      <footer>{onOpenInEditor&&preview?.supported&&preview.recipe&&<button type="button" disabled={opening} onClick={()=>void openInEditor()}>{opening?(english?'Opening…':'Открываю…'):(english?'Open in editor':'Открыть в редакторе')}</button>}<button type="button" className="ghost-button" onClick={onClose}>{english ? 'Close' : 'Закрыть'}</button></footer>
     </article>
   </div>,document.body);
 }
@@ -117,7 +143,7 @@ function SnapshotDetail({ item, serverId, onClose, ...shared }: Shared & { item:
 export function ServerRecipeCatalog({ serverId, onCount, ...shared }: Props) {
   return <ServerRecipeScope key={serverId} serverId={serverId} onCount={onCount} {...shared}/>;
 }
-function ServerRecipeScope({ serverId, onCount, ...shared }: Props) {
+function ServerRecipeScope({ serverId, onCount, onOpenInEditor, ...shared }: Props) {
   const english = shared.english;
   const [status,setStatus] = useState<ServerRecipeStatus|null>(null);
   const [statusError,setStatusError] = useState('');
@@ -188,7 +214,7 @@ function ServerRecipeScope({ serverId, onCount, ...shared }: Props) {
           const raw=output?stackRaw(output):'';
           const title=name+(output&&output.count!==undefined&&output.count>0?` ×${output.count}`:'');
           return <button type="button" className="recipe-catalog-row" key={item.run_id+item.id} onClick={()=>setSelected(item)} aria-label={(english?'View ':'Просмотреть ')+title}>
-            <span className="recipe-catalog-icon" aria-hidden="true">{output?(shared.renderOutputIcon?.(raw,undefined,name)??<ItemSprite alt="" fallback={<span>?</span>}/>):'?'}</span>
+            <span className="recipe-catalog-icon" aria-hidden="true">{output?(shared.renderOutputIcon?.(iconRaw(output),undefined,name)??<ItemSprite alt="" fallback={<span>?</span>}/>):'?'}</span>
             <span className="recipe-catalog-row-main"><strong title={title}>{title}</strong>{raw&&name!==raw&&<small className="recipe-catalog-raw" title={raw}>{raw}</small>}
               <small>{sourceLabel(item.source,english)} · {layoutLabel(item.layout,english)}</small><small>{missingLabel(item,english)}</small></span>
             <span className="recipe-catalog-row-meta"><small>{!output||item.site_output_match_status==='unavailable'?(english?'Static output unknown':'Статический выход неизвестен'):item.site_output_match?(english?'Output in cloud':'Выход есть в облаке'):(english?'No output match':'Нет совпадения выхода')}</small>
@@ -200,6 +226,6 @@ function ServerRecipeScope({ serverId, onCount, ...shared }: Props) {
         <div className="recipe-catalog-pages"><button type="button" className="ghost-button" aria-label={english?'Previous page':'Предыдущая страница'} disabled={page<=1||loading} onClick={()=>setPage(n=>Math.max(1,n-1))}>‹</button><span>{page} / {pages}</span>
           <button type="button" className="ghost-button" aria-label={english?'Next page':'Следующая страница'} disabled={page>=pages||loading} onClick={()=>setPage(n=>Math.min(pages,n+1))}>›</button></div></div>
     </>}
-    {selected&&<SnapshotDetail key={selected.run_id+selected.id} item={selected} serverId={serverId} onClose={()=>setSelected(null)} {...shared}/>}
+    {selected&&<SnapshotDetail key={selected.run_id+selected.id} item={selected} serverId={serverId} onClose={()=>setSelected(null)} onOpenInEditor={onOpenInEditor} {...shared}/>}
   </div>;
 }

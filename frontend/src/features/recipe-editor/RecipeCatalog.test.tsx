@@ -165,3 +165,54 @@ test('ignores a stale snapshot response when the active server changes',async()=
   await waitFor(()=>expect(screen.queryByText('Рецептов:')).toBeNull());
   expect(screen.getByText(/ещё нет опубликованного снимка/)).toBeTruthy();
 });
+
+test('detail enables safe editor conversion even when list details were stale; wildcard displays base icon and callback gets exact identity',async()=>{
+  window.localStorage.setItem('active_server_id','hitech');
+  const stale={...row,has_detail:false};
+  const previewRecipe={recipe_uid:'new-recipe',recipe_type:'ct_shaped',binding_mode:'strict',grid_w:1,grid_h:1,matrix:[[{raw:'<minecraft:obsidian:*>',resolution:null}]],output:{raw:'<minecraft:stick>'},output_amount:4,source:{kind:'server_snapshot',path:null},remove_template:null};
+  const preview={supported:true,reason:null,reason_code:null,server_id:'hitech',run_id:row.run_id,id:row.id,recipe:previewRecipe};
+  const fetcher=vi.fn((input:RequestInfo|URL,init?:RequestInit)=>{
+    expect(init?.method).toBe('GET');
+    const url=new URL(String(input),'https://test.example');
+    if(url.pathname.endsWith('/status'))return reply({server_id:'hitech',sources:[snapshotRun],runs:[snapshotRun],coverage:'coverage'});
+    if(url.pathname.endsWith('/editor-preview'))return reply(preview);
+    if(url.pathname.endsWith('/detail'))return reply({run_id:row.run_id,id:row.id,summary,detail:{...summary,width:1,height:1,ingredients:[{alternatives:[{delegate:'minecraft:obsidian',damage:32767,count:1}],consumed:true}]},has_detail:true,site_output_match:false,coverage:'coverage'});
+    return reply({total:1,offset:0,limit:30,items:[stale],coverage:'coverage'});
+  });
+  vi.stubGlobal('fetch',fetcher);
+  api.browse.mockResolvedValue({items:[],station:'all',q:'',page:1,page_size:30,total:0,pages:1});
+  const onOpenServerRecipe=vi.fn(()=>true);
+  const icon=vi.fn(()=> <span/>);
+  render(<RecipeCatalog activeServerId="hitech" onOpenRecipe={vi.fn()} onOpenServerRecipe={onOpenServerRecipe} renderOutputIcon={icon} resolveOutputTitle={raw=>raw==='<minecraft:obsidian>'?'Обсидиан':raw}/>);
+  expect(screen.getByRole('button',{name:/Каталог рецептов/i}).getAttribute('aria-expanded')).toBe('true');
+  fireEvent.click(screen.getByRole('button',{name:/Сервер/}));
+  fireEvent.click(await screen.findByRole('button',{name:/Просмотреть <minecraft:stick> ×4/}));
+  const dialog=within(await screen.findByRole('dialog',{name:'Рецепт сервера'}));
+  expect(await dialog.findByText('<minecraft:obsidian:*>')).toBeTruthy();
+  expect(icon).toHaveBeenCalledWith('<minecraft:obsidian>',undefined,'Обсидиан');
+  fireEvent.click(await dialog.findByRole('button',{name:'Открыть в редакторе'}));
+  await waitFor(()=>expect(onOpenServerRecipe).toHaveBeenCalledWith(preview));
+  expect(screen.queryByRole('dialog',{name:'Рецепт сервера'})).toBeNull();
+  expect(fetcher.mock.calls.some(([url])=>String(url).includes('/editor-preview?run_id=run-1&id=r-server'))).toBe(true);
+});
+
+test('unsupported editor preview exposes reason and never calls open callback',async()=>{
+  window.localStorage.setItem('active_server_id','hitech');
+  vi.stubGlobal('fetch',vi.fn((input:RequestInfo|URL)=>{
+    const url=new URL(String(input),'https://test.example');
+    if(url.pathname.endsWith('/status'))return reply({server_id:'hitech',sources:[snapshotRun],runs:[snapshotRun],coverage:'coverage'});
+    if(url.pathname.endsWith('/editor-preview'))return reply({supported:false,reason:'Нельзя сохранить условие',reason_code:'condition',server_id:'hitech',run_id:row.run_id,id:row.id,recipe:null});
+    if(url.pathname.endsWith('/detail'))return reply({run_id:row.run_id,id:row.id,summary,detail:{...summary,width:1,height:1,ingredients:[]},has_detail:true,site_output_match:false,coverage:'coverage'});
+    return reply({total:1,offset:0,limit:30,items:[row],coverage:'coverage'});
+  }));
+  api.browse.mockResolvedValue({items:[],station:'all',q:'',page:1,page_size:30,total:0,pages:1});
+  const onOpenServerRecipe=vi.fn(()=>true);
+  render(<RecipeCatalog activeServerId="hitech" onOpenRecipe={vi.fn()} onOpenServerRecipe={onOpenServerRecipe}/>);
+  expect(screen.getByRole('button',{name:/Каталог рецептов/i}).getAttribute('aria-expanded')).toBe('true');
+  fireEvent.click(screen.getByRole('button',{name:/Сервер/}));
+  fireEvent.click(await screen.findByRole('button',{name:/Просмотреть <minecraft:stick> ×4/}));
+  const dialog=within(await screen.findByRole('dialog',{name:'Рецепт сервера'}));
+  expect(await dialog.findByText(/Нельзя сохранить условие/)).toBeTruthy();
+  expect(dialog.queryByRole('button',{name:'Открыть в редакторе'})).toBeNull();
+  expect(onOpenServerRecipe).not.toHaveBeenCalled();
+});

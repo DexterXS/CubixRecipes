@@ -33,6 +33,12 @@ const defaultUser: AuthUser = {
 };
 
 let mockRecipeDraftTemplates: any[] = [];
+let mockServerRecipesEnabled=false;
+let mockServerRecipeSupported=true;
+let mockServerAlsoCloud=false;
+const serverEnderSummary={id:'ender-server-id',run_id:'run-ender',source:'minecraft:crafting',type:'crafting',layout:'shaped',detailsAvailable:true,has_detail:true,result:{delegate:'minecraft:ender_chest',count:1,damage:0}};
+const serverPlanksSummary={...serverEnderSummary,id:'planks-server-id',result:{delegate:'minecraft:planks',count:1,damage:0}};
+const serverEnderRecipe={recipe_uid:'new-recipe',recipe_type:'ct_shaped',binding_mode:'strict',name:null,output:{raw:'<minecraft:ender_chest>'},output_amount:1,output_resolution:null,grid_w:3,grid_h:3,matrix:Array.from({length:3},(_,r)=>Array.from({length:3},(_,c)=>({raw:r===1&&c===1?'<minecraft:ender_eye>':'<minecraft:obsidian:*>',resolution:null}))),source:{kind:'server_snapshot',path:null},remove_template:null};
 let mockSavePresets: any = { revision: 0, presets: [], defaultId: null };
 let mockRecipeTasks: any[] = [];
 let mockRecipeTaskBoardMode = 'free';
@@ -170,6 +176,7 @@ beforeEach(() => {
   Object.defineProperty(window, 'innerHeight', { configurable: true, value: 768 });
   window.localStorage.clear();
   mockRecipeDraftTemplates = [];
+  mockServerRecipesEnabled=false;mockServerRecipeSupported=true;mockServerAlsoCloud=false;
   mockSavePresets = { revision: 0, presets: [], defaultId: null };
   mockRecipeTasks = [];
   mockRecipeTaskBoardMode = 'free';
@@ -235,6 +242,7 @@ beforeEach(() => {
         headers: new Headers({ 'content-type': 'application/json' }),
         json: async () => ({
           entries: [
+            ...(mockServerRecipesEnabled?[{key:'minecraft:ender_chest',legacy_id:130,meta:0,has_nbt:false,display_ru:'Эндер-сундук',display_en:'Ender chest',raw:'<minecraft:ender_chest>',nbt_raw:null,has_icon:false,sources:['csv']}]:[]),
             { key: 'minecraft:planks', legacy_id: 5, meta: 0, has_nbt: false, display_ru: 'Р”СѓР±РѕРІС‹Рµ РґРѕСЃРєРё', display_en: 'Oak Planks', raw: '<minecraft:planks>', nbt_raw: null, has_icon: true, sources: ['csv', 'icon'] },
             { key: 'minecraft:stick', legacy_id: 280, meta: 0, has_nbt: false, display_ru: 'РџР°Р»РєР°', display_en: 'Stick', raw: '<minecraft:stick>', nbt_raw: null, has_icon: true, sources: ['csv', 'icon'] },
             { key: 'examplemod:item', legacy_id: 9000, meta: 0, has_nbt: false, display_ru: 'First icon', display_en: 'First icon', raw: '<examplemod:item>', nbt_raw: null, has_icon: false, sources: ['csv'] },
@@ -735,7 +743,7 @@ beforeEach(() => {
       return Promise.resolve({
         ok: true,
         headers: new Headers({ 'content-type': 'application/json' }),
-        json: async () => ({ matches: { '<minecraft:planks>': 1, '<minecraft:stick>': 0, '<examplemod:metaonly:1>': 0, '<examplemod:charged>': 1, '<examplemod:charged:1>': 1, '<examplemod:charged:1>.withTag({charge: 3.6E7, ea_module_admin: 1})': 1 } })
+        json: async () => ({ matches: { '<minecraft:planks>': 1, '<minecraft:stick>': 0, '<examplemod:metaonly:1>': 0, '<examplemod:charged>': 1, '<examplemod:charged:1>': 1, '<examplemod:charged:1>.withTag({charge: 3.6E7, ea_module_admin: 1})': 1 }, ...(mockServerRecipesEnabled?{server_matches:{'<minecraft:ender_chest>':1,...(mockServerAlsoCloud?{'<minecraft:planks>':1}:{})}}:{}) })
       }) as Promise<Response>;
     }
     if (url === '/api/recipes/search' && init?.method === 'POST') {
@@ -756,8 +764,12 @@ beforeEach(() => {
       return Promise.resolve({
         ok: true,
         headers: new Headers({ 'content-type': 'application/json' }),
-        json: async () => ({ matches: match ? [match] : [] })
+        json: async () => ({ matches: match ? [match] : [], ...(mockServerRecipesEnabled&&(body.output_item_raw==='<minecraft:ender_chest>'||(mockServerAlsoCloud&&body.output_item_raw==='<minecraft:planks>'))?{server_matches:[body.output_item_raw==='<minecraft:planks>'?serverPlanksSummary:serverEnderSummary],server_total:1}:{}) })
       }) as Promise<Response>;
+    }
+    if (url.startsWith('/api/server-recipes/editor-preview?')&&mockServerRecipesEnabled) {
+      const id=new URLSearchParams(url.split('?')[1]).get('id')||'ender-server-id';
+      return Promise.resolve({ok:true,headers:new Headers({'content-type':'application/json'}),json:async()=>({supported:mockServerRecipeSupported,reason:mockServerRecipeSupported?null:'Состав не поддерживается без потерь',reason_code:mockServerRecipeSupported?null:'unsupported',server_id:'hitech',run_id:'run-ender',id,recipe:mockServerRecipeSupported?(id==='planks-server-id'?{...serverEnderRecipe,output:{raw:'<minecraft:planks>'}}:serverEnderRecipe):null})}) as Promise<Response>;
     }
     if (url === '/api/recipes/uses' && init?.method === 'POST') {
       const body = JSON.parse(String(init.body));
@@ -2753,4 +2765,97 @@ test('craft editor recalculates imported minimum price plus X as ingredients are
   await waitFor(()=>expect(strip.textContent).toContain('0,005 куб + X'));
   fireEvent.click(strip);
   expect(screen.getByRole('dialog',{name:'Расчёт стоимости рецепта'})).toBeTruthy();
+});
+
+test('NEI opens exact server wildcard recipe as unsaved copy, cancellation/history works, cloud save creates new recipe without overwrite',async()=>{
+  mockServerRecipesEnabled=true;
+  render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId="hitech"/>);
+  fireEvent.click(await screen.findByTestId('nei-mod-minecraft'));
+  const ender=await screen.findByLabelText('nei-item-<minecraft:ender_chest>');
+  await waitFor(()=>expect(within(ender).getByText('сервер')).toBeTruthy());
+  const before=craftOutputRaw();
+  vi.spyOn(window,'confirm').mockReturnValueOnce(false);
+  fireEvent.mouseEnter(ender);
+  fireEvent.keyDown(window,{key:'r',code:'KeyR'});
+  await waitFor(()=>expect(screen.getByText('Открытие серверного рецепта отменено.')).toBeTruthy());
+  expect(craftOutputRaw()).toBe(before);
+  expect(screen.queryByLabelText('Источник серверного рецепта')).toBeNull();
+  fireEvent.keyDown(window,{key:'r',code:'KeyR'});
+  expect(await screen.findByLabelText('Источник серверного рецепта')).toBeTruthy();
+  expect(craftOutputRaw()).toBe('<minecraft:ender_chest>');
+  const cell=(r:number,c:number)=>(screen.getByLabelText(`craft-cell-${r}-${c}`).closest('[data-craft-cell="true"]') as HTMLElement).dataset.itemRaw;
+  expect(cell(0,0)).toBe('<minecraft:obsidian:*>');
+  expect(cell(1,1)).toBe('<minecraft:ender_eye>');
+  expect(cell(2,2)).toBe('<minecraft:obsidian:*>');
+  fireEvent.click(screen.getByLabelText('recipe-history-back'));
+  expect(craftOutputRaw()).toBe(before);
+  expect(screen.queryByLabelText('Источник серверного рецепта')).toBeNull();
+  fireEvent.click(screen.getByLabelText('recipe-history-forward'));
+  expect(screen.getByLabelText('Источник серверного рецепта')).toBeTruthy();
+  const stick=await screen.findByLabelText('nei-item-<minecraft:stick>');
+  fireEvent.click(stick);
+  fireEvent.click(screen.getByLabelText('craft-cell-1-1'));
+  expect(cell(1,1)).toBe('<minecraft:stick>');
+  expect(screen.getByLabelText('Источник серверного рецепта')).toBeTruthy();
+  openRecipeActions();fireEvent.click(screen.getByLabelText('save-cloud'));
+  const dialog=await screen.findByRole('dialog',{name:'Сохранить рецепт в облако'});
+  fireEvent.change(within(dialog).getByLabelText('cloud-save-filename'),{target:{value:'ender_copy.zs'}});
+  fireEvent.click(within(dialog).getByRole('button',{name:'Сохранить'}));
+  await waitFor(()=>expect(screen.queryByLabelText('Источник серверного рецепта')).toBeNull());
+  const calls=(global.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls;
+  const create=calls.find(([url])=>url==='/api/recipes/create');
+  const save=calls.find(([url])=>url==='/api/recipes/save-as');
+  expect(create).toBeTruthy();
+  expect(save).toBeTruthy();
+  const body=JSON.parse(String(save?.[1]?.body??'{}'));
+  expect(body.recipe_uid).toBe('created-recipe');
+  expect(body.target_path).toBe('ender_copy.zs');
+  expect(body.remove_template).toBeNull();
+  expect(body.matrix[0][0]).toBe('<minecraft:obsidian:*>');
+  expect(body.matrix[1][1]).toBe('<minecraft:stick>');
+  expect(calls.filter(([url,init])=>String(url).startsWith('/api/server-recipes')&&init?.method!=='GET')).toHaveLength(0);
+  expect(calls.some(([url])=>url==='/api/recipes/update')).toBe(false);
+});
+
+test('server-only unsupported recipe preserves current editor, no blank fabricated recipe',async()=>{
+  mockServerRecipesEnabled=true;mockServerRecipeSupported=false;
+  render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId="hitech"/>);
+  fireEvent.click(await screen.findByTestId('nei-mod-minecraft'));
+  const ender=await screen.findByLabelText('nei-item-<minecraft:ender_chest>');
+  const before=craftOutputRaw();
+  fireEvent.mouseEnter(ender);fireEvent.keyDown(window,{key:'r',code:'KeyR'});
+  expect(await screen.findByText(/Состав не поддерживается без потерь/)).toBeTruthy();
+  expect(craftOutputRaw()).toBe(before);
+  expect(screen.queryByLabelText('Источник серверного рецепта')).toBeNull();
+});
+
+test('saving a server copy to website drafts resets server provenance only after successful save',async()=>{
+  mockServerRecipesEnabled=true;
+  render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId="hitech"/>);
+  fireEvent.click(await screen.findByTestId('nei-mod-minecraft'));
+  fireEvent.mouseEnter(await screen.findByLabelText('nei-item-<minecraft:ender_chest>'));
+  fireEvent.keyDown(window,{key:'r',code:'KeyR'});
+  expect(await screen.findByLabelText('Источник серверного рецепта')).toBeTruthy();
+  openRecipeActions();fireEvent.click(screen.getByLabelText('save-draft-template'));
+  await waitFor(()=>expect(mockRecipeDraftTemplates).toHaveLength(1));
+  await waitFor(()=>expect(screen.queryByLabelText('Источник серверного рецепта')).toBeNull());
+  expect(mockRecipeDraftTemplates[0].origin).toBe('manual');
+  expect(mockRecipeDraftTemplates[0].recipe.source.kind).toBe('local_draft');
+  expect(mockRecipeDraftTemplates[0].sourceText).toContain('<minecraft:obsidian:*>');
+  expect(mockRecipeDraftTemplates[0].sourceText).not.toContain('recipes.remove');
+});
+
+test('cloud recipe stays primary with server alternative available without preview until click',async()=>{
+  mockServerRecipesEnabled=true;mockServerAlsoCloud=true;
+  render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId="hitech"/>);
+  fireEvent.click(await screen.findByTestId('nei-mod-minecraft'));
+  fireEvent.mouseEnter(await screen.findByLabelText('nei-item-<minecraft:planks>'));
+  fireEvent.keyDown(window,{key:'r',code:'KeyR'});
+  await waitFor(()=>expect(craftOutputRaw()).toBe('<minecraft:planks>'));
+  expect(await screen.findByText('📡 Сервер: 1')).toBeTruthy();
+  const calls=(global.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls;
+  expect(calls.some(([url])=>String(url).startsWith('/api/server-recipes/editor-preview'))).toBe(false);
+  fireEvent.click(screen.getByText('📡 Сервер: 1'));
+  fireEvent.click(screen.getByRole('button',{name:/Открыть копию/}));
+  expect(await screen.findByLabelText('Источник серверного рецепта')).toBeTruthy();
 });

@@ -1,3 +1,4 @@
+import type { ServerRecipeSummary } from './serverRecipes';
 import { RecipeView } from '../../types';
 import { apiPath, request } from './client';
 
@@ -138,8 +139,9 @@ export async function updateRecipe(payload: UpdateRecipePayload): Promise<{ ok: 
   });
 }
 
-export async function searchRecipesByOutput(outputItemRaw: string): Promise<{ matches: RecipeView[] }> {
-  return request<{ matches: RecipeView[] }>(apiPath('/recipes/search'), {
+type OutputSearchResponse = { matches: RecipeView[]; server_matches?: Array<ServerRecipeSummary & {run_id:string;has_detail:boolean}>; server_total?: number | null };
+export async function searchRecipesByOutput(outputItemRaw: string): Promise<OutputSearchResponse> {
+  return request<OutputSearchResponse>(apiPath('/recipes/search'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ output_item_raw: outputItemRaw })
@@ -154,8 +156,9 @@ export async function searchRecipesUsingItem(itemRaw: string): Promise<{ matches
   });
 }
 
-export async function searchRecipesByOutputs(outputItemRaws: string[]): Promise<{ matches: Record<string, number> }> {
-  return request<{ matches: Record<string, number> }>(apiPath('/recipes/search-batch'), {
+type BatchOutputSearchResponse = {matches:Record<string,number>;server_matches?:Record<string,number|null>};
+export async function searchRecipesByOutputs(outputItemRaws: string[]): Promise<BatchOutputSearchResponse> {
+  return request<BatchOutputSearchResponse>(apiPath('/recipes/search-batch'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ output_item_raws: outputItemRaws })

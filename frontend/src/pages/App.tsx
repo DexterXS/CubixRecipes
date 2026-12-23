@@ -39,6 +39,8 @@ import { RecipeCatalog } from '../features/recipe-editor/RecipeCatalog';
 import { loadMobilePanelBehavior, saveMobilePanelBehavior, type MobileItemSource, type MobilePanelBehavior, type MobilePlacementEventType, type MobilePlacementSignal } from '../features/recipe-editor/mobile/useMobileItemPlacement';
 import { MobileHintButton } from '../features/recipe-editor/mobile/MobileHintButton';
 import { UnifiedCubixVariants } from '../features/cubixcraft/UnifiedCubixVariants';
+import {readServerRecipeEditorPreview,type ServerRecipeEditorPreview,type ServerRecipeListItem} from '../services/api/serverRecipes';
+import '../features/recipe-editor/ServerRecipeEditor.css';
 import { cloneMatrix, craftModeFromRecipeType, isCubixCraftRecipeType, maxGridWidth, normalizeGridSize, recipeTypeFromCraftMode, resizeMatrix, toCellMatrix, type RecipeBindingMode, type RecipeCraftMode, type RecipeType } from '../features/recipe-editor/recipeMatrix';
 import { TechnicalPanelShell, type DiagnosticsSectionId, type TechnicalPanelSection } from '../features/diagnostics/TechnicalPanelShell';
 import NeiContextMenu, { type NeiMenuAction } from '../features/nei/NeiContextMenu';
@@ -1560,6 +1562,13 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   const [nbtRootDraft, setNbtRootDraft] = useState<NbtCompoundNode>(restoredDraft?.nbtRootDraft ?? { kind: 'compound', entries: [] });
   const [collapsedNbtPaths, setCollapsedNbtPaths] = useState<Record<string, boolean>>(restoredDraft?.collapsedNbtPaths ?? {});
   const [saveStatus, setSaveStatus] = useState('Не сохранено');
+  const editorNavigationRef=useRef({recipe,input,saveStatus});
+  editorNavigationRef.current={recipe,input,saveStatus};
+  const serverRecipeRequestRef=useRef(0);
+  const [serverAlternatives,setServerAlternatives]=useState<{raw:string;serverId:string;total:number;items:Array<Pick<ServerRecipeListItem,'run_id'|'id'|'has_detail'|'detailsAvailable'|'layout'|'source'>>}|null>(null);
+  const [serverAlternativeError,setServerAlternativeError]=useState('');
+  const [serverLookupNotice,setServerLookupNotice]=useState('');
+  const [openingServerAlternative,setOpeningServerAlternative]=useState<string|null>(null);
   const [lastApiStatus, setLastApiStatus] = useState('idle');
   const [lastParseResult, setLastParseResult] = useState('Ещё не выполнялся');
   const [settings, setSettings] = useState<ProjectSettings | null>(null);
@@ -1620,6 +1629,8 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   const [draftUploading, setDraftUploading] = useState(false);
   const [draftBatchCloudError, setDraftBatchCloudError] = useState('');
   const [recipeAvailability, setRecipeAvailability] = useState<Record<string, boolean>>({});
+  const [serverRecipeAvailability,setServerRecipeAvailability]=useState<Record<string,number|null>>({});
+  useEffect(()=>{setRecipeAvailability({});setServerRecipeAvailability({});serverRecipeRequestRef.current+=1;},[activeServerId]);
   const [recipeUsesModal, setRecipeUsesModal] = useState<RecipeUsesModalState | null>(null);
   const [similarRecipes, setSimilarRecipes] = useState<SimilarRecipeState | null>(null);
   const [recipeBackHistory, setRecipeBackHistory] = useState<RecipeHistoryEntry[]>(restoredDraft?.recipeBackHistory ?? []);
@@ -2890,7 +2901,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [hoveredItemRaw, heldItemRaw, recipeAvailability, recipeDraftTemplates, uploadedDrafts, canUseNeiFavorites]);
+  }, [hoveredItemRaw, heldItemRaw, recipeAvailability, serverRecipeAvailability, recipeDraftTemplates, uploadedDrafts, canUseNeiFavorites]);
 
   const summary = useMemo(() => matrix.length === 18 ? '6 × 3×3' : `${matrix.length}x${matrix[0]?.length ?? 0}`, [matrix]);
   const recipeCraftMode = craftModeFromRecipeType(recipe.recipe_type);
@@ -3738,7 +3749,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   function rememberRecipeBeforeNavigation(nextRecipe: RecipeView) {
-    if (recipe.recipe_uid === nextRecipe.recipe_uid && recipe.source.path === nextRecipe.source.path) {
+    if (recipe.recipe_uid === nextRecipe.recipe_uid && recipe.source.path === nextRecipe.source.path && recipe.source.kind===nextRecipe.source.kind && recipe.source.run_id===nextRecipe.source.run_id && recipe.source.recipe_id===nextRecipe.source.recipe_id) {
       return;
     }
     setRecipeBackHistory((current) => [...current, createRecipeHistoryEntry()].slice(-40));
@@ -3746,6 +3757,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   function applyRecipe(nextRecipe: RecipeView, nextInput?: string, options?: { rememberCurrent?: boolean }) {
+    serverRecipeRequestRef.current+=1;setServerAlternatives(null);setServerAlternativeError('');setServerLookupNotice('');
     if (options?.rememberCurrent) {
       rememberRecipeBeforeNavigation(nextRecipe);
     }
@@ -3774,7 +3786,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     setOutputRaw(cleanOutput);
     setMatrix(toCellMatrix(nextRecipe));
     setStrictBinding(nextRecipe.binding_mode === 'strict');
-    setSaveStatus(nextRecipe.source.kind === 'generated' ? t('values.draft') : t('values.synchronized'));
+    setSaveStatus(nextRecipe.source.kind === 'generated' || nextRecipe.source.kind==='server_snapshot' ? t('values.draft') : t('values.synchronized'));
     if (nextInput !== undefined) {
       setInput(nextInput);
     }
@@ -4307,6 +4319,14 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           });
           return next;
         });
+        setServerRecipeAvailability(current=>{
+          const next={...current};
+          lookupRaws.forEach(raw=>{
+            if(response.server_matches&&Object.prototype.hasOwnProperty.call(response.server_matches,raw)) next[raw]=response.server_matches[raw];
+            else delete next[raw];
+          });
+          return next;
+        });
       } catch {
         // Availability is a visual hint only; editing must stay usable offline.
       }
@@ -4315,7 +4335,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     return () => {
       cancelled = true;
     };
-  }, [availabilityLookupRaws.join('|')]);
+  }, [availabilityLookupRaws.join('|'),activeServerId]);
 
   useEffect(() => {
     setNeiPage((current) => clamp(current, 0, neiPageCount - 1));
@@ -5077,6 +5097,8 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       logHotkeyDebug('recipe lookup stopped: empty raw', { raw }, 'warning');
       return;
     }
+    const requestId=++serverRecipeRequestRef.current;setServerLookupNotice('');
+    const lookupServer=itemPricesServerRef.current??'hitech';
     logHotkeyDebug('recipe lookup started', { raw: normalizedRaw });
     setStatus(`Ищу рецепт для ${normalizedRaw}...`);
     setLastApiStatus(t('values.pending'));
@@ -5099,20 +5121,41 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       }));
       const backendMatches = mergeRecipeMatches(...lookupResults.map(({ result }) => result.matches));
       const match = backendMatches[0];
+      const parsed=parseItemRaw(normalizedRaw);
+      const exactServerLookup=Boolean(parsed&&!parsed.wildcardMeta&&!rawHasNbtTag(normalizedRaw));
+      const serverRows=exactServerLookup?lookupResults.flatMap(({result})=>result.server_matches??[]):[];
+      const distinctRows=[...new Map(serverRows.map(row=>[`${row.run_id}:${row.id}`,row])).values()];
+      const foundServer=exactServerLookup&&(distinctRows.length>0||lookupResults.some(({result})=>(result.server_total??0)>0));
       if (!match) {
         logHotkeyDebug('backend lookup empty, checking uploaded drafts', { raw: normalizedRaw, keys: lookupKeys.join(', ') }, 'warning');
         if (await openRecipeFromUploadedDraft(normalizedRaw, draftMatch ?? undefined)) {
           return;
         }
+        if(foundServer){
+          let reason='Состав серверного рецепта пока не загружен или не раскрыт.';
+          if(!canCreateTemplates&&!canEditRecipes){setServerLookupNotice('Рецепт есть на сервере. Просмотрите его в каталоге сервера.');setStatus('Рецепт есть на сервере. Просмотрите его в каталоге сервера.');setLastApiStatus(t('values.ok'));return;}
+          for(const row of distinctRows.filter(row=>row.has_detail).slice(0,20)){
+            if(serverRecipeRequestRef.current!==requestId||(itemPricesServerRef.current??'hitech')!==lookupServer)return;
+            try{
+              const preview=await readServerRecipeEditorPreview(lookupServer,row.run_id,row.id);
+              if(serverRecipeRequestRef.current!==requestId||(itemPricesServerRef.current??'hitech')!==lookupServer)return;
+              if(preview.supported&&preview.recipe){openServerRecipePreview(preview,requestId);return;}
+              reason=preview.reason||reason;
+            }catch(error){reason=error instanceof Error?error.message:String(error);}
+          }
+          if(serverRecipeRequestRef.current===requestId&&(itemPricesServerRef.current??'hitech')===lookupServer){
+            setServerLookupNotice(`Рецепт есть на сервере. ${reason} Откройте каталог сервера для просмотра.`);
+            setStatus(`Рецепт есть на сервере. ${reason} Откройте каталог сервера для просмотра.`);
+            setLastApiStatus(t('values.ok'));
+          }
+          return;
+        }
         openBlankRecipeForItem(normalizedRaw);
-        return;
-        setSimilarRecipes(null);
-        setStatus(`Рецепт для ${normalizedRaw} не найден в Recipes и локальных черновиках.`);
-        setLastApiStatus(t('values.ok'));
         return;
       }
       setSimilarRecipes(backendMatches.length > 1 ? { raw: normalizedRaw, matches: backendMatches, index: 0 } : null);
       applyRecipe(match, undefined, { rememberCurrent: true });
+      if(foundServer)setServerAlternatives({raw:match.output.raw,serverId:lookupServer,total:Math.max(distinctRows.length,...lookupResults.map(({result})=>result.server_total??0)),items:distinctRows});
       logHotkeyDebug('recipe applied', { requestedRaw: normalizedRaw, outputRaw: match.output.raw, recipeUid: match.recipe_uid, sourcePath: match.source.path ?? 'Recipes', matches: backendMatches.length }, 'success');
       cancelHeldItem('open-recipe');
       changeWorkspaceTab('editor');
@@ -5199,7 +5242,44 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     setLastParseResult(recipeToOpen.recipe_type);
   }
 
+  function openServerRecipePreview(preview:ServerRecipeEditorPreview, requestId?:number):boolean {
+    if(requestId!==undefined&&serverRecipeRequestRef.current!==requestId)return false;
+    if(!canCreateTemplates&&!canEditRecipes)return false;
+    if(preview.server_id!==(itemPricesServerRef.current??'hitech')||!preview.supported||!preview.recipe||preview.recipe.recipe_uid!=='new-recipe'||preview.recipe.source.kind!=='server_snapshot')return false;
+    const current=editorNavigationRef.current;
+    const dirty=current.recipe.source.kind==='generated'||current.recipe.source.kind==='server_snapshot'||/unsaved|не сохран|измен|чернов/i.test(String(current.saveStatus??''));
+    if(dirty&&!window.confirm('В текущем рецепте есть несохранённые изменения. Открыть копию серверного рецепта и заменить их?')){setServerLookupNotice('Открытие серверного рецепта отменено.');setStatus('Открытие серверного рецепта отменено.');return false;}
+    if(preview.server_id!==(itemPricesServerRef.current??'hitech'))return false;
+    serverRecipeRequestRef.current+=1;
+    const next:RecipeView={...preview.recipe,recipe_uid:'new-recipe',remove_template:null,
+      source:{kind:'server_snapshot',path:null,server_id:preview.server_id,run_id:preview.run_id,recipe_id:preview.id}};
+    const same=current.recipe.source.kind==='server_snapshot'&&current.recipe.source.run_id===preview.run_id&&current.recipe.source.recipe_id===preview.id&&current.recipe.source.server_id===preview.server_id;
+    if(!same){setRecipeBackHistory(history=>[...history,{recipe:current.recipe,input:current.input}].slice(-40));setRecipeForwardHistory([]);}
+    setRemoveTemplateSelection(current=>({...current,[removeTemplateKeyForRaw(next.output.raw)]:'none'}));
+    setIsSaveConflictModalOpen(false);setSaveConflictMatches([]);setIsCloudSaveModalOpen(false);
+    applyRecipe(next,'');setSimilarRecipes(null);
+    cancelHeldItem('open-server-recipe-copy');setIntegratedDraftsSuppressed(true);changeWorkspaceTab('editor');
+    setStatus(`Открыта копия серверного рецепта ${next.output.raw}. Сохранение создаст новый рецепт сайта.`);
+    setLastParseResult(next.recipe_type);setLastApiStatus(t('values.ok'));
+    return true;
+  }
+
+  async function openServerAlternative(runId:string,id:string){
+    if(!serverAlternatives||openingServerAlternative)return;
+    const server=serverAlternatives.serverId;
+    const requestId=++serverRecipeRequestRef.current;
+    setOpeningServerAlternative(id);setServerAlternativeError('');
+    try{
+      const preview=await readServerRecipeEditorPreview(server,runId,id);
+      if(serverRecipeRequestRef.current!==requestId||(itemPricesServerRef.current??'hitech')!==server)return;
+      if(preview.supported&&preview.recipe)openServerRecipePreview(preview,requestId);
+      else setServerAlternativeError(preview.reason||'Перенос этого рецепта недоступен.');
+    }catch(error){if(serverRecipeRequestRef.current===requestId)setServerAlternativeError(error instanceof Error?error.message:String(error));}
+    finally{setOpeningServerAlternative(null);}
+  }
+
   async function openRecipeFromCatalog(recipeUid: string, expectedServer?: string) {
+    serverRecipeRequestRef.current+=1;
     const statusText = String(saveStatus ?? '');
     const hasUnsavedChanges = recipe.source.kind === 'generated'
       || /unsaved|не сохран|измен|чернов/i.test(statusText);
@@ -5414,6 +5494,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   function activeRemoveTemplateId(): string {
+    if(recipe.source.kind==='server_snapshot')return 'none';
     return removeTemplateSelection[removeTemplateKeyForRaw(outputRaw)] ?? 'none';
   }
 
@@ -5427,6 +5508,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   function setActiveRemoveTemplateId(templateId: string) {
+    if(recipe.source.kind==='server_snapshot')return;
     const key = removeTemplateKeyForRaw(outputRaw);
     setRemoveTemplateSelection((current) => ({ ...current, [key]: templateId }));
     setRecipe((current) => ({ ...current, remove_template: templateId === 'none' ? null : removeTemplateOptions().find((option) => option.id === templateId)?.template ?? BUILTIN_REMOVE_TEMPLATES[0].template }));
@@ -5434,6 +5516,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   function addCustomRemoveTemplate() {
+    if(recipe.source.kind==='server_snapshot')return;
     const template = removeTemplateDraft.trim();
     if (!template.startsWith('recipes.remove')) {
       setStatus('Шаблон удаления должен начинаться с recipes.remove.');
@@ -5774,7 +5857,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
 
   async function handleSave() {
     if (!requireOutputForSave()) return;
-    if (recipe.source.kind === 'generated' || recipe.recipe_uid === 'new-recipe') {
+    if (recipe.source.kind === 'generated' || recipe.source.kind==='server_snapshot' || recipe.recipe_uid === 'new-recipe') {
       setStatus('Сохранение недоступно: используйте «Сохранить как».');
       return;
     }
@@ -5840,6 +5923,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   async function executeConflictSaveOverwrite(match: RecipeView) {
+    if(recipe.source.kind==='server_snapshot'){setIsSaveConflictModalOpen(false);openCloudSaveModal();return;}
     if (!requireOutputForSave()) return;
     const filePath = match.source.path || 'Неизвестный файл';
     const fileName = filePath.split(/[\\/]/).pop() || filePath;
@@ -5925,6 +6009,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   async function handleSaveToCloud(filename = defaultPresetFilename(savePresets.value, outputRaw)) {
     const validOutput = requireOutputForSave();
     if (!validOutput || !canAddRecipeFiles) return;
+    if(recipe.source.kind==='server_snapshot'){openCloudSaveModal(filename);return;}
     setCloudSaveNameDraft(filename);
     setStatus('Поиск существующих рецептов...');
     try {
@@ -5975,6 +6060,11 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       setRecipeDraftTemplates((current) => [saved.template, ...current.filter((item) => item.id !== saved.template.id)].slice(0, RECIPE_DRAFT_MAX_TEMPLATES));
       setDraftOriginFilter(current=>draftMatchesOrigin(saved.template,current)?current:'all');
       setSelectedDraftItemRaw(validOutput);
+      if(recipe.source.kind==='server_snapshot'&&editorNavigationRef.current.recipe.source.kind==='server_snapshot'
+        && editorNavigationRef.current.recipe.source.run_id===recipe.source.run_id&&editorNavigationRef.current.recipe.source.recipe_id===recipe.source.recipe_id
+        && serializeEditorRecipe(editorNavigationRef.current.recipe,toCellMatrix(editorNavigationRef.current.recipe),editorNavigationRef.current.recipe.output.raw,editorNavigationRef.current.recipe.binding_mode??'soft',null)===sourceText){
+        applyRecipe({...saved.template.recipe,recipe_uid:'new-recipe',source:{kind:'local_draft',path:`draft:${saved.template.id}`},remove_template:null},sourceText);
+      }
       setStatus(`Шаблон сохранён в черновики: ${validOutput}`);
       setSaveStatus(t('values.saved'));
     } catch (error) {
@@ -6225,6 +6315,20 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
             </div>
           )}
         >
+          {serverLookupNotice&&<div className="server-recipe-editor-banner" role="status"><span>{serverLookupNotice}</span><button type="button" className="ghost-button" aria-label="Закрыть сообщение о серверном рецепте" onClick={()=>setServerLookupNotice('')}>×</button></div>}
+          {recipe.source.kind==='server_snapshot'&&<div className="server-recipe-editor-banner" role="status" aria-label="Источник серверного рецепта">
+            <strong>📡 Серверный рецепт</strong><span>Редактируется копия. Сохранение создаст новый рецепт сайта или черновик; оригинал сервера не изменится.</span>
+          </div>}
+          {serverAlternatives&&recipe.source.kind!=='server_snapshot'&&outputRaw===serverAlternatives.raw&&<details className="server-recipe-editor-alternatives">
+            <summary>📡 Сервер: {serverAlternatives.total}</summary>
+            <p>Рецепт сайта открыт первым. Доступные серверные варианты можно открыть отдельной копией.</p>
+            {serverAlternatives.items.length?serverAlternatives.items.slice(0,20).map(item=><button type="button" className="ghost-button" key={item.run_id+item.id}
+              disabled={!item.has_detail||Boolean(openingServerAlternative)||(!canCreateTemplates&&!canEditRecipes)}
+              onClick={()=>void openServerAlternative(item.run_id,item.id)} title={item.id}>
+              {openingServerAlternative===item.id?'Открываю…':`${item.layout==='shaped'?'Форменный':item.layout==='shapeless'?'Бесформенный':item.layout} · ${item.has_detail?'Открыть копию':'Состав недоступен'} · ${item.id.slice(0,8)}`}
+            </button>):<span>Состав пока недоступен. Подробнее в каталоге сервера.</span>}
+            {serverAlternativeError&&<p role="alert">{serverAlternativeError}</p>}
+          </details>}
           <div className="recipe-builder-controls">
             <label className="field-block">
               <span>Вид крафта</span>
@@ -6519,15 +6623,18 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     );
   }
 
+  function recipeAvailabilitySource(raw:string):'cloud'|'server'|'missing'|'unknown'{
+    const keys=recipeLookupKeysForRaw(raw);
+    if(keys.some(key=>uploadedDraftOutputKeys.has(key)||recipeAvailability[key]===true))return 'cloud';
+    const parsed=parseItemRaw(raw);
+    const serverValues=keys.map(key=>serverRecipeAvailability[key]);
+    if(parsed&&!parsed.wildcardMeta&&!rawHasNbtTag(raw)&&serverValues.some(value=>typeof value==='number'&&value>0))return 'server';
+    if(serverValues.some(value=>value===null))return 'unknown';
+    return keys.some(key=>recipeAvailability[key]===false)?'missing':'unknown';
+  }
   function getRecipeAvailability(raw: string): 'available' | 'missing' | 'unknown' {
-    const keys = recipeLookupKeysForRaw(raw);
-    if (keys.some((key) => uploadedDraftOutputKeys.has(key))) {
-      return 'available';
-    }
-    const knownValues = keys.map((key) => recipeAvailability[key]).filter((value) => value !== undefined);
-    if (knownValues.some((value) => value === true)) return 'available';
-    if (knownValues.some((value) => value === false)) return 'missing';
-    return 'unknown';
+    const source=recipeAvailabilitySource(raw);
+    return source==='cloud'||source==='server'?'available':source;
   }
 
   function rawWithoutNbt(raw: string): string {
@@ -6561,7 +6668,8 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     const title = entry?.displayRu || entry?.displayEn || resolveCellTitle(raw).replace(/\*$/, '') || raw;
     const itemIdLabel = entry?.legacyId != null ? `${entry.legacyId}:${entry.meta}` : rawWithoutNbt(raw);
     const modName = getItemPanelModName(raw, entry?.key ?? rawWithoutNbt(raw));
-    const hasRecipe = getRecipeAvailability(raw) === 'available';
+    const availableSource=recipeAvailabilitySource(raw);
+    const hasRecipe = availableSource==='cloud'||availableSource==='server';
     const hasNbtTag = entry ? itemPanelEntryHasNbtTag(entry) || rawHasNbtTag(raw) : rawHasNbtTag(raw);
     const priceMatch = matchIndexedItemPrice(raw, itemPriceIndex);
     let calculated=priceMatch.status==='none'?lookupDerivedPrice(raw,derivedIndex):undefined;
@@ -6603,7 +6711,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         </span>
         <span className="nei-tooltip-row">
           <span>Рецепт</span>
-          <strong className={hasRecipe ? 'is-yes' : 'is-no'}>{hasRecipe ? 'да' : 'нет'}</strong>
+          <strong className={hasRecipe ? 'is-yes' : 'is-no'}>{availableSource==='server'?'сервер':hasRecipe?'да':availableSource==='unknown'?'неизвестно':'нет'}</strong>
         </span>
         <span className="nei-tooltip-row">
           <span>NBT</span>
@@ -7663,6 +7771,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         <RecipeCatalog
           activeServerId={activeServerId}
           onOpenRecipe={async uid => { await openRecipeFromCatalog(uid); }}
+          onOpenServerRecipe={canCreateTemplates||canEditRecipes?preview=>openServerRecipePreview(preview):undefined}
           english={uiPreferences.language === 'en'}
           resolveOutputTitle={resolveCellTitle}
           renderOutputIcon={(raw, iconUrl, title) => renderCraftItemIcon(raw, iconUrl ?? getCachedItemIconUrl(raw), false, undefined, title)}
@@ -8985,6 +9094,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
                     <span>Добавлять recipes.remove перед рецептом</span>
                     <input
                       aria-label="remove-recipe-enabled"
+                      disabled={recipe.source.kind==='server_snapshot'}
                       type="checkbox"
                       checked={activeRemoveTemplateId() !== 'none'}
                       onChange={(event) => setActiveRemoveTemplateId(event.target.checked ? BUILTIN_REMOVE_TEMPLATES[0].id : 'none')}
@@ -8993,7 +9103,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
                   <div className="settings-grid">
                     <label className="field-block">
                       <span>Шаблон удаления</span>
-                      <select aria-label="remove-recipe-template" value={activeRemoveTemplateId()} onChange={(event) => setActiveRemoveTemplateId(event.target.value)}>
+                      <select aria-label="remove-recipe-template" disabled={recipe.source.kind==='server_snapshot'} value={activeRemoveTemplateId()} onChange={(event) => setActiveRemoveTemplateId(event.target.value)}>
                         <option value="none">Без удаления</option>
                         {removeTemplateOptions().map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
                       </select>
@@ -9004,7 +9114,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
                     </label>
                   </div>
                   <div className="inline-actions">
-                    <button type="button" className="secondary-button" aria-label="add-remove-template" onClick={addCustomRemoveTemplate}>Добавить шаблон</button>
+                    <button type="button" className="secondary-button" aria-label="add-remove-template" disabled={recipe.source.kind==='server_snapshot'} onClick={addCustomRemoveTemplate}>Добавить шаблон</button>
                   </div>
                 </section>
               ) : null}
