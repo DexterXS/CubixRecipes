@@ -70,3 +70,13 @@ test('full set of thirteen declared worlds exports all 158 source-backed resourc
   for(const world of rows)for(const row of world.resources)expect(added.some(c=>c.name==='addArticleText'&&c.args[1]?.text?.startsWith(row.name+' — '))).toBe(true);
   expect(appendResourceArticles('hitech',updated)).toBe(updated);
 });
+
+test('existing generated articles acquire native CubixBestiary tab links without duplicate article commands',()=>{
+  const original='Bestiary.addDimension("nether","Ад",null,-1);\nBestiary.addArticle("cubix_world_resources_minus_1","Ресурсы: Ад");\nBestiary.addArticleText("cubix_world_resources_minus_1","Моя правка");';
+  const imported=appendResourceArticles('hitech',original);
+  expect(imported.startsWith(original)).toBe(true);
+  const added=scanBestiary(imported).slice(scanBestiary(original).length);
+  expect(added.map(c=>c.name)).toEqual(['addTab','addToTab']);
+  expect(added[1].args[1].text).toBe('article/cubix_world_resources_minus_1');
+  expect(appendResourceArticles('hitech',imported)).toBe(imported);
+});

@@ -84,6 +84,7 @@ describe('read-only bestiary preview', () => {
     render(<BookPreview source={script} filename="x.zs" lang="ru" onEdit={() => {}} />);
     selectCategory(/Статьи/);
     open(/Правила rules/);
+    open(/Удобный просмотр/);
     const first = detail().getByText('Первый абзац');
     const pageBreak = detail().getByText(/Разрыв страницы/);
     const second = detail().getByText('Второй абзац');
@@ -95,7 +96,7 @@ describe('read-only bestiary preview', () => {
     open(/Предыдущая страница/);
     fireEvent.click(screen.getByRole('button', {name: /Группа гайдов/}));
     expect(detail().getByRole('heading', { name: 'Группа гайдов' })).toBeTruthy();
-    expect(detail().getByText('В группу')).toBeTruthy();
+    expect(detail().getByText(/В группу · Статья/)).toBeTruthy();
     expect(detail().queryByText('Во вкладку')).toBeNull();
   });
 
@@ -186,9 +187,13 @@ describe('read-only bestiary preview', () => {
     const imported=appendResourceArticles('hitech',source);
     view.rerender(<BookPreview source={imported} {...props}/>);
     open(/Ресурсы мира/);
+    open(/Удобный просмотр/);
     expect(detail().getByText(/Орихалковая руда/)).toBeTruthy();
     expect(detail().getByText(/Официальный источник/)).toBeTruthy();
-    expect(detail().getAllByRole('link').some(node=>node.getAttribute('href')==='https://cubixworld.net/autumn-update-2026')).toBe(true);
+    const card=detail().getByText(/Орихалковая руда/).closest('details')!;
+    expect(card.open).toBe(false);
+    fireEvent.click(card.querySelector('summary')!);
+    expect(card.querySelector('a')?.href).toBe('https://cubixworld.net/autumn-update-2026');
     expect(renderIcon).toHaveBeenCalledWith('<draconicrevolt:der_orichalcumore>');
     const modified=imported.replace('Орихалковая руда —','МОЯ НОВАЯ РУДА —');
     view.rerender(<BookPreview source={modified} {...props}/>);
@@ -218,6 +223,7 @@ describe('read-only bestiary preview', () => {
     expect(screen.queryByRole('button',{name:/Ресурсы мира/})).toBeNull();
     selectCategory(/Миры/);
     open(/Ресурсы мира: Ад/);
+    open(/Удобный просмотр/);
     expect(detail().getByText(/Адский камень/)).toBeTruthy();
     open(/^Ад$/);
     expect(screen.getByRole('button',{name:/Биом ада nether/})).toBeTruthy();
@@ -253,4 +259,16 @@ describe('read-only bestiary preview', () => {
     selectCategory(/Предметы/);
     expect(screen.getAllByRole('button',{name:/minecraft:item/})).toHaveLength(6);
   });
+  test('game article view formats native color codes and explicit page breaks without website-only cards',()=>{
+    vi.stubGlobal('matchMedia',vi.fn(()=>({matches:true,addEventListener:vi.fn(),removeEventListener:vi.fn()})));
+    const source=['Bestiary.addArticle("native","Книга");','Bestiary.addArticleHeading("native","Заголовок");','Bestiary.addArticleText("native","§lВажный текст§r");','Bestiary.addArticleBreak("native");','Bestiary.addArticleText("native","Вторая страница");'].join('\n');
+    render(<BookPreview source={source} filename="book.zs" lang="ru" onEdit={()=>{}}/>);
+    selectCategory(/Статьи/);open(/Книга native/);
+    expect(screen.getByRole('button',{name:/Вид в игре/}).getAttribute('aria-pressed')).toBe('true');
+    expect(detail().getByText('Важный текст').style.fontWeight).toBe('700');
+    expect(detail().queryByText('Вторая страница')).toBeNull();
+    open(/Следующая страница/);expect(detail().getByText('Вторая страница')).toBeTruthy();
+    expect(detail().queryByText('Важный текст')).toBeNull();
+  });
+
 });

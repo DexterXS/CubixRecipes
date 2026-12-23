@@ -225,3 +225,61 @@
 .bookp-world-resource code { font-size:11px; overflow-wrap:anywhere; }
 .bookp-world-resource a,.bookp-paragraph a { color:#624000; font-size:12px; text-decoration:underline; overflow-wrap:anywhere; }
 .bookp-world-resource .bookp-location p { min-width:0; flex:1; }
+
+/* Parchment ink must win over the dark workspace's global paragraph colour. */
+.bookp .bookp-sheet .bookp-world-resource p,
+.bookp .bookp-sheet p.bookp-paragraph {
+  color: #493222;
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.bookp .bookp-resource-card { padding: 5px 0 7px; }
+.bookp .bookp-resource-card summary {
+  list-style: none;
+  display: grid;
+  grid-template-columns: 35px minmax(0, 1fr) 17px;
+  align-items: center;
+  gap: 8px;
+  min-height: 47px;
+  cursor: pointer;
+  color: #493222;
+}
+.bookp-resource-card summary::-webkit-details-marker { display:none; }
+.bookp-resource-card summary:focus-visible { outline:2px solid #79501d; outline-offset:3px; border-radius:4px; }
+.bookp-resource-main { display:grid; min-width:0; gap:3px; }
+.bookp .bookp-resource-main strong {
+  font:700 15px/1.22 Georgia,serif;
+  color:#3e2818;
+  overflow-wrap:anywhere;
+}
+.bookp .bookp-resource-main small {
+  font:600 10px/1.25 ui-sans-serif,system-ui,sans-serif;
+  color:#78501c;
+  overflow-wrap:anywhere;
+}
+.bookp .bookp-resource-main .bookp-resource-confirmed { color:#3f5931; }
+.bookp-resource-chevron { font-size:22px; color:#76552d; line-height:1; text-align:center; }
+.bookp-resource-card[open] .bookp-resource-chevron { transform:rotate(180deg); }
+.bookp-resource-detail { display:grid; gap:5px; padding:8px 0 2px 43px; }
+.bookp .bookp-resource-detail p { margin:0; }
+.bookp-resource-detail a { min-height:28px; display:inline-flex; align-items:center; justify-self:start; }
+@media(max-width:720px){
+  .bookp .bookp-resource-main strong { font-size:14px; }
+  .bookp .bookp-resource-card { padding:4px 0 5px; }
+  .bookp .bookp-resource-card summary { min-height:46px; }
+}
+
+.bookp-article-mode { display:flex; flex-wrap:wrap; width:min(100%,1120px); margin:auto; align-items:center; gap:6px; }
+.bookp .bookp-article-mode button { border:1px solid #9a794b; color:#f0dfb8; background:#4d361f; border-radius:5px; font-size:12px; padding:7px 10px; min-height:36px; }
+.bookp .bookp-article-mode button[aria-pressed=true] { color:#3e2818; background:#e4c990; font-weight:700; }
+.bookp-article-mode small { color:#9fa8b4; font-size:11px; }
+.bookp-game-title { color:#50341c; font:bold 17px/1.2 Georgia,serif; border-bottom:1px solid #b69a64; padding-bottom:8px; overflow-wrap:anywhere; }
+.bookp-game-content { color:#3e2818; font:14px/1.44 'Arial',sans-serif; display:block; min-width:0; overflow-wrap:anywhere; }
+.bookp .bookp-game-content .bookp-game-paragraph { color:#3e2818; font:inherit; white-space:pre-wrap; margin:0 0 7px; overflow-wrap:anywhere; }
+.bookp .bookp-game-content .bookp-game-heading { color:#3e2818; font:bold 15px/1.3 Arial,sans-serif; margin:9px 0 5px; }
+.bookp-game-picture { margin:5px auto; max-width:100%; overflow-wrap:anywhere; }
+.bookp-game-picture img { width:100%; height:auto; object-fit:contain; }
+.bookp-game-picture figcaption { font-size:11px; text-align:center; }
+.bookp-game-picture-left { float:left; margin-right:6px; }
+.bookp-game-picture-right { float:right; margin-left:6px; }

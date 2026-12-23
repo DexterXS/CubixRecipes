@@ -523,7 +523,7 @@ describe('Bestiary workshop integration', () => {
       expect(new TextDecoder('utf-8',{ignoreBOM:true}).decode(await readBlob(blob.mock.calls[0][0] as unknown as Blob))).toBe(canonical);
     }finally{URL.createObjectURL=oldCreate;URL.revokeObjectURL=oldRevoke;anchor.mockRestore();}
     click(/Просмотр/);
-    click(/Миры/);click(/Ресурсы мира: Майнинг/);
+    click(/Миры/);click(/Ресурсы мира: Майнинг/);click(/Удобный просмотр/);
     expect(screen.getByText(/МОЙ УГОЛЬ/)).toBeTruthy();
     expect(screen.queryByText(/Угольная руда —/)).toBeNull();
   });

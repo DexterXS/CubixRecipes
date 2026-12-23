@@ -131,6 +131,56 @@ function pageItem(page: Page): string | undefined {
     if (pos !== undefined && call.args[pos]?.kind === 'item') return call.args[pos].raw;
   }
 }
+const mcColors:Record<string,string>={'0':'#000000','1':'#0000aa','2':'#00aa00','3':'#00aaaa','4':'#aa0000','5':'#aa00aa','6':'#ffaa00','7':'#aaaaaa','8':'#555555','9':'#5555ff','a':'#55ff55','b':'#55ffff','c':'#ff5555','d':'#ff55ff','e':'#ffff55','f':'#ffffff'};
+function GameText({text}:{text:string}) {
+  const tokens=text.split(/(§[0-9a-fklmnor])/gi);
+  let style:React.CSSProperties={};
+  return <>{tokens.map((part,i)=>{
+    if(/^§[0-9a-fklmnor]$/i.test(part)){
+      const code=part[1].toLowerCase();
+      if(mcColors[code])style={color:mcColors[code]};
+      else if(code==='r')style={};
+      else if(code==='l')style={...style,fontWeight:700};
+      else if(code==='o')style={...style,fontStyle:'italic'};
+      else if(code==='n'||code==='m')style={...style,textDecoration:[style.textDecoration,code==='n'?'underline':'line-through'].filter(Boolean).join(' ')};
+      return null;
+    }
+    return <span key={i} style={style}>{part}</span>;
+  })}</>;
+}
+function GameArticleRecord({call,lang}:{call:BestiaryCall;lang:Lang}) {
+  if(!call.editable)return <code>{call.name}({call.args.map(a=>a.raw).join(', ')})</code>;
+  const text=argument(call,1);
+  if(call.name==='addArticleHeading')return <h4 className="bookp-game-heading"><GameText text={text}/></h4>;
+  if(call.name==='addArticleText')return <p className="bookp-game-paragraph"><GameText text={text}/></p>;
+  if(call.name==='addArticleImage') {
+    const href=trustedSourceLink(text);
+    const valid=href&&new URL(href).hostname==='static.cubixworld.net';
+    const position=['left','right','center','full'].includes(argument(call,2))?argument(call,2):'center';
+    const width=Number(argument(call,3)),height=Number(argument(call,4));
+    if(!valid)return <p className="bookp-game-paragraph">{lang==='ru'?'Изображение: недопустимый источник':'Image: unsupported source'}</p>;
+    const percent=position==='full'?100:width>0?Math.min(100,width/129*100):position==='left'||position==='right'?40:100;
+    return <figure className={'bookp-game-picture bookp-game-picture-'+position} style={{width:percent+'%'}}>
+      <img src={href} alt={argument(call,5)} style={{maxHeight:height>0?Math.min(152,height)*2+'px':undefined}} loading="lazy" referrerPolicy="no-referrer"/>
+      {argument(call,5)&&<figcaption><GameText text={argument(call,5)}/></figcaption>}
+    </figure>;
+  }
+  return null;
+}
+// Explicit page breaks are authoritative; automatic wrapping is a browser approximation.
+function gameArticlePages(records:BestiaryCall[]):BestiaryCall[][] {
+  const pages:BestiaryCall[][]=[];let current:BestiaryCall[]=[];let used=0;
+  const flush=()=>{if(current.length)pages.push(current);current=[];used=0;};
+  for(const record of records){
+    if(record.name==='addArticle')continue;
+    if(record.name==='addArticleBreak'){flush();continue;}
+    const size=record.name==='addArticleImage'?8:record.name==='addArticleHeading'?2:Math.max(1,argument(record,1).replace(/§[0-9a-fklmnor]/gi,'').split('\n').reduce((n,line)=>n+Math.max(1,Math.ceil(line.length/25)),0));
+    if((used+size>13||(record.name==='addArticleImage'&&argument(record,2)==='full'))&&current.length)flush();
+    current.push(record);used+=size;
+    if(record.name==='addArticleImage'&&argument(record,2)==='full')flush();
+  }
+  flush();return pages.length?pages:[[]];
+}
 function Record({ call, lang, renderIcon, resolveItemName }: { call: BestiaryCall; lang: Lang;renderIcon?:IconRenderer;resolveItemName?:NameResolver }) {
   const spec = commandByName.get(call.name)!;
   if (!call.editable) {
@@ -146,8 +196,26 @@ function Record({ call, lang, renderIcon, resolveItemName }: { call: BestiaryCal
     const raw=text.match(/(?:^|\s)ID:\s*(<[A-Za-z0-9_|.-]+:[A-Za-z0-9_./-]+(?::[0-9*]+)?>)/)?.[1];
     const split=text.match(/^(.*?)(?: Источник: )(https:\/\/[^\s]+)$/s);
     const href=trustedSourceLink(split?.[2]??text);
+    const body=split&&href?split[1]:text;
+    // View-only formatting. The complete authored paragraph stays in the file.
+    const resource=body.match(/^(.+?) — (.+?)\.(?:\s+([\s\S]+))?$/);
+    if((raw||split)&&resource) {
+      const [,name,status,description]=resource;
+      const verified=status==='Официальный источник'||status==='Подтверждено пользователем'||status==='Official source'||status==='Confirmed by user';
+      return <details className="bookp-record bookp-world-resource bookp-resource-card">
+        <summary className="bookp-resource-row">
+          <PageIcon raw={raw} fallback="⛏" renderIcon={renderIcon} lang={lang}/>
+          <span className="bookp-resource-main"><strong>{name}</strong><small className={verified?'bookp-resource-confirmed':'bookp-resource-pending'}>{status}</small></span>
+          <span className="bookp-resource-chevron" aria-hidden="true">⌄</span>
+        </summary>
+        <div className="bookp-resource-detail">
+          {description&&<p>{description}</p>}
+          {split&&href&&<a href={href} title={split[2]} target="_blank" rel="noopener noreferrer">{lang==='ru'?'Источник ↗':'Source ↗'}</a>}
+        </div>
+      </details>;
+    }
     if(raw||split) return <article className="bookp-record bookp-world-resource">
-      <div className="bookp-location"><PageIcon raw={raw} fallback="⛏" renderIcon={renderIcon} lang={lang}/><p>{split&&href?split[1]:text}</p></div>
+      <div className="bookp-location"><PageIcon raw={raw} fallback="⛏" renderIcon={renderIcon} lang={lang}/><p>{body}</p></div>
       {split&&href&&<a href={href} title={split[2]} target="_blank" rel="noopener noreferrer">{lang==='ru'?'Источник ↗':'Source ↗'}</a>}
     </article>;
     return <p className="bookp-paragraph">{href?<a href={href} target="_blank" rel="noopener noreferrer">{text}</a>:text}</p>;
@@ -212,6 +280,7 @@ export function BookPreview({ source, filename, lang, onEdit, renderIcon, resolv
   const [entryKey, setEntryKey] = useState<string | null>(null);
   const [listPage, setListPage] = useState(0);
   const [detailPage, setDetailPage] = useState(0);
+  const [gameView,setGameView]=useState(true);
   // The article is a real entry in the same parsed draft, not a second dataset.
   const worldGuide=(page:Page)=>{
     if(page.category!=='worlds') return undefined;
@@ -240,12 +309,14 @@ export function BookPreview({ source, filename, lang, onEdit, renderIcon, resolv
   const selected = pages.find(page => page.key === entryKey);
   const spreadCapacity = single ? 6 : 12;
   const isMob = selected?.category==='mobs';
+  const gameArticle=selected?.category==='articles'&&gameView;
+  const gameLeaves=gameArticle?gameArticlePages(selected!.records):[];
   const conditionNames = ['addMob','setMobTime','setMobHeight'];
   const mobRecords = isMob ? selected!.records.filter(call => mobDetails ? !conditionNames.includes(call.name) : conditionNames.includes(call.name)) : [];
   const selectedRecords = isMob ? mobRecords : selected?.references ?? selected?.records ?? [];
   const recordCapacity = isMob ? 6 : single ? 4 : 8;
   const listCount = Math.max(1, Math.ceil(shown.length / spreadCapacity));
-  const detailCount = Math.max(1, Math.ceil(selectedRecords.length / recordCapacity));
+  const detailCount = gameArticle?Math.max(1,Math.ceil(gameLeaves.length/(single?1:2))):Math.max(1, Math.ceil(selectedRecords.length / recordCapacity));
   const listIndex = Math.min(listPage, listCount - 1);
   const detailIndex = Math.min(detailPage, detailCount - 1);
   const viewPages = shown.slice(listIndex * spreadCapacity, (listIndex + 1) * spreadCapacity);
@@ -338,7 +409,14 @@ export function BookPreview({ source, filename, lang, onEdit, renderIcon, resolv
     <h3>{continued ? (ru ? 'Подробности' : 'Details') : <><span aria-hidden="true">{section?.[1]}</span> {selected?displayName(selected):''}</>}</h3>
     {!continued && selected && displayName(selected) !== selected.id && <code>{selected.id}</code>}
   </div>;
-  const recordList = (records: BestiaryCall[]) => <div className="bookp-records">{records.map(call => <Record key={call.start} call={call} lang={lang} renderIcon={renderIcon} resolveItemName={resolveItemName}/>)}</div>;
+  const recordList = (records: BestiaryCall[]) => <div className="bookp-records">{records.map(call => {
+    if(call.editable&&(call.name==='addToTab'||call.name==='addToGroup')&&call.args[1]?.kind==='string'){
+      const id=argument(call,1);
+      const article=id.startsWith('article/')?book.pages.get('articles')?.find(page=>page.key===id.slice(8)):undefined;
+      if(article)return <article key={call.start} className="bookp-record"><div className="bookp-location"><PageIcon raw={pageItem(article)} fallback="📜" renderIcon={renderIcon} lang={lang}/><button type="button" onClick={()=>openEntry(article)}>{displayName(article)}</button></div><small>{commandByName.get(call.name)?.[lang]} · {ru?'Статья из этой книги':'Article in this book'}</small></article>;
+    }
+    return <Record key={call.start} call={call} lang={lang} renderIcon={renderIcon} resolveItemName={resolveItemName}/>;
+  })}</div>;
   const portrait = selected && <div className="bookp-portrait-page">
     <div className="bookp-overline">{ru?'СУЩНОСТЬ':'ENTITY'}</div>
     <div className="bookp-portrait-frame">
@@ -376,11 +454,18 @@ export function BookPreview({ source, filename, lang, onEdit, renderIcon, resolv
     <button className="bookp-mob-toggle" type="button" onClick={()=>{setMobDetails(v=>!v);setDetailPage(0);}}>{mobDetails?(ru?'Условия':'Conditions'):(ru?'Детали':'Details')}</button>
   </>;
   const physicalPage = selected ? detailIndex : listIndex;
-  const flipKey = [category ?? 'home', context?.world, context?.biome, entryKey ?? 'index', physicalPage, single, mobDetails].join('/');
+  const flipKey = [category ?? 'home', context?.world, context?.biome, entryKey ?? 'index', physicalPage, single, mobDetails, gameView].join('/');
   let sheets: React.ReactNode;
   if (!category) {
     sheets = single ? <Leaf side="single" number={1}>{cover}{contents}</Leaf> : <>
       <Leaf side="left" number={1}>{cover}</Leaf><Leaf side="right" number={2}>{contents}</Leaf>
+    </>;
+  } else if (gameArticle) {
+    const page=(i:number)=><div className="bookp-game-content">{gameLeaves[i]?.map(call=><GameArticleRecord key={call.start} call={call} lang={lang}/>)}</div>;
+    const heading=<h3 className="bookp-game-title">{selected?.name}</h3>;
+    sheets=single?<Leaf side="single" number={detailIndex+1}>{heading}{page(detailIndex)}</Leaf>:<>
+      <Leaf side="left" number={detailIndex*2+1}>{heading}{page(detailIndex*2)}</Leaf>
+      <Leaf side="right" number={detailIndex*2+2}>{page(detailIndex*2+1)}</Leaf>
     </>;
   } else if (isMob) {
     sheets=single?<Leaf side="single" number={detailIndex+1}>{portrait}{mobRight}</Leaf>:<><Leaf side="left" number={detailIndex*2+1}>{portrait}</Leaf><Leaf side="right" number={detailIndex*2+2}>{mobRight}</Leaf></>;
@@ -407,6 +492,7 @@ export function BookPreview({ source, filename, lang, onEdit, renderIcon, resolv
       </nav>
       <button className="bookp-edit" type="button" onClick={onEdit}>✎ {ru ? 'Редактировать' : 'Edit book'}</button>
     </header>
+    {selected?.category==='articles'&&<div className="bookp-article-mode"><button type="button" aria-pressed={gameView} onClick={()=>{setGameView(true);setDetailPage(0);}}>{ru?'🎮 Вид в игре':'🎮 In-game view'}</button><button type="button" aria-pressed={!gameView} onClick={()=>{setGameView(false);setDetailPage(0);}}>{ru?'📚 Удобный просмотр':'📚 Reading view'}</button><small>{gameView?(ru?'Текст и формат мода; перенос строк приблизительный.':'Mod text and formatting; wrapping is approximate.'):(ru?'Удобное оформление сайта.':'Website reading layout.')}</small></div>}
     <div className={'bookp-volume' + (single ? ' bookp-single-volume' : '')}>
       <div className="bookp-cover-corner bookp-tl" aria-hidden="true"/><div className="bookp-cover-corner bookp-tr" aria-hidden="true"/>
       <div className="bookp-cover-corner bookp-bl" aria-hidden="true"/><div className="bookp-cover-corner bookp-br" aria-hidden="true"/>

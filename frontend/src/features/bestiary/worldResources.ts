@@ -45,27 +45,36 @@ export function planResourceArticles(server:string, source:string) {
   }
   const occupied=new Set(calls.flatMap(call=>call.args.filter(arg=>arg.kind==='string').map(arg=>arg.text)));
   const seen=new Set<number>();
+  const linkIds:string[]=[];
+  const tabId='cubix_world_resources';
+  const tabCalls=calls.filter(c=>c.name==='addTab'&&c.args[0]?.text===tabId);
+  const existingTab=tabCalls.length===1&&tabCalls[0].editable&&tabCalls[0].args[1]?.text==='Ресурсы миров';
+  const tabAvailable=existingTab||(!tabCalls.length&&!occupied.has(tabId)&&!occupied.has('tab/'+tabId));
   const articles:{id:string;title:string;world:WorldResources}[]=[];
   for(const group of groups.values()){
     const world=findWorldResources(server,group);
     if(!world||seen.has(world.dimensionId)) continue;
     seen.add(world.dimensionId);
     const id=resourceArticleId(world.dimensionId);
+    const actualArticle=calls.some(c=>c.name==='addArticle'&&c.editable&&c.args[0]?.kind==='string'&&c.args[0].text===id);
+    const alreadyLinked=calls.some(c=>c.name==='addToTab'&&c.editable&&c.args[0]?.text===tabId&&c.args[1]?.text==='article/'+id);
+    if(actualArticle&&tabAvailable&&!alreadyLinked)linkIds.push(id);
     if(occupied.has(id)||occupied.has('article/'+id)) continue;
     const title=group[0].args[1]?.kind==='string' ? group[0].args[1].text! : world.name;
     articles.push({id,title,world});
+    if(tabAvailable&&!alreadyLinked)linkIds.push(id);
   }
-  return {articles,matched:seen.size,resources:articles.reduce((n,a)=>n+a.world.resources.length,0)};
+  return {articles,matched:seen.size,resources:articles.reduce((n,a)=>n+a.world.resources.length,0),linkIds,tabNeeded:tabAvailable&&!existingTab&&linkIds.length>0,tabId};
 }
 export function appendResourceArticles(server:string, source:string) {
-  const {articles}=planResourceArticles(server,source);
-  if(!articles.length) return source;
+  const {articles,linkIds,tabNeeded,tabId}=planResourceArticles(server,source);
+  if(!articles.length&&!linkIds.length) return source;
   const eol=source.match(/\r\n|\n|\r/)?.[0]??'\n';
   const lines:string[]=[];
   const emit=(name:string,...args:string[])=>lines.push('Bestiary.'+name+'('+args.map(quoteString).join(', ')+');');
   // Validate source boundary once with the same safe appender as the editor.
   const first=articles[0];
-  const result=appendCall(source,'addArticle',[quoteString(first.id),quoteString('Ресурсы: '+first.title),'<minecraft:book>']);
+  const result=first?appendCall(source,'addArticle',[quoteString(first.id),quoteString('Ресурсы: '+first.title),'<minecraft:book>']):tabNeeded?appendCall(source,'addTab',[quoteString(tabId),quoteString('Ресурсы миров'),'<minecraft:book>']):appendCall(source,'addToTab',[quoteString(tabId),quoteString('article/'+linkIds[0])]);
   for(const [index,{id,title,world}] of articles.entries()){
     if(index) lines.push('Bestiary.addArticle('+quoteString(id)+', '+quoteString('Ресурсы: '+title)+', <minecraft:book>);');
     emit('addArticleHeading',id,'Измерение '+world.dimensionId);
@@ -79,6 +88,8 @@ export function appendResourceArticles(server:string, source:string) {
     emit('addArticleHeading',id,'Источники');
     for(const url of new Set([world.source,...world.resources.map(row=>row.source)])) if(trustedSourceLink(url)) emit('addArticleText',id,url);
   }
-  // Existing article IDs are never modified, even when only a reference exists.
-  return result+lines.join(eol)+eol;
+  if(tabNeeded&&first)lines.push('Bestiary.addTab('+quoteString(tabId)+', '+quoteString('Ресурсы миров')+', <minecraft:book>);');
+  for(const id of linkIds.slice(!first&&!tabNeeded?1:0))emit('addToTab',tabId,'article/'+id);
+  // Existing article IDs are never modified; only append documented tab links.
+  return result+(lines.length?lines.join(eol)+eol:'');
 }
