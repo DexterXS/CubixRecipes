@@ -1,0 +1,21 @@
+import {cleanup,fireEvent,render,screen,within} from '@testing-library/react';
+import {afterEach,expect,test} from 'vitest';
+import {RecipeCostStrip} from './RecipeCostStrip';
+import {buildItemPriceIndex} from './itemPrices';
+afterEach(cleanup);
+test('visible cost follows live ingredient and output count changes without hiding the unknown portion',()=>{
+  const priceIndex=buildItemPriceIndex([{registryName:'minecraft:iron_ingot',price:2,flags:['META'],meta:0}]);
+  const props={recipeType:'hypercube',priceIndex,outputRaw:'<minecraft:iron_ingot>',outputCount:2,available:true,loading:false,resolveTitle:(raw:string)=>raw};
+  const {rerender}=render(<RecipeCostStrip {...props} matrix={[['<minecraft:iron_ingot> * 3','<missing:item>']]}/>);
+  const strip=screen.getByRole('button',{name:'Стоимость крафта по минимальным ценам'});
+  expect(strip.textContent).toContain('6 куб + X');
+  fireEvent.click(strip);
+  const dialog=screen.getByRole('dialog',{name:'Расчёт стоимости рецепта'});
+  expect(within(dialog).getByText('3 куб + X')).toBeTruthy();
+  expect(within(dialog).getByText('Минимальная цена отсутствует')).toBeTruthy();
+  rerender(<RecipeCostStrip {...props} outputCount={4} matrix={[['<minecraft:iron_ingot> * 8']]}/>);
+  expect(strip.textContent).toContain('16 куб');
+  expect(within(dialog).getByText('4 куб')).toBeTruthy();
+  fireEvent.keyDown(window,{key:'Escape'});
+  expect(screen.queryByRole('dialog')).toBeNull();
+});

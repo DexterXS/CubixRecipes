@@ -2543,3 +2543,19 @@ test('ordinary tasks support emoji, checklist groups, fullscreen editor and nest
   fireEvent.click(screen.getByRole('button',{name:'← Все задачи'}));
   expect(await screen.findByLabelText('task-card-task-1')).toBeTruthy();
 });
+
+test('craft editor recalculates imported minimum price plus X as ingredients are placed', async () => {
+  render(<App authUser={adminUser} onLogout={vi.fn()} />);
+  const strip=await screen.findByRole('button',{name:'Стоимость крафта по минимальным ценам'});
+  fireEvent.change(await screen.findByLabelText('nei-search'),{target:{value:'examplemod'}});
+  fireEvent.click(await screen.findByLabelText('nei-item-<examplemod:item>'));
+  fireEvent.click(screen.getByLabelText('craft-cell-0-0'));
+  fireEvent.click(screen.getByLabelText('craft-cell-0-1'));
+  await waitFor(()=>expect(strip.textContent).toContain('0,005 куб'));
+  fireEvent.change(screen.getByLabelText('nei-search'),{target:{value:'minecraft:planks'}});
+  fireEvent.click(await screen.findByLabelText('nei-item-<minecraft:planks>'));
+  fireEvent.click(screen.getByLabelText('craft-cell-0-2'));
+  await waitFor(()=>expect(strip.textContent).toContain('0,005 куб + X'));
+  fireEvent.click(strip);
+  expect(screen.getByRole('dialog',{name:'Расчёт стоимости рецепта'})).toBeTruthy();
+});

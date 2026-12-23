@@ -51,7 +51,7 @@ function normalizeItemExpression(expression: string, preserveOtherTags: boolean)
   return wildcard + safeTag + expression.slice(cursor);
 }
 
-function findBalancedCallEnd(source: string, openIndex: number): number {
+export function findBalancedCallEnd(source: string, openIndex: number): number {
   let depth = 0;
   let quote: string | null = null;
   let escaped = false;
@@ -67,7 +67,7 @@ function findBalancedCallEnd(source: string, openIndex: number): number {
   return -1;
 }
 
-function splitTopLevelAlternatives(source: string): string[] {
+export function splitTopLevelAlternatives(source: string): string[] {
   const branches: string[] = [];
   let current = '';
   let depth = 0;

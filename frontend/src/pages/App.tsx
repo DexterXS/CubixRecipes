@@ -39,6 +39,7 @@ import { MobileHintButton } from '../features/recipe-editor/mobile/MobileHintBut
 import { UnifiedCubixVariants } from '../features/cubixcraft/UnifiedCubixVariants';
 import { cloneMatrix, craftModeFromRecipeType, isCubixCraftRecipeType, maxGridWidth, normalizeGridSize, recipeTypeFromCraftMode, resizeMatrix, toCellMatrix, type RecipeBindingMode, type RecipeCraftMode, type RecipeType } from '../features/recipe-editor/recipeMatrix';
 import { TechnicalPanelShell, type DiagnosticsSectionId, type TechnicalPanelSection } from '../features/diagnostics/TechnicalPanelShell';
+import { RecipeCostStrip } from '../features/item-prices/RecipeCostStrip';
 import { McpPanel } from '../features/mcp/McpPanel';
 import { ItemPricesPanel } from '../features/item-prices/ItemPricesPanel';
 import { buildItemPriceIndex, matchIndexedItemPrice, type ItemPriceIndex } from '../features/item-prices/itemPrices';
@@ -1643,10 +1644,11 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   const [debugSection, setDebugSection] = useState<DebugSection>('overview');
   const [itemPrices, setItemPrices] = useState<ItemPricesResponse>({ revision: 0, updated_at: null, prices: [] });
   const [itemPricesStatus, setItemPricesStatus] = useState('');
+  const [itemPricesLoadedServer, setItemPricesLoadedServer] = useState<string | null>(null);
   const itemPricesRequestRef = useRef(0);
   const itemPricesServerRef = useRef(activeServerId);
   itemPricesServerRef.current = activeServerId;
-  const itemPriceIndex: ItemPriceIndex = useMemo(() => buildItemPriceIndex(itemPrices.prices), [itemPrices.prices]);
+  const itemPriceIndex: ItemPriceIndex = useMemo(() => buildItemPriceIndex(itemPricesLoadedServer === (activeServerId ?? null) ? itemPrices.prices : []), [itemPrices.prices, itemPricesLoadedServer, activeServerId]);
   const replacementScanId = useRef(0);
   const [selectedReplacementMod, setSelectedReplacementMod] = useState<string>('');
   const [scannedReplacementItems, setScannedReplacementItems] = useState<Array<{ raw: string; display_name: string | null; icon_url: string | null; animated: boolean }>>([]);
@@ -1781,10 +1783,12 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       const next = await listMinimumItemPrices();
       if (requestId !== itemPricesRequestRef.current || (activeServerId ?? null) !== serverAtRequest) return;
       setItemPrices(next);
+      setItemPricesLoadedServer(serverAtRequest);
       setItemPricesStatus(`Загружено правил: ${next.prices.length}`);
     } catch (error) {
       if (requestId !== itemPricesRequestRef.current || (activeServerId ?? null) !== serverAtRequest) return;
       setItemPrices({ revision: 0, updated_at: null, prices: [] });
+      setItemPricesLoadedServer(serverAtRequest);
       setItemPricesStatus(error instanceof Error ? error.message : String(error));
     }
   }
@@ -1792,6 +1796,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   useEffect(() => {
     itemPricesRequestRef.current += 1;
     setItemPrices({ revision: 0, updated_at: null, prices: [] });
+    setItemPricesLoadedServer(null);
     void refreshItemPrices();
     return () => { itemPricesRequestRef.current += 1; };
   }, [activeServerId]);
@@ -6273,6 +6278,12 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
             </div>
             </IconSurfaceSettingsHost>
           ) : null}
+          <RecipeCostStrip key={activeServerId ?? 'no-server'}
+            matrix={matrix} recipeType={recipe.recipe_type} priceIndex={itemPriceIndex}
+            outputRaw={getValidOutputRaw()} outputCount={recipe.output_amount ?? 1}
+            available={itemPriceIndex.rules.length > 0}
+            loading={itemPricesLoadedServer !== (activeServerId ?? null) || itemPricesStatus.startsWith('Загружаю')}
+            resolveTitle={resolveCellTitle} />
           <IconSurfaceSettingsHost surfaceId={gridSize === 9 ? 'craftGrid9' : 'craftGrid'} title="Настроить сетку крафта" trigger="none">
           <div className="grid-scroll-zone recipe-builder-grid">
             <div className={gridSize === 18 ? 'recipe-craft-board cube-board' : 'recipe-craft-board'}>
@@ -8234,6 +8245,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
               if (itemPricesServerRef.current !== activeServerId) return;
               itemPricesRequestRef.current += 1;
               setItemPrices(next);
+              setItemPricesLoadedServer(activeServerId ?? null);
               setItemPricesStatus(`Импортировано правил: ${next.prices.length}`);
             }}
           />

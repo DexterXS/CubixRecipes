@@ -1,0 +1,20 @@
+.recipe-cost-strip{display:flex;align-items:center;gap:6px;min-width:0;width:100%;flex:0 0 auto;min-height:32px;padding:5px 8px;border:1px solid var(--border);border-radius:8px;background:var(--panel-strong);color:var(--text);text-align:left;cursor:pointer}
+.recipe-cost-label{font-size:12px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.recipe-cost-strip strong{min-width:0;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.recipe-cost-unknown{color:var(--muted);font-size:10px;white-space:nowrap}
+.recipe-cost-backdrop{position:fixed;inset:0;z-index:3400;display:grid;place-items:center;padding:12px;background:rgba(0,0,0,.62)}
+.recipe-cost-dialog{width:min(540px,100%);max-height:85dvh;display:flex;flex-direction:column;gap:10px;min-width:0;overflow:auto;overscroll-behavior:contain;background:var(--panel-strong);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:12px}
+.recipe-cost-dialog header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.recipe-cost-dialog h2{margin:0;font-size:17px}
+.recipe-cost-dialog p{margin:0;color:var(--muted);font-size:12px;line-height:1.45}
+.recipe-cost-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px}
+.recipe-cost-metrics>div{display:grid;gap:3px;padding:7px;border:1px solid var(--border);border-radius:7px;min-width:0;overflow-wrap:anywhere}
+.recipe-cost-metrics small,.recipe-cost-line small{color:var(--muted);font-size:11px}
+.recipe-cost-lines{min-height:0;display:grid;gap:5px}
+.recipe-cost-line{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(50px,auto);align-items:center;gap:7px;border-bottom:1px solid var(--border);padding:6px 0;font-size:12px}
+.recipe-cost-line>div{min-width:0;display:grid;gap:2px;overflow-wrap:anywhere}
+.recipe-cost-line code{font-size:10px;color:var(--muted);overflow-wrap:anywhere}
+.recipe-cost-line>span{font-size:10px;color:var(--muted)}
+.recipe-cost-line>b{text-align:right;max-width:100px;overflow-wrap:anywhere}
+@media(max-width:420px){.recipe-cost-strip{gap:4px;padding:4px 6px}.recipe-cost-label{font-size:11px}.recipe-cost-strip strong{min-width:0;font-size:12px}.recipe-cost-unknown{font-size:9px}}
+.theme-light .recipe-cost-strip{color:var(--text)}
