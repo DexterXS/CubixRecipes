@@ -1,48 +1,49 @@
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { cleanup, fireEvent, render, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
-import { CUBE_FACES } from './CubeGrid';
-import { Cube3DPreview } from './Cube3DPreview';
+import { CUBE_FACES, CubeGrid } from './CubeGrid';
+import { closestCubeFace, Cube3DPreview, FACE_ROTATIONS } from './Cube3DPreview';
 
 afterEach(cleanup);
-
-function matrices() {
-  return CUBE_FACES.map((_, face) => Array.from({ length: 3 }, (_, row) => Array.from({ length: 3 }, (_, col) => ({
-    raw: row === 0 && col === 0 && face !== 1 ? '<minecraft:stone>' : null,
-  }))));
+const matrices = () => CUBE_FACES.map((_, face) => Array.from({ length: 3 }, (_, r) => Array.from({length:3}, (_, c)=>({raw:r===0&&c===0&&face!==1?'<minecraft:stone>':null}))));
+function pointer(target: Element, kind: string, clientX: number, clientY: number) {
+  const e = new MouseEvent(kind,{bubbles:true,clientX,clientY,button:0}); Object.defineProperty(e,'pointerId',{value:1}); fireEvent(target,e);
 }
 
-test('renders all six labelled faces and synchronizes a tapped face', () => {
-  const onSelectFace = vi.fn();
-  const { container, getByRole, getAllByRole } = render(
-    <Cube3DPreview faces={CUBE_FACES} matrices={matrices()} activeFace={0} onSelectFace={onSelectFace} />,
-  );
+test('all six canonical views report the correct current face', () => {
+  FACE_ROTATIONS.forEach((value,i)=>expect(closestCubeFace(value)).toBe(i));
+});
 
-  expect(getAllByRole('button')).toHaveLength(6);
-  expect(getByRole('button', { name: /Грань Право/ }).getAttribute('aria-pressed')).toBe('false');
-  fireEvent.click(getByRole('button', { name: /Грань Право/ }));
-  expect(onSelectFace).toHaveBeenCalledWith(3);
+test('renders true face content and external selection rotates the object', () => {
+  const props = {faces:CUBE_FACES,matrices:matrices(),activeFace:0,onSelectFace:vi.fn(),renderFaceGrid:(i:number)=><div>Grid {i}</div>};
+  const {container,getByRole,rerender}=render(<Cube3DPreview {...props}/>);
+  expect(container.querySelectorAll('.cube-3d-face')).toHaveLength(6);
+  expect(within(getByRole('group',{name:/Грань Право/})).getByText('Grid 3')).toBeTruthy();
+  rerender(<Cube3DPreview {...props} activeFace={3}/>);
   expect(container.querySelector('.cube-3d-object')?.getAttribute('style')).toContain('--cube-rotation-y: -90deg');
 });
 
-test('drag rotates the preview without selecting a face', () => {
-  const onSelectFace = vi.fn();
-  const { container, getByRole, getByText } = render(
-    <Cube3DPreview faces={CUBE_FACES} matrices={matrices()} activeFace={0} onSelectFace={onSelectFace} />,
-  );
-  const scene = getByRole('group', { name: 'Поворот 3D-куба' });
-  const object = container.querySelector('.cube-3d-object');
-  const before = object?.getAttribute('style');
-  const pointer = (kind: string, clientX: number, clientY: number) => {
-    const event = new MouseEvent(kind, { bubbles: true, clientX, clientY });
-    Object.defineProperty(event, 'pointerId', { value: 1 });
-    fireEvent(scene, event);
-  };
-  pointer('pointerdown', 10, 10);
-  pointer('pointermove', 80, 30);
-  pointer('pointerup', 80, 30);
-  expect(onSelectFace).not.toHaveBeenCalled();
-  expect(object?.getAttribute('style')).not.toBe(before);
-  expect(object?.getAttribute('style')).not.toContain('NaN');
-  expect(object?.getAttribute('style')).toContain('--cube-rotation-x: -29deg');
-  expect(getByText(/Текущая грань:/).textContent).toContain('Перед');
+test('pointer drag uses full deltas, transforms at most per frame, and does not click a cell', () => {
+  const click=vi.fn(); const select=vi.fn(); const renderGrid=vi.fn(i=><div onClick={click}>Grid {i}</div>); const {container,getByRole}=render(<Cube3DPreview faces={CUBE_FACES} matrices={matrices()} activeFace={0} onSelectFace={select} renderFaceGrid={renderGrid}/>);
+  const scene=getByRole('group',{name:'Поворот 3D-куба'});
+  const face=getByRole('group',{name:/Грань Перед/}); const cell=within(face).getByText('Grid 0'); const obj=container.querySelector('.cube-3d-object')!;
+  pointer(cell,'pointerdown',10,10); for(let step=1;step<=100;step++)pointer(scene,'pointermove',10+step,10);
+  expect(renderGrid).toHaveBeenCalledTimes(6);
+  pointer(scene,'pointerup',110,10);
+  expect(Number.parseFloat((obj as HTMLElement).style.getPropertyValue('--cube-rotation-y'))).toBeCloseTo(91);
+  expect(select).toHaveBeenLastCalledWith(2);
+  fireEvent.click(cell,{detail:1}); expect(click).not.toHaveBeenCalled();
+  pointer(cell,'pointerdown',10,10);pointer(cell,'pointerup',10,10); fireEvent.click(cell,{detail:1});expect(click).toHaveBeenCalledTimes(1);
+});
+
+test('mobile cube edits the correct slots directly and has no duplicate lower grid', () => {
+  const click=vi.fn(),drop=vi.fn(),change=vi.fn(),context=vi.fn(); const matrix=Array.from({length:18},()=>Array.from({length:3},()=>({raw:null})));
+  const {container,getByRole}=render(<CubeGrid matrix={matrix} mobile cubeParameter={0} onParameter={vi.fn()} cubeRotatable={false} onRotatable={vi.fn()} displayMode="icons" animationsEnabled={false} editorMode="edit" onCellClick={click} onCellDrop={drop} onCellChange={change} onCellContextMenu={context} resolveCellTitle={raw=>raw}/>);
+  expect(container.querySelectorAll('.cube-3d-face .grid-cell')).toHaveLength(54);
+  expect(container.querySelector('.cube-face-grid')).toBeNull();
+  const right=container.querySelector('.cube-3d-face-right')!;
+  const cell=right.querySelectorAll('.grid-cell')[4]; fireEvent.click(cell); expect(click).toHaveBeenCalledWith(10,1);
+  fireEvent.drop(cell,{dataTransfer:{getData:()=>'<minecraft:sand>'}});expect(drop).toHaveBeenCalledWith(10,1,'<minecraft:sand>');
+  expect(change).not.toHaveBeenCalled();
+  fireEvent.click(getByRole('button',{name:'Показать все грани'}));expect(container.querySelector('.cube-3d-preview')).toBeNull();expect(container.querySelectorAll('.cube-face-grid .grid-cell')).toHaveLength(54);
+  fireEvent.click(getByRole('button',{name:'3D-куб'}));expect(container.querySelector('.cube-face-grid')).toBeNull();
 });

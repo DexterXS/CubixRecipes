@@ -216,8 +216,7 @@
 .cube-cell-advanced { position:absolute; top:1px; right:1px; z-index:6; min-width:17px; min-height:17px; width:17px; height:17px; line-height:1; padding:0; border-radius:4px; background:#342b4c; color:#fff; font-weight:800; }
 .cube-grid.is-mobile .cube-cell-advanced { min-width:20px; min-height:20px; width:20px; height:20px; }
 
-/* Visual-only phone cube. The transform is deliberately local to this
-   preview; selecting or rotating it never changes the recipe matrix. */
+/* Phone cube transform is local to the preview. Ingredient interactions use real grids on each face. */
 .cube-3d-preview {
   display: grid;
   justify-items: center;
@@ -338,3 +337,56 @@
 @media (prefers-reduced-motion: reduce) {
   .cube-3d-object { transition: none; }
 }
+
+/* The interactive board fills each entire 3-D face, with seams but no gutters. */
+.cube-grid.is-mobile .cube-3d-preview { gap: 6px; padding: 7px 4px; overflow: visible; }
+.cube-grid.is-mobile .cube-3d-scene {
+  --cube-size: min(52vw, 200px);
+  --cube-size: min(54cqw, 200px);
+  margin-block: calc(var(--cube-size) * .27);
+  perspective: 900px;
+  touch-action: none;
+  user-select: none;
+}
+.cube-3d-object { will-change: transform; transition: transform 160ms ease-out; }
+.cube-3d-scene[data-dragging='true'] .cube-3d-object { transition: none; }
+.cube-grid.is-mobile .cube-3d-face {
+  position: absolute;
+  inset: 0;
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: color-mix(in srgb, var(--cube-face-color), #171226 76%);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  outline: 1px solid var(--cube-face-color);
+  outline-offset: -1px;
+}
+.cube-grid.is-mobile .cube-3d-face.is-selected { outline: 2px solid var(--cube-face-color); outline-offset: -2px; }
+.cube-grid.is-mobile .cube-3d-face > .grid-wrap {
+  display: grid;
+  grid-template-rows: repeat(3,minmax(0,1fr));
+  grid-template-columns: minmax(0,1fr);
+  gap: 0;
+  width: 100%; height: 100%; min-width: 0; max-width: none;
+  padding: 0; margin: 0; border: 0; box-shadow: none;
+  background: transparent;
+}
+.cube-grid.is-mobile .cube-3d-face .grid-row { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); grid-template-rows: minmax(0,1fr); grid-auto-flow: row; gap: 0; width: 100%; height: 100%; min-width: 0; }
+.cube-grid.is-mobile .cube-3d-face .grid-cell {
+  width: 100%; height: 100%; min-width: 0; min-height: 0;
+  border: 1px solid color-mix(in srgb,var(--cube-face-color),#171226 52%);
+  background: color-mix(in srgb,var(--cube-face-color),#171226 84%);
+  box-shadow: none;
+  touch-action: none;
+}
+.cube-grid.is-mobile .cube-3d-face .grid-cell.is-filled { background: color-mix(in srgb,var(--cube-face-color),#171226 67%); }
+.cube-grid.is-mobile .cube-3d-face .grid-cell.has-held-item.is-empty { background: color-mix(in srgb,var(--cube-face-color),#171226 74%); }
+.cube-grid.is-mobile .cube-3d-face .cell-icon-slot { color: #fff; padding: 2px; }
+.cube-grid.is-mobile .cube-3d-face .grid-cell .cube-quantity-badge { min-width: 18px; min-height: 14px; padding: 0 2px; font-size: 9px; }
+.cube-3d-scene[data-dragging='true'] .item-tooltip { display: none !important; }
+.cube-3d-scene[data-dragging='true'] .cube-3d-face { pointer-events: none; }
+.cube-current-label { color: var(--cube-face-color, #eee8ff); }
+@media (prefers-reduced-motion: reduce) { .cube-3d-object { transition: none; } }

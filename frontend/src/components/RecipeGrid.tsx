@@ -21,6 +21,8 @@ export interface RecipeGridProps {
   onCellDrop?: (row: number, col: number, value: string) => void;
   onItemHover?: (raw: string | null) => void;
   extremeGroupGap?: number;
+  /** Disable pointer painting when an outer surface owns drag gestures. */
+  enableCellPaint?: boolean;
   /** Optional content rendered above a cell's icon/input (used by CubeGrid). */
   renderCellOverlay?: (row: number, col: number, raw: string, isEmpty: boolean) => ReactNode;
   /** Enables the compact quantity control used by CubixCraft's 9×9 grid. */
@@ -66,6 +68,7 @@ export function RecipeGrid({
   onItemHover,
   extremeGroupGap = 8,
   renderCellOverlay,
+  enableCellPaint = true,
   quantityEditor = false,
   showQuantityEditors = true,
   onCellQuantityChange
@@ -114,6 +117,7 @@ export function RecipeGrid({
   }
 
   useEffect(() => {
+    if (!enableCellPaint) return;
     const handleMouseMove = (event: globalThis.MouseEvent) => {
       if (!paintModeRef.current) {
         return;
@@ -155,7 +159,7 @@ export function RecipeGrid({
   }
 
   function startCellPaint(event: MouseEvent, row: number, col: number) {
-    if (editorMode === 'view') return;
+    if (!enableCellPaint || editorMode === 'view') return;
     if (event.button === 0 && heldItemRaw) {
       event.preventDefault();
       paintModeRef.current = 'fill';
@@ -282,6 +286,7 @@ export function RecipeGrid({
                       animated={Boolean(cell.resolution?.animated)}
                       frameTime={cell.resolution?.animation_meta?.frametime ?? 1}
                       animationsEnabled={animationsEnabled}
+                      draggable={enableCellPaint ? undefined : false}
                       fallback={<span aria-hidden="true">{isEmpty ? '' : '?'}</span>}
                     />
                   </div>

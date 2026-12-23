@@ -1,142 +1,126 @@
-import { type CSSProperties, type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useRef } from 'react';
 
-export interface CubePreviewFace {
-  id: string;
-  label: string;
-  color: string;
-}
-
+export interface CubePreviewFace { id: string; label: string; color: string }
+interface Rotation { x: number; y: number }
 export interface Cube3DPreviewProps {
   faces: readonly CubePreviewFace[];
   matrices: readonly ({ raw: string | null }[][])[];
   activeFace: number;
   onSelectFace: (index: number) => void;
+  renderFaceGrid: (index: number) => ReactNode;
 }
 
-export const FACE_ROTATIONS = [
-  { x: -18, y: -24 }, // front, with an isometric-like three-face view
-  { x: -18, y: 180 }, // back
-  { x: -18, y: 90 },  // left (compensates the face's -90° local transform)
-  { x: -18, y: -90 }, // right (compensates the face's +90° local transform)
-  { x: -90, y: 0 },   // top
-  { x: 90, y: 0 },    // bottom
-] as const;
-
-function filledCount(matrix: { raw: string | null }[][]): number {
-  return matrix.reduce((total, row) => total + row.filter(cell => {
-    const raw = String(cell?.raw ?? '').trim();
-    return raw !== '' && raw !== 'null';
-  }).length, 0);
+export const FACE_ROTATIONS: readonly Rotation[] = [
+  { x: -18, y: -24 }, { x: -18, y: 180 }, { x: -18, y: 90 },
+  { x: -18, y: -90 }, { x: -90, y: 0 }, { x: 90, y: 0 },
+];
+const clampTilt = (x: number) => Math.max(-90, Math.min(90, x));
+export function closestCubeFace(rotation: Rotation): number {
+  const a = rotation.x * Math.PI / 180, b = rotation.y * Math.PI / 180;
+  const z = Math.cos(a) * Math.cos(b), side = Math.cos(a) * Math.sin(b), vertical = Math.sin(a);
+  const scores = [z, -z, side, -side, -vertical, vertical];
+  return scores.indexOf(Math.max(...scores));
 }
+const filledCount = (matrix: { raw: string | null }[][]) => matrix.reduce((sum, row) => sum + row.filter(cell => Boolean(cell?.raw?.trim() && cell.raw.trim() !== 'null')).length, 0);
+const interactiveControl = (target: EventTarget | null) => target instanceof Element && Boolean(target.closest('button,input,select,textarea,[role="dialog"]'));
 
-/** A visual-only cube. It never writes to the recipe matrix; selecting a face
- * only changes which existing 3×3 editor is shown below it. */
-export function Cube3DPreview({ faces, matrices, activeFace, onSelectFace }: Cube3DPreviewProps) {
-  const [rotation, setRotation] = useState({ x: -18, y: -28 });
-  const pointer = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
-  const dragged = useRef(false);
+/** Actual recipe grids are placed on the six CSS faces. Rotation touches only
+ * the compositor transform; React and item resolution are off the pointer path. */
+export function Cube3DPreview({ faces, matrices, activeFace, onSelectFace, renderFaceGrid }: Cube3DPreviewProps) {
+  const object = useRef<HTMLDivElement>(null);
+  const scene = useRef<HTMLDivElement>(null);
+  const rotation = useRef<Rotation>(FACE_ROTATIONS[activeFace] ?? FACE_ROTATIONS[0]);
+  const pointer = useRef<{ id: number; x: number; y: number; start: Rotation; moved: boolean } | null>(null);
+  const frame = useRef<number | null>(null);
+  const suppressClick = useRef(false);
+  const skipSnap = useRef<number | null>(null);
 
+  function paint() {
+    object.current?.style.setProperty('--cube-rotation-x', `${rotation.current.x}deg`);
+    object.current?.style.setProperty('--cube-rotation-y', `${rotation.current.y}deg`);
+  }
+  function flush() { if (frame.current !== null) cancelAnimationFrame(frame.current); frame.current = null; paint(); }
+  function schedulePaint() {
+    if (frame.current !== null) return;
+    frame.current = requestAnimationFrame(() => { frame.current = null; paint(); });
+  }
+  function reportFace(index: number) {
+    if (index === activeFace) return;
+    skipSnap.current = index;
+    onSelectFace(index);
+  }
   useEffect(() => {
+    if (skipSnap.current === activeFace) { skipSnap.current = null; return; }
+    skipSnap.current = null;
     const target = FACE_ROTATIONS[activeFace] ?? FACE_ROTATIONS[0];
-    setRotation(target);
+    // Choose the closest equivalent turn to avoid spinning several revolutions
+    // when the user explicitly selects a side after dragging freely.
+    const y = target.y + Math.round((rotation.current.y - target.y) / 360) * 360;
+    rotation.current = { x: target.x, y };
+    flush();
   }, [activeFace]);
+  useEffect(() => () => { if (frame.current !== null) cancelAnimationFrame(frame.current); }, []);
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
-    dragged.current = false;
-    pointer.current = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+    if (pointer.current) return;
+    suppressClick.current = false;
+    if (interactiveControl(event.target) || (event.button !== 0 && event.pointerType !== 'touch')) return;
+    pointer.current = { id: event.pointerId, x: event.clientX, y: event.clientY, start: { ...rotation.current }, moved: false };
   }
-
   function onPointerMove(event: PointerEvent<HTMLDivElement>) {
     const start = pointer.current;
     if (!start || start.id !== event.pointerId) return;
-    const dx = event.clientX - start.x;
-    const dy = event.clientY - start.y;
-    if (!Number.isFinite(dx) || !Number.isFinite(dy) || Math.abs(dx) + Math.abs(dy) < 3) return;
-    if (!start.moved) event.currentTarget.setPointerCapture?.(event.pointerId);
-    start.moved = true;
-    dragged.current = true;
-    start.x = event.clientX;
-    start.y = event.clientY;
-    setRotation(current => ({
-      x: Math.max(-90, Math.min(90, current.x - dy * 0.55)),
-      y: current.y + dx * 0.55,
-    }));
-  }
-
-  function onPointerUp(event: PointerEvent<HTMLDivElement>) {
-    if (pointer.current?.id === event.pointerId) {
-      if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
-        event.currentTarget.releasePointerCapture?.(event.pointerId);
-      }
-      pointer.current = null;
+    const dx = event.clientX - start.x, dy = event.clientY - start.y;
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
+    if (!start.moved && Math.hypot(dx, dy) < 5) return;
+    if (!start.moved) {
+      start.moved = true;
+      suppressClick.current = true;
+      scene.current?.setAttribute('data-dragging', 'true');
+      try { event.currentTarget.setPointerCapture?.(event.pointerId); } catch { /* pointer may have already ended */ }
     }
+    event.preventDefault();
+    rotation.current = { x: clampTilt(start.start.x - dy * 0.95), y: start.start.y + dx * 1.15 };
+    schedulePaint();
   }
-
+  function onPointerEnd(event: PointerEvent<HTMLDivElement>) {
+    const start = pointer.current;
+    if (!start || start.id !== event.pointerId) return;
+    pointer.current = null;
+    if (start.moved) {
+      flush();
+      scene.current?.removeAttribute('data-dragging');
+      reportFace(closestCubeFace(rotation.current));
+    }
+    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) event.currentTarget.releasePointerCapture?.(event.pointerId);
+  }
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+    if (interactiveControl(event.target)) return;
+    if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home'].includes(event.key)) {
       event.preventDefault();
-      const step = event.shiftKey ? 30 : 15;
-      setRotation(current => ({
-        x: Math.max(-90, Math.min(90, current.x + (event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0))),
-        y: current.y + (event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0),
-      }));
-      return;
+      if (event.key === 'Home') rotation.current = { ...FACE_ROTATIONS[0] };
+      else {
+        const step = event.shiftKey ? 30 : 15;
+        rotation.current = { x: clampTilt(rotation.current.x + (event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0)), y: rotation.current.y + (event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0) };
+      }
+      flush(); reportFace(closestCubeFace(rotation.current));
     }
-    if (event.key === 'Home') setRotation({ x: -18, y: -28 });
   }
-
-  function selectFace(index: number) {
-    const target = FACE_ROTATIONS[index] ?? FACE_ROTATIONS[0];
-    setRotation(target);
-    onSelectFace(index);
-  }
-
-  const cubeStyle = { '--cube-rotation-x': `${rotation.x}deg`, '--cube-rotation-y': `${rotation.y}deg` } as CSSProperties;
-  return (
-    <section className="cube-3d-preview" aria-label="3D-просмотр граней гиперкуба">
-      <div className="cube-3d-hint">Потяните куб или выберите грань · стрелки меняют ракурс</div>
-      <div className="cube-3d-current" aria-live="polite">Текущая грань: <strong>{faces[activeFace]?.label ?? 'Перед'}</strong></div>
-      <div
-        className="cube-3d-scene"
-        tabIndex={0}
-        onKeyDown={onKeyDown}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
-        onLostPointerCapture={onPointerUp}
-        role="group"
-        aria-label="Поворот 3D-куба"
-      >
-        <div className="cube-3d-object" style={cubeStyle}>
-          {faces.map((face, index) => {
-            const count = filledCount(matrices[index] ?? []);
-            return (
-              <button
-                key={face.id}
-                type="button"
-                className={`cube-3d-face cube-3d-face-${face.id} ${index === activeFace ? 'is-selected' : ''}`.trim()}
-                data-face={face.id}
-                data-face-color={face.color}
-                aria-pressed={index === activeFace}
-                aria-label={`Грань ${face.label}, ${count} из 9 заполнено`}
-                onClick={() => {
-                  if (!dragged.current) selectFace(index);
-                  dragged.current = false;
-                }}
-              >
-                <span className="cube-3d-face-label">{face.label}</span>
-                <span className="cube-3d-face-count">{count}/9</span>
-                <span className="cube-3d-mini-grid" aria-hidden="true">
-                  {(matrices[index] ?? []).flatMap((row, rowIndex) => row.map((cell, colIndex) => (
-                    <span key={`${rowIndex}-${colIndex}`} className={`cube-3d-mini-cell ${cell?.raw && cell.raw !== 'null' ? 'is-filled' : ''}`.trim()} />
-                  )))}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+  return <section className="cube-3d-preview" aria-label="3D-просмотр граней гиперкуба">
+    <div className="cube-3d-current" aria-live="polite">Текущая грань: <strong className={`cube-current-label cube-face-${faces[activeFace]?.color ?? 'yellow'}`}>{faces[activeFace]?.label ?? 'Перед'}</strong> · {filledCount(matrices[activeFace] ?? [])}/9</div>
+    <div ref={scene} className="cube-3d-scene" tabIndex={0} role="group" aria-label="Поворот 3D-куба" onKeyDown={onKeyDown}
+      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd} onLostPointerCapture={onPointerEnd}
+      onClickCapture={e => { if (suppressClick.current && e.detail !== 0) { e.preventDefault(); e.stopPropagation(); suppressClick.current = false; } }}
+      onContextMenuCapture={e => { suppressClick.current = true; if (pointer.current?.moved) { e.preventDefault(); e.stopPropagation(); } }}>
+      <div ref={object} className="cube-3d-object" style={{'--cube-rotation-x': `${rotation.current.x}deg`, '--cube-rotation-y': `${rotation.current.y}deg`} as CSSProperties}>
+        {faces.map((face, index) => <div key={face.id} role="group" aria-label={`Грань ${face.label}, ${filledCount(matrices[index] ?? [])} из 9 заполнено`}
+          className={`cube-face cube-3d-face cube-3d-face-${face.id} cube-face-${face.color} ${index === activeFace ? 'is-selected' : ''}`.trim()}
+          data-face={face.id} data-face-color={face.color} data-active={index === activeFace ? 'true' : 'false'}
+          onClickCapture={() => reportFace(index)}>
+          {renderFaceGrid(index)}
+        </div>)}
       </div>
-    </section>
-  );
+    </div>
+    <div className="cube-3d-hint">Свайп — поворот · нажми ячейку для предмета · удержание — настройки</div>
+  </section>;
 }

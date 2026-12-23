@@ -205,36 +205,46 @@ export function CubeGrid({
     );
   }
 
+  function renderFaceGrid(faceIndex: number, direct3D = false) {
+    const face = CUBE_FACES[faceIndex];
+    return <RecipeGrid
+      {...gridProps}
+      matrix={faceMatrices[faceIndex]}
+      enableCellPaint={!direct3D}
+      quantityEditor={false}
+      onCellChange={(row, col, value) => {
+        const globalRow = face.offset + row;
+        const previous = splitCellQuantity(matrix[globalRow]?.[col]?.raw);
+        const next = splitCellQuantity(value);
+        onCellChange(globalRow, col, next.itemRaw ? withCellQuantity(next.itemRaw, next.explicit ? next.quantity : previous.quantity) : '');
+      }}
+      onCellClick={(row, col) => onCellClick(face.offset + row, col)}
+      onCellContextMenu={(row, col, event) => {
+        const globalRow = face.offset + row;
+        if (direct3D && gridProps.editorMode !== 'view' && isFilled(matrix[globalRow]?.[col]?.raw) && !event?.ctrlKey) {
+          setAdvanced({ row: globalRow, col });
+        } else onCellContextMenu(globalRow, col, event);
+      }}
+      onCellDrop={onCellDrop ? (row, col, value) => onCellDrop(face.offset + row, col, value) : undefined}
+      renderCellOverlay={(row, col, raw, isEmpty) => {
+        if (!direct3D) return renderQuantityOverlay(faceIndex, row, col, raw, isEmpty);
+        const globalRow = face.offset + row;
+        const current = splitCellQuantity(matrix[globalRow]?.[col]?.raw ?? raw);
+        if (isEmpty || !current.itemRaw) return null;
+        const alternative = hasTopLevelAlternative(current.itemRaw);
+        if (!quantityControlsEnabled || gridProps.editorMode === 'view') {
+          return alternative || current.quantity > 1 ? <span className="cube-quantity-badge" aria-label={alternative ? 'Несколько вариантов' : `Количество: ${current.quantity}`}>{alternative ? 'или' : `×${current.quantity}`}</span> : null;
+        }
+        return <button type="button" className="cube-quantity-badge cube-quantity-trigger" aria-label={`Количество и варианты, ячейка ${row+1},${col+1}`} onMouseDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); setAdvanced({row:globalRow,col}); }}>{alternative ? 'или' : `×${current.quantity}`}</button>;
+      }}
+    />;
+  }
+
   function renderFace(face: CubeFaceDefinition, faceIndex: number) {
-    const faceMatrix = faceMatrices[faceIndex];
-    return (
-      <section key={face.id} className={`cube-face cube-face-${face.color} ${faceIndex === selectedFace ? 'is-active' : ''}`.trim()}
-        data-face={face.id} aria-label={`Грань ${face.label}`}>
-        <header className="cube-face-header">
-          <strong>{face.label}</strong>
-          <span className="cube-face-count">{faceFilledCount(matrix, faceIndex)}/9</span>
-        </header>
-        <RecipeGrid
-          {...gridProps}
-          matrix={faceMatrix}
-          onCellChange={(row, col, value) => {
-            const globalRow = face.offset + row;
-            const previous = splitCellQuantity(matrix[globalRow]?.[col]?.raw);
-            const next = splitCellQuantity(value);
-            onCellChange(globalRow, col, next.itemRaw
-              ? withCellQuantity(next.itemRaw, next.explicit ? next.quantity : previous.quantity)
-              : '');
-          }}
-          onCellClick={(row, col) => {
-            const globalRow = face.offset + row;
-            onCellClick(globalRow, col);
-          }}
-          onCellContextMenu={(row, col, event) => onCellContextMenu(face.offset + row, col, event)}
-          onCellDrop={onCellDrop ? (row, col, value) => onCellDrop(face.offset + row, col, value) : undefined}
-          renderCellOverlay={(row, col, raw, isEmpty) => renderQuantityOverlay(faceIndex, row, col, raw, isEmpty)}
-        />
-      </section>
-    );
+    return <section key={face.id} className={`cube-face cube-face-${face.color} ${faceIndex === selectedFace ? 'is-active' : ''}`.trim()} data-face={face.id} aria-label={`Грань ${face.label}`}>
+      <header className="cube-face-header"><strong>{face.label}</strong><span className="cube-face-count">{faceFilledCount(matrix, faceIndex)}/9</span></header>
+      {renderFaceGrid(faceIndex)}
+    </section>;
   }
 
   const filledCounts = CUBE_FACES.map((_, index) => faceFilledCount(matrix, index));
@@ -265,24 +275,20 @@ export function CubeGrid({
             <span className="cube-face-position">{selectedFace + 1}/{CUBE_FACES.length}</span>
             <button type="button" aria-label="Следующая грань" onClick={() => selectFace(selectedFace + 1)}>›</button>
             <button type="button" className="cube-show-all" onClick={() => { setShowAllFaces((value) => !value); setEditing(null); }}>
-              {showAllFaces ? 'Одна грань' : 'Показать все'}
+              {showAllFaces ? '3D-куб' : 'Показать все грани'}
             </button>
           </div>
         ) : null}
       </div>
-      {mobile && <Cube3DPreview
+      {mobile && !showAllFaces && <Cube3DPreview
         faces={CUBE_FACES}
         matrices={faceMatrices}
         activeFace={selectedFace}
         onSelectFace={selectFace}
+        renderFaceGrid={index => renderFaceGrid(index, true)}
       />}
       <CubeResourceSummary matrix={matrix} />
-      <div className="cube-face-grid">
-        {CUBE_FACES.map((face, index) => {
-          if (mobile && !showAllFaces && index !== selectedFace) return null;
-          return renderFace(face, index);
-        })}
-      </div>
+      {(!mobile || showAllFaces) && <div className="cube-face-grid">{CUBE_FACES.map(renderFace)}</div>}
       {advanced && <CubeIngredientEditor raw={matrix[advanced.row]?.[advanced.col]?.raw ?? ''} onClose={() => setAdvanced(null)} onApply={value => { onCellChange(advanced.row, advanced.col, value); setAdvanced(null); }} />}
     </div>
   );
