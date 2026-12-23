@@ -345,9 +345,10 @@
 .cube-grid.is-mobile .cube-3d-preview { gap: 3px; padding: 5px 3px; margin-bottom: 5px; overflow: visible; }
 .cube-grid.is-mobile .cube-3d-scene {
   --cube-size: min(44vw, 164px);
-  /* The editor scrollport is a size container; the nearer cube host is
-     inline-size only. cqh therefore measures available editor height. */
-  --cube-size: min(48cqw, 164px, max(92px, calc((100cqh - 132px) / 1.8)));
+  /* Use the actual visual viewport published by MobileCraftsWorkspace.
+     Never contain the editor's height to measure it: the wrapper has
+     intrinsic height until its flex layout establishes available space. */
+  --cube-size: min(48cqw, 164px, max(92px, calc((var(--mobile-crafts-available-height, 100dvh) - 320px) / 1.8)));
   margin-block: calc(var(--cube-size) * .4);
   perspective: 1100px;
   touch-action: none;

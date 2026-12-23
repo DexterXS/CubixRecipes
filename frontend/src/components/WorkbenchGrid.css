@@ -26,10 +26,20 @@
   .cube-board .cube-output-count input { width: 48px; min-height: 29px; padding: 3px 4px; }
 }
 
-/* Only the mobile cube uses the available scrollport height to size its scene.
-   A tall recipe must start at the top, rather than centering a clipped board. */
+/* The icon-settings wrapper (not its grid child) is the panel's flex item.
+   Give it the remaining height; keep the contents naturally sized and scrollable.
+   Size containment here collapses the grid when its wrapper is auto-sized. */
+.mobile-crafts-editor .panel-recipe-builder .panel-body > .icon-settings-surface:has(> .recipe-builder-grid > .cube-board) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+}
 .mobile-crafts-editor .panel-recipe-builder .recipe-builder-grid:has(.cube-grid.is-mobile) {
-  container-type: size;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
   place-items: start center;
 }
 .mobile-crafts-editor .panel-recipe-builder .recipe-craft-board.cube-board:has(.cube-grid.is-mobile) {
