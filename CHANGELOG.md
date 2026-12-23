@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- В техразделе атласов показан список модов из каталога без ZIP-иконок, с поиском, счётчиками и пометкой загруженного архива.
+
 - Цвета из резервного атласа интерфейса рассчитаны заранее и доступны серверу даже без исходных PNG; учитываются реальные доли пикселей и источник.
 
 - Draft sidebar controls now fit the panel width: search, grouping, pagination and cloud export remain visible on narrow desktop and mobile layouts.

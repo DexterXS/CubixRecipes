@@ -1,0 +1,9 @@
+.panel-admin-mod-icons-missing { min-width: 0; }
+.mod-icon-coverage-summary { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.missing-atlas-mod-list { max-height: 340px; overflow-y: auto; min-width: 0; border: 1px solid var(--border); border-radius: 8px; }
+.missing-atlas-mod-row { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 8px 10px; font-size: 12px; }
+.missing-atlas-mod-row + .missing-atlas-mod-row { border-top: 1px solid var(--border); }
+.missing-atlas-mod-row > div { min-width: 0; }
+.missing-atlas-mod-row strong, .missing-atlas-mod-row small { display: block; overflow-wrap: anywhere; }
+.missing-atlas-mod-row small, .missing-atlas-mod-row > span { color: var(--muted); font-size: 11px; }
+.missing-atlas-mod-row > span { flex-shrink: 0; white-space: nowrap; }

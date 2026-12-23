@@ -1,11 +1,15 @@
+import { useMemo, useState } from 'react';
 import { Panel } from '../../components/Panel';
 import { ItemSprite } from '../icons/ItemSprite';
 import type { ModIconAdminStatus, ModIconAtlasManifest } from '../../types';
 import { normalizeSpriteSourceRect, spriteStyle } from '../../services/atlas/spriteGeometry';
 import { formatFileSize } from '../../utils/formatFileSize';
+import { missingModIcons } from './modIconCoverage';
+import './DiagnosticsModIconsPanel.css';
 
 type DiagnosticsModIconsPanelProps = {
   status: ModIconAdminStatus | null;
+  catalogEntries: readonly { key: string; meta: number; raw?: string }[];
   manifest: ModIconAtlasManifest | null;
   message: string;
   uploading: boolean;
@@ -22,6 +26,7 @@ type DiagnosticsModIconsPanelProps = {
 
 export function DiagnosticsModIconsPanel({
   status,
+  catalogEntries,
   manifest,
   message,
   uploading,
@@ -36,6 +41,9 @@ export function DiagnosticsModIconsPanel({
   onDeleteArchive
 }: DiagnosticsModIconsPanelProps) {
   const activeManifest = status?.manifest ?? manifest;
+  const [query, setQuery] = useState('');
+  const coverage = useMemo(() => missingModIcons(catalogEntries, activeManifest, status), [catalogEntries, activeManifest, status]);
+  const visibleMissing = coverage?.missing.filter(mod => mod.id.toLowerCase().includes(query.trim().toLowerCase())) ?? [];
   const atlasEntries = activeManifest ? [...Object.values(activeManifest.entries.x32), ...Object.values(activeManifest.entries.x256)] : [];
 
   return (
@@ -92,6 +100,28 @@ export function DiagnosticsModIconsPanel({
               ))}
               {status && !status.archives.length ? <div className="inline-hint inline-hint-warning">Архивы ещё не загружены.</div> : null}
             </div>
+          </Panel>
+        </div>
+        <div className="workspace-panel-shell panel-admin-mod-icons-missing">
+          <Panel title="🧩 Отсутствующие моды" subtitle="Моды из каталога, которых нет в ZIP-атласах; резервные иконки могут существовать">
+            {coverage ? <>
+              <div className="kv-grid mod-icon-coverage-summary">
+                <div><span>В каталоге</span><strong>{coverage.totalMods}</strong></div>
+                <div><span>Есть в атласах</span><strong>{coverage.coveredMods}</strong></div>
+                <div><span>Отсутствуют</span><strong>{coverage.missing.length}</strong></div>
+              </div>
+              {coverage.missing.length ? <>
+                <input type="search" aria-label="Поиск отсутствующего мода" placeholder="Поиск по ID мода" value={query} onChange={event=>setQuery(event.target.value)} />
+                <div className="missing-atlas-mod-list" aria-label="Отсутствующие моды в ZIP-атласах">
+                  {visibleMissing.map(mod=><div className="missing-atlas-mod-row" key={mod.id}>
+                    <div><strong>{mod.id}</strong>{mod.archivePresent&&<small>ZIP загружен, иконок в атласе пока нет</small>}</div>
+                    <span>{mod.variants} вар.</span>
+                  </div>)}
+                  {!visibleMissing.length&&<p className="inline-hint">Нет совпадений.</p>}
+                </div>
+              </> : <div className="inline-hint">Все моды каталога представлены в атласах.</div>}
+              <p className="inline-hint">Подсчёт по ID мода; варианты с разным NBT не дублируются. Наличие мода не гарантирует наличие всех его иконок.</p>
+            </> : <div className="inline-hint">Список появится после загрузки каталога и статуса атласов.</div>}
           </Panel>
         </div>
       </div>

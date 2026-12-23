@@ -7563,6 +7563,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   function renderModIconsPanel() {
     return (
       <DiagnosticsModIconsPanel
+        catalogEntries={itemPanelTranslations.entries}
         status={modIconStatus}
         manifest={modIconManifest}
         message={modIconMessage}
