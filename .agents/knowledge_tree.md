@@ -993,3 +993,5 @@ Last full rebuild: 2026-06-29
 - `frontend/src/features/item-database/ResourceAnnotationDialog.tsx` displays current effective semantic fields and read-only visual/recipe/mod context; explicit pin/reset and partial revision-pinned PATCH preserve untouched automatic data.
 
 - `backend/app/services/resource_research.py` validates a compressed source-attributed HiTech PC research layer built by `backend/scripts/build_resource_research.py`; exact registry/meta and documented common NBT function only. Source-backed purpose and labels participate in the existing index; manual overrides remain authoritative. `global.research` carries evidence URLs and scope; coverage tracks matched variants.
+
+- `recipe_purpose_evidence` supplies concise positive recipe examples only when research is absent and inferred purpose is unknown/generic; coverage `recipe_description` is separate from public-source research.

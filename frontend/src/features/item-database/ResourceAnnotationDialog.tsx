@@ -50,7 +50,7 @@ export function ResourceAnnotationDialog({ serverId, profile, onClose, onSaved, 
   };
   const pin=(name:Editable)=>setChanges(prev=>({...prev,[name]:'manual'}));
   const isManual=(name:Editable)=>changes[name]==='manual'||(!changes[name]&&original[name]!=null);
-  const status=(name:Editable)=>changes[name]==='auto'?'Авто после сохранения':isManual(name)?'Вручную':values[name]?(name==='purpose'&&global.research?'Источник':'Авто'):'Неизвестно';
+  const status=(name:Editable)=>changes[name]==='auto'?'Авто после сохранения':isManual(name)?'Вручную':values[name]?(name==='purpose'&&global.research?'Источник':name==='purpose'&&global.provenance.purpose==='indexed_recipe_graph'?'Крафты сайта':'Авто'):'Неизвестно';
   const tags=list(values.tags);
   const dirty=JSON.stringify(tags)!==JSON.stringify(original.tags)||Object.keys(changes).length>0;
   async function save(){

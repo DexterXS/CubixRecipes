@@ -15,7 +15,7 @@ from app.services.manual_item_prices import manual_price_identity
 from app.services.recipe_item_rules import ITEM_RAW_PATTERN, split_recipe_expression
 from app.services.resource_semantics import infer, apply_annotation, weight
 from app.services.resource_research import research_marker, research_index
-from app.services.resource_enrichment import recipe_evidence, icon_evidence, field_coverage, has_semantic_overlap, coordinates
+from app.services.resource_enrichment import recipe_evidence, recipe_purpose_evidence, icon_evidence, field_coverage, has_semantic_overlap, coordinates
 from app.services.resource_visual_similarity import VISUAL_METHOD, visual_similarity, palette_signature, cosine
 from app.services.resource_mod_taxonomy import mod_profile, mod_tags
 from app.storage.resource_annotations import ResourceAnnotationStore, default_annotation
@@ -232,8 +232,13 @@ class ResourceCatalog:
             if old is None or old[0] is not self.catalogue or old[1] is not self.recipes or old[2] is not self.appearances:
                 values={}
                 for token,(_,info,base,_) in self.catalogue.items.items():
-                    value=recipe_evidence(base,produced=bool(self.recipes.produced.get(token)),
-                                          used=bool(self.recipes.usage(token,info)))
+                    produced=bool(self.recipes.produced.get(token)); usages=self.recipes.usage(token,info)
+                    value=recipe_evidence(base,produced=produced,used=bool(usages))
+                    if not base.get('research'):
+                        # Names are observed from indexed output records, not guessed
+                        # from a missing game recipe or a third-party mod description.
+                        names=[self.recipes.summary[uid]['name'] for uid in usages[:8]]
+                        value=recipe_purpose_evidence(value,output_names=names,produced=produced)
                     values[token]=icon_evidence(value,self.appearances.get(info['raw']))
                 # One projection per server; retain references for identity comparison.
                 _SEMANTIC_CACHE[key]=(self.catalogue,self.recipes,self.appearances,values,

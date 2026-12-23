@@ -44,3 +44,15 @@ class EnrichmentTests(unittest.TestCase):
         self.assertIn('display_color:cyan',merged['tags'])
         self.assertIn('display_shade:dark_blue',merged['tags'])
         self.assertEqual(field_coverage([merged])['display_palette'],1)
+
+    def test_recipe_purpose_only_with_positive_evidence(self):
+        from app.services.resource_enrichment import recipe_purpose_evidence
+        base={'tags':[],'roles':[],'purpose':None,'provenance':{}}
+        self.assertIs(recipe_purpose_evidence(base,output_names=[],produced=False),base)
+        value=recipe_purpose_evidence(base,output_names=['Интерфейс','Интерфейс','Панель'],produced=False)
+        self.assertEqual(value['purpose'],'Подходит для изготовления «Интерфейс» и «Панель» по рецептам сайта.')
+        self.assertEqual(field_coverage([value])['recipe_description'],1)
+        self.assertEqual(field_coverage([value])['research'],0)
+        precise={**base,'purpose':'Описание из документации','research':{'scope':'cubix'}}
+        self.assertIs(recipe_purpose_evidence(precise,output_names=['Интерфейс'],produced=True),precise)
+        self.assertIsNone(base['purpose'])

@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections import Counter
 from app.services.resource_visual_similarity import palette_distribution, visual_features, semantic_coordinates
 
-FIELDS=('category','roles','material','form','colors','display_palette','rarity','purpose','research','research_reference','appearance','accessibility')
+FIELDS=('category','roles','material','form','colors','display_palette','rarity','purpose','research','research_reference','recipe_description','appearance','accessibility')
 _GENERIC={'role:recipe_ingredient','role:recipe_output','role:crafting_material'}
 
 
@@ -20,6 +20,32 @@ def recipe_evidence(base:dict, *, produced:bool, used:bool) -> dict:
     tier=('craftable_and_ingredient' if used else 'craftable') if produced else ('ingredient' if used else 'unknown')
     return {**base,'roles':sorted(roles),'tags':sorted(tags),'provenance':provenance,
             'accessibility':{'tier':tier,'source':'indexed_recipe_graph'}}
+
+
+_GENERIC_PURPOSES={None,'','Вспомогательный технический компонент.','Компонент технической сети.',
+                   'Предмет с обозначением блока; конкретная функция не установлена.',
+                   'Материал или компонент для крафта.','Технический компонент для механизмов.',
+                   'Вспомогательный предмет.','Компонент улучшения предмета или механизма.'}
+
+def recipe_purpose_evidence(base:dict, *, output_names:list[str], produced:bool) -> dict:
+    """Use a positive site recipe observation if public documentation is missing.
+
+    This is not a statement of the item's general gameplay function or proof
+    that the recipe is executable on the real server. Never overwrite research
+    or a specific inferred purpose, and never turn a missing recipe into a fact.
+    """
+    if base.get('research') or base.get('purpose') not in _GENERIC_PURPOSES:return base
+    names=[]
+    for value in output_names:
+        name=' '.join(value.split()).strip('«»')[:120] if isinstance(value,str) else ''
+        if name and name not in names:names.append(name)
+        if len(names)>=2:break
+    if names:
+        destination=' и '.join(f'«{name}»' for name in names)
+        purpose=f'Подходит для изготовления {destination} по рецептам сайта.'
+    elif produced:purpose='Имеет рецепт получения в каталоге сайта; другое назначение не установлено.'
+    else:return base
+    return {**base,'purpose':purpose,'provenance':{**base['provenance'],'purpose':'indexed_recipe_graph'}}
 
 
 def icon_evidence(base:dict, appearance:dict|None) -> dict:
@@ -56,6 +82,7 @@ def field_coverage(values) -> dict[str,int]:
             elif field=='appearance': data=(data or {}).get('source')=='nei_icon_exact'
             elif field=='display_palette': data=bool((value.get('appearance') or {}).get('palette'))
             elif field=='research_reference': data=(value.get('research') or {}).get('scope')=='upstream_reference'
+            elif field=='recipe_description': data=(value.get('provenance') or {}).get('purpose')=='indexed_recipe_graph'
             if data: counts[field]+=1
     return dict(counts)
 
