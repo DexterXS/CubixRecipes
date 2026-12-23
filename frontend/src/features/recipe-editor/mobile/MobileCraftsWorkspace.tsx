@@ -24,6 +24,7 @@ interface MobileCraftsWorkspaceProps {
   onReleaseHeldItem?: (reason: 'background') => void;
   placementScopeKey?: string;
   english?: boolean;
+  editorFocusRevision?: number;
 }
 
 type SheetTab = Exclude<MobileCraftsTab, 'craft'>;
@@ -63,7 +64,8 @@ export function MobileCraftsWorkspace({
   mobilePlacementSignals,
   onReleaseHeldItem,
   placementScopeKey = 'default',
-  english = false
+  english = false,
+  editorFocusRevision = 0
 }: MobileCraftsWorkspaceProps) {
   const { height } = useMobileViewport();
   const [activeTab, setActiveTab] = useState<MobileCraftsTab>('craft');
@@ -146,6 +148,14 @@ export function MobileCraftsWorkspace({
       if (!bodyWasLocked) body.classList.remove('mobile-crafts-scroll-locked');
     };
   }, []);
+
+  const seenEditorFocus = useRef(editorFocusRevision);
+  useEffect(() => {
+    if (seenEditorFocus.current === editorFocusRevision) return;
+    seenEditorFocus.current = editorFocusRevision;
+    cancelSession();
+    setActiveTab('craft');
+  }, [editorFocusRevision, cancelSession]);
 
   useEffect(() => {
     if (activeTab === 'favorites' && !showFavorites) setActiveTab('craft');

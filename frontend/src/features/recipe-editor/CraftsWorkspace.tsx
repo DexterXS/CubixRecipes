@@ -20,6 +20,7 @@ interface CraftsWorkspaceProps {
   onReleaseHeldItem?: (reason: 'background') => void;
   placementScopeKey?: string;
   mobileEnglish?: boolean;
+  editorFocusRevision?: number;
 }
 
 /**
@@ -42,7 +43,8 @@ export function CraftsWorkspace({
   mobilePlacementSignals,
   onReleaseHeldItem,
   placementScopeKey,
-  mobileEnglish = false
+  mobileEnglish = false,
+  editorFocusRevision
 }: CraftsWorkspaceProps) {
   const { isMobile } = useMobileViewport();
 
@@ -50,6 +52,7 @@ export function CraftsWorkspace({
     return (
       <MobileCraftsWorkspace
         mode={mode}
+        editorFocusRevision={editorFocusRevision}
         favoritesPanel={favoritesPanel}
         recipeBuilder={recipeBuilder}
         recipeFiles={recipeFiles}

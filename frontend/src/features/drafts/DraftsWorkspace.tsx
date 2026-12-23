@@ -59,6 +59,8 @@ export interface DraftsWorkspaceProps {
   onChangeDraftOrigin?: (filter: DraftOriginFilter) => void;
   draftSourceSelectionScope?: {itemRaws: ReadonlySet<string>;templateIds: ReadonlySet<string>};
   draftPreferencesStatus?: string;
+  draftSyncError?: string;
+  onRetryDraftSync?: () => void;
   collapsedDraftGroups: Record<string, boolean>;
   draftItemPage: number;
   draftItemPageCount: number;
@@ -132,6 +134,8 @@ export function DraftsWorkspaceItemsPanel({
   draftOriginCounts,
   onChangeDraftOrigin,
   draftPreferencesStatus,
+  draftSyncError,
+  onRetryDraftSync,
   collapsedDraftGroups,
   draftItemPage,
   draftItemPageCount,
@@ -203,11 +207,12 @@ export function DraftsWorkspaceItemsPanel({
               onClick={()=>onChangeDraftOrigin(origin)}><span>{origin==='all'?'Все':origin==='unknown'?'❔ Неизв.':draftOriginLabel[origin]}</span>{count!==undefined&&<b>{count}</b>}</button>;
           })}
         </div>}
+        {draftSyncError ? <div className="inline-status inline-status-warning draft-preferences-status" role="status">{draftSyncError} {onRetryDraftSync && <button type="button" className="ghost-button" onClick={onRetryDraftSync}>Повторить загрузку</button>}</div> : null}
         {draftPreferencesStatus ? <div className="inline-status inline-status-default draft-preferences-status">{draftPreferencesStatus}</div> : null}
         <IconSurfaceSettingsHost surfaceId="draftItems" title="Настроить иконки черновиков" trigger="none">
           <div className="draft-item-list" aria-label="draft-item-list">
             {draftItemEntries.length === 0 ? (
-              <div className="draft-empty-state">{draftOriginFilter==='all'?'Нет сохранённых шаблонов.':'Нет черновиков с выбранным источником.'}</div>
+              <div className="draft-empty-state">{draftOriginFilter==='all'?(draftSyncError?'Шаблоны не загрузились. Повторите запрос.':'Нет сохранённых шаблонов.'):'Нет черновиков с выбранным источником.'}</div>
             ) : groupedDraftItems.map((group) => {
               const isCollapsed = Boolean(collapsedDraftGroups[group.key]);
               return (

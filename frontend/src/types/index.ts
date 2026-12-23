@@ -232,6 +232,8 @@ export interface CustomItem {
 
 export interface RecipeDraftTemplate {
   id: string;
+  /** Explicitly unsynced local recovery record; never sent as a backend ID. */
+  localOnly?: boolean;
   /** Persisted server attribution; absent legacy data stays unknown. */
   origin?: 'mcp' | 'manual' | 'unknown';
   outputRaw: string;

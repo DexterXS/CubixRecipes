@@ -1012,3 +1012,6 @@ Last full rebuild: 2026-06-29
 ### CubixBestiary authoring
 - `frontend/src/features/bestiary/` owns section catalogue, literal-only span parser, nonexecuting raw and structured editor, and personal book shelf. Navigation lives beside the read-only entity catalogue in `workspaceNavigation.ts`/App; no game connection.
 - `backend/app/api/bestiary_drafts.py` and `storage/bestiary_drafts.py`: GET/POST /api/bestiary-drafts, GET/PUT/DELETE /api/bestiary-drafts/{id}; owner-private drafts, scoped to selected server and templates:create, persistent Railway volume, revision conflict on stale PUT. These never enter the recipe or Minecraft scripts directories.
+
+### Recipe draft continuity
+- App keeps integrated draft panels mounted when editing a template or opening a server recipe copy. Template cache is scoped by account, role and server; failed list requests preserve in-memory drafts and report retryable status. Explicit local recovery entries remain on cloud refresh.

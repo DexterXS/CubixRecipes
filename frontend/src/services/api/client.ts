@@ -4,12 +4,14 @@ import { logFrontendEvent } from '../debugLog';
 export { apiPath };
 
 export class ApiConflictError extends Error {}
+export class ApiAuthenticationError extends Error {}
 
 function isItemPricesRequest(path: string): boolean {
   return /\/item-prices(?:\/|\?|$)/i.test(path);
 }
 
 export async function readErrorMessage(response: Response): Promise<string> {
+  if (response.status === 401) return 'Сессия истекла или отсутствует. Войдите заново в аккаунт.';
   let message = `HTTP ${response.status}`;
   try {
     const payload = await response.json();
@@ -82,6 +84,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
       message: `${init?.method ?? 'GET'} ${path} failed`,
       details: { status: response.status, durationMs, payload: payloadPreview }
     });
+    if (response.status === 401) throw new ApiAuthenticationError(message);
     if (response.status === 409) {
       throw new ApiConflictError(message);
     }

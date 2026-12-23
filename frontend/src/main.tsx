@@ -67,6 +67,7 @@ function ServerGate({ authUser, onLogout }: ServerGateProps) {
     <>
       <VersionReloadBanner />
       <App
+        key={JSON.stringify([authUser.id,authUser.email,authUser.role,authUser.is_root_admin,selectedServer])}
         authUser={authUser}
         onLogout={onLogout}
         onResetServer={handleResetServer}

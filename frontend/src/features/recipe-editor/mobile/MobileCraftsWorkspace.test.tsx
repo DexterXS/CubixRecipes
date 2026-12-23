@@ -180,3 +180,19 @@ test('releases only on a safe editor background tap, never from the grid', () =>
   fireEvent.pointerUp(cell, { pointerId: 2, isPrimary: true, pointerType: 'touch', clientX: 10, clientY: 10 });
   expect(onReleaseHeldItem).not.toHaveBeenCalled();
 });
+
+test('opening a draft returns to crafting without removing the draft drawer or selection', () => {
+  const view=(revision:number)=><MobileCraftsWorkspace mode="editor" recipeBuilder={<div>Editor</div>}
+    recipeFiles={<div>Files</div>} neiPanel={<div>NEI panel</div>} draftItemsPanel={<div>Drafts list</div>}
+    draftTemplatesPanel={<div>Selected template</div>} selectedDraftItemRaw="<minecraft:stone>"
+    editorFocusRevision={revision} />;
+  const screenView = render(view(0));
+  const drawer = screen.getByRole('button',{name:'Черновики'});
+  fireEvent.click(drawer);
+  expect(isSheetOpen('drafts')).toBe(true);
+  screenView.rerender(view(1));
+  expect(isSheetOpen('drafts')).toBe(false);
+  fireEvent.click(screen.getByRole('button',{name:'Черновики'}));
+  expect(isSheetOpen('drafts')).toBe(true);
+  expect(screen.getByText('Selected template')).toBeTruthy();
+});

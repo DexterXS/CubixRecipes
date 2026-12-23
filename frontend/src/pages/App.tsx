@@ -68,7 +68,7 @@ import { DiagnosticsRuntimePanel } from '../features/diagnostics/DiagnosticsRunt
 import { type DebugEventCategory, type DebugEventDetails, type DebugEventItem, type DebugEventLevel } from '../features/diagnostics/DebugEventsList';
 import { apiPath, getBackendTargetHint, getItemPanelFallbackToFirstMetaEnabled } from '../config/runtime';
 import { createTranslator, getPanelLabel, getTabLabel } from '../i18n';
-import { ApiConflictError, cleanModIconArchive, createRecipeTask, createRecipeTemplate, deleteCustomItem, deleteModIconArchive, deleteRecipeDraftTemplate, deleteZsCloudFile, downloadZsCloudBackup, downloadZsCloudFile, generateItemCaseAliasReport, generateModIconAtlases, getAccessControlSettings, getAtlasV2Index, getItemCaseAliasReport, getItemCatalog, getItemCatalogVersion, getItemPanelAtlas, getItemPanelMergedCsvUrl, getModIconAdminStatus, getModIconArchiveDownloadUrl, getModIconAtlasManifest, getNeiFavorites, getProjectSettings, getOreDictGroups, getRecipeDraftPreferences, getRecipeByUid, listCustomItems, listMinimumItemPrices, listRecipeDraftTemplates, listRecipeTasks, listUsers, listZsCloudBackups, listZsCloudFiles, mergeItemPanelFiles, parseText, renameZsCloudFile, resolveItemRaw, saveCustomItem, saveManualItemCaseAlias, saveNeiFavorites, saveRecipeAs, saveRecipeDraftPreferences, saveRecipeDraftTemplate, searchRecipesByOutput, searchRecipesByOutputs, searchRecipesUsingItem, updateAccessControlSettings, updateProjectSettings, updateProjectUiPreferences, updateRecipe, updateUserRole, uploadItemCaseAliasFmlLog, uploadItemPanelCsv, uploadItemPanelJson, uploadModIconArchive, uploadOreDictFile, uploadZsCloudFile, scanModReplacement, replaceModItems, listServers, type RecipeTaskPayload, type RecipeDraftPreferences, type ItemPricesResponse, type ItemPricesDiff } from '../services/api';
+import { ApiAuthenticationError, ApiConflictError, cleanModIconArchive, createRecipeTask, createRecipeTemplate, deleteCustomItem, deleteModIconArchive, deleteRecipeDraftTemplate, deleteZsCloudFile, downloadZsCloudBackup, downloadZsCloudFile, generateItemCaseAliasReport, generateModIconAtlases, getAccessControlSettings, getAtlasV2Index, getItemCaseAliasReport, getItemCatalog, getItemCatalogVersion, getItemPanelAtlas, getItemPanelMergedCsvUrl, getModIconAdminStatus, getModIconArchiveDownloadUrl, getModIconAtlasManifest, getNeiFavorites, getProjectSettings, getOreDictGroups, getRecipeDraftPreferences, getRecipeByUid, listCustomItems, listMinimumItemPrices, listRecipeDraftTemplates, listRecipeTasks, listUsers, listZsCloudBackups, listZsCloudFiles, mergeItemPanelFiles, parseText, renameZsCloudFile, resolveItemRaw, saveCustomItem, saveManualItemCaseAlias, saveNeiFavorites, saveRecipeAs, saveRecipeDraftPreferences, saveRecipeDraftTemplate, searchRecipesByOutput, searchRecipesByOutputs, searchRecipesUsingItem, updateAccessControlSettings, updateProjectSettings, updateProjectUiPreferences, updateRecipe, updateUserRole, uploadItemCaseAliasFmlLog, uploadItemPanelCsv, uploadItemPanelJson, uploadModIconArchive, uploadOreDictFile, uploadZsCloudFile, scanModReplacement, replaceModItems, listServers, type RecipeTaskPayload, type RecipeDraftPreferences, type ItemPricesResponse, type ItemPricesDiff } from '../services/api';
 import { buildItemAssetCacheScope, readCachedItemPanelAtlas, releaseCachedItemPanelAtlas, writeCachedItemPanelAtlas } from '../services/itemAssetCache';
 import { buildBootstrapCacheScope, hydrateCachedItemPanelCatalog, hydrateCachedNeiFavorites, readCachedNeiFavorites, writeCachedItemPanelCatalog, writeCachedNeiFavorites } from '../services/bootstrapCache';
 import { clearCachedModIconAtlas, getModIconAtlasRevision, readCachedModIconAtlas, releaseCachedModIconAtlas, writeCachedModIconAtlas } from '../services/modIconAssetCache';
@@ -585,8 +585,9 @@ function persistSharedCraftDraftEnabled(enabled: boolean): void {
   }
 }
 
-function recipeDraftStorageKey(email: string): string {
-  return `${RECIPE_DRAFT_STORAGE_PREFIX}:${localDraftUserHash(email)}`;
+function recipeDraftStorageKey(user: AuthUser, serverId: string | undefined): string {
+  // Draft stores are per server and admins have a wider visibility than moderators.
+  return `${RECIPE_DRAFT_STORAGE_PREFIX}:scope-v2:${JSON.stringify([localDraftUserHash(user.email),user.id,user.role,user.is_root_admin,serverId ?? 'hitech'])}`;
 }
 
 function recipeDraftPreferencesStorageKey(email: string): string {
@@ -738,21 +739,24 @@ function normalizeRecipeDraftTemplates(value: unknown): RecipeDraftTemplate[] {
     .slice(0, RECIPE_DRAFT_MAX_TEMPLATES);
 }
 
-function loadRecipeDraftTemplates(email: string): RecipeDraftTemplate[] {
+function loadRecipeDraftTemplates(user: AuthUser, serverId: string | undefined): RecipeDraftTemplate[] {
   try {
-    const raw = window.localStorage.getItem(recipeDraftStorageKey(email));
+    const raw = window.localStorage.getItem(recipeDraftStorageKey(user, serverId));
     if (!raw) return [];
-    return normalizeRecipeDraftTemplates(JSON.parse(raw) as unknown);
+    const cached = JSON.parse(raw) as unknown;
+    if (!isObjectRecord(cached) || cached.userHash !== localDraftUserHash(user.email)) return [];
+    const templates = normalizeRecipeDraftTemplates(cached);
+    return can(user, 'templates:edit') ? templates : templates.filter(draft => draft.createdByEmail.trim().toLowerCase() === user.email.trim().toLowerCase());
   } catch {
     return [];
   }
 }
 
-function persistRecipeDraftTemplates(email: string, templates: RecipeDraftTemplate[]) {
+function persistRecipeDraftTemplates(user: AuthUser, serverId:string | undefined, templates: RecipeDraftTemplate[]) {
   try {
-    window.localStorage.setItem(recipeDraftStorageKey(email), JSON.stringify({
-      schemaVersion: 1,
-      userHash: localDraftUserHash(email),
+    window.localStorage.setItem(recipeDraftStorageKey(user, serverId), JSON.stringify({
+      schemaVersion: 2,
+      userHash: localDraftUserHash(user.email),
       savedAt: Date.now(),
       templates: normalizeRecipeDraftTemplates(templates)
     }));
@@ -1615,17 +1619,20 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   const [uploadedDrafts, setUploadedDrafts] = useState<UploadedDraft[]>(restoredDraft?.uploadedDrafts ?? []);
   const [selectedDraftId, setSelectedDraftId] = useState<string | null>(restoredDraft?.selectedDraftId ?? null);
   const [selectedUploadedDraftIds, setSelectedUploadedDraftIds] = useState<Record<string, boolean>>({});
-  const [recipeDraftTemplates, setRecipeDraftTemplates] = useState<RecipeDraftTemplate[]>(() => loadRecipeDraftTemplates(authUser.email));
+  const [recipeDraftTemplates, setRecipeDraftTemplates] = useState<RecipeDraftTemplate[]>(() => loadRecipeDraftTemplates(authUser, activeServerId));
   const [customRemoveTemplates, setCustomRemoveTemplates] = useState<RemoveTemplateOption[]>(() => loadCustomRemoveTemplates());
   const [removeTemplateSelection, setRemoveTemplateSelection] = useState<Record<string, string>>(() => loadRemoveTemplateSelection());
   const [removeTemplateDraft, setRemoveTemplateDraft] = useState('recipes.remove({output_wildcard});');
   const [selectedDraftItemRaw, setSelectedDraftItemRaw] = useState<string | null>(null);
-  const [integratedDraftsSuppressed, setIntegratedDraftsSuppressed] = useState(false);
+  const [editorFocusRevision, setEditorFocusRevision] = useState(0);
   const [draftItemSearchQuery, setDraftItemSearchQuery] = useState('');
   const [draftItemSortMode, setDraftItemSortMode] = useState<DraftItemSortMode>(() => loadLocalRecipeDraftPreferences(authUser.email).sortMode);
   const [draftItemGroupMode, setDraftItemGroupMode] = useState<DraftItemGroupMode>(() => loadLocalRecipeDraftPreferences(authUser.email).groupMode);
   const [draftOriginFilter, setDraftOriginFilter] = useState<DraftOriginFilter>('all');
   const [draftPreferencesStatus, setDraftPreferencesStatus] = useState('');
+  const [draftSyncError, setDraftSyncError] = useState('');
+  const [draftSyncAttempt, setDraftSyncAttempt] = useState(0);
+  const draftMutationRef = useRef(0);
   const [collapsedDraftGroups, setCollapsedDraftGroups] = useState<Record<string, boolean>>({});
   const [draftItemPage, setDraftItemPage] = useState(0);
   const [draftTemplateContextMenu, setDraftTemplateContextMenu] = useState<DraftTemplateContextMenuState | null>(null);
@@ -2512,12 +2519,6 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }, [workspaceTab, canUseTechnicalPanel]);
 
   useEffect(() => {
-    if (workspaceTab !== 'editor') {
-      setIntegratedDraftsSuppressed(false);
-    }
-  }, [workspaceTab]);
-
-  useEffect(() => {
     if (workspaceTab === 'auctions' && !canUseAuctions) {
       changeWorkspaceTab('editor');
     }
@@ -2551,38 +2552,43 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }, [authUser.is_root_admin, workspaceTab]);
 
   useEffect(() => {
-    if (!canCreateTemplates && !canEditRecipes) {
-      setRecipeDraftTemplates([]);
-      return undefined;
-    }
+    if (!canCreateTemplates && !canEditRecipes) return;
     let cancelled = false;
+    const generation = draftMutationRef.current;
     async function loadSharedRecipeDraftTemplates() {
       try {
         const payload = await listRecipeDraftTemplates();
         if (!cancelled) {
-          setRecipeDraftTemplates(normalizeRecipeDraftTemplates(payload.templates));
+          if (!Array.isArray(payload.templates)) throw new Error('Invalid template list');
+          if (draftMutationRef.current === generation) {
+            const serverTemplates = normalizeRecipeDraftTemplates(payload.templates);
+            // Do not discard unsynced local creations when cloud access returns.
+            setRecipeDraftTemplates(current => {
+              const local = current.filter(draft => draft.localOnly && draft.createdByEmail.trim().toLowerCase() === authUser.email.trim().toLowerCase());
+              return [...local.filter(draft => !serverTemplates.some(remote => remote.id === draft.id)), ...serverTemplates].slice(0, RECIPE_DRAFT_MAX_TEMPLATES);
+            });
+          }
+          setDraftSyncError('');
         }
       } catch (error) {
         logFrontendEvent({
           level: 'WARN',
           category: 'RECIPE_DRAFTS',
-          message: 'Shared recipe draft templates unavailable; using local fallback',
+          message: 'Shared recipe draft templates unavailable; keeping current drafts',
           details: { error: error instanceof Error ? error.message : String(error) }
         });
-        if (!cancelled) {
-          setRecipeDraftTemplates(loadRecipeDraftTemplates(authUser.email));
-        }
+        if (!cancelled) setDraftSyncError(error instanceof ApiAuthenticationError
+          ? 'Сессия требует повторного входа. Уже загруженные шаблоны остались на месте.'
+          : 'Не удалось обновить шаблоны. Уже загруженные шаблоны остались на месте.');
       }
     }
     void loadSharedRecipeDraftTemplates();
-    return () => {
-      cancelled = true;
-    };
-  }, [authUser.email, canCreateTemplates, canEditRecipes]);
+    return () => { cancelled = true; };
+  }, [authUser.email, activeServerId, canCreateTemplates, canEditRecipes, draftSyncAttempt]);
 
   useEffect(() => {
-    persistRecipeDraftTemplates(authUser.email, recipeDraftTemplates);
-  }, [authUser.email, recipeDraftTemplates]);
+    if (canCreateTemplates || canEditRecipes) persistRecipeDraftTemplates(authUser, activeServerId, recipeDraftTemplates);
+  }, [authUser.email, authUser.id, authUser.role, authUser.is_root_admin, activeServerId, canCreateTemplates, canEditRecipes, recipeDraftTemplates]);
 
   useEffect(() => {
     if (!canCreateTemplates && !canEditRecipes) {
@@ -5262,7 +5268,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     setRemoveTemplateSelection(current=>({...current,[removeTemplateKeyForRaw(next.output.raw)]:'none'}));
     setIsSaveConflictModalOpen(false);setSaveConflictMatches([]);setIsCloudSaveModalOpen(false);
     applyRecipe(next,'');setSimilarRecipes(null);
-    cancelHeldItem('open-server-recipe-copy');setIntegratedDraftsSuppressed(true);changeWorkspaceTab('editor');
+    cancelHeldItem('open-server-recipe-copy');setEditorFocusRevision(revision=>revision+1);changeWorkspaceTab('editor');
     setStatus(`Открыта копия серверного рецепта ${next.output.raw}. Сохранение создаст новый рецепт сайта.`);
     setLastParseResult(next.recipe_type);setLastApiStatus(t('values.ok'));
     return true;
@@ -6061,6 +6067,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         sourceText,
         name
       });
+      draftMutationRef.current += 1;
       setRecipeDraftTemplates((current) => [saved.template, ...current.filter((item) => item.id !== saved.template.id)].slice(0, RECIPE_DRAFT_MAX_TEMPLATES));
       setDraftOriginFilter(current=>draftMatchesOrigin(saved.template,current)?current:'all');
       setSelectedDraftItemRaw(validOutput);
@@ -6078,15 +6085,17 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         recipe: draftRecipe,
         sourceText,
         origin: 'manual',
+        localOnly: true,
         createdByEmail: authUser.email,
         createdAt: now,
         updatedAt: now,
         name
       };
+      draftMutationRef.current += 1;
       setRecipeDraftTemplates((current) => [draft, ...current].slice(0, RECIPE_DRAFT_MAX_TEMPLATES));
       setDraftOriginFilter(current=>draftMatchesOrigin(draft,current)?current:'all');
       setSelectedDraftItemRaw(validOutput);
-      setStatus(`Шаблон сохранён локально: ${validOutput}`);
+      setStatus(`Шаблон сохранён локально: ${validOutput}${error instanceof ApiAuthenticationError ? '. Сессия требует повторного входа.' : ''}`);
       logFrontendEvent({
         level: 'WARN',
         category: 'RECIPE_DRAFTS',
@@ -6187,7 +6196,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       ? serializeEditorRecipe(next, toCellMatrix(next), next.output.raw, next.binding_mode ?? 'soft', next.remove_template)
       : draft.sourceText;
     applyRecipe(next, source, { rememberCurrent: true });
-    setIntegratedDraftsSuppressed(true);
+    setEditorFocusRevision(revision=>revision+1);
     changeWorkspaceTab('editor');
     cancelHeldItem('open-draft-template');
     setDraftTemplateContextMenu(null);
@@ -6198,7 +6207,8 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   async function removeRecipeDraftTemplate(draftId: string) {
     const draft = recipeDraftTemplates.find((item) => item.id === draftId);
     try {
-      await deleteRecipeDraftTemplate(draftId);
+      if (!draft?.localOnly) await deleteRecipeDraftTemplate(draftId);
+      draftMutationRef.current += 1;
       setRecipeDraftTemplates((current) => current.filter((item) => item.id !== draftId));
       setDraftTemplateContextMenu(null);
       setStatus(draft ? `Шаблон удалён: ${draft.outputRaw}` : 'Шаблон удалён.');
@@ -8607,6 +8617,8 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           draftPreviewAtlasUrl={itemPanelAtlas ? normalizeAtlasImageUrl(itemPanelAtlas.image_url) : ''}
           heldItemRaw={heldItemRaw}
           draftPreferencesStatus={draftPreferencesStatus}
+          draftSyncError={draftSyncError}
+          onRetryDraftSync={() => setDraftSyncAttempt(attempt=>attempt+1)}
           displayMode={uiPreferences.display_mode}
           animationsEnabled={areAnimationsEnabled}
           canManageCloudFiles={canManageCloudFiles}
@@ -8656,7 +8668,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     if (workspaceTab === 'technical' && canUseTechnicalPanel) {
       return renderTechnicalWorkspace();
     }
-    const integratedDraftsEnabled = !integratedDraftsSuppressed && (canCreateTemplates || canEditRecipes);
+    const integratedDraftsEnabled = canCreateTemplates || canEditRecipes;
     const integratedDraftProps = {
       email: authUser.email,
       selectedDraftItemRaw,
@@ -8670,6 +8682,8 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       onChangeDraftOrigin: setDraftOriginFilter,
       draftSourceSelectionScope,
       draftPreferencesStatus,
+      draftSyncError,
+      onRetryDraftSync: () => setDraftSyncAttempt(attempt=>attempt+1),
       collapsedDraftGroups,
       draftItemPage,
       draftItemPageCount,
@@ -8700,6 +8714,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     const craftsWorkspace = (
       <CraftsWorkspace
         mode="editor"
+        editorFocusRevision={editorFocusRevision}
         favoritesPanel={canUseNeiFavorites ? renderNeiFavoritesPanel() : null}
         recipeBuilder={renderRecipeBuilderPanel()}
         recipeFiles={renderRecipeFilesPanel()}

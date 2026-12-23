@@ -33,6 +33,7 @@ const defaultUser: AuthUser = {
 };
 
 let mockRecipeDraftTemplates: any[] = [];
+let mockRecipeDraftListStatus=200;
 let mockServerRecipesEnabled=false;
 let mockServerRecipeSupported=true;
 let mockServerAlsoCloud=false;
@@ -177,6 +178,7 @@ beforeEach(() => {
   Object.defineProperty(window, 'innerHeight', { configurable: true, value: 768 });
   window.localStorage.clear();
   mockRecipeDraftTemplates = [];
+  mockRecipeDraftListStatus=200;
   mockServerRecipesEnabled=false;mockServerRecipeSupported=true;mockServerAlsoCloud=false;mockRectangularRecipe=null;
   mockSavePresets = { revision: 0, presets: [], defaultId: null };
   mockRecipeTasks = [];
@@ -701,6 +703,10 @@ beforeEach(() => {
       return Promise.resolve({ ok: true, json: async () => ({ ok: true, item: { id: 10, created_by_email: adminUser.email, owner_email: adminUser.email, created_at: null, updated_at: null, ...body } }) }) as Promise<Response>;
     }
     if (url === '/api/recipe-drafts/templates' && (!init?.method || init.method === 'GET')) {
+      if (mockRecipeDraftListStatus !== 200) return Promise.resolve({
+        ok:false, status:mockRecipeDraftListStatus, headers:new Headers({'content-type':'application/json'}),
+        json:async()=>({detail:mockRecipeDraftListStatus===401?'Authentication required':'Unavailable'})
+      }) as Promise<Response>;
       return Promise.resolve({
         ok: true,
         headers: new Headers({ 'content-type': 'application/json' }),
@@ -2024,13 +2030,50 @@ test('saved recipe draft templates can be browsed, previewed, opened, and remove
 
   fireEvent.click(within(template).getByLabelText(/^edit-draft-template-/));
   expect(craftOutputRaw()).toBe('<minecraft:planks>');
-  expect(screen.queryByLabelText('draft-template-list')).toBeFalsy();
+  expect(screen.getByLabelText('draft-template-list')).toBeTruthy();
+  expect(screen.getByLabelText('draft-item-<minecraft:planks>')).toBeTruthy();
+  expect(screen.getByLabelText(/^draft-template-<minecraft:planks>-/)).toBeTruthy();
 
   fireEvent.click(screen.getByRole('button', { name: 'Черновики' }));
   const reopenedTemplate = await screen.findByLabelText(/^draft-template-<minecraft:planks>-/);
   fireEvent.contextMenu(reopenedTemplate, { clientX: 120, clientY: 80 });
   fireEvent.click(screen.getByLabelText('delete-draft-template'));
   await waitFor(() => expect(screen.queryByLabelText(/^draft-template-<minecraft:planks>-/)).toBeFalsy());
+});
+
+test('template refresh failures preserve cached drafts and report expired session without clearing editor state', async () => {
+  render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId="hitech" />);
+  fireEvent.click(await screen.findByTestId('nei-mod-minecraft'));
+  fireEvent.doubleClick(await screen.findByLabelText('nei-item-<minecraft:planks>'));
+  openRecipeActions();
+  fireEvent.click(screen.getByLabelText('save-draft-template'));
+  await waitFor(() => expect(mockRecipeDraftTemplates.length).toBe(1));
+  await screen.findByLabelText('draft-item-<minecraft:planks>');
+  cleanup();
+
+  mockRecipeDraftListStatus=401;
+  const opened=render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId="hitech" />);
+  expect(await screen.findByText(/Сессия требует повторного входа. Уже загруженные шаблоны/)).toBeTruthy();
+  const item=await screen.findByLabelText('draft-item-<minecraft:planks>');
+  fireEvent.click(item);
+  const template=within(screen.getByLabelText('draft-template-list')).getByLabelText(/^draft-template-<minecraft:planks>-/);
+  fireEvent.click(within(template).getByLabelText(/^edit-draft-template-/));
+  expect(craftOutputRaw()).toBe('<minecraft:planks>');
+  mockRecipeDraftListStatus=200;
+  fireEvent.click(screen.getByRole('button',{name:'Повторить загрузку'}));
+  await waitFor(()=>expect(screen.queryByText(/Сессия требует повторного входа. Уже загруженные шаблоны/)).toBeNull());
+  expect(craftOutputRaw()).toBe('<minecraft:planks>');
+  expect(screen.getByLabelText('draft-template-list')).toBeTruthy();
+  opened.unmount();
+
+  mockRecipeDraftListStatus=401;
+  const otherServer=render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId="mobile" />);
+  expect(await screen.findByText(/Сессия требует повторного входа. Уже загруженные шаблоны/)).toBeTruthy();
+  expect(screen.queryByLabelText('draft-item-<minecraft:planks>')).toBeNull();
+  otherServer.unmount();
+  render(<App authUser={moderatorUser} onLogout={vi.fn()} activeServerId="hitech" />);
+  expect(await screen.findByText(/Сессия требует повторного входа. Уже загруженные шаблоны/)).toBeTruthy();
+  expect(screen.queryByLabelText('draft-item-<minecraft:planks>')).toBeNull();
 });
 
 test('draft workspace supports primary recipes and multi-selection for batch export', async () => {
@@ -2202,7 +2245,9 @@ test('draft titles resolve the exact NBT variant when catalog item casing differ
   fireEvent.change(within(preview).getByLabelText('cell-0-0'), { target: { value: '<minecraft:stick>' } });
   fireEvent.click(within(preview).getByLabelText('edit-selected-draft-template'));
   expect(craftOutputRaw()).toBe(exactRaw);
-  expect((screen.getByLabelText('cell-0-0') as HTMLInputElement).value).toBe('<minecraft:stick>');
+  // Preview and editor now coexist; check the editor cell, not the preview grid.
+  expect((within(document.querySelector('.recipe-builder-grid') as HTMLElement).getByLabelText('cell-0-0') as HTMLInputElement).value).toBe('<minecraft:stick>');
+  expect(screen.getByLabelText('draft-template-preview')).toBeTruthy();
   expect(screen.queryByText('CubixRecipes: ошибка интерфейса')).toBeFalsy();
 });
 test('admin can browse recipe draft templates created by moderators', async () => {
