@@ -76,6 +76,13 @@ VITE_API_BASE=https://your-backend.example/api
 
 `APP_PUBLIC_URL` must use the same backend host as `VITE_API_BASE`; otherwise Google can complete the callback on one Railway domain while the frontend checks `/api/auth/me` on another domain and the session cookie will not match. `GOOGLE_REDIRECT_URI` can override the callback URL only when that exact host is also the API host used by the frontend.
 
+### Обновления сайта и сессия
+
+Новая сборка frontend публикует статический `version.json` с идентификатором той же сборки. Открытая видимая вкладка проверяет этот файл раз в полторы минуты, не будит backend и не выходит из аккаунта. При обнаружении новой сборки нажмите **Перезапустить**: локальный черновик сохраняется перед reload, а действующая серверная cookie подтверждается через `/api/auth/me` без повторного OAuth. Временно недоступная БД или конфигурация возвращает 503 и состояние восстановления, а не приглашение войти в Google.
+
+Сессия остаётся действительной между деплоями при том же `AUTH_SESSION_SECRET`, той же базе пользователей и том же cookie-origin; реальное истечение cookie, смена ключа, удаление аккаунта и отзыв доступа нельзя обойти. `describe-service` Railway показывает имена переменных без значений; для диагностики проверьте наличие `AUTH_SESSION_SECRET`, `DATABASE_URL`, `APP_PUBLIC_URL`, `FRONTEND_PUBLIC_URL`, `AUTH_COOKIE_SAMESITE`, `AUTH_COOKIE_SECURE` и frontend `VITE_API_BASE`. В браузере проверяйте **наличие**, а не значение cookie в запросе `/api/auth/me`: блокировка third-party cookies при отдельных доменах потребует согласованного перехода на единый origin и регистрацию нового OAuth callback. Такая миграция отдельно не выполняется.
+
+
 For Railway persistent backend files, attach a volume to the backend service at `/data`. When `CUBIXRECIPES_DATA_DIR=/data` or Railway exposes a volume mount env, the backend stores `cubixrecipes.config.json`, default `.zs` scripts, `.zs` backups, mod icon uploads/atlases, shared recipe draft templates, the Auctions planner, and backend custom items under `/data`. Custom items use `.cubixrecipes_admin/custom_items` and are separate from cloud `.zs` scripts.
 
 ### Frontend

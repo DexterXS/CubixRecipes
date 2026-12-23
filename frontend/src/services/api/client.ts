@@ -5,13 +5,14 @@ export { apiPath };
 
 export class ApiConflictError extends Error {}
 export class ApiAuthenticationError extends Error {}
+export const AUTH_RECHECK_EVENT = 'cubixrecipes:recheck-auth';
 
 function isItemPricesRequest(path: string): boolean {
   return /\/item-prices(?:\/|\?|$)/i.test(path);
 }
 
 export async function readErrorMessage(response: Response): Promise<string> {
-  if (response.status === 401) return 'Сессия истекла или отсутствует. Войдите заново в аккаунт.';
+  if (response.status === 401) return 'Сервер не подтвердил сессию. Проверяется состояние входа.';
   let message = `HTTP ${response.status}`;
   try {
     const payload = await response.json();
@@ -84,7 +85,11 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
       message: `${init?.method ?? 'GET'} ${path} failed`,
       details: { status: response.status, durationMs, payload: payloadPreview }
     });
-    if (response.status === 401) throw new ApiAuthenticationError(message);
+    if (response.status === 401) {
+      if (!/\/auth\/me(?:\?|$)/.test(path)) window.dispatchEvent(new Event(AUTH_RECHECK_EVENT));
+      throw new ApiAuthenticationError(message);
+    }
+    if(response.status===403&&message==='Account is not whitelisted')window.dispatchEvent(new Event(AUTH_RECHECK_EVENT));
     if (response.status === 409) {
       throw new ApiConflictError(message);
     }
@@ -127,7 +132,10 @@ export async function requestBlob(path: string, init?: RequestInit): Promise<{ b
   const headers = buildRequestHeaders(init?.headers);
   const response = await fetch(path, { credentials: 'include', ...init, headers });
   if (!response.ok) {
-    throw new Error(await readErrorMessage(response));
+    const message=await readErrorMessage(response);
+    if(response.status===401){window.dispatchEvent(new Event(AUTH_RECHECK_EVENT));throw new ApiAuthenticationError(message);}
+    if(response.status===403&&message==='Account is not whitelisted')window.dispatchEvent(new Event(AUTH_RECHECK_EVENT));
+    throw new Error(message);
   }
   const disposition = response.headers.get('content-disposition') ?? '';
   const encodedMatch = disposition.match(/filename\*=UTF-8''([^;]+)/i);

@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import {flushLocalRecovery} from '../app/recovery';
 import { logFrontendEvent } from '../services/debugLog';
 
 type Props = { children: ReactNode };
@@ -32,7 +33,7 @@ export class AppErrorBoundary extends Component<Props, State> {
           <h1 style={{ marginTop: 0 }}>CubixRecipes: ошибка интерфейса</h1>
           <p>Страница не будет оставаться чёрной. Ошибка отправлена в журнал.</p>
           <code style={{ display: 'block', overflowWrap: 'anywhere', marginBottom: 16 }}>{this.state.error.message}</code>
-          <button type="button" onClick={() => window.location.reload()}>Перезагрузить</button>
+          <button type="button" onClick={() => { if(flushLocalRecovery())window.location.reload(); }}>Перезагрузить</button>
         </section>
       </main>
     );

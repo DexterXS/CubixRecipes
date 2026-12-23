@@ -1,4 +1,5 @@
 import { type CSSProperties, type DragEvent, type MouseEvent, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { RECOVERY_FLUSH_EVENT } from '../app/recovery';
 import { AppWorkspaceNav } from '../app/AppWorkspaceNav';
 import { setSpecialWorkspace } from '../app/specialWorkspace';
 import { ServerContextChip } from '../app/ServerContextChip';
@@ -2582,7 +2583,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           details: { error: error instanceof Error ? error.message : String(error) }
         });
         if (!cancelled) setDraftSyncError(error instanceof ApiAuthenticationError
-          ? 'Сессия требует повторного входа. Уже загруженные шаблоны остались на месте.'
+          ? 'Сессия не подтверждена. Уже загруженные шаблоны остались на месте.'
           : 'Не удалось обновить шаблоны. Уже загруженные шаблоны остались на месте.');
       }
     }
@@ -3181,7 +3182,9 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     if (localDraftPersistTimerRef.current !== null) {
       window.clearTimeout(localDraftPersistTimerRef.current);
     }
-    localDraftPersistTimerRef.current = window.setTimeout(() => {
+    const persistNow = (): boolean => {
+      if(localDraftPersistTimerRef.current!==null){window.clearTimeout(localDraftPersistTimerRef.current);localDraftPersistTimerRef.current=null;}
+      if(lastLocalDraftHashRef.current===craftHash&&lastLocalDraftStorageKeyRef.current===localDraftStorageKeyCurrent)return true;
       const userHash = localDraftUserHash(authUser.email);
       const payload: LocalDraftPayload = {
         schemaVersion: LOCAL_DRAFT_SCHEMA_VERSION,
@@ -3194,6 +3197,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         window.localStorage.setItem(localDraftStorageKeyCurrent, JSON.stringify(payload));
         lastLocalDraftHashRef.current = craftHash;
         lastLocalDraftStorageKeyRef.current = localDraftStorageKeyCurrent;
+        return true;
       } catch (error) {
         logFrontendEvent({
           level: 'WARN',
@@ -3201,13 +3205,23 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           message: 'Local draft autosave failed',
           details: { error: error instanceof Error ? error.message : String(error) }
         });
+        return false;
       }
-    }, LOCAL_DRAFT_SAVE_DELAY_MS);
-
+    };
+    localDraftPersistTimerRef.current = window.setTimeout(persistNow,LOCAL_DRAFT_SAVE_DELAY_MS);
+    const flush=(event:Event)=>{if(!persistNow())event.preventDefault();};
+    const pageHide=()=>{persistNow();};
+    window.addEventListener(RECOVERY_FLUSH_EVENT,flush);
+    window.addEventListener('pagehide',pageHide);
+    window.addEventListener('beforeunload',pageHide);
     return () => {
       if (localDraftPersistTimerRef.current !== null) {
         window.clearTimeout(localDraftPersistTimerRef.current);
+        localDraftPersistTimerRef.current=null;
       }
+      window.removeEventListener(RECOVERY_FLUSH_EVENT,flush);
+      window.removeEventListener('pagehide',pageHide);
+      window.removeEventListener('beforeunload',pageHide);
     };
   }, [
     authUser.email,
@@ -6100,7 +6114,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       setRecipeDraftTemplates((current) => [draft, ...current].slice(0, RECIPE_DRAFT_MAX_TEMPLATES));
       setDraftOriginFilter(current=>draftMatchesOrigin(draft,current)?current:'all');
       setSelectedDraftItemRaw(validOutput);
-      setStatus(`Шаблон сохранён локально: ${validOutput}${error instanceof ApiAuthenticationError ? '. Сессия требует повторного входа.' : ''}`);
+      setStatus(`Шаблон сохранён локально: ${validOutput}${error instanceof ApiAuthenticationError ? '. Сессия не подтверждена.' : ''}`);
       logFrontendEvent({
         level: 'WARN',
         category: 'RECIPE_DRAFTS',

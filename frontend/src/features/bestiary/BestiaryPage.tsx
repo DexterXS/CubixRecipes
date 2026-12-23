@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { RECOVERY_FLUSH_EVENT,type RecoveryReason } from '../../app/recovery';
 import { BookPreview } from './BookPreview';
 import { CatalogueView } from './CatalogueView';
 import type { Lang } from './catalog';
@@ -64,16 +65,30 @@ export function BestiaryPage({ lang, server, userKey, linkedDraft, onLinkHandled
       markRecovery(true);
     }
   }, [key, w]);
-  useEffect(() => {
-    const onExit = (e: BeforeUnloadEvent) => {
-      if (w.dirty || staged) {
-        e.preventDefault();
-        e.returnValue = '';
+  const reloadPreparedUntil=useRef(0);
+  useEffect(()=>{
+    const writeRecovery=()=>{try{sessionStorage.setItem(key,JSON.stringify(w));return true;}catch{return false;}};
+    const prepare=(event:Event)=>{
+      const reason=(event as CustomEvent<{reason?:RecoveryReason}>).detail?.reason;
+      if(staged&&reason!=='auth-session'){
+        say(ru?'Примените незавершённые поля формы перед обновлением сайта.':'Apply pending form fields before updating.');
+        event.preventDefault();return;
       }
+      if(!writeRecovery()){
+        markRecovery(true); event.preventDefault();return;
+      }
+      if(reason!=='auth-session')reloadPreparedUntil.current=Date.now()+1500;
     };
-    window.addEventListener('beforeunload', onExit);
-    return () => window.removeEventListener('beforeunload', onExit);
-  }, [w.dirty, staged]);
+    const onExit=(e:BeforeUnloadEvent)=>{
+      const recovered=writeRecovery();
+      if((!recovered&&w.dirty)||staged||(w.dirty&&Date.now()>reloadPreparedUntil.current)){e.preventDefault();e.returnValue='';}
+    };
+    const pageHide=()=>{writeRecovery();};
+    window.addEventListener(RECOVERY_FLUSH_EVENT,prepare);
+    window.addEventListener('beforeunload',onExit);
+    window.addEventListener('pagehide',pageHide);
+    return()=>{window.removeEventListener(RECOVERY_FLUSH_EVENT,prepare);window.removeEventListener('beforeunload',onExit);window.removeEventListener('pagehide',pageHide);};
+  },[key,w,staged,ru]);
   const allow = useCallback(
     () =>
       !staged ||

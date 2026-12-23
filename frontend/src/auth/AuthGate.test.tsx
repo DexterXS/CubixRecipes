@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, cleanup, within } from '@testing-library/
 import { beforeEach, expect, test, vi } from 'vitest';
 
 import { AuthGate } from './AuthGate';
+import { AUTH_RECHECK_EVENT } from '../services/api/client';
 import { getCurrentUser } from '../services/api';
 
 vi.mock('../services/api', () => ({
@@ -31,7 +32,7 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-test('renders the cached session while auth refresh is pending', async () => {
+test('reload confirms an existing signed session without forcing Google login', async () => {
   window.sessionStorage.setItem('cubixrecipes:auth-session-v1', JSON.stringify(authenticatedResponse));
   let resolveAuth!: (value: typeof authenticatedResponse) => void;
   vi.mocked(getCurrentUser).mockReturnValue(new Promise((resolve) => {
@@ -44,11 +45,12 @@ test('renders the cached session while auth refresh is pending', async () => {
     </AuthGate>
   );
 
-  expect(screen.getByText('workspace:user@example.com')).toBeTruthy();
-  expect(screen.queryByText('Checking account...')).toBeNull();
-
+  expect(screen.queryByText('workspace:user@example.com')).toBeNull();
+  expect(screen.queryByRole('button',{name:'Войти с Google'})).toBeNull();
   resolveAuth(authenticatedResponse);
-  await waitFor(() => expect(getCurrentUser).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(screen.getByText('workspace:user@example.com')).toBeTruthy());
+  expect(getCurrentUser).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('button',{name:'Войти с Google'})).toBeNull();
 });
 
 test('recovers after a cold start without exposing database errors', async () => {
@@ -83,4 +85,78 @@ test('direct Bestiary book link does not mount a cached account before fresh aut
     expect(within(view.container).getByText('workspace:fresh@example.com')).toBeTruthy();
     expect(within(view.container).queryByText('workspace:user@example.com')).toBeNull();
   }finally{view.unmount();window.history.replaceState(null,'','/')}
+});
+
+const denied={...authenticatedResponse,authenticated:false,user:null,access_allowed:false};
+
+test('transient missing auth response after deployment rechecks server before showing Google login', async()=>{
+ vi.useFakeTimers();
+ try{
+  window.sessionStorage.setItem('cubixrecipes:auth-session-v1',JSON.stringify(authenticatedResponse));
+  vi.mocked(getCurrentUser).mockResolvedValueOnce(denied).mockResolvedValueOnce(authenticatedResponse);
+  const view=render(<AuthGate>{user=><div>workspace:{user.email}</div>}</AuthGate>);
+  await act(async()=>{await vi.advanceTimersByTimeAsync(0);});
+  expect(screen.getByText('Проверяем сохранённую сессию…')).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'Войти с Google'})).toBeNull();
+  await act(async()=>{await vi.advanceTimersByTimeAsync(1500);});
+  expect(screen.getByText('workspace:user@example.com')).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'Войти с Google'})).toBeNull();
+  view.unmount();
+ }finally{vi.useRealTimers();}
+});
+
+test('confirmed missing or expired session still requires explicit Google login, and clears cached identity', async()=>{
+ vi.useFakeTimers();
+ try{
+  window.sessionStorage.setItem('cubixrecipes:auth-session-v1',JSON.stringify(authenticatedResponse));
+  vi.mocked(getCurrentUser).mockResolvedValue(denied);
+  const view=render(<AuthGate>{user=><div>workspace:{user.email}</div>}</AuthGate>);
+  await act(async()=>{await vi.advanceTimersByTimeAsync(0);});
+  expect(screen.queryByRole('button',{name:'Войти с Google'})).toBeNull();
+  await act(async()=>{await vi.advanceTimersByTimeAsync(1500);});
+  expect(screen.getByRole('button',{name:'Войти с Google'})).toBeTruthy();
+  expect(screen.queryByText('workspace:user@example.com')).toBeNull();
+  expect(window.sessionStorage.getItem('cubixrecipes:auth-session-v1')).toBeNull();
+  expect(getCurrentUser).toHaveBeenCalledTimes(2);
+  view.unmount();
+ }finally{vi.useRealTimers();}
+});
+
+test('a configured or network outage does not trigger Google sign-in while session recovery is pending',async()=>{
+ vi.useFakeTimers();
+ try{
+  window.sessionStorage.setItem('cubixrecipes:auth-session-v1',JSON.stringify(authenticatedResponse));
+  vi.mocked(getCurrentUser).mockRejectedValueOnce(new Error('503')).mockResolvedValueOnce({...denied,auth_configured:false}).mockResolvedValueOnce(authenticatedResponse);
+  const view=render(<AuthGate>{user=><div>{user.email}</div>}</AuthGate>);
+  await act(async()=>{await vi.advanceTimersByTimeAsync(0);});
+  expect(screen.getByText('Восстанавливаем соединение…')).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'Войти с Google'})).toBeNull();
+  await act(async()=>{await vi.advanceTimersByTimeAsync(5000);});
+  expect(screen.getByText('Восстанавливаем соединение…')).toBeTruthy();
+  await act(async()=>{await vi.advanceTimersByTimeAsync(10000);});
+  expect(screen.getByText('user@example.com')).toBeTruthy();
+  view.unmount();
+ }finally{vi.useRealTimers();}
+});
+
+test('a burst of protected API 401s rechecks active session without resetting the editor; actual revocation is respected',async()=>{
+ vi.useFakeTimers();
+ try{
+  vi.mocked(getCurrentUser).mockResolvedValueOnce(authenticatedResponse).mockResolvedValueOnce(denied).mockResolvedValueOnce(authenticatedResponse).mockResolvedValueOnce({...authenticatedResponse,access_allowed:false});
+  const view=render(<AuthGate>{user=><div>workspace:{user.email}</div>}</AuthGate>);
+  await act(async()=>{await vi.advanceTimersByTimeAsync(0);});
+  expect(screen.getByText('workspace:user@example.com')).toBeTruthy();
+  act(()=>{for(let i=0;i<10;i++)window.dispatchEvent(new Event(AUTH_RECHECK_EVENT));});
+  await act(async()=>{await vi.advanceTimersByTimeAsync(2000);});
+  expect(getCurrentUser).toHaveBeenCalledTimes(2);
+  expect(screen.getByText('workspace:user@example.com')).toBeTruthy();
+  await act(async()=>{await vi.advanceTimersByTimeAsync(1500);});
+  expect(getCurrentUser).toHaveBeenCalledTimes(3);
+  expect(screen.getByText('workspace:user@example.com')).toBeTruthy();
+  act(()=>window.dispatchEvent(new Event(AUTH_RECHECK_EVENT)));
+  await act(async()=>{await vi.advanceTimersByTimeAsync(2000);});
+  expect(screen.getByText(/Доступ закрыт/)).toBeTruthy();
+  expect(screen.queryByText('workspace:user@example.com')).toBeNull();
+  view.unmount();
+ }finally{vi.useRealTimers();}
 });

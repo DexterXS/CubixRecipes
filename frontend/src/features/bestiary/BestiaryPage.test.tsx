@@ -422,6 +422,21 @@ describe('Bestiary workshop integration', () => {
     );
   });
 
+  test('an update preserves the book recovery and vetoes reload until staged fields are applied', async()=>{
+    render(page());
+    await importSample();
+    category(/Мобы/);
+    fireEvent.click(screen.getByRole('button',{name:/SnowMan Описание моба/}));
+    field(/^Описание/,'Новое описание');
+    const before=workbook().source;
+    expect(window.dispatchEvent(new CustomEvent('cubixrecipes:flush-recovery',{cancelable:true,detail:{reason:'update'}}))).toBe(false);
+    expect(workbook().source).toBe(before);
+    click(/Применить к файлу/);
+    expect(window.dispatchEvent(new CustomEvent('cubixrecipes:flush-recovery',{cancelable:true,detail:{reason:'update'}}))).toBe(true);
+    expect(workbook().source).toContain('Новое описание');
+    expect(workbook().dirty).toBe(true);
+  });
+
   test('download preserves exact imported UTF-8 bytes and explicit filename; no cloud request', async () => {
     render(page());
     await importSample();

@@ -2,11 +2,11 @@ import { AccessControlSettings, AuthMeResponse, AuthUser, UserRole } from '../..
 import { apiPath, request } from './client';
 
 export async function getCurrentUser(): Promise<AuthMeResponse> {
-  return request<AuthMeResponse>(apiPath('/auth/me'));
+  return request<AuthMeResponse>(apiPath('/auth/me'), {cache:'no-store'});
 }
 
-export function getGoogleLoginUrl(): string {
-  return apiPath('/auth/google/start');
+export function getGoogleLoginUrl(chooseAccount=false): string {
+  return apiPath('/auth/google/start'+(chooseAccount?'?choose_account=true':''));
 }
 
 export async function logoutCurrentUser(): Promise<{ ok: boolean }> {

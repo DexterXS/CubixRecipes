@@ -68,7 +68,6 @@ function ServerGate({ authUser, onLogout }: ServerGateProps) {
 
   return (
     <>
-      <VersionReloadBanner />
       <App
         key={JSON.stringify([authUser.id,authUser.email,authUser.role,authUser.is_root_admin,selectedServer])}
         authUser={authUser}
@@ -87,6 +86,7 @@ function ServerGate({ authUser, onLogout }: ServerGateProps) {
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
+    <VersionReloadBanner />
     <AppErrorBoundary>
       <AuthGate>
         {(user, onLogout) => <ServerGate authUser={user} onLogout={onLogout} />}

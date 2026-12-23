@@ -16,6 +16,7 @@ from contextvars import ContextVar
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
+from starlette.concurrency import run_in_threadpool
 
 # Context variables and dynamic proxy pattern for multiple servers
 active_request: ContextVar[Optional[Request]] = ContextVar('active_request', default=None)
@@ -565,17 +566,32 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
                 ),
             )
 
+    def _auth_unavailable(*, transient_lookup: bool = False) -> JSONResponse:
+        # Unavailable infrastructure is not evidence that the signed session
+        # expired. Preserve it and never publish a definitive logout result.
+        config = auth_service.public_config()
+        if transient_lookup:
+            config['auth_retryable'] = True
+        return JSONResponse(
+            {'detail': 'Authentication temporarily unavailable', **config},
+            status_code=503,
+            headers={'Cache-Control': 'no-store'},
+        )
+
     @router.get('/auth/me')
-    def auth_me(request: Request):
+    def auth_me(request: Request, response: Response):
+        response.headers['Cache-Control'] = 'no-store'
         auth_service.ensure_connected()
+        if not auth_service.is_configured:
+            return _auth_unavailable()
         session = _get_request_session(request)
         user_id = session.get('user_id')
-        if not auth_service.is_configured or not user_id:
+        if not user_id:
             return {'authenticated': False, 'user': None, 'access_allowed': False, **access_control_store.as_dict(), **auth_service.public_config()}
         try:
             user = auth_service.get_user(int(user_id))
         except Exception:
-            return JSONResponse({'detail': 'Authentication temporarily unavailable'}, status_code=503)
+            return _auth_unavailable(transient_lookup=True)
         if user is None:
             session.clear()
             return {'authenticated': False, 'user': None, 'access_allowed': False, **access_control_store.as_dict(), **auth_service.public_config()}
@@ -583,7 +599,7 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         return {'authenticated': True, 'user': user_payload, 'access_allowed': access_control_store.is_allowed(user_payload), **access_control_store.as_dict(), **auth_service.public_config()}
 
     @router.get('/auth/google/start')
-    def google_auth_start(request: Request):
+    def google_auth_start(request: Request, choose_account: bool = False):
         if not auth_service.is_configured:
             raise HTTPException(status_code=503, detail=auth_service.configuration_error or 'Authentication is not configured')
         client_id, _client_secret = _google_client_config()
@@ -594,8 +610,9 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
             "response_type": "code",
             "scope": "openid email profile",
             "state": state,
-            "prompt": "select_account",
         }
+        if choose_account:
+            auth_params["prompt"] = "select_account"
         auth_url = f'{GOOGLE_AUTH_URL}?{urlencode(auth_params)}'
         response = RedirectResponse(auth_url)
         same_site = _cookie_same_site()
@@ -1912,10 +1929,11 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         if path == '/api/mcp' or not path.startswith('/api') or _is_public_api_path(path):
             return await call_next(request)
         if not auth_service.is_configured:
-            return JSONResponse(
-                {'detail': auth_service.configuration_error or 'Authentication is not configured', **auth_service.public_config()},
-                status_code=503,
-            )
+            # Cold starts can recover even when the first client retries a
+            # protected endpoint, without first visiting /auth/me.
+            await run_in_threadpool(auth_service.ensure_connected)
+            if not auth_service.is_configured:
+                return _auth_unavailable()
         session = _get_request_session(request)
         user_id = session.get('user_id')
         if user_id is None:
@@ -1923,7 +1941,7 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         try:
             user = auth_service.get_user(int(user_id))
         except Exception:
-            return JSONResponse({'detail': 'Authentication temporarily unavailable'}, status_code=503)
+            return _auth_unavailable(transient_lookup=True)
         if user is None:
             session.clear()
             return JSONResponse({'detail': 'Authentication required'}, status_code=401)

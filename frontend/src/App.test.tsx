@@ -1951,6 +1951,19 @@ test('recipe files cloud upload asks how to handle existing files', async () => 
   });
 });
 
+test('site update synchronously flushes recipe changes before debounce or reload', async()=>{
+  render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId="hitech" />);
+  fireEvent.click(await screen.findByTestId('nei-mod-minecraft'));
+  fireEvent.doubleClick(await screen.findByLabelText('nei-item-<minecraft:planks>'));
+  expect(craftOutputRaw()).toBe('<minecraft:planks>');
+  const proceed=window.dispatchEvent(new CustomEvent('cubixrecipes:flush-recovery',{cancelable:true,detail:{reason:'update'}}));
+  expect(proceed).toBe(true);
+  expect(findLocalDraftPayload()?.state?.outputRaw).toBe('<minecraft:planks>');
+  cleanup();
+  render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId="hitech" />);
+  expect(craftOutputRaw()).toBe('<minecraft:planks>');
+});
+
 test('local user draft survives a reload', async () => {
   const { container } = render(<App authUser={adminUser} onLogout={vi.fn()} />);
   const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
@@ -2098,7 +2111,7 @@ test('template refresh failures preserve cached drafts and report expired sessio
 
   mockRecipeDraftListStatus=401;
   const opened=render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId="hitech" />);
-  expect(await screen.findByText(/Сессия требует повторного входа. Уже загруженные шаблоны/)).toBeTruthy();
+  expect(await screen.findByText(/Сессия не подтверждена. Уже загруженные шаблоны/)).toBeTruthy();
   const item=await screen.findByLabelText('draft-item-<minecraft:planks>');
   fireEvent.click(item);
   const template=within(screen.getByLabelText('draft-template-list')).getByLabelText(/^draft-template-<minecraft:planks>-/);
@@ -2106,18 +2119,18 @@ test('template refresh failures preserve cached drafts and report expired sessio
   expect(craftOutputRaw()).toBe('<minecraft:planks>');
   mockRecipeDraftListStatus=200;
   fireEvent.click(screen.getByRole('button',{name:'Повторить загрузку'}));
-  await waitFor(()=>expect(screen.queryByText(/Сессия требует повторного входа. Уже загруженные шаблоны/)).toBeNull());
+  await waitFor(()=>expect(screen.queryByText(/Сессия не подтверждена. Уже загруженные шаблоны/)).toBeNull());
   expect(craftOutputRaw()).toBe('<minecraft:planks>');
   expect(screen.getByLabelText('draft-template-list')).toBeTruthy();
   opened.unmount();
 
   mockRecipeDraftListStatus=401;
   const otherServer=render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId="mobile" />);
-  expect(await screen.findByText(/Сессия требует повторного входа. Уже загруженные шаблоны/)).toBeTruthy();
+  expect(await screen.findByText(/Сессия не подтверждена. Уже загруженные шаблоны/)).toBeTruthy();
   expect(screen.queryByLabelText('draft-item-<minecraft:planks>')).toBeNull();
   otherServer.unmount();
   render(<App authUser={moderatorUser} onLogout={vi.fn()} activeServerId="hitech" />);
-  expect(await screen.findByText(/Сессия требует повторного входа. Уже загруженные шаблоны/)).toBeTruthy();
+  expect(await screen.findByText(/Сессия не подтверждена. Уже загруженные шаблоны/)).toBeTruthy();
   expect(screen.queryByLabelText('draft-item-<minecraft:planks>')).toBeNull();
 });
 

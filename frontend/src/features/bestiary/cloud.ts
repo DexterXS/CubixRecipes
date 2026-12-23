@@ -1,3 +1,4 @@
+import { AUTH_RECHECK_EVENT } from '../../services/api/client';
 import { apiPath } from '../../config/runtime';
 export type Meta = {
   id: string;
@@ -35,6 +36,7 @@ async function req<T>(
   });
   if (!res.ok) {
     const detail = await res.json().catch(() => ({}));
+    if(res.status===401||(res.status===403&&detail?.detail==='Account is not whitelisted'))window.dispatchEvent(new Event(AUTH_RECHECK_EVENT));
     throw new CloudError(
       res.status,
       res.status === 409 && String(detail?.detail).includes('limit of 30')
