@@ -32,7 +32,7 @@ Last full rebuild: 2026-06-29
   - `.cubixrecipes_admin/servers/{server_id}/itempanel_atlas_cache/`: generated itempanel atlas PNG/manifest cache for the server source snapshot.
   - `.cubixrecipes_admin/shared_images.db`: shared WAL SQLite image store used by the fast crafts NEI prototype; image bytes are deduplicated globally while source mappings remain server-scoped.
   - `.cubixrecipes_admin/servers/{server_id}/recipe_draft_templates.json`: shared/admin recipe draft templates.
-  - `.cubixrecipes_admin/servers/{server_id}/recipe_draft_preferences.json`: per-user draft sort/group preferences keyed by normalized email.
+  - `.cubixrecipes_admin/servers/{server_id}/recipe_draft_preferences.json`: per-user draft sort/group preferences (including origin) keyed by normalized email.
   - `.cubixrecipes_admin/servers/{server_id}/recipe_save_presets/{user_id}.json`: account/server-scoped pinned cloud save destinations, default preset and CAS revision; never edits .zs files.
   - `.cubixrecipes_admin/servers/{server_id}/server_recipe_snapshots.sqlite3`: append-only observed game recipe snapshots, atomic source-current pointer; separately stored summaries/details and historical runs, no `.zs` mutation.
   - `.cubixrecipes_admin/servers/{server_id}/resource_annotations.json`: explicit per-variant semantic annotations with revision CAS; never writes game recipes or price rules.
@@ -200,7 +200,7 @@ Last full rebuild: 2026-06-29
   - `tools.py`, `models.py`, `recipes.py`, `costs.py`: 28 schema-validated resource/read/draft/export, price-estimate and non-deleting mirror sync tools; safe .zs rendering, catalogue validation, conservative minimum price estimates, no live publication; uses existing recipe and draft services.
   - `frontend/src/features/mcp/McpPanel.tsx`: technical-panel key management, one-time copy config by server.
 - `backend/app/storage/recipe_drafts.py`
-  - JSON-backed shared/admin draft templates; owner-CAS update/delete, capacity rejection and MCP exact-draft deduplication.
+  - JSON-backed shared/admin draft templates; owner-CAS update/delete, capacity rejection and same-origin MCP deduplication. Trusted creation endpoints persist `origin` as manual or mcp, historical unknown stays unknown without rewrite.
   - Class: `RecipeDraftTemplateStore`.
 - `backend/app/storage/recipe_draft_preferences.py`
   - Atomic JSON-backed per-user recipe-draft sort/group preferences.
@@ -385,7 +385,7 @@ Last full rebuild: 2026-06-29
 - `frontend/src/features/item-database/ItemDatabasePage.tsx`
   - Active resource view (`ResourceCatalogPage`) uses server-scoped NEI, semantic tags, prices and recipe links; old Item Intelligence interface available only in explicitly selected archive, no default bootstrap or PostgreSQL dependency.
   - Prior production records and the existing database volume remain untouched; archive may be unavailable when its separate DB is stopped.
-- `backend/app/services/resource_catalog.py`, `resource_semantics.py`, `resource_mod_taxonomy.py`, `resource_icon_semantics.py`, `resource_enrichment.py`, `resource_icon_enrichment.py`: shared REST/MCP read model, broader sparse semantics from variant-aware OreDict/registry/display names, curated mod domain/family, cached positive recipe edges and incremental persistent exact/approximate 2D icon observations; unified vector for search/profile/similarity, per-field coverage and relevance gate. Unknown values stay unknown; prices sourced from imported/manual/derived rules; scope is indexed scripts. `backend/app/storage/resource_annotations.py` persists revision-protected manual field overrides; MCP `annotate_resource` is admin-only; `api/resource_catalog.py` provides server-scoped routes. See `docs/RESOURCE_CATALOG.md`.
+- `backend/app/services/resource_catalog.py`, `resource_semantics.py`, `resource_mod_taxonomy.py`, `resource_icon_semantics.py`, `resource_enrichment.py`, `resource_icon_enrichment.py`, `resource_icon_sources.py`: shared REST/MCP read model, broader sparse semantics from variant-aware OreDict/registry/display names, curated mod domain/family, cached positive recipe edges and incremental persistent exact/approximate 2D icon observations; unified vector for search/profile/similarity, per-field coverage and relevance gate. Unknown values stay unknown; prices sourced from imported/manual/derived rules; scope is indexed scripts. `backend/app/storage/resource_annotations.py` persists revision-protected manual field overrides; MCP `annotate_resource` is admin-only; `api/resource_catalog.py` provides server-scoped routes. See `docs/RESOURCE_CATALOG.md`.
 - `frontend/src/features/recipe-editor/serializeEditorRecipe.ts`
   - Serializes edited previews and the active grid through the same recipe ingredient normalizer.
 - `backend/app/storage/server_recipe_snapshots.py`, `services/server_recipe_catalog.py`, `api/server_recipes.py`: atomic non-deleting per-source observation catalogue and output-only comparisons. `frontend/src/features/recipe-editor/ServerRecipeCatalog.tsx` adds read-only server source to existing catalogue. See `docs/SERVER_RECIPE_SYNC.md`.
@@ -884,7 +884,7 @@ Last full rebuild: 2026-06-29
 ### Draft Templates and Custom Items
 - Backend files: `storage/recipe_drafts.py`, `storage/recipe_draft_preferences.py`, `items/custom_items.py`, `api/routes.py`, `api/schemas.py`.
 - Frontend files: `pages/App.tsx`, `features/drafts/DraftsWorkspace.tsx`, `components/NbtTreeEditor.tsx`, `services/api/*`, `types/index.ts`.
-- `features/drafts/DraftsWorkspace.tsx` owns the compact draft item grid, shared-region rendering, primary-recipe ★ state, editable recipe preview, recipe pagination, Ctrl/⌘ multi-selection, and the batch cloud-export selection UI; `features/drafts/useDraftsWorkspaceState.ts` owns state shared by the separated draft regions; `pages/App.tsx` owns data loading, exact NBT lookup, preference autosave, and cloud upload orchestration.
+- `features/drafts/DraftsWorkspace.tsx` owns the compact draft item grid, source badges/filter/grouping, shared-region rendering, primary-recipe ★ state, editable recipe preview, recipe pagination, Ctrl/⌘ multi-selection, and the batch cloud-export selection UI; source-filtered batch selection cannot export a different origin; `features/drafts/useDraftsWorkspaceState.ts` owns state shared by the separated draft regions; `pages/App.tsx` owns data loading, exact NBT lookup, preference autosave, and cloud upload orchestration.
 - Data files: `recipe_draft_templates.json`, `recipe_draft_preferences.json`, `custom_items/`.
 - APIs: `/recipe-drafts/templates`, `/recipe-drafts/preferences`, `/items/custom`.
 

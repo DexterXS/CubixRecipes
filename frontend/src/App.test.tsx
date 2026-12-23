@@ -705,6 +705,7 @@ beforeEach(() => {
         outputRaw: body.outputRaw,
         recipe: body.recipe,
         sourceText: body.sourceText,
+        origin:'manual',
         createdByEmail: adminUser.email,
         createdAt: 1770000000000 + mockRecipeDraftTemplates.length,
         updatedAt: 1770000000000 + mockRecipeDraftTemplates.length,
@@ -725,6 +726,10 @@ beforeEach(() => {
         headers: new Headers({ 'content-type': 'application/json' }),
         json: async () => ({ ok: true })
       }) as Promise<Response>;
+    }
+    if (url.startsWith('/api/recipes/browse?')) {
+      const params = new URLSearchParams(url.split('?')[1]);
+      return Promise.resolve({ok:true,headers:new Headers({'content-type':'application/json'}),json:async()=>({items:[],station:params.get('station')??'all',q:params.get('q')??'',mod_id:params.get('mod_id')??'',page:Number(params.get('page')??1),page_size:30,total:0,pages:1})}) as Promise<Response>;
     }
     if (url === '/api/recipes/search-batch' && init?.method === 'POST') {
       return Promise.resolve({
@@ -2239,12 +2244,70 @@ test('draft item list can be grouped by author without combinations and duplicat
   const groupSelect = screen.getByLabelText('draft-item-group');
   fireEvent.change(groupSelect, { target: { value: 'author' } });
 
-  expect(screen.getByRole('button', { name: 'moderator@example.com' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'root.user76@gmail.com' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /moderator@example.com · .*Источник неизвестен/ })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /root.user76@gmail.com · .*Источник неизвестен/ })).toBeTruthy();
   expect(screen.queryByRole('button', { name: /,/ })).toBeFalsy();
 
   const groups = screen.getAllByRole('button', { name: /moderator@example\.com|root\.user76@gmail\.com/ });
   expect(groups.length).toBe(2);
+});
+
+test('draft source groups separate same output and MCP filter scopes preview, selection and cloud export', async()=>{
+  const make=(id:string,outputRaw:string,sourceText:string,origin?:'mcp'|'manual'|'unknown')=>({
+    id,outputRaw,origin,recipe:{recipe_uid:id,recipe_type:'ct_shaped',binding_mode:'soft',name:null,output:{raw:outputRaw},
+      output_resolution:null,grid_w:1,grid_h:1,source:{kind:'local_draft',path:`draft:${outputRaw}`},matrix:[[{raw:null}]]},
+    sourceText,createdByEmail:adminUser.email,createdAt:1770000000000,updatedAt:1770000000000,name:id
+  });
+  const raw='<minecraft:planks>';
+  const manual='recipes.addShaped(<minecraft:planks>, [[<minecraft:stone>]]);';
+  const mcp='recipes.addShaped(<minecraft:planks>, [[<minecraft:stick>]]);';
+  const legacy='recipes.addShapeless(<minecraft:planks>, [<minecraft:stick>]);';
+  mockRecipeDraftTemplates=[
+    make('manual-planks',raw,manual,'manual'),
+    make('mcp-planks',raw,mcp,'mcp'),
+    make('legacy-planks',raw,legacy),
+    make('manual-stick','<minecraft:stick>','recipes.addShaped(<minecraft:stick>, [[<minecraft:planks>]]);','manual')
+  ];
+  render(<App authUser={adminUser} onLogout={vi.fn()}/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Черновики'}));
+  const sourceFilter=within(screen.getByRole('group',{name:'Источник черновиков'}));
+  fireEvent.click(await screen.findByLabelText('draft-item-<minecraft:stick>'));
+  fireEvent.click(screen.getByLabelText(`draft-item-${raw}`),{ctrlKey:true});
+  expect(screen.getByLabelText('draft-selected-count').textContent).toContain('Выбрано: 2');
+  fireEvent.click(screen.getByLabelText('draft-template-primary-mcp-planks'));
+  fireEvent.click(screen.getByLabelText('draft-template-primary-manual-planks'));
+  fireEvent.click(sourceFilter.getByRole('button',{name:'🤖 MCP'}));
+  expect(await screen.findByLabelText(`draft-template-${raw}-mcp-planks`)).toBeTruthy();
+  expect(screen.getByLabelText('draft-selected-count').textContent).toContain('Выбрано: 1');
+  expect(screen.queryByLabelText('draft-item-<minecraft:stick>')).toBeNull();
+  fireEvent.click(sourceFilter.getByRole('button',{name:'Все источники'}));
+  const groupSelect=screen.getByLabelText('draft-item-group');
+  fireEvent.change(groupSelect,{target:{value:'origin'}});
+  const mcpGroup=within(screen.getByRole('group',{name:'🤖 MCP'}));
+  const manualGroup=within(screen.getByRole('group',{name:'✍️ Вручную'}));
+  const unknownGroup=within(screen.getByRole('group',{name:'❔ Источник неизвестен'}));
+  expect(unknownGroup.getByLabelText(`draft-item-${raw}`)).toBeTruthy();
+  expect(manualGroup.getByLabelText(`draft-item-${raw}`)).toBeTruthy();
+  fireEvent.click(mcpGroup.getByLabelText(`draft-item-${raw}`));
+  expect(sourceFilter.getByRole('button',{name:'🤖 MCP'}).getAttribute('aria-pressed')).toBe('true');
+  expect(await screen.findByLabelText(`draft-template-${raw}-mcp-planks`)).toBeTruthy();
+  expect(screen.queryByLabelText(`draft-template-${raw}-manual-planks`)).toBeNull();
+  expect(screen.queryByLabelText(`draft-template-${raw}-legacy-planks`)).toBeNull();
+  expect(screen.queryByLabelText('draft-item-<minecraft:stick>')).toBeNull();
+  const current=screen.getByLabelText('draft-selected-count');
+  expect(current.textContent).toContain('Выбрано: 1');
+  fireEvent.click(screen.getByRole('button',{name:'Добавить рецепты в облако'}));
+  const dialog=await screen.findByRole('dialog',{name:'draft-batch-cloud-save'});
+  fireEvent.change(within(dialog).getByLabelText('draft-batch-cloud-filename'),{target:{value:'filtered_mcp.zs'}});
+  fireEvent.click(within(dialog).getByRole('button',{name:'Добавить в облако'}));
+  await waitFor(()=>{
+    const call=(global.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.find(([url])=>url==='/api/admin/zs-cloud/files/upload');
+    expect(call).toBeTruthy();
+    const text=JSON.parse(String(call?.[1]?.body??'{}')).text;
+    expect(text).toContain(mcp);
+    expect(text).not.toContain(manual);
+    expect(text).not.toContain(legacy);
+  });
 });
 
 test('NEI context menu can save a local custom item with a comment', async () => {

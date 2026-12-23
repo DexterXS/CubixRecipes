@@ -22,11 +22,17 @@ test('shows filterable compact catalog and opens a selected recipe by uid', asyn
   });
   const open = vi.fn();
   render(<RecipeCatalog onOpenRecipe={open} />);
-  fireEvent.click(screen.getByRole('button', { name: /Каталог рецептов/i }));
+  expect(screen.getByRole('button', { name: /Каталог рецептов/i }).getAttribute('aria-expanded')).toBe('true');
   await waitFor(() => expect(screen.getByText('minecraft:bread ×2')).toBeTruthy());
   expect(screen.getAllByText(/Подходит для инвентаря 2×2/).length).toBeGreaterThan(1);
   fireEvent.click(screen.getByRole('button', { name: /Открыть minecraft:bread/i }));
   await waitFor(() => expect(open).toHaveBeenCalledWith('r-1'));
+  const header=screen.getByRole('button',{name:/Каталог рецептов/i});
+  fireEvent.click(header);
+  expect(header.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.queryByRole('button',{name:/Сервер/})).toBeNull();
+  fireEvent.click(header);
+  expect(screen.getByRole('button',{name:/Сервер/})).toBeTruthy();
 });
 
 test('renders real localized output and existing atlas/icon callback with exact item raw', async () => {
@@ -36,7 +42,7 @@ test('renders real localized output and existing atlas/icon callback with exact 
   });
   const renderIcon = vi.fn(() => <span data-testid="recipe-actual-icon" />);
   render(<RecipeCatalog onOpenRecipe={vi.fn()} renderOutputIcon={renderIcon} />);
-  fireEvent.click(screen.getByRole('button', { name: /Каталог рецептов/i }));
+  expect(screen.getByRole('button', { name: /Каталог рецептов/i }).getAttribute('aria-expanded')).toBe('true');
   await waitFor(() => expect(screen.getByText('Доски ×4')).toBeTruthy());
   expect(screen.getByText('<minecraft:planks>')).toBeTruthy();
   expect(screen.getByTestId('recipe-actual-icon')).toBeTruthy();
@@ -66,7 +72,7 @@ test('switches read-only server snapshot, filters missing output, renders exact 
   const cloudOpen=vi.fn();
   const renderIcon=vi.fn(()=> <span data-testid="icon"/>);
   render(<RecipeCatalog activeServerId="hitech" onOpenRecipe={cloudOpen} renderOutputIcon={renderIcon} resolveOutputTitle={raw=>raw==='<minecraft:stick>'?'Палка':raw}/>);
-  fireEvent.click(screen.getByRole('button',{name:/Каталог рецептов/i}));
+  expect(screen.getByRole('button',{name:/Каталог рецептов/i}).getAttribute('aria-expanded')).toBe('true');
   expect(await screen.findByRole('button',{name:/Открыть minecraft:bread/i})).toBeTruthy();
   expect(fetcher).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button',{name:/Сервер/}));
@@ -111,7 +117,7 @@ test('server composition pending and unsupported are explicit, not invented',asy
   vi.stubGlobal('fetch',fetcher);
   api.browse.mockResolvedValue({items:[],station:'all',q:'',page:1,page_size:30,total:0,pages:1});
   render(<RecipeCatalog activeServerId="hitech" onOpenRecipe={vi.fn()} />);
-  fireEvent.click(screen.getByRole('button',{name:/Каталог рецептов/i}));
+  expect(screen.getByRole('button',{name:/Каталог рецептов/i}).getAttribute('aria-expanded')).toBe('true');
   fireEvent.click(screen.getByRole('button',{name:/Сервер/}));
   fireEvent.click(await screen.findByRole('button',{name:/Просмотреть <minecraft:planks:3> ×2/}));
   expect(await screen.findByText('Состав ещё не загружен в снимок.')).toBeTruthy();
@@ -128,7 +134,7 @@ test('no published snapshot leaves cloud available',async()=>{
   vi.stubGlobal('fetch',vi.fn(async()=>reply({server_id:'mobile',sources:[],runs:[{...snapshotRun,complete:false,received:20}],coverage:'coverage'})));
   api.browse.mockResolvedValue({items:[],station:'all',q:'',page:1,page_size:30,total:0,pages:1});
   render(<RecipeCatalog activeServerId="mobile" onOpenRecipe={vi.fn()} />);
-  fireEvent.click(screen.getByRole('button',{name:/Каталог рецептов/i}));
+  expect(screen.getByRole('button',{name:/Каталог рецептов/i}).getAttribute('aria-expanded')).toBe('true');
   fireEvent.click(screen.getByRole('button',{name:/Сервер/}));
   expect(await screen.findByText(/ещё нет опубликованного снимка/)).toBeTruthy();
   expect(screen.getByText(/20 \/ 60 получено/)).toBeTruthy();
@@ -147,12 +153,12 @@ test('ignores a stale snapshot response when the active server changes',async()=
   vi.stubGlobal('fetch',fetcher);
   api.browse.mockResolvedValue({items:[],station:'all',q:'',page:1,page_size:30,total:0,pages:1});
   const view=render(<RecipeCatalog activeServerId="hitech" onOpenRecipe={vi.fn()} />);
-  fireEvent.click(screen.getByRole('button',{name:/Каталог рецептов/i}));
+  expect(screen.getByRole('button',{name:/Каталог рецептов/i}).getAttribute('aria-expanded')).toBe('true');
   fireEvent.click(screen.getByRole('button',{name:/Сервер/}));
   await waitFor(()=>expect(fetcher).toHaveBeenCalled());
   window.localStorage.setItem('active_server_id','mobile');
   view.rerender(<RecipeCatalog activeServerId="mobile" onOpenRecipe={vi.fn()} />);
-  fireEvent.click(screen.getByRole('button',{name:/Каталог рецептов/i}));
+  expect(screen.getByRole('button',{name:/Каталог рецептов/i}).getAttribute('aria-expanded')).toBe('true');
   fireEvent.click(screen.getByRole('button',{name:/Сервер/}));
   expect(await screen.findByText(/ещё нет опубликованного снимка/)).toBeTruthy();
   release();

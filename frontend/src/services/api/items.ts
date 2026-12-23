@@ -26,7 +26,7 @@ interface RecipeDraftTemplatePayload {
 }
 
 export type RecipeDraftSortMode = 'date-desc' | 'date-asc' | 'drafts-desc' | 'drafts-asc' | 'name';
-export type RecipeDraftGroupMode = 'none' | 'mod' | 'author' | 'date' | 'grid-size';
+export type RecipeDraftGroupMode = 'none' | 'mod' | 'author' | 'date' | 'grid-size' | 'origin';
 
 export interface RecipeDraftPreferences {
   sortMode: RecipeDraftSortMode;

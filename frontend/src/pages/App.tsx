@@ -30,6 +30,7 @@ import { defaultIconSurfaceSettings, defaultMobileIconSurfaceSettings, normalize
 import { useIconSurfaceCssVars } from '../features/icon-settings/useIconViewport';
 import { ItemTextureToolsPanel, type ItemPanelModSummary } from '../features/item-catalog/ItemTextureToolsPanel';
 import { DraftsWorkspace, DraftsWorkspaceStateProvider, type DraftCloudSelection } from '../features/drafts/DraftsWorkspace';
+import { DRAFT_ORIGINS, countDraftOrigins, draftOrigin, draftOriginCounts, draftOriginLabel, draftMatchesOrigin, type DraftOrigin, type DraftOriginFilter, type DraftOriginCounts } from '../features/drafts/draftOrigins';
 import { ModReplacementPanel } from '../features/diagnostics/ModReplacementPanel';
 import { RecipeTasksBoard, type RecipeTaskItemOption, type RecipeTaskPrefillItem } from '../features/tasks/RecipeTasksBoard';
 import { applyTaskTextTemplate, loadTaskDefaultTemplate, taskTemplateDateInputValue, taskTemplateEmails } from '../features/tasks/taskDefaults';
@@ -219,7 +220,7 @@ type UploadedDraftRecipeMatch = {
 
 type DraftItemSortMode = 'name' | 'drafts-desc' | 'drafts-asc' | 'date-desc' | 'date-asc';
 
-type DraftItemGroupMode = 'none' | 'mod' | 'author' | 'date' | 'grid-size';
+type DraftItemGroupMode = 'none' | 'mod' | 'author' | 'date' | 'grid-size' | 'origin';
 
 type DraftItemEntry = {
   raw: string;
@@ -230,6 +231,8 @@ type DraftItemEntry = {
   modid: string;
   maxUpdatedAt: number;
   authors: Set<string>;
+  originCounts: DraftOriginCounts;
+  authorOriginCounts: Map<string, DraftOriginCounts>;
   gridSizes: Set<string>;
 };
 
@@ -238,6 +241,7 @@ type DraftGroup = {
   name: string;
   /** Stable unique key used for collapsing state, never empty */
   key: string;
+  origin?: DraftOrigin;
   items: DraftItemEntry[];
 };
 
@@ -590,7 +594,7 @@ function loadLocalRecipeDraftPreferences(email: string): RecipeDraftPreferences 
     const raw = window.localStorage.getItem(recipeDraftPreferencesStorageKey(email));
     const value = raw ? JSON.parse(raw) as Partial<RecipeDraftPreferences> : {};
     const sortModes: RecipeDraftPreferences['sortMode'][] = ['date-desc', 'date-asc', 'drafts-desc', 'drafts-asc', 'name'];
-    const groupModes: RecipeDraftPreferences['groupMode'][] = ['none', 'mod', 'author', 'date', 'grid-size'];
+    const groupModes: RecipeDraftPreferences['groupMode'][] = ['none', 'mod', 'author', 'date', 'grid-size', 'origin'];
     return {
       sortMode: sortModes.includes(value.sortMode as RecipeDraftPreferences['sortMode']) ? value.sortMode as RecipeDraftPreferences['sortMode'] : defaults.sortMode,
       groupMode: groupModes.includes(value.groupMode as RecipeDraftPreferences['groupMode']) ? value.groupMode as RecipeDraftPreferences['groupMode'] : defaults.groupMode
@@ -1605,6 +1609,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   const [draftItemSearchQuery, setDraftItemSearchQuery] = useState('');
   const [draftItemSortMode, setDraftItemSortMode] = useState<DraftItemSortMode>(() => loadLocalRecipeDraftPreferences(authUser.email).sortMode);
   const [draftItemGroupMode, setDraftItemGroupMode] = useState<DraftItemGroupMode>(() => loadLocalRecipeDraftPreferences(authUser.email).groupMode);
+  const [draftOriginFilter, setDraftOriginFilter] = useState<DraftOriginFilter>('all');
   const [draftPreferencesStatus, setDraftPreferencesStatus] = useState('');
   const [collapsedDraftGroups, setCollapsedDraftGroups] = useState<Record<string, boolean>>({});
   const [draftItemPage, setDraftItemPage] = useState(0);
@@ -4112,14 +4117,22 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     return [...templates.values()];
   }
 
+  const draftSourceTemplates = useMemo(() => recipeDraftTemplates.filter(template => draftMatchesOrigin(template, draftOriginFilter)), [recipeDraftTemplates, draftOriginFilter]);
+  const allDraftOriginCounts = useMemo(() => countDraftOrigins(recipeDraftTemplates), [recipeDraftTemplates]);
+  const draftSourceSelectionScope = useMemo(() => ({ itemRaws: new Set(draftSourceTemplates.map(template=>template.outputRaw)), templateIds: new Set(draftSourceTemplates.map(template=>template.id)) }), [draftSourceTemplates]);
   const draftItemEntries = useMemo<DraftItemEntry[]>(() => {
-    const grouped = new Map<string, { raw: string; draftIds: Set<string>; maxUpdatedAt: number; authors: Set<string>; gridSizes: Set<string> }>();
-    recipeDraftTemplates.forEach((template) => {
+    const grouped = new Map<string, { raw: string; draftIds: Set<string>; maxUpdatedAt: number; authors: Set<string>; originCounts: DraftOriginCounts; authorOriginCounts: Map<string,DraftOriginCounts>; gridSizes: Set<string> }>();
+    draftSourceTemplates.forEach((template) => {
       const raw = template.outputRaw;
-      const group = grouped.get(raw) ?? { raw, draftIds: new Set<string>(), maxUpdatedAt: 0, authors: new Set<string>(), gridSizes: new Set<string>() };
+      const group = grouped.get(raw) ?? { raw, draftIds: new Set<string>(), maxUpdatedAt: 0, authors: new Set<string>(), originCounts: draftOriginCounts(), authorOriginCounts: new Map<string,DraftOriginCounts>(), gridSizes: new Set<string>() };
       group.draftIds.add(template.id);
       group.maxUpdatedAt = Math.max(group.maxUpdatedAt, template.updatedAt);
-      if (template.createdByEmail) group.authors.add(template.createdByEmail);
+      const source = draftOrigin(template);
+      group.originCounts[source]++;
+      const author = template.createdByEmail.trim() || 'Неизвестно';
+      group.authors.add(author);
+      const authorCounts = group.authorOriginCounts.get(author) ?? draftOriginCounts();
+      authorCounts[source]++; group.authorOriginCounts.set(author,authorCounts);
       if (template.recipe) {
         group.gridSizes.add(template.recipe.recipe_type === 'hypercube' ? 'Гиперкуб' : `${template.recipe.grid_w}x${template.recipe.grid_h}`);
       }
@@ -4144,6 +4157,8 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           modid: parsed?.key.split(':')[0] || 'unknown',
           maxUpdatedAt: entry.maxUpdatedAt,
           authors: entry.authors,
+          originCounts: entry.originCounts,
+          authorOriginCounts: entry.authorOriginCounts,
           gridSizes: entry.gridSizes
         };
       })
@@ -4164,7 +4179,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       }
       return left.title.localeCompare(right.title);
     });
-  }, [customItems, draftItemSearchQuery, draftItemSortMode, itemPanelTranslations, recipeDraftTemplates]);
+  }, [customItems, draftItemSearchQuery, draftItemSortMode, itemPanelTranslations, draftSourceTemplates]);
   const draftItemPageCount = Math.max(1, Math.ceil(draftItemEntries.length / DRAFT_ITEM_PAGE_SIZE));
   const draftItemsPage = useMemo(() => {
     const safePage = clamp(draftItemPage, 0, draftItemPageCount - 1);
@@ -4172,20 +4187,19 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }, [draftItemEntries, draftItemPage, draftItemPageCount]);
 
   /** Compute stable, non-empty group keys for a DraftItemEntry given the current group mode. */
-  function getDraftEntryGroupKeys(entry: DraftItemEntry, mode: DraftItemGroupMode): { name: string; key: string }[] {
+  function getDraftEntryGroupKeys(entry: DraftItemEntry, mode: DraftItemGroupMode): { name: string; key: string; origin?: DraftOrigin; count?: number }[] {
     if (mode === 'none') return [{ name: 'Все предметы', key: 'all' }];
     if (mode === 'mod') {
       const value = entry.modid.trim() || 'unknown';
       return [{ name: value, key: `mod:${value}` }];
     }
+    if (mode === 'origin') {
+      return DRAFT_ORIGINS.filter(origin=>entry.originCounts[origin]>0).map(origin=>({name:draftOriginLabel[origin],key:`origin:${origin}`,origin,count:entry.originCounts[origin]}));
+    }
     if (mode === 'author') {
-      if (entry.authors.size === 0) {
-        return [{ name: 'Неизвестно', key: 'author:unknown' }];
-      }
-      return Array.from(entry.authors).map((author) => {
-        const value = author.trim() || 'Неизвестно';
-        return { name: value, key: `author:${value}` };
-      });
+      return Array.from(entry.authorOriginCounts).flatMap(([author,counts])=>DRAFT_ORIGINS
+        .filter(origin=>counts[origin]>0).map(origin=>({name:`${author} · ${draftOriginLabel[origin]}`,
+          key:`author:${author}:origin:${origin}`,origin,count:counts[origin]})));
     }
     if (mode === 'grid-size') {
       if (entry.gridSizes.size === 0) {
@@ -4212,18 +4226,18 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       }];
     }
 
-    const groupsMap = new Map<string, { name: string; key: string; items: DraftItemEntry[] }>();
+    const groupsMap = new Map<string, DraftGroup>();
 
     for (const entry of draftItemsPage) {
       const keys = getDraftEntryGroupKeys(entry, draftItemGroupMode);
-      for (const { name, key } of keys) {
+      for (const { name, key, origin, count } of keys) {
         let group = groupsMap.get(key);
         if (!group) {
-          group = { name, key, items: [] };
+          group = { name, key, origin, items: [] };
           groupsMap.set(key, group);
         }
         if (!group.items.some((item) => item.raw === entry.raw)) {
-          group.items.push(entry);
+          group.items.push(origin && count !== undefined ? { ...entry, draftCount: count, originCounts: { ...draftOriginCounts(), [origin]: count } } : entry);
         }
       }
     }
@@ -4232,6 +4246,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
 
     // Sort the groups consistently
     groups.sort((a, b) => {
+      if (draftItemGroupMode === 'origin') return DRAFT_ORIGINS.indexOf(a.key.slice(7) as DraftOrigin) - DRAFT_ORIGINS.indexOf(b.key.slice(7) as DraftOrigin);
       if (draftItemGroupMode === 'date') {
         const maxA = Math.max(...a.items.map((item) => item.maxUpdatedAt));
         const maxB = Math.max(...b.items.map((item) => item.maxUpdatedAt));
@@ -4253,8 +4268,8 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   ), [visibleDraftRawItems, visibleNeiRawItems]);
   const selectedDraftTemplates = useMemo(() => {
     if (!selectedDraftItemRaw) return [];
-    return getRecipeDraftTemplatesForRaw(selectedDraftItemRaw).sort((left, right) => right.updatedAt - left.updatedAt);
-  }, [recipeDraftTemplatesByOutputKey, selectedDraftItemRaw]);
+    return getRecipeDraftTemplatesForRaw(selectedDraftItemRaw).filter(template=>draftMatchesOrigin(template,draftOriginFilter)).sort((left,right)=>right.updatedAt-left.updatedAt);
+  }, [recipeDraftTemplatesByOutputKey, selectedDraftItemRaw, draftOriginFilter]);
 
   useEffect(() => {
     setNeiPage(0);
@@ -4263,7 +4278,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
 
   useEffect(() => {
     setDraftItemPage(0);
-  }, [draftItemSearchQuery, draftItemSortMode, draftItemGroupMode]);
+  }, [draftItemSearchQuery, draftItemSortMode, draftItemGroupMode, draftOriginFilter]);
 
   useEffect(() => {
     setDraftItemPage((current) => clamp(current, 0, draftItemPageCount - 1));
@@ -5958,6 +5973,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         name
       });
       setRecipeDraftTemplates((current) => [saved.template, ...current.filter((item) => item.id !== saved.template.id)].slice(0, RECIPE_DRAFT_MAX_TEMPLATES));
+      setDraftOriginFilter(current=>draftMatchesOrigin(saved.template,current)?current:'all');
       setSelectedDraftItemRaw(validOutput);
       setStatus(`Шаблон сохранён в черновики: ${validOutput}`);
       setSaveStatus(t('values.saved'));
@@ -5967,12 +5983,14 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         outputRaw: validOutput,
         recipe: draftRecipe,
         sourceText,
+        origin: 'manual',
         createdByEmail: authUser.email,
         createdAt: now,
         updatedAt: now,
         name
       };
       setRecipeDraftTemplates((current) => [draft, ...current].slice(0, RECIPE_DRAFT_MAX_TEMPLATES));
+      setDraftOriginFilter(current=>draftMatchesOrigin(draft,current)?current:'all');
       setSelectedDraftItemRaw(validOutput);
       setStatus(`Шаблон сохранён локально: ${validOutput}`);
       logFrontendEvent({
@@ -5999,7 +6017,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     const pickedTemplates = new Map<string, RecipeDraftTemplate>();
 
     selection.itemRaws.forEach((raw) => {
-      const candidates = getRecipeDraftTemplatesForRaw(raw);
+      const candidates = getRecipeDraftTemplatesForRaw(raw).filter(template=>draftMatchesOrigin(template,draftOriginFilter));
       if (selection.mode === 'selected') {
         candidates
           .filter((template) => selectedTemplateIds.has(template.id))
@@ -8461,6 +8479,10 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           draftItemSearchQuery={draftItemSearchQuery}
           draftItemSortMode={draftItemSortMode}
           draftItemGroupMode={draftItemGroupMode}
+          draftOriginFilter={draftOriginFilter}
+          draftOriginCounts={allDraftOriginCounts}
+          onChangeDraftOrigin={setDraftOriginFilter}
+          draftSourceSelectionScope={draftSourceSelectionScope}
           collapsedDraftGroups={collapsedDraftGroups}
           draftItemPage={draftItemPage}
           draftItemPageCount={draftItemPageCount}
@@ -8527,6 +8549,10 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       draftItemSearchQuery,
       draftItemSortMode,
       draftItemGroupMode,
+      draftOriginFilter,
+      draftOriginCounts: allDraftOriginCounts,
+      onChangeDraftOrigin: setDraftOriginFilter,
+      draftSourceSelectionScope,
       draftPreferencesStatus,
       collapsedDraftGroups,
       draftItemPage,
@@ -8575,7 +8601,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       />
     );
     return integratedDraftsEnabled ? (
-      <DraftsWorkspaceStateProvider email={authUser.email} selectedDraftItemRaw={selectedDraftItemRaw} selectedDraftTemplates={selectedDraftTemplates}>
+      <DraftsWorkspaceStateProvider email={authUser.email} selectedDraftItemRaw={selectedDraftItemRaw} selectedDraftTemplates={selectedDraftTemplates} sourceSelectionScope={draftSourceSelectionScope}>
         {craftsWorkspace}
       </DraftsWorkspaceStateProvider>
     ) : craftsWorkspace;

@@ -35,6 +35,7 @@ export interface DraftsWorkspaceStateOptions {
   email: string;
   selectedDraftItemRaw: string | null;
   selectedDraftTemplates: RecipeDraftTemplate[];
+  sourceSelectionScope?: { itemRaws: ReadonlySet<string>; templateIds: ReadonlySet<string> };
 }
 
 function primaryStorageKey(email: string): string {
@@ -65,7 +66,7 @@ function persistPrimaryTemplateIds(email: string, value: Record<string, string>)
 export function useDraftsWorkspaceState({
   email,
   selectedDraftItemRaw,
-  selectedDraftTemplates
+  selectedDraftTemplates, sourceSelectionScope
 }: DraftsWorkspaceStateOptions): DraftsWorkspaceState {
   const [selectedItemRaws, setSelectedItemRaws] = useState<string[]>(() => selectedDraftItemRaw ? [selectedDraftItemRaw] : []);
   const [previewDraftTemplateId, setPreviewDraftTemplateId] = useState<string | null>(null);
@@ -119,6 +120,20 @@ export function useDraftsWorkspaceState({
     }
   }, [previewDraftTemplateId, selectedDraftTemplates]);
 
+  useEffect(() => {
+    if (!sourceSelectionScope) return;
+    // Origin filtering must not export or count hidden selections. Keep
+    // selections which still belong to the chosen source, across pages.
+    setSelectedItemRaws(current=>{
+      const next=current.filter(raw=>sourceSelectionScope.itemRaws.has(raw));
+      return next.length===current.length?current:next;
+    });
+    setSelectedTemplateIds(current=>{
+      const next=Object.fromEntries(Object.entries(current).filter(([id])=>sourceSelectionScope.templateIds.has(id)));
+      return Object.keys(next).length===Object.keys(current).length?current:next;
+    });
+  },[sourceSelectionScope]);
+
   function handleItemClick(raw: string, additive: boolean) {
     setSelectedItemRaws((current) => {
       if (!additive) return [raw];
@@ -141,7 +156,7 @@ export function useDraftsWorkspaceState({
 
   function isPrimaryTemplate(template: RecipeDraftTemplate): boolean {
     const configured = primaryTemplateIds[template.outputRaw];
-    return configured ? configured === template.id : template.id === selectedDraftTemplates[0]?.id;
+    return configured && selectedDraftTemplates.some(draft=>draft.id===configured) ? configured === template.id : template.id === selectedDraftTemplates[0]?.id;
   }
 
   function toggleTemplatesExpanded() {

@@ -142,6 +142,9 @@ class RecipeMcpTests(unittest.TestCase):
         self.assertEqual(v['existing_count'],1)
         self.assertEqual(self.call('list_drafts')['total'],0)
         saved=self.call('create_draft',{'name':'Test draft','recipe':self.spec})['draft']
+        self.assertEqual(saved['origin'],'mcp')
+        self.assertEqual(self.call('list_drafts')['drafts'][0]['origin'],'mcp')
+        self.assertEqual(self.call('get_draft',{'id':saved['id']})['origin'],'mcp')
         retry=self.call('create_draft',{'name':'Test draft','recipe':self.spec})['draft']
         self.assertEqual(retry['id'],saved['id'])
         self.assertEqual(self.contexts['pc'].recipe_draft_store.list_for_user(self.user.email,False)[0]['id'],saved['id'])
@@ -149,6 +152,7 @@ class RecipeMcpTests(unittest.TestCase):
         self.assertEqual(self.call('get_draft',{'id':saved['id']})['name'],'Test draft')
         upd=self.call('update_draft',{'name':'Edited','recipe':self.spec,'id':saved['id'],'expected_updated_at':saved['updatedAt']})['draft']
         self.assertGreater(upd['updatedAt'],saved['updatedAt'])
+        self.assertEqual(upd['origin'],'mcp')
         stale=self.rpc('tools/call',{'name':'update_draft','arguments':{'name':'Stale','recipe':self.spec,'id':saved['id'],'expected_updated_at':saved['updatedAt']}}).json()['result']
         self.assertTrue(stale['isError'])
         exported=self.call('export_drafts',{'ids':[saved['id']]})

@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 import struct
 import threading
 import time
@@ -19,18 +18,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from app.indexer.itempanel_icon_catalog import GOOD_ICON
 from app.items.item_catalog import build_item_raw
 from app.services.resource_icon_semantics import read_icon_semantics, summarize_pixels
+from app.services.resource_icon_sources import _candidate_key, _legacy_service, _legacy_marker, _rect, _index_candidates, _legacy_candidates
 
-_VERSION = 1
+_VERSION = 2
 _MAX_COMPRESSED = 16 * 1024 * 1024
 _MAX_PIXELS = 24 * 1024 * 1024
 _MAX_ENTRIES = 100_000
 _BATCH = 256
-_GOOD = {'good', GOOD_ICON}
 _PNG = b'\x89PNG\r\n\x1a\n'
-_safe_page = re.compile(r'^[A-Za-z0-9._-]+\.png$')
 _lock = threading.RLock()
 _worker_slots = threading.Semaphore(1)
 
@@ -46,12 +43,14 @@ class _Snapshot:
     observed: int = 0
     fallback: int = 0
     error: str | None = None
+    legacy_marker: tuple | None = None
+    diagnostics: dict[str, int] = field(default_factory=dict)
     updated: float = field(default_factory=time.monotonic)
 
     def metadata(self):
         return {'status': self.status, 'processed': self.processed, 'total': self.total,
                 'observed': self.observed, 'fallback': self.fallback,
-                'atlas_revision': self.revision, 'error': self.error}
+                'atlas_revision': self.revision, 'error': self.error,'diagnostics':dict(self.diagnostics)}
 
 
 _states: OrderedDict[str, _Snapshot] = OrderedDict()
@@ -66,7 +65,9 @@ def _identity(entry):
 
 
 def _eligible(entry):
-    return not (getattr(entry, 'has_nbt', False) or getattr(entry, 'nbt_raw', None)) and 0 <= int(entry.meta) < 32767
+    # Forge uses 32767 specifically as wildcard; larger metadata values
+    # occur as genuine catalogue variants (e.g. Botany).
+    return not (getattr(entry, 'has_nbt', False) or getattr(entry, 'nbt_raw', None)) and 0 <= int(entry.meta) <= 2147483647 and int(entry.meta)!=32767
 
 
 def _revision(context):
@@ -79,12 +80,12 @@ def _revision(context):
         return None
 
 
-def _cache_key(context, entries, revision):
+def _cache_key(context, entries, revision, legacy_marker):
     catalog = context.item_catalog_service
     fingerprint = getattr(catalog, 'last_cache_fingerprint', None)
     # Catalog fingerprint incorporates icon source fingerprints calculated on
     # scan. No source-directory walk on every UI/list/MCP request.
-    return hashlib.sha256(json.dumps([_VERSION, fingerprint or f'ephemeral-{id(entries)}', revision, len(entries)],
+    return hashlib.sha256(json.dumps([_VERSION, fingerprint or f'ephemeral-{id(entries)}', revision, legacy_marker, len(entries)],
                                     separators=(',', ':')).encode()).hexdigest()
 
 
@@ -96,22 +97,25 @@ def _safe_icon_record(record):
 def _load_checkpoint(path: Path, key, total):
     try:
         if path.stat().st_size > 64 * 1024 * 1024:
-            return {}, 0
+            return {}, 0, {}
         data = json.loads(path.read_text(encoding='utf-8'))
         rows, processed = data.get('records'), data.get('processed')
+        diagnostics=data.get('diagnostics',{})
         if (data.get('key') != key or type(processed) is not int or not 0 <= processed <= total
-                or not isinstance(rows, dict) or len(rows) > processed):
-            return {}, 0
-        return {raw: record for raw, record in rows.items() if isinstance(raw, str) and _safe_icon_record(record)}, processed
+                or not isinstance(rows, dict) or len(rows) > processed
+                or not all(isinstance(raw,str) and _safe_icon_record(record) for raw,record in rows.items())
+                or not isinstance(diagnostics,dict) or not all(type(v) is int and v>=0 for v in diagnostics.values())):
+            return {}, 0, {}
+        return rows, processed, diagnostics
     except (OSError, TypeError, ValueError, AttributeError):
-        return {}, 0
+        return {}, 0, {}
 
 
-def _save_checkpoint(path, key, records, processed):
+def _save_checkpoint(path, key, records, processed, diagnostics):
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f'.{path.name}.{uuid.uuid4().hex}.tmp')
     try:
-        temporary.write_text(json.dumps({'key': key, 'processed': processed, 'records': records},
+        temporary.write_text(json.dumps({'key': key, 'processed': processed, 'records': records,'diagnostics':diagnostics},
                                         separators=(',', ':'), ensure_ascii=False), encoding='utf-8')
         temporary.replace(path)
     finally:
@@ -119,7 +123,6 @@ def _save_checkpoint(path, key, records, processed):
             temporary.unlink(missing_ok=True)
         except OSError:
             pass
-
 
 def _decode_page(data: bytes):
     """Bound generated, RGBA/filter-zero Atlas v2 pages before any allocation."""
@@ -159,16 +162,6 @@ def _decode_page(data: bytes):
         return None
 
 
-def _rect(candidate):
-    if candidate.get('coordinateSpace', 'pixel') != 'pixel':
-        return None
-    values = tuple(candidate.get(k) for k in ('x', 'y', 'w', 'h'))
-    if any(type(v) is not int for v in values):
-        return None
-    x, y, w, h = values
-    return values if min(x, y) >= 0 and 0 < w <= 256 and 0 < h <= 256 else None
-
-
 def _observe_rect(page, rect):
     if not page or not rect:
         return None
@@ -192,36 +185,7 @@ def _observe_rect(page, rect):
     return result
 
 
-def _index_candidates(service, revision):
-    if not service or not revision:
-        return {}, {}
-    try:
-        index = service.store.read_json(revision, 'index.json')
-        if not isinstance(index, dict) or index.get('revision') != revision:
-            raise OSError('active atlas index unavailable')
-        primary, fallback = {}, {}
-        for candidate in index.get('candidates', []):
-            if (not isinstance(candidate, dict) or candidate.get('revision') != revision
-                    or candidate.get('quality') not in _GOOD or not _rect(candidate)
-                    or not isinstance(candidate.get('page'), str) or not _safe_page.fullmatch(candidate['page'])):
-                continue
-            raw = candidate.get('raw')
-            if not isinstance(raw, str) or not raw.startswith('<') or not raw.endswith('>') or '*' in raw:
-                continue
-            if candidate.get('source') not in {'primary', 'zip'}:
-                continue
-            exact = candidate.get('source') == 'primary' and type(candidate.get('meta')) is int
-            bucket = primary if exact else fallback
-            key = raw.casefold()
-            old = bucket.get(key)
-            if old is None or int(candidate.get('size') or 32) < int(old.get('size') or 32):
-                bucket[key] = candidate
-        return primary, fallback
-    except (ValueError, TypeError, AttributeError) as exc:
-        raise OSError('active atlas index invalid') from exc
-
-
-def _publish(scope, state, records, processed, status, error=None):
+def _publish(scope, state, records, processed, status, error=None, diagnostics=None):
     counts = Counter(record.get('source') for record in records.values())
     with _lock:
         if _states.get(scope) is state:
@@ -231,6 +195,7 @@ def _publish(scope, state, records, processed, status, error=None):
             state.observed = counts['nei_icon_exact']
             state.fallback = counts['nei_icon_fallback']
             state.error = error
+            if diagnostics is not None: state.diagnostics=dict(diagnostics)
             state.updated = time.monotonic()
 
 
@@ -241,101 +206,146 @@ def _is_current(scope, state):
 
 def _work(scope, context, entries, state):
     path = Path(context.admin_data_dir) / 'resource_icon_observations.json'
-    records, processed = {}, 0
+    records, processed, diagnostics = {}, 0, Counter()
     try:
         with _worker_slots:
-            if not _is_current(scope, state):
-                return
+            if not _is_current(scope, state): return
             service = getattr(context, 'atlas_revision_service', None)
-            primary, fallback = _index_candidates(service, state.revision)
-            # Avoid lower-cased bindings where multiple canonical registry
-            # spellings collide; that historical display mapping is ambiguous.
-            identities = defaultdict(set)
+            legacy_service=_legacy_service(context)
+            primary, fallback, v2_error = _index_candidates(service, state.revision, diagnostics)
+            legacy, legacy_error = _legacy_candidates(context, entries, diagnostics)
+            unresolved=bool(v2_error or legacy_error)
+            # Guard old case-folded registries that contain distinct canonical
+            # spellings. NBT is preserved in the candidate key and is never
+            # an exact original-image claim.
+            identities=defaultdict(set)
             for entry in entries:
-                if _eligible(entry):
-                    identities[_identity(entry)].add(entry.canonical_key)
-            jobs = []
+                identities[_identity(entry)].add(entry.canonical_key)
+            jobs=[]
             for entry in entries:
-                raw = _raw(entry)
-                ambiguous = not _eligible(entry) or len(identities[_identity(entry)]) != 1
-                exact = None if ambiguous else primary.get(raw.casefold())
-                if exact and exact.get('meta') != entry.meta:
-                    exact = None
-                alt = None if ambiguous else fallback.get(raw.casefold())
-                if alt and alt.get('meta') is not None and alt.get('meta') != entry.meta:
-                    alt = None
-                # Stable page ordering means each page is inflated once in
-                # the common path. Cache cursor can resume after interruption.
-                page = (exact or alt or {}).get('page', '')
-                jobs.append((page, raw, entry, exact, alt, ambiguous))
-            jobs.sort(key=lambda job: (job[0],job[1]))
-            records, processed = _load_checkpoint(path,state.key,len(jobs))
-            _publish(scope,state,records,processed,'running')
-            page_rects = defaultdict(set)
-            for _,_,_,exact,alt,_ in jobs[processed:]:
-                for candidate in (exact,alt):
+                raw=_raw(entry)
+                key=_candidate_key(raw)
+                ambiguous=not key or len(identities[_identity(entry)])!=1
+                eligible=_eligible(entry) and not ambiguous
+                if ambiguous: diagnostics['skip_ambiguous_raw']+=1
+                elif eligible: diagnostics['eligible_exact']+=1
+                else: diagnostics['skip_exact_nbt_or_meta']+=1
+                exact=primary.get(key) if eligible else None
+                if exact and exact.get('meta')!=entry.meta: exact=None
+                alt=fallback.get(key) if not ambiguous else None
+                if alt and alt.get('meta') is not None and alt.get('meta')!=entry.meta: alt=None
+                legacy_alt=legacy.get(key) if not ambiguous else None
+                if legacy_alt and legacy_alt.get('meta') is not None and legacy_alt.get('meta')!=entry.meta: legacy_alt=None
+                if exact:diagnostics['items_primary_mapped']+=1
+                if alt:diagnostics['items_v2_fallback_mapped']+=1
+                if legacy_alt:diagnostics['items_legacy_mapped']+=1
+                if not ambiguous and not (exact or alt or legacy_alt): diagnostics['items_no_atlas_mapping']+=1
+                first=exact or alt or legacy_alt or {}
+                jobs.append(((first.get('_backend',''),first.get('page','')),raw,entry,exact,alt,legacy_alt,eligible,ambiguous))
+            jobs.sort(key=lambda job:(job[0],job[1]))
+            records,processed,saved_diagnostics=_load_checkpoint(path,state.key,len(jobs))
+            # Saved runtime diagnostics reflect completed work; mapping
+            # diagnostics above are recomputed from these immutable sources.
+            for key,number in saved_diagnostics.items():
+                if key.startswith(('pages_','rectangles_','direct_','observations_','skip_unobserved')):
+                    diagnostics[key]=number
+            if processed:diagnostics['checkpoint_resumed']=processed
+            _publish(scope,state,records,processed,'running',diagnostics=diagnostics)
+            page_rects=defaultdict(set)
+            for _,_,_,exact,alt,legacy_alt,_,_ in jobs[processed:]:
+                for candidate in (exact,alt,legacy_alt):
                     if candidate:
-                        page_rects[candidate['page']].add(_rect(candidate))
-            # Retain tiny summaries, never multiple inflated atlas pages.
-            # Precompute all relevant rectangles on first use of each page.
-            # A fallback on another page cannot repeatedly trigger decoding
-            # of the large primary atlas.
-            page_summaries = {}
+                        page_rects[(candidate['_backend'],candidate['page'])].add(_rect(candidate))
+            # Tiny palette summaries only; one bounded inflated page at a time.
+            page_summaries={}
+            page_errors={}
+
+            def sources_unchanged():
+                return _revision(context)==state.revision and _legacy_marker(context)==state.legacy_marker
 
             def observe(candidate):
-                if candidate is None or service is None:
-                    return None
-                name = candidate['page']
-                rect = _rect(candidate)
-                if name not in page_summaries:
-                    data = service.read_page(name,state.revision)
+                nonlocal unresolved
+                if candidate is None:return None
+                name=candidate['page'];backend=candidate['_backend'];page_key=(backend,name)
+                rect=_rect(candidate)
+                if page_key not in page_summaries:
+                    diagnostics['pages_requested']+=1
+                    try:
+                        data=(legacy_service.read_atlas_png(name) if backend=='legacy' and legacy_service
+                              else service.read_page(name,state.revision) if service else None)
+                    except (OSError,ValueError,TypeError):
+                        data=None
                     if not data:
-                        # A missing immutable page may be transient on storage;
-                        # don't mark the run complete or cache missing evidence.
-                        raise OSError('atlas page unavailable')
-                    page = _decode_page(data)
-                    page_summaries[name] = {area:_observe_rect(page,area) for area in page_rects[name]}
-                    del page, data
-                result = page_summaries[name].get(rect)
-                if not result:
-                    return None
-                exact = candidate.get('source') == 'primary' and type(candidate.get('meta')) is int
-                return {**result, 'source': 'nei_icon_exact' if exact else 'nei_icon_fallback',
-                        'scope': '2D exact NEI sprite pixels; not physical geometry or material' if exact else
-                                 '2D display fallback art; not verified pixels of this exact item variant',
-                        'atlas_revision': state.revision, 'icon_binding': 'primary_exact' if exact else 'display_fallback'}
+                        diagnostics['pages_missing']+=1;page_errors[page_key]='missing'
+                        page_summaries[page_key]={}
+                        return None
+                    page=_decode_page(data)
+                    if page is None:
+                        diagnostics['pages_decoder_rejected']+=1;page_errors[page_key]='decoder'
+                        page_summaries[page_key]={}
+                        return None
+                    diagnostics['pages_decoded']+=1
+                    if page:
+                        diagnostics['rectangles_requested']+=len(page_rects[page_key])
+                    summary={area:_observe_rect(page,area) for area in page_rects[page_key]}
+                    diagnostics['rectangles_observed']+=sum(bool(result) for result in summary.values())
+                    diagnostics['rectangles_unobserved']+=sum(not result for result in summary.values())
+                    page_summaries[page_key]=summary
+                    del page,data
+                result=page_summaries[page_key].get(rect)
+                if not result:return None
+                exact=candidate['_exact']
+                return {**result,'source':'nei_icon_exact' if exact else 'nei_icon_fallback',
+                        'scope':'2D exact NEI sprite pixels; not physical geometry or material' if exact else
+                                '2D display fallback art; not verified pixels of this exact item variant',
+                        'atlas_revision':candidate['_revision'],
+                        'icon_binding':'primary_exact' if exact else ('legacy_display_fallback' if backend=='legacy' else 'display_fallback')}
 
             for index in range(processed,len(jobs)):
-                if index % _BATCH == 0 and not _is_current(scope,state):
-                    return
-                _,raw,entry,exact,alt,ambiguous=jobs[index]
+                if index%_BATCH==0 and not _is_current(scope,state):return
+                _,raw,entry,exact,alt,legacy_alt,eligible,ambiguous=jobs[index]
                 if not ambiguous:
-                    result = observe(exact)
-                    if result is None:
-                        # Prefer an exact original NEI icon over approximate
-                        # ZIP art, independent of atlas readiness or size.
-                        result = read_icon_semantics(context,entry)
-                    if result is None:
-                        result = observe(alt)
+                    result=observe(exact)
+                    direct_result=None
+                    if result is None and eligible:
+                        diagnostics['direct_attempts']+=1
+                        direct_result=read_icon_semantics(context,entry)
+                        if direct_result:
+                            diagnostics['direct_observed']+=1
+                            if direct_result.get('source')=='nei_icon_exact':result=direct_result
+                    if result is None:result=observe(alt)
+                    if result is None:result=observe(legacy_alt)
+                    if result is None:result=direct_result
                     if result:
-                        records[raw] = result
-                processed = index+1
-                if processed % _BATCH == 0 or processed == len(jobs):
-                    if processed % (_BATCH*4) == 0 or processed == len(jobs):
-                        _publish(scope,state,records,processed,'running')
-                    if processed % (_BATCH*4) == 0:
-                        if not _is_current(scope,state):
-                            return
-                        _save_checkpoint(path,state.key,records,processed)
-                    # Yield the GIL between chunks so interactive APIs remain
-                    # responsive; one page/worker at a time bounds memory.
+                        records[raw]=result
+                        if result.get('icon_binding')=='legacy_display_fallback':diagnostics['observations_legacy']+=1
+                    else:
+                        diagnostics['skip_unobserved']+=1
+                        if any(candidate and page_errors.get((candidate['_backend'],candidate['page']))
+                               for candidate in (exact,alt,legacy_alt)):
+                            unresolved=True
+                processed=index+1
+                if processed%_BATCH==0 or processed==len(jobs):
+                    if processed%(_BATCH*4)==0 or processed==len(jobs):
+                        _publish(scope,state,records,processed,'running',diagnostics=diagnostics)
+                    if processed%(_BATCH*4)==0 and processed<len(jobs) and not unresolved and (records or not (primary or fallback or legacy)):
+                        if not _is_current(scope,state):return
+                        if not sources_unchanged():
+                            _publish(scope,state,records,processed,'error','icon_sources_changed',diagnostics);return
+                        _save_checkpoint(path,state.key,records,processed,dict(diagnostics))
                     time.sleep(.005)
-            if not _is_current(scope,state):
-                return
-            _save_checkpoint(path,state.key,records,processed)
-            _publish(scope,state,records,processed,'complete')
+            if not _is_current(scope,state):return
+            if not sources_unchanged():
+                _publish(scope,state,records,processed,'error','icon_sources_changed',diagnostics);return
+            # A zero result despite mapped candidates (or transient source
+            # failures) is not durable completion. Retry from last good
+            # checkpoint, preserving visible partial results in memory.
+            if unresolved or (not records and (primary or fallback or legacy)):
+                _publish(scope,state,records,processed,'error','icon_sources_incomplete',diagnostics);return
+            _save_checkpoint(path,state.key,records,processed,dict(diagnostics))
+            _publish(scope,state,records,processed,'complete',diagnostics=diagnostics)
     except Exception as exc:
-        _publish(scope,state,records,processed,'error',exc.__class__.__name__)
+        _publish(scope,state,records,processed,'error',exc.__class__.__name__,diagnostics)
 
 
 def resource_icon_observations(context) -> tuple[dict[str,dict],dict[str,Any]]:
@@ -351,14 +361,15 @@ def resource_icon_observations(context) -> tuple[dict[str,dict],dict[str,Any]]:
         entries = []
     if not hasattr(context,'admin_data_dir') or len(entries)>_MAX_ENTRIES:
         return {}, {'status':'error','processed':0,'total':len(entries),'observed':0,'fallback':0,
-                    'atlas_revision':None,'error':'unsupported_catalog'}
+                    'atlas_revision':None,'error':'unsupported_catalog','diagnostics':{}}
     revision = _revision(context)
-    key = _cache_key(context,entries,revision)
+    legacy_marker=_legacy_marker(context)
+    key = _cache_key(context,entries,revision,legacy_marker)
     scope = str(Path(context.admin_data_dir).resolve())
     with _lock:
         state = _states.get(scope)
         if state is None or state.key != key or (state.status=='error' and time.monotonic()-state.updated>=30):
-            state = _Snapshot(key,revision,len(entries))
+            state = _Snapshot(key,revision,len(entries),legacy_marker=legacy_marker)
             _states[scope] = state
             threading.Thread(target=_work,args=(scope,context,entries,state),name='resource-icon-enrichment',daemon=True).start()
         _states.move_to_end(scope)

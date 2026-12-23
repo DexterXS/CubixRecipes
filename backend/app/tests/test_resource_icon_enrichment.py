@@ -1,3 +1,4 @@
+import json
 import tempfile
 import time
 import unittest
@@ -8,10 +9,11 @@ from unittest.mock import Mock
 from app.indexer.itempanel_icon_catalog import ItemPanelIconCatalog, ItemPanelIconEntry
 from app.services.resource_icon_enrichment import resource_icon_observations, _states, _lock, _decode_page
 from app.services.resource_icon_semantics import read_icon_semantics
+from app.services.mod_icon_atlas_service import ModIconAtlasService
 
 
 def entry(raw, key, meta=0, nbt=False):
-    return SimpleNamespace(raw=raw, canonical_key=key, meta=meta, has_nbt=nbt, nbt_raw='{}' if nbt else None)
+    return SimpleNamespace(raw=raw, canonical_key=key, key=key.lower(), display_ru=key.split(':')[1], display_en='', meta=meta, has_nbt=nbt, nbt_raw='{}' if nbt else None)
 
 
 class ResourceIconEnrichmentTests(unittest.TestCase):
@@ -136,6 +138,61 @@ class ResourceIconEnrichmentTests(unittest.TestCase):
         self.assertEqual(rows['<mod:plate>']['source'],'nei_icon_fallback')
         self.assertEqual(rows['<mod:plate:1>']['source'],'nei_icon_fallback')
         self.assertEqual([call.args[0] for call in self.read_page.call_args_list],['primary.png','fallback.png'])
+
+    def test_legacy_current_manifest_fallback_and_nbt_display(self):
+        # The existing active V2 revision is stale / empty. A real manifest
+        # and page in the current ModIconAtlasService must still be observed.
+        self.store.read_json=lambda *_:{'revision':self.revision,'candidates':[]}
+        self.entries[0].display_ru='Plate'
+        self.entries[2].display_ru='NBT Plate'
+        atlas_dir=self.root/'mod_icon_atlases';atlas_dir.mkdir()
+        page='mod-icons-x32-1.png'
+        (atlas_dir/page).write_bytes(self.page('rev-one'))
+        def icon(name,x):
+            return {'modid':'mod','iconName':name,'key':'mod/'+name,'size':32,
+                    'atlasFile':page,'page':1,'x':x,'y':0,'w':4,'h':4,
+                    'quality':'good_icon','coordinateSpace':'pixel'}
+        manifest={'revision':'legacy-v1','atlases':[{'file':page,'url':'/api/mod-icons/atlases/'+page,
+                    'columns':2,'rows':1,'tileSize':4,'atlasWidth':8,'atlasHeight':4,'coordinateSpace':'pixel'}],
+                  'entries':{'x32':{'plate':icon('Plate',0),'tagged':icon('NBT Plate',4)}}}
+        (atlas_dir/'mod-icons-atlas.json').write_text(json.dumps(manifest),encoding='utf-8')
+        self.context.mod_icon_atlas_service=ModIconAtlasService(self.root/'archives',atlas_dir)
+        rows,status=self.wait()
+        self.assertEqual(rows['<mod:plate>']['source'],'nei_icon_fallback')
+        self.assertEqual(rows['<mod:plate>']['palette'][0]['color'],'red')
+        self.assertEqual(rows['<mod:plate:2>.withTag({})']['source'],'nei_icon_fallback')
+        self.assertEqual(rows['<mod:plate:2>.withTag({})']['palette'][0]['color'],'blue')
+        self.assertEqual(rows['<mod:plate>']['icon_binding'],'legacy_display_fallback')
+        self.assertGreaterEqual(status['diagnostics']['legacy_fallback_mappings'],2)
+        self.assertEqual(status['diagnostics']['pages_decoded'],1)
+        self.read_page.assert_not_called()
+        # Current manifest revision changed without changing Atlas v2.
+        manifest['revision']='legacy-v2'
+        manifest['entries']['x32']['plate']['x']=4
+        (atlas_dir/'mod-icons-atlas.json').write_text(json.dumps(manifest),encoding='utf-8')
+        rows,status=self.wait()
+        self.assertEqual(rows['<mod:plate>']['palette'][0]['color'],'blue')
+        self.assertEqual(rows['<mod:plate>']['atlas_revision'],'legacy-v2')
+
+    def test_old_quality_cell_geometry_and_high_meta(self):
+        self.entries.append(entry('<mod:large:349525>','mod:large',349525))
+        def index(rev):
+            return {'revision':rev,'pages':[{'name':'page.png','coordinateSpace':'cell','tileSize':4,
+                     'atlasWidth':8,'atlasHeight':4,'padding':0,'spacing':0}],
+                'candidates':[
+                    {'raw':'<mod:plate:0>','meta':0,'x':0,'y':0,'w':1,'h':1,
+                     'size':32,'source':'zip','page':'page.png','revision':rev},
+                    {'raw':'<mod:large:349525>','meta':349525,'x':1,'y':0,'w':1,'h':1,
+                     'size':32,'source':'primary','page':'page.png','revision':rev,'quality':'good'}
+                ]}
+        self.store.read_json=lambda revision,name:index(revision)
+        rows,status=self.wait()
+        self.assertEqual(rows['<mod:plate>']['source'],'nei_icon_fallback')
+        self.assertEqual(rows['<mod:plate>']['palette'][0]['color'],'red')
+        self.assertEqual(rows['<mod:large:349525>']['source'],'nei_icon_exact')
+        self.assertEqual(rows['<mod:large:349525>']['palette'][0]['color'],'blue')
+        self.assertEqual(status['diagnostics']['v2_unverified_quality'],1)
+        self.assertEqual(status['diagnostics']['pages_decoded'],1)
 
     def test_bounded_page_decode_rejects_bad_dimensions(self):
         valid=self.page('rev-one')

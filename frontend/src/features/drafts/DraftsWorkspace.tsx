@@ -4,6 +4,8 @@ import { Panel } from '../../components/Panel';
 import { WorkbenchGrid } from '../../components/WorkbenchGrid';
 import { IconSurfaceSettingsHost, IconSurfaceSettingsTrigger } from '../icon-settings/IconSurfaceSettingsHost';
 import type { DisplayMode, ItemPanelAtlas, RecipeDraftTemplate } from '../../types';
+import { DRAFT_ORIGINS,draftOrigin,draftOriginLabel,type DraftOrigin,type DraftOriginFilter,type DraftOriginCounts } from './draftOrigins';
+import './DraftOrigins.css';
 import { cloneDraftPreviewMatrix, updateDraftPreviewCell, type DraftPreviewMatrix } from './draftPreview';
 import {
   DraftsWorkspaceStateProvider,
@@ -30,11 +32,13 @@ export interface DraftItemSummary {
   raw: string;
   draftCount: number;
   hasNbt: boolean;
+  originCounts?: DraftOriginCounts;
 }
 
 export interface DraftGroupSummary {
   name: string;
   key: string;
+  origin?: DraftOrigin;
   items: DraftItemSummary[];
 }
 
@@ -49,6 +53,10 @@ export interface DraftsWorkspaceProps {
   draftItemSearchQuery: string;
   draftItemSortMode: string;
   draftItemGroupMode: string;
+  draftOriginFilter?: DraftOriginFilter;
+  draftOriginCounts?: DraftOriginCounts;
+  onChangeDraftOrigin?: (filter: DraftOriginFilter) => void;
+  draftSourceSelectionScope?: {itemRaws: ReadonlySet<string>;templateIds: ReadonlySet<string>};
   draftPreferencesStatus?: string;
   collapsedDraftGroups: Record<string, boolean>;
   draftItemPage: number;
@@ -119,6 +127,9 @@ export function DraftsWorkspaceItemsPanel({
   draftItemSearchQuery,
   draftItemSortMode,
   draftItemGroupMode,
+  draftOriginFilter='all',
+  draftOriginCounts,
+  onChangeDraftOrigin,
   draftPreferencesStatus,
   collapsedDraftGroups,
   draftItemPage,
@@ -171,7 +182,8 @@ export function DraftsWorkspaceItemsPanel({
           <select aria-label="draft-item-group" value={draftItemGroupMode} onChange={(event) => onChangeDraftGroup(event.target.value)}>
             <option value="none">Без группировки</option>
             <option value="mod">По моду</option>
-            <option value="author">По персоналу</option>
+            <option value="author">По персоналу / источнику</option>
+            <option value="origin">По источнику</option>
             <option value="date">По дате</option>
             <option value="grid-size">По типу сетки</option>
           </select>
@@ -182,15 +194,23 @@ export function DraftsWorkspaceItemsPanel({
             <button type="button" className="ghost-button icon-button" aria-label="draft-items-next-page" disabled={draftItemPage >= draftItemPageCount - 1} onClick={() => onChangeDraftPage(1)}>›</button>
           </div>
         </div>
+        {onChangeDraftOrigin&&<div className="draft-origin-filter" role="group" aria-label="Источник черновиков">
+          {(['all',...DRAFT_ORIGINS] as DraftOriginFilter[]).map(origin=>{
+            const count=origin==='all'?(draftOriginCounts?Object.values(draftOriginCounts).reduce((a,b)=>a+b,0):undefined):draftOriginCounts?.[origin];
+            return <button type="button" className={`draft-origin-filter-button origin-${origin}`} key={origin}
+              aria-pressed={draftOriginFilter===origin} aria-label={origin==='all'?'Все источники':draftOriginLabel[origin]}
+              onClick={()=>onChangeDraftOrigin(origin)}><span>{origin==='all'?'Все':origin==='unknown'?'❔ Неизв.':draftOriginLabel[origin]}</span>{count!==undefined&&<b>{count}</b>}</button>;
+          })}
+        </div>}
         {draftPreferencesStatus ? <div className="inline-status inline-status-default draft-preferences-status">{draftPreferencesStatus}</div> : null}
         <IconSurfaceSettingsHost surfaceId="draftItems" title="Настроить иконки черновиков" trigger="none">
           <div className="draft-item-list" aria-label="draft-item-list">
             {draftItemEntries.length === 0 ? (
-              <div className="draft-empty-state">Нет сохранённых шаблонов.</div>
+              <div className="draft-empty-state">{draftOriginFilter==='all'?'Нет сохранённых шаблонов.':'Нет черновиков с выбранным источником.'}</div>
             ) : groupedDraftItems.map((group) => {
               const isCollapsed = Boolean(collapsedDraftGroups[group.key]);
               return (
-                <div key={group.key} className="draft-item-group">
+                <div key={group.key} className="draft-item-group" role="group" aria-label={group.name}>
                   {draftItemGroupMode !== 'none' ? (
                     <button type="button" className={`draft-group-header${isCollapsed ? ' is-collapsed' : ''}`} onClick={() => onToggleDraftGroup(group.key)}>
                       <span className="draft-group-chevron" aria-hidden="true">▼</span>
@@ -215,7 +235,9 @@ export function DraftsWorkspaceItemsPanel({
                             onFocus={() => onItemHover?.(entry.raw)}
                             onMouseLeave={() => onItemHover?.(null)}
                             onBlur={() => onItemHover?.(null)}
+                            title={group.origin && draftOriginFilter==='all' ? `Открыть только ${draftOriginLabel[group.origin]}. Фильтр источника будет переключён.` : undefined}
                             onClick={(event) => {
+                              if(group.origin && draftOriginFilter==='all') onChangeDraftOrigin?.(group.origin);
                               handleItemClick(entry.raw, event.ctrlKey || event.metaKey);
                               onSelectDraftItem(entry.raw);
                             }}
@@ -224,6 +246,10 @@ export function DraftsWorkspaceItemsPanel({
                               {icon}
                             </span>
                             {entry.draftCount > 0 ? <span className="draft-count-badge">{entry.draftCount}</span> : null}
+                            {entry.originCounts && <span className={`draft-origin-tile origin-${entry.originCounts.mcp?'mcp':entry.originCounts.manual?'manual':'unknown'}`}
+                              title={DRAFT_ORIGINS.filter(origin=>entry.originCounts![origin]>0).map(origin=>`${draftOriginLabel[origin]}: ${entry.originCounts![origin]}`).join(' · ')}>
+                              {entry.originCounts.mcp?'🤖':entry.originCounts.manual?'✍️':'?'}
+                            </span>}
                             {renderItemTooltip(entry.raw)}
                           </button>
                         );
@@ -238,7 +264,7 @@ export function DraftsWorkspaceItemsPanel({
         {selectedItemRaws.length ? (
           <div className="draft-selection-bar" aria-label="draft-cloud-selection-bar">
             <strong aria-label="draft-selected-count">Выбрано: {selectedItemRaws.length}</strong>
-            <span>Ctrl+клик — мультивыбор</span>
+            <span>Ctrl+клик — мультивыбор{draftOriginFilter!=='all'?` · Только ${draftOriginLabel[draftOriginFilter]}`:''}</span>
             <select aria-label="draft-cloud-selection-mode" value={cloudSelectionMode} onChange={(event) => setCloudSelectionMode(event.target.value as DraftCloudSelectionMode)}>
               <option value="primary-or-single">Все ★ / если один рецепт</option>
               <option value="selected">Только отмеченные рецепты</option>
@@ -294,7 +320,7 @@ export function DraftsWorkspaceRecipesPanel({
   const visibleDraftTemplates = selectedDraftTemplates.slice(
     templatePage * DRAFT_TEMPLATE_PAGE_SIZE,
     templatePage * DRAFT_TEMPLATE_PAGE_SIZE + DRAFT_TEMPLATE_PAGE_SIZE
-  );
+  ).sort((a,b)=>DRAFT_ORIGINS.indexOf(draftOrigin(a))-DRAFT_ORIGINS.indexOf(draftOrigin(b)));
   const selectedTitle = selectedDraftItemRaw ? resolveCellTitle(selectedDraftItemRaw) : 'Предмет не выбран';
 
   useEffect(() => {
@@ -361,6 +387,7 @@ export function DraftsWorkspaceRecipesPanel({
                     <strong>{draftTemplateDisplayName(activeDraftPreview, resolveCellTitle)}</strong>
                     <span>{activeDraftPreview.outputRaw}</span>
                     <small>Создал: {activeDraftPreview.createdByEmail}</small>
+                    <span className={`draft-origin-badge origin-${draftOrigin(activeDraftPreview)}`}>{draftOriginLabel[draftOrigin(activeDraftPreview)]}</span>
                     <small>Обновлён: {new Date(activeDraftPreview.updatedAt).toLocaleString()}</small>
                   </div>
                   <div className="draft-preview-tools">
@@ -425,7 +452,7 @@ export function DraftsWorkspaceRecipesPanel({
                             <span className="draft-template-icon">{renderCraftItemIcon(draft.outputRaw, draft.recipe.output_resolution?.icon_url, draft.recipe.output_resolution?.animated, draft.recipe.output_resolution?.animation_meta?.frametime, resolveCellTitle(draft.outputRaw))}</span>
                           </IconSurfaceSettingsHost>
                           <div className="draft-template-main">
-                            <strong>{displayName}</strong>
+                            <div className="draft-origin-card-heading"><strong>{displayName}</strong><span className={`draft-origin-badge origin-${draftOrigin(draft)}`}>{draftOriginLabel[draftOrigin(draft)]}</span></div>
                             <span>{draft.outputRaw}</span>
                             <small><span>Создал: </span><span>{draft.createdByEmail}</span><span> · {new Date(draft.updatedAt).toLocaleString()}</span></small>
                           </div>
@@ -495,7 +522,7 @@ export function DraftsWorkspace(props: DraftsWorkspaceProps) {
   }
 
   return (
-    <DraftsWorkspaceStateProvider email={props.email} selectedDraftItemRaw={props.selectedDraftItemRaw} selectedDraftTemplates={props.selectedDraftTemplates}>
+    <DraftsWorkspaceStateProvider email={props.email} selectedDraftItemRaw={props.selectedDraftItemRaw} selectedDraftTemplates={props.selectedDraftTemplates} sourceSelectionScope={props.draftSourceSelectionScope}>
       <DraftsWorkspaceBound props={props} />
     </DraftsWorkspaceStateProvider>
   );

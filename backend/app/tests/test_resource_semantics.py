@@ -59,6 +59,15 @@ class ResourceSemanticsTests(unittest.TestCase):
         self.assertNotIn('role:crypto_mining',oil['tags'])
         self.assertIsNone(rig['rarity'])
 
+    def test_dark_oak_inflected_variant_is_not_regular_oak(self):
+        for name in ('Саженец тёмного дуба','Саженец темного дуба','Тёмный дуб','Темный дуб','Dark Oak Sapling'):
+            value=infer(entry('minecraft:sapling',name,meta=5,groups=['treeSapling']))
+            self.assertIn('species:dark_oak',value['tags'],name)
+            self.assertNotIn('species:oak',value['tags'],name)
+        standard=infer(entry('minecraft:sapling','Саженец дуба',groups=['treeSapling']))
+        self.assertIn('species:oak',standard['tags'])
+        self.assertNotIn('species:dark_oak',standard['tags'])
+
     def test_machine_and_parts_context_no_fake_rarity(self):
         upgrade=infer(entry('energyadditions:eaexecutionmodule','Модуль улучшения энергетического силового меча'))
         self.assertIn('role:upgrade',upgrade['tags'])

@@ -229,6 +229,8 @@ export interface CustomItem {
 
 export interface RecipeDraftTemplate {
   id: string;
+  /** Persisted server attribution; absent legacy data stays unknown. */
+  origin?: 'mcp' | 'manual' | 'unknown';
   outputRaw: string;
   recipe: RecipeView;
   sourceText: string;

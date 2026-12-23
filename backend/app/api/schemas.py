@@ -94,7 +94,7 @@ class RecipeDraftTemplateRequest(BaseModel):
 
 class RecipeDraftPreferencesRequest(BaseModel):
     sortMode: Literal['date-desc', 'date-asc', 'drafts-desc', 'drafts-asc', 'name']
-    groupMode: Literal['none', 'mod', 'author', 'date', 'grid-size']
+    groupMode: Literal['none', 'mod', 'author', 'date', 'grid-size', 'origin']
 
 
 class RecipeTaskChecklistItemRequest(BaseModel):

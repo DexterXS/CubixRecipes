@@ -1614,7 +1614,7 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
     def create_recipe_draft_template(request: Request, payload: RecipeDraftTemplateRequest):
         user = request.state.auth_user
         try:
-            template = recipe_draft_store.create_for_user(payload.model_dump(), user['email'])
+            template = recipe_draft_store.create_for_user(payload.model_dump(), user['email'], origin='manual')
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         log_service.log('BACKEND', 'INFO', 'RECIPES', 'Recipe draft template saved', {'draft_id': template['id'], 'output_raw': template['outputRaw'], 'created_by': user['email']})

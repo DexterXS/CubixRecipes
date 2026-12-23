@@ -13,6 +13,18 @@ from app.auth.permissions import normalize_email
 
 MAX_DRAFT_TEMPLATES = 1000
 MAX_DRAFT_TEMPLATES_PER_USER = 200
+_DRAFT_ORIGINS = frozenset({'mcp','manual'})
+
+
+def _origin(template: dict[str, Any]) -> str:
+    value = template.get('origin')
+    return value if isinstance(value, str) and value in _DRAFT_ORIGINS else 'unknown'
+
+
+def _public(template: dict[str, Any]) -> dict[str, Any]:
+    # Normalize historical records for responses only. Do not rewrite or
+    # infer their creation origin, even during unrelated writes.
+    return {**template, 'origin': _origin(template)}
 
 
 class RecipeDraftTemplateStore:
@@ -44,9 +56,13 @@ class RecipeDraftTemplateStore:
             item for item in templates
             if normalize_email(str(item.get('createdByEmail', ''))) == normalized_email
         ]
-        return sorted(visible, key=lambda item: int(item.get('updatedAt', 0) or 0), reverse=True)
+        return [_public(item) for item in sorted(visible, key=lambda item: int(item.get('updatedAt', 0) or 0), reverse=True)]
 
-    def create_for_user(self, payload: dict[str, Any], email: str, deduplicate: bool = False) -> dict[str, Any]:
+    def create_for_user(self, payload: dict[str, Any], email: str, deduplicate: bool = False, *, origin: str = 'manual') -> dict[str, Any]:
+        # Only trusted server entrypoints provide this keyword. In particular,
+        # ignore the caller's payload origin and never reclassify old drafts.
+        if origin not in _DRAFT_ORIGINS:
+            raise ValueError('Invalid draft creation origin')
         normalized_email = normalize_email(email)
         now = int(datetime.now(timezone.utc).timestamp() * 1000)
         source_text = str(payload.get('sourceText') or '')
@@ -55,15 +71,15 @@ class RecipeDraftTemplateStore:
         template = {
             'id': draft_id, 'outputRaw': output_raw, 'recipe': payload.get('recipe') or {},
             'sourceText': source_text, 'createdByEmail': normalized_email, 'createdAt': now,
-            'updatedAt': now, 'name': str(payload.get('name') or output_raw or 'Draft template'),
+            'updatedAt': now, 'name': str(payload.get('name') or output_raw or 'Draft template'), 'origin': origin,
         }
         with self._guard():
             templates = self._read_templates(strict=True)
             if deduplicate:
                 existing = next((r for r in templates if normalize_email(r['createdByEmail']) == normalized_email
-                    and r.get('name') == template['name'] and r['sourceText'] == source_text), None)
+                    and r.get('name') == template['name'] and r['sourceText'] == source_text and _origin(r) == origin), None)
                 if existing:
-                    return existing
+                    return _public(existing)
             if len(templates) >= MAX_DRAFT_TEMPLATES or sum(
                 normalize_email(str(item['createdByEmail'])) == normalized_email for item in templates
             ) >= MAX_DRAFT_TEMPLATES_PER_USER:
@@ -84,7 +100,7 @@ class RecipeDraftTemplateStore:
             target.update({k: payload[k] for k in ('name','outputRaw','recipe','sourceText')})
             target['updatedAt'] = max(expected_updated_at + 1, int(datetime.now(timezone.utc).timestamp()*1000))
             self._write_templates(templates)
-            return target
+            return _public(target)
 
     def delete_owned(self, draft_id, email, expected_updated_at):
         with self._guard():

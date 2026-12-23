@@ -13,7 +13,7 @@ from app.auth.permissions import normalize_email
 DEFAULT_SORT_MODE = 'date-desc'
 DEFAULT_GROUP_MODE = 'none'
 ALLOWED_SORT_MODES = frozenset({'date-desc', 'date-asc', 'drafts-desc', 'drafts-asc', 'name'})
-ALLOWED_GROUP_MODES = frozenset({'none', 'mod', 'author', 'date', 'grid-size'})
+ALLOWED_GROUP_MODES = frozenset({'none', 'mod', 'author', 'date', 'grid-size', 'origin'})
 
 
 class RecipeDraftPreferencesStore:

@@ -238,7 +238,7 @@ class RecipeTools:
         if name=='validate_recipe':
             return self.validate(args)[2]
         if name=='list_drafts':
-            small=[{k:r[k] for k in ('id','outputRaw','name','updatedAt','createdAt')} for r in self.owned_drafts()]
+            small=[{k:r[k] for k in ('id','outputRaw','name','updatedAt','createdAt','origin')} for r in self.owned_drafts()]
             return self.page(small,args,'drafts')
         if name=='get_draft':
             return self.draft(args.id)
@@ -246,7 +246,7 @@ class RecipeTools:
             recipe,script,details=self.validate(args.recipe)
             payload={'outputRaw':recipe.output.raw,'name':args.name,'recipe':self.serialize(recipe),'sourceText':script}
             store=self.ctx.recipe_draft_store
-            draft=(store.create_for_user(payload,self.user['email'],deduplicate=True) if name=='create_draft' else
+            draft=(store.create_for_user(payload,self.user['email'],deduplicate=True,origin='mcp') if name=='create_draft' else
                    store.update_owned(args.id,payload,self.user['email'],args.expected_updated_at))
             return {'draft':draft,'existing_indexed_recipes':details['existing_indexed_recipes'],'cost':details['cost'],'published':False}
         if name=='delete_draft':

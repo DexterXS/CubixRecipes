@@ -63,7 +63,7 @@ export function RecipeCatalog(props: RecipeCatalogProps) {
   return <RecipeCatalogScope key={serverId} {...props} activeServerId={serverId}/>;
 }
 function RecipeCatalogScope({ onOpenRecipe, english = false, resolveOutputTitle, renderOutputIcon, activeServerId }: RecipeCatalogProps) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const [source, setSource] = useState<'cloud'|'server'>('cloud');
   const [serverTotal, setServerTotal] = useState<number|null>(null);
   const [station, setStation] = useState<RecipeBrowseStation>('all');

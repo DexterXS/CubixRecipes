@@ -359,12 +359,18 @@ def infer(entry) -> dict:
     if frm: tags.add(f'form:{frm}')
     if category: tags.add(f'category:{category}')
     if frm in {'sapling','log','plank','leaves'}:
-        species={'oak':{'oak','дуб','дуба','дубовый'},'dark_oak':{'darkoak','тёмнодубовый'},
+        species={'oak':{'oak','дуб','дуба','дубовый'},'dark_oak':{'darkoak','тёмнодубовый','темнодубовый','тёмнодубовая','темнодубовая'},
                  'birch':{'birch','берёза','береза','берёзы','березы','берёзовый','березовый'},
                  'spruce':{'spruce','ель','ели','еловый'},'acacia':{'acacia','акация','акации'},
                  'jungle':{'jungle','тропический','тропического'}}
         trees=[n for n,terms in species.items() if tokens&terms]
-        if {'dark','oak'}<=tokens: trees=['dark_oak']
+        # Minecraft's Russian variant label uses the genitive: «тёмного дуба».
+        # Accept the explicit adjective in its inflected forms, with or without
+        # ё, only when an oak marker is also present.
+        dark_modifiers={'dark','тёмный','темный','тёмного','темного','тёмная','темная',
+                        'тёмной','темной','тёмное','темное','тёмные','темные','тёмным','темным'}
+        if (tokens & species['oak'] and tokens & dark_modifiers) or tokens & species['dark_oak']:
+            trees=['dark_oak']
         if len(trees)==1:tags.add(f'species:{trees[0]}')
     provenance={}
     if ore_forms or ore_material: provenance['ore_groups']='OreDict exact registry/meta/NBT or explicit wildcard evidence'
