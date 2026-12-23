@@ -589,6 +589,30 @@ body.mobile-crafts-scroll-locked {
     padding: 6px;
   }
 
+  /* Keep the 2D 9×9 output in the same row as the grid. The output count is
+     stacked inside its column so the label never becomes a fourth grid item
+     that pushes the result below the board. */
+  .recipe-craft-board:not(.cube-board):has(.grid-wrap[data-grid-size='9']) {
+    grid-template-columns: minmax(0, max-content) 18px 56px;
+    grid-template-areas: 'craft-grid craft-arrow craft-output' 'craft-nav craft-nav craft-nav';
+    gap: 4px;
+    padding: 6px;
+  }
+  .recipe-craft-board:not(.cube-board):has(.grid-wrap[data-grid-size='9']) > .grid-wrap { grid-area: craft-grid; }
+  .recipe-craft-board:not(.cube-board):has(.grid-wrap[data-grid-size='9']) > .craft-arrow { grid-area: craft-arrow; }
+  .recipe-craft-board:not(.cube-board):has(.grid-wrap[data-grid-size='9']) > .craft-output-column { grid-area: craft-output; width: 56px; }
+  .recipe-craft-board:not(.cube-board):has(.grid-wrap[data-grid-size='9']) > .craft-recipe-nav { grid-area: craft-nav; }
+  .recipe-craft-board:not(.cube-board):has(.grid-wrap[data-grid-size='9']) .cube-output-count {
+    grid-template-columns: 1fr;
+    width: 100%;
+    gap: 2px;
+    text-align: center;
+    white-space: normal;
+  }
+  .recipe-craft-board:not(.cube-board):has(.grid-wrap[data-grid-size='9']) .cube-output-count { font-size: 0; }
+  .recipe-craft-board:not(.cube-board):has(.grid-wrap[data-grid-size='9']) .cube-output-count input { width: 100%; min-height: 28px; padding: 3px 4px; font-size: 12px; }
+  .recipe-craft-board:not(.cube-board):has(.grid-wrap[data-grid-size='9']) .craft-output-slot { margin-inline: auto; }
+
   .recipe-craft-board:has(.grid-wrap[data-grid-size='9']) .craft-board-menu {
     right: 4px;
     top: 4px;
@@ -662,14 +686,54 @@ body.mobile-crafts-scroll-locked {
     padding: 3px;
   }
 
+  @media (max-width: 420px) {
+    /* Reserve the output column, arrow, grid padding and phone safe spacing.
+       min() keeps a user's icon setting when it fits, but prevents a 9×9
+       board from pushing the result off a 320px viewport. */
+    .grid-wrap[data-grid-size='9'] {
+      --craft-cell: min(var(--icon-craft-grid9-cell, 25px), calc((100vw - 150px) / 9));
+    }
+  }
+
+  @media (max-width: 360px) {
+    .recipe-craft-board:not(.cube-board):has(.grid-wrap[data-grid-size='9']) {
+      grid-template-columns: minmax(0, max-content) 16px 52px;
+      gap: 3px;
+      padding: 5px;
+    }
+    .recipe-craft-board:not(.cube-board):has(.grid-wrap[data-grid-size='9']) > .craft-output-column { width: 52px; }
+    .recipe-craft-board:not(.cube-board):has(.grid-wrap[data-grid-size='9']) .craft-output-slot { width: 34px; min-width: 34px; height: 34px; }
+    .grid-wrap[data-grid-size='9'] { --craft-cell: min(var(--icon-craft-grid9-cell, 25px), calc((100vw - 150px) / 9)); }
+  }
+
+  @media (max-width: 340px) {
+    .recipe-craft-board:not(.cube-board):has(.grid-wrap[data-grid-size='9']) { grid-template-columns: minmax(0, max-content) 14px 48px; }
+    .recipe-craft-board:not(.cube-board):has(.grid-wrap[data-grid-size='9']) > .craft-output-column { width: 48px; }
+    .grid-wrap[data-grid-size='9'] { --craft-cell: min(var(--icon-craft-grid9-cell, 25px), calc((100vw - 150px) / 9)); }
+  }
+
   .grid-wrap {
     --craft-cell: var(--icon-craft-grid-cell, 42px);
     padding: 5px;
   }
 
   .grid-wrap[data-grid-size='9'] {
-    --craft-cell: var(--icon-craft-grid9-cell, 25px);
+    --craft-cell: min(var(--icon-craft-grid9-cell, 25px), calc((100vw - 150px) / 9));
   }
+
+  .recipe-builder-grid .grid-wrap[data-grid-size='9'] {
+    --craft-cell: min(var(--icon-craft-grid9-cell, 25px), calc((100vw - 150px) / 9));
+  }
+  .recipe-builder-grid .grid-wrap[data-grid-size='9'] .grid-row { gap: min(var(--icon-craft-grid9-gap, 2px), 2px); }
+  .recipe-builder-grid .grid-wrap[data-grid-size='9'] .grid-row.group-row-start { margin-top: min(var(--extreme-grid-gap, 8px), 5px); }
+  .recipe-builder-grid .grid-wrap[data-grid-size='9'] .grid-cell.group-col-start { margin-left: min(var(--extreme-grid-gap, 8px), 5px); }
+  .recipe-builder-grid .grid-wrap[data-grid-size='9'] .cell-quantity-badge.is-summary {
+    min-width: 0; min-height: 0; max-width: calc(100% - 1px);
+    padding: 0 1px; right: 0; bottom: 0; font-size: 8px;
+    line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    pointer-events: none;
+  }
+
 
   .recipe-actions-popover {
     position: static;

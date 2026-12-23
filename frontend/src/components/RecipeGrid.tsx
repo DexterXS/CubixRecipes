@@ -25,6 +25,8 @@ export interface RecipeGridProps {
   renderCellOverlay?: (row: number, col: number, raw: string, isEmpty: boolean) => ReactNode;
   /** Enables the compact quantity control used by CubixCraft's 9×9 grid. */
   quantityEditor?: boolean;
+  /** Shows editable quantity buttons. When false, stacks greater than one remain visible as a compact read-only badge. */
+  showQuantityEditors?: boolean;
   onCellQuantityChange?: (row: number, col: number, amount: number) => void;
 }
 
@@ -65,6 +67,7 @@ export function RecipeGrid({
   extremeGroupGap = 8,
   renderCellOverlay,
   quantityEditor = false,
+  showQuantityEditors = true,
   onCellQuantityChange
 }: RecipeGridProps) {
   const size = Math.max(matrix.length, matrix[0]?.length ?? 0, 1);
@@ -292,7 +295,7 @@ export function RecipeGrid({
                   onChange={(event) => onCellChange(rowIndex, colIndex, event.target.value)}
                 />
                 <span className="cell-preview" title={nativeTitle}>{value ? shortenCellValue(value) : ''}</span>
-                {quantityEditor && editorMode !== 'view' && !isEmpty ? (
+                {quantityEditor && !isEmpty && showQuantityEditors && editorMode !== 'view' ? (
                   <button
                     type="button"
                     className={`cell-quantity-badge ${quantityIsOpen ? 'is-open' : ''}`.trim()}
@@ -305,7 +308,14 @@ export function RecipeGrid({
                     }}
                   >×{quantity}</button>
                 ) : null}
-                {quantityEditor && editorMode !== 'view' && quantityIsOpen ? (
+                {quantityEditor && !isEmpty && !showQuantityEditors && quantity > 1 ? (
+                  <span
+                    className="cell-quantity-badge is-summary"
+                    aria-label={`Количество ${rowIndex + 1},${colIndex + 1}: ${quantity}`}
+                    title={`Количество: ${quantity}`}
+                  >×{quantity}</span>
+                ) : null}
+                {quantityEditor && showQuantityEditors && editorMode !== 'view' && quantityIsOpen ? (
                   <div className="cell-quantity-popover" role="dialog" aria-label="Количество предмета" onMouseDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
                     <label>Кол-во
                       <input

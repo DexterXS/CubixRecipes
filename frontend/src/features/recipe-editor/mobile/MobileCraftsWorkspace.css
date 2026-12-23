@@ -150,6 +150,17 @@
   display: none;
 }
 
+.mobile-crafts-editor .panel-recipe-builder .cubixcraft-parameters {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin: 3px 0;
+  padding: 5px;
+}
+.mobile-crafts-editor .cubixcraft-parameters .field-block > span { font-size: 10px; }
+.mobile-crafts-editor .cubixcraft-parameters input:not([type='checkbox']) { min-height: 28px; padding: 4px 5px; }
+.mobile-crafts-editor .cubixcraft-parameters .field-block-inline { gap: 3px; white-space: normal; line-height: 1.15; }
+.mobile-crafts-editor .cubixcraft-parameters .field-block-inline input[type='checkbox'] { width: 17px; height: 17px; min-width: 17px; }
+
 .mobile-crafts-editor .panel-recipe-builder .touch-held-item-bar {
   flex: 0 0 auto;
   min-height: 44px;

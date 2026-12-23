@@ -2458,6 +2458,14 @@ test('CubixCraft is selected in the same editor and uses the ordinary NEI with l
   fireEvent.change(quantity, {target:{value:'10000001'}});
   fireEvent.keyDown(quantity, {key:'Enter'});
   await waitFor(()=>expect(screen.getByLabelText('Количество 1,1').textContent).toBe('×10000001'));
+  const quantityVisibility = screen.getByLabelText('Показывать редакторы количества');
+  fireEvent.click(quantityVisibility);
+  expect(window.localStorage.getItem('cubixrecipes:craft-quantity-editors:v1')).toBe('false');
+  expect(document.querySelector('.cell-quantity-badge.is-summary')?.textContent).toBe('×10000001');
+  expect(document.querySelector('.cell-quantity-badge.is-summary')?.tagName).toBe('SPAN');
+  fireEvent.click(quantityVisibility);
+  expect(window.localStorage.getItem('cubixrecipes:craft-quantity-editors:v1')).toBe('true');
+  expect(screen.getByLabelText('Количество 1,1').textContent).toBe('×10000001');
   fireEvent.change(size, { target: { value: '9' } });
   expect((screen.getByLabelText('recipe-craft-mode') as HTMLSelectElement).value).toBe('shaped');
   expect(document.querySelector('.recipe-craft-board')?.querySelectorAll('.grid-cell')).toHaveLength(81);

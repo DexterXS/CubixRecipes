@@ -3,17 +3,25 @@
   width: 100%; min-width: 0; grid-template-columns: 1fr auto auto auto 1fr;
   padding: 44px 4px 8px; gap: 8px; justify-items: center;
 }
-.cube-host { grid-column: 1 / -1; width: 100%; min-width: 0; }
-.cube-board .craft-arrow { grid-column: 3; }
+.cube-host { grid-column: 1 / -1; grid-row: 1; width: 100%; min-width: 0; }
+.cube-board .craft-arrow { grid-column: 3; grid-row: 2; }
+.cube-board .craft-output-column { display: contents; }
 .cube-board .craft-board-menu-popover { max-width: calc(100vw - 64px); }
-.cube-output-count { display: flex; gap: 6px; align-items: center; color: #141c2b; font-size: 13px; grid-column: 2; }
+.cube-output-count { color: #141c2b; }
+.cube-board .cube-output-count { grid-column: 2; grid-row: 2; }
+.cube-board .craft-output-column > .icon-settings-surface { grid-column: 4; grid-row: 2; }
 .cube-output-count select { width: auto; min-height: 36px; }
 .mobile-crafts-editor select.mobile-craft-grid-size { width: 68px; max-width: 22vw; padding: 3px; }
 .recipe-builder-grid:has(.cube-host), .recipe-builder-grid .recipe-craft-board.cube-board {
   background: #151125; box-shadow: none; border-color: #48375e; border-radius: 9px;
 }
-.recipe-builder-grid .recipe-craft-board.cube-board { padding-top: 6px; }
-.cube-board .cube-toolbar { padding-right: 50px; min-height: 48px; }
+.recipe-builder-grid .recipe-craft-board.cube-board { padding-top: 42px; }
+.cube-board .cube-toolbar { min-height: 48px; }
 .cube-board .cube-output-count, .cube-board .craft-nav-counter { color: #eee8ff; }
-.recipe-craft-board.cube-board .craft-recipe-nav { grid-row: auto; }
-.cube-board .cube-grid.is-mobile .cube-toolbar { padding-right: 46px; }
+.recipe-craft-board.cube-board .craft-recipe-nav { grid-row: 3; }
+.cube-board .cube-grid.is-mobile .cube-toolbar { padding-right: 6px; }
+@media (hover: none), (pointer: coarse), (max-width: 640px) {
+  .recipe-builder-grid .recipe-craft-board.cube-board { grid-template-columns: minmax(0,1fr) auto 24px auto minmax(0,1fr); gap: 5px; }
+  .cube-board .cube-output-count { font-size: 11px; grid-template-columns: auto 48px; white-space: normal; }
+  .cube-board .cube-output-count input { width: 48px; min-height: 29px; padding: 3px 4px; }
+}

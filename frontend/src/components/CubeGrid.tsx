@@ -2,6 +2,7 @@ import { type MouseEvent, type ReactNode, useMemo, useState } from 'react';
 import { RecipeGrid, type RecipeGridProps } from './RecipeGrid';
 import './CubeGrid.css';
 import { CubeIngredientEditor, CubeResourceSummary } from './CubeIngredientEditor';
+import { Cube3DPreview } from './Cube3DPreview';
 
 export type CubeFaceId = 'front' | 'back' | 'left' | 'right' | 'top' | 'bottom';
 
@@ -111,6 +112,7 @@ function faceCellKey(face: number, row: number, col: number): string {
 export function CubeGrid({
   matrix,
   mobile,
+  showQuantityEditors,
   cubeParameter,
   onParameter,
   cubeRotatable,
@@ -129,6 +131,7 @@ export function CubeGrid({
   const faceMatrices = useMemo(() => CUBE_FACES.map((_, index) => makeFaceMatrix(matrix, index)), [matrix]);
   const selectedFace = Math.max(0, Math.min(CUBE_FACES.length - 1, activeFace));
   const parameter = Math.max(0, Math.min(32767, Number.isFinite(cubeParameter) ? Math.round(cubeParameter) : 0));
+  const quantityControlsEnabled = showQuantityEditors ?? !mobile;
 
   function selectFace(faceIndex: number) {
     setShowAllFaces(false);
@@ -162,7 +165,15 @@ export function CubeGrid({
     const stop = (event: MouseEvent) => event.stopPropagation();
 
     if (hasTopLevelAlternative(current.itemRaw)) {
-      return gridProps.editorMode === 'view' ? <span className="cube-quantity-badge cube-quantity-alternatives" title="Несколько вариантов">или</span> : <button type="button" className="cube-quantity-badge cube-quantity-alternatives" aria-label="Редактировать варианты" title="Варианты ингредиента" onMouseDown={stop} onClick={event => { stop(event); setAdvanced({row: CUBE_FACES[face].offset + row, col}); }}>или</button>;
+      return gridProps.editorMode === 'view' || !quantityControlsEnabled
+        ? <span className="cube-quantity-badge cube-quantity-alternatives" title="Несколько вариантов">или</span>
+        : <button type="button" className="cube-quantity-badge cube-quantity-alternatives" aria-label="Редактировать варианты" title="Варианты ингредиента" onMouseDown={stop} onClick={event => { stop(event); setAdvanced({row: CUBE_FACES[face].offset + row, col}); }}>или</button>;
+    }
+
+    if (!quantityControlsEnabled) {
+      return quantity > 1
+        ? <span className="cube-quantity-badge" aria-label={`Количество: ${quantity}`}>×{quantity}</span>
+        : null;
     }
 
     if (gridProps.editorMode === 'view') {
@@ -259,6 +270,12 @@ export function CubeGrid({
           </div>
         ) : null}
       </div>
+      {mobile && <Cube3DPreview
+        faces={CUBE_FACES}
+        matrices={faceMatrices}
+        activeFace={selectedFace}
+        onSelectFace={selectFace}
+      />}
       <CubeResourceSummary matrix={matrix} />
       <div className="cube-face-grid">
         {CUBE_FACES.map((face, index) => {

@@ -390,6 +390,7 @@ Last full rebuild: 2026-06-29
   - Owns editor state, NEI/itempanel loading, local draft caches, cloud `.zs` operations, admin technical panel, item/NBT editor state, recipe navigation, craft-board menu settings, task integration, debug panel wiring, mod icon/itempanel workflows, OreDict, aliases, favorites, user/admin settings, and thin integration for extracted app-shell navigation and icon-surface settings.
   - Integrates `CraftsWorkspace` for the five-zone editor screen and keeps `DraftsWorkspace` available as the transition-period standalone Черновики tab.
   - Owns account-scoped draft preference hydration/autosave and the temporary suppression of integrated draft panels when opening a draft directly from the standalone tab.
+  - Persists the local craft quantity-editor visibility preference (`cubixrecipes:craft-quantity-editors:v1`); mobile defaults to read-only stack badges while the board menu can restore editable ×N controls.
   - Loads cached/bundled itempanel entries immediately; the backend catalog is a background refresh rather than a prerequisite for rendering NEI cells. The browser item catalog snapshot uses an explicit schema version so pre-canonical cached raws are ignored after this migration.
   - Key symbols include `App`, `ItemPanelEntry`, `RecipeType`, `RecipeCraftMode`, `RecipeBindingMode`, `WorkspaceTab`, `LocalDraftPayload`, `DraftGroup`, `ActiveItemInspection`, `buildItemRawValue`, `buildStructuredItemRaw`, `buildNbtRawFromRoot`, `itemPanelRaw`, `itemCatalogEntryToPanelEntry`, `dedupeItemPanelEntries`, `renderItemTooltip`, icon style builders, recipe block collectors, localStorage helpers.
   - Calls most functions through the stable `frontend/src/services/api` barrel.
@@ -436,7 +437,7 @@ Last full rebuild: 2026-06-29
 
 ### Shared UI Components
 - `frontend/src/components/Panel.tsx`: reusable framed panel component.
-- `frontend/src/components/RecipeGrid.tsx`: craft grid rendering/editing, cell icons, normalized atlas geometry through the shared `ItemSprite` boundary, and tooltip hooks.
+- `frontend/src/components/RecipeGrid.tsx`: craft grid rendering/editing, cell icons, normalized atlas geometry through the shared `ItemSprite` boundary, tooltip hooks, and compact stack badges when mobile quantity editors are hidden.
 - `frontend/src/components/NbtTreeEditor.tsx`: structured NBT tree editor and node helpers.
 - `frontend/src/components/AnimatedIcon.tsx`: animated sprite/icon rendering.
 - `frontend/src/components/ActionToolbar.tsx`: compact toolbar.
@@ -937,13 +938,14 @@ Last full rebuild: 2026-06-29
 
 ### Cubix Hypercube
 - Recipe type `hypercube` uses 18 rows of 3 cells internally. Row offsets 0, 3, 6, 9, 12, 15 correspond to front, back, left, right, top, bottom. Preserve all empty slots and the numeric `cube_parameter` (0 means server config) and `cube_rotatable` (default false).
+- `frontend/src/components/Cube3DPreview.tsx` is the mobile visual-only 3D face selector (CSS transforms in `CubeGrid.css`); touch/keyboard rotation never changes recipe slots or the server rotation flag.
 - `frontend/src/components/WorkbenchGrid.tsx` selects RecipeGrid or CubeGrid. Recipe matrix sizing and local script serialization live in `frontend/src/features/recipe-editor/`. Stack sizes are trailing multipliers outside NBT.
 - Backend parser and recipe service convert the internal layout to/from six nested matrices in `mods.cubixhypercube.CubeWorkbench.addRecipe`. API schema and routes preserve craft ticks and rotatable for create/update/save-as; sparse imported faces are padded, and alternative ingredient expressions and supported modifiers retain their raw script form.
 
 ### CubixCraft in the shared recipe editor
 - `cubixcraft_shaped` is distinct from Avaritia's 9×9 extreme recipe: `mods.cubixcraft.Astral.addRecipe(group, output, matrix)`. It preserves item quantities, the string recipe group, and preferred marker.
 - Shared editor: `frontend/src/pages/App.tsx`, `features/recipe-editor/recipeMatrix.ts`, `serializeEditorRecipe.ts`, `services/api/recipes.ts`, and `components/RecipeGrid.tsx`; use existing NEI/atlas and normal drafts/history.
-- Parser/service/storage/API carry `recipe_group` and preferred without treating CubixCraft as Avaritia. Legacy `CubixCraftWorkspace` stays available for variant publishing; `UnifiedCubixVariants.tsx` uses the common NEI and the safe inactive-draft endpoint. The separate `cubixcraft_variants.json` active/draft inventory must not be overwritten by ordinary script editing.
+- Parser/service/storage/API carry `recipe_group` and preferred without treating CubixCraft as Avaritia. The legacy workspace is not mounted. `UnifiedCubixVariants.tsx` uses the common NEI and the safe inactive-draft endpoint, with explicit import, activation, deletion, and publication. The separate `cubixcraft_variants.json` active/draft inventory must not be overwritten by ordinary script editing.
 
 ### Browse recipes
 - `GET /api/recipes/browse` reads `ZsStorage.list_recipes()`, filters station and case-insensitive output namespace (`mod_id`), returns compact metadata, search-scoped category/mod counts and stable pagination. The existing detail endpoint resolves only the opened recipe. Inventory 2×2 is estimated from supported ordinary recipe geometry/count; crafting includes the inventory subset.

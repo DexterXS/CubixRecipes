@@ -108,6 +108,19 @@ type CraftBodyTemplate = {
 };
 
 const CRAFT_BODY_TEMPLATE_STORAGE_KEY = 'cubixrecipes:craft-body-template:v1';
+const CRAFT_QUANTITY_EDITORS_STORAGE_KEY = 'cubixrecipes:craft-quantity-editors:v1';
+
+function loadCraftQuantityEditorsPreference(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    const stored = window.localStorage.getItem(CRAFT_QUANTITY_EDITORS_STORAGE_KEY);
+    if (stored === 'true') return true;
+    if (stored === 'false') return false;
+  } catch {
+    // The preference is optional; fall back to the compact mobile default.
+  }
+  return !window.matchMedia?.('(hover: none), (pointer: coarse), (max-width: 1024px)').matches;
+}
 
 const defaultUiPreferences: UiPreferences = {
   display_mode: 'text',
@@ -1549,6 +1562,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   const [settings, setSettings] = useState<ProjectSettings | null>(null);
   const [backendAvailable, setBackendAvailable] = useState(true);
   const [uiPreferences, setUiPreferences] = useState<UiPreferences>(defaultUiPreferences);
+  const [showCraftQuantityEditors, setShowCraftQuantityEditors] = useState(loadCraftQuantityEditorsPreference);
   const iconSurfaceStyle = useIconSurfaceCssVars(uiPreferences.icon_surfaces, uiPreferences.mobile_icon_surfaces);
   const [iconSettingsProfile, setIconSettingsProfile] = useState<IconSettingsProfile>(() => initialIconSettingsProfile());
   const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>(restoredDraft?.workspaceTab ?? 'editor');
@@ -3461,6 +3475,15 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
 
   function patchUiPreferences(patch: Partial<UiPreferences>) {
     persistUiPreferences({ ...latestUiPreferencesRef.current, ...patch });
+  }
+
+  function setCraftQuantityEditorsPreference(value: boolean) {
+    setShowCraftQuantityEditors(value);
+    try {
+      window.localStorage.setItem(CRAFT_QUANTITY_EDITORS_STORAGE_KEY, String(value));
+    } catch {
+      // Keep the live preference even when local storage is unavailable.
+    }
   }
 
   function applyIconSurfaceLive(profile: IconSettingsProfile, surfaces: Record<string, IconSurfaceSettings>) {
@@ -6296,6 +6319,19 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
                         })}
                       </div>
                     </div>
+                    <div className="craft-board-setting-group craft-quantity-setting-group">
+                      <span className="craft-board-setting-title">Количество в ячейках</span>
+                      <label className="craft-quantity-setting">
+                        <input
+                          type="checkbox"
+                          aria-label="Показывать редакторы количества"
+                          checked={showCraftQuantityEditors}
+                          onChange={(event) => setCraftQuantityEditorsPreference(event.target.checked)}
+                        />
+                        <span>Показывать кнопки ×N</span>
+                      </label>
+                      <small>При выключении на телефоне остаются только значки стопок больше 1.</small>
+                    </div>
                   </div>
                   <IconSurfaceSettingsTrigger surfaceId="craftOutput" title="Настройки отображения результата" variant="menu" />
                   <button type="button" className="secondary-button" onClick={() => openCraftEditorModal({ kind: 'output' })} disabled={!canCreateTemplates && !canEditRecipes}>Детальные настройки output</button>
@@ -6306,6 +6342,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
               <WorkbenchGrid parameter={recipe.cube_parameter} changeParameter={changeCubeParameter} rotatable={recipe.cube_rotatable} changeRotatable={changeCubeRotatable}
                 matrix={matrixWithResolution}
                 quantityEditor={isCubixCraftRecipeType(recipe.recipe_type)}
+                showQuantityEditors={showCraftQuantityEditors}
                 onCellQuantityChange={setCubixCellQuantity}
                 atlas={itemPanelAtlas}
                 atlasImageUrl={itemPanelAtlas ? normalizeAtlasImageUrl(itemPanelAtlas.image_url) : ''}
@@ -6326,54 +6363,56 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
                   setMatrixCell(row, col, value);
                 }}
               />
-              {outputRaw && !isCubixCraftRecipeType(recipe.recipe_type) && (
-                <label className="cube-output-count">Результат
-                  <input aria-label="craft-output-amount" type="number" min="1" max="64" step="1"
-                    disabled={!canCreateTemplates && !canEditRecipes}
-                    value={recipe.output_amount ?? 1}
-                    onChange={event => setOutputAmount(Number(event.target.value))} />
-                </label>
-              )}
               <div className="craft-arrow" aria-hidden="true" />
-              <IconSurfaceSettingsHost surfaceId="craftOutput" title="Настроить слот результата" trigger="none">
-              <button
-                type="button"
-                className="output-icon-slot output-icon-button craft-output-slot"
-                data-item-raw={outputRaw || undefined}
-                aria-label="craft-output-slot"
-                aria-disabled={!canCreateTemplates && !canEditRecipes}
-                onMouseEnter={() => updateHoveredItemRaw(outputRaw || null)}
-                onMouseLeave={() => updateHoveredItemRaw((current) => (current === outputRaw ? null : current))}
-                onFocus={() => updateHoveredItemRaw(outputRaw || null)}
-                onBlur={() => updateHoveredItemRaw((current) => (current === outputRaw ? null : current))}
-                onClick={() => {
-                  if (!canCreateTemplates && !canEditRecipes) return;
-                  handleCraftOutputClick();
-                }}
-                onContextMenu={(event) => {
-                  event.preventDefault();
-                  if (!canCreateTemplates && !canEditRecipes) return;
-                  if (event.ctrlKey && outputRaw) {
-                    openCustomItemEditor(outputRaw, 'user', 'local', { kind: 'output' });
-                    return;
-                  }
-                  setCellRaw({ kind: 'output' }, '');
-                }}
-                onDragOver={(event) => {
-                  if (canCreateTemplates || canEditRecipes) {
+              <div className="craft-output-column">
+                {outputRaw && !isCubixCraftRecipeType(recipe.recipe_type) && (
+                  <label className="cube-output-count">Результат
+                    <input aria-label="craft-output-amount" type="number" min="1" max="64" step="1"
+                      disabled={!canCreateTemplates && !canEditRecipes}
+                      value={recipe.output_amount ?? 1}
+                      onChange={event => setOutputAmount(Number(event.target.value))} />
+                  </label>
+                )}
+                <IconSurfaceSettingsHost surfaceId="craftOutput" title="Настроить слот результата" trigger="none">
+                <button
+                  type="button"
+                  className="output-icon-slot output-icon-button craft-output-slot"
+                  data-item-raw={outputRaw || undefined}
+                  aria-label="craft-output-slot"
+                  aria-disabled={!canCreateTemplates && !canEditRecipes}
+                  onMouseEnter={() => updateHoveredItemRaw(outputRaw || null)}
+                  onMouseLeave={() => updateHoveredItemRaw((current) => (current === outputRaw ? null : current))}
+                  onFocus={() => updateHoveredItemRaw(outputRaw || null)}
+                  onBlur={() => updateHoveredItemRaw((current) => (current === outputRaw ? null : current))}
+                  onClick={() => {
+                    if (!canCreateTemplates && !canEditRecipes) return;
+                    handleCraftOutputClick();
+                  }}
+                  onContextMenu={(event) => {
                     event.preventDefault();
-                  }
-                }}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  if (!canCreateTemplates && !canEditRecipes) return;
-                  handleRecipeItemDrop({ kind: 'output' }, event.dataTransfer.getData('text/plain'));
-                }}
-              >
-                {renderCraftItemIcon(outputRaw, recipe.output_resolution?.icon_url, recipe.output_resolution?.animated, recipe.output_resolution?.animation_meta?.frametime, outputDisplayName ?? outputRaw)}
-                {outputRaw ? renderItemTooltip(outputRaw) : null}
-              </button>
-              </IconSurfaceSettingsHost>
+                    if (!canCreateTemplates && !canEditRecipes) return;
+                    if (event.ctrlKey && outputRaw) {
+                      openCustomItemEditor(outputRaw, 'user', 'local', { kind: 'output' });
+                      return;
+                    }
+                    setCellRaw({ kind: 'output' }, '');
+                  }}
+                  onDragOver={(event) => {
+                    if (canCreateTemplates || canEditRecipes) {
+                      event.preventDefault();
+                    }
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    if (!canCreateTemplates && !canEditRecipes) return;
+                    handleRecipeItemDrop({ kind: 'output' }, event.dataTransfer.getData('text/plain'));
+                  }}
+                >
+                  {renderCraftItemIcon(outputRaw, recipe.output_resolution?.icon_url, recipe.output_resolution?.animated, recipe.output_resolution?.animation_meta?.frametime, outputDisplayName ?? outputRaw)}
+                  {outputRaw ? renderItemTooltip(outputRaw) : null}
+                </button>
+                </IconSurfaceSettingsHost>
+              </div>
               <div className="craft-recipe-nav" aria-label="craft-recipe-navigation">
                 <button
                   type="button"
@@ -8642,7 +8681,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
             <Panel title={getPanelLabel(uiPreferences.language, panelId)} subtitle={`${t('status.size')}: ${summary}`} {...common} className="grid-panel">
               <div className="grid-meta"><span>{t('status.size')}</span><strong>{summary}</strong><span>{t('fields.parsedCells')}</span><strong>{filledCells}</strong><span>{t('fields.nullCells')}</span><strong>{nullCells}</strong></div>
               <div className="grid-scroll-zone">
-                <WorkbenchGrid parameter={recipe.cube_parameter} changeParameter={changeCubeParameter} rotatable={recipe.cube_rotatable} changeRotatable={changeCubeRotatable} quantityEditor={isCubixCraftRecipeType(recipe.recipe_type)} onCellQuantityChange={setCubixCellQuantity} matrix={matrixWithResolution} atlas={itemPanelAtlas} atlasImageUrl={itemPanelAtlas ? normalizeAtlasImageUrl(itemPanelAtlas.image_url) : ''} displayMode={uiPreferences.display_mode} animationsEnabled={areAnimationsEnabled} editorMode={uiPreferences.editor_mode} extremeGroupGap={uiPreferences.workspace_layout.extreme_grid_gap ?? 8} heldItemRaw={heldItemRaw} tooltipsDisabled={isLayoutSettingsOpen || isCraftEditorOpen || isNbtEditorOpen || Boolean(customItemForm)} resolveCellTitle={resolveCellTitle} resolveIconStyle={resolveRecipeGridIconStyle} renderItemTooltip={renderItemTooltip} onItemHover={updateHoveredItemRaw} onCellClick={handleCraftCellClick} onCellContextMenu={handleCraftCellContextMenu} onCellDrop={(row, col, value) => handleRecipeItemDrop({ kind: 'cell', row, col }, value)} onCellChange={(row, col, value) => {
+                <WorkbenchGrid parameter={recipe.cube_parameter} changeParameter={changeCubeParameter} rotatable={recipe.cube_rotatable} changeRotatable={changeCubeRotatable} quantityEditor={isCubixCraftRecipeType(recipe.recipe_type)} showQuantityEditors={showCraftQuantityEditors} onCellQuantityChange={setCubixCellQuantity} matrix={matrixWithResolution} atlas={itemPanelAtlas} atlasImageUrl={itemPanelAtlas ? normalizeAtlasImageUrl(itemPanelAtlas.image_url) : ''} displayMode={uiPreferences.display_mode} animationsEnabled={areAnimationsEnabled} editorMode={uiPreferences.editor_mode} extremeGroupGap={uiPreferences.workspace_layout.extreme_grid_gap ?? 8} heldItemRaw={heldItemRaw} tooltipsDisabled={isLayoutSettingsOpen || isCraftEditorOpen || isNbtEditorOpen || Boolean(customItemForm)} resolveCellTitle={resolveCellTitle} resolveIconStyle={resolveRecipeGridIconStyle} renderItemTooltip={renderItemTooltip} onItemHover={updateHoveredItemRaw} onCellClick={handleCraftCellClick} onCellContextMenu={handleCraftCellContextMenu} onCellDrop={(row, col, value) => handleRecipeItemDrop({ kind: 'cell', row, col }, value)} onCellChange={(row, col, value) => {
                   setMatrixCell(row, col, value);
                 }} />
               </div>

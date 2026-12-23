@@ -28,3 +28,14 @@ test('each cube cell sends a unique row and column to the workbench', () => {
     expect(onCellDrop).toHaveBeenLastCalledWith(Math.floor(index / 3), index % 3, '<minecraft:sand>');
   });
 });
+
+test('hides mobile quantity editors without hiding non-unit stack badges', () => {
+  const matrix = [[{raw: '<minecraft:stone> * 4'}]];
+  const {container} = render(<WorkbenchGrid matrix={matrix} displayMode="icons" animationsEnabled={false}
+    editorMode="edit" quantityEditor showQuantityEditors={false} onCellClick={vi.fn()} onCellChange={vi.fn()}
+    onCellContextMenu={vi.fn()} resolveCellTitle={raw => raw} />);
+  const badge = container.querySelector('.cell-quantity-badge');
+  expect(badge?.textContent).toBe('×4');
+  expect(badge?.tagName).toBe('SPAN');
+  expect(container.querySelector('.cell-quantity-popover')).toBeNull();
+});

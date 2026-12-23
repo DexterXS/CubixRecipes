@@ -215,3 +215,126 @@
 
 .cube-cell-advanced { position:absolute; top:1px; right:1px; z-index:6; min-width:17px; min-height:17px; width:17px; height:17px; line-height:1; padding:0; border-radius:4px; background:#342b4c; color:#fff; font-weight:800; }
 .cube-grid.is-mobile .cube-cell-advanced { min-width:20px; min-height:20px; width:20px; height:20px; }
+
+/* Visual-only phone cube. The transform is deliberately local to this
+   preview; selecting or rotating it never changes the recipe matrix. */
+.cube-3d-preview {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 8px 4px 10px;
+  border: 1px solid rgba(148, 163, 184, .24);
+  border-radius: 10px;
+  background: linear-gradient(155deg, rgba(255,255,255,.07), rgba(15, 23, 42, .16));
+}
+.cube-3d-hint { color: #b7aecb; font-size: 10px; text-align: center; }
+.cube-3d-current { color: #f3f4f6; font-size: 12px; text-align: center; }
+.cube-3d-scene {
+  --cube-size: min(44vw, 148px);
+  --cube-half: calc(var(--cube-size) / 2);
+  width: var(--cube-size);
+  height: var(--cube-size);
+  margin-block: 10px;
+  perspective: 760px;
+  touch-action: none;
+  cursor: grab;
+  outline: none;
+}
+.cube-3d-scene:active { cursor: grabbing; }
+.cube-3d-scene:focus-visible { border-radius: 10px; box-shadow: 0 0 0 2px #93c5fd; }
+.cube-3d-object {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transform: rotateX(var(--cube-rotation-x)) rotateY(var(--cube-rotation-y));
+  transition: transform 180ms ease-out;
+}
+.cube-3d-scene:active .cube-3d-object { transition: none; }
+.cube-3d-face {
+  --cube-face-color: #e5e7eb;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto 1fr;
+  align-content: start;
+  gap: 4px;
+  padding: 7px;
+  border: 2px solid color-mix(in srgb, var(--cube-face-color), #111 18%);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--cube-face-color), #171226 76%);
+  color: #fff;
+  box-shadow: inset 0 0 26px rgba(0,0,0,.24), 0 2px 9px rgba(0,0,0,.24);
+  backface-visibility: hidden;
+  cursor: pointer;
+  transform-style: preserve-3d;
+}
+.cube-3d-face[data-face-color="yellow"] { --cube-face-color: #f0c928; }
+.cube-3d-face[data-face-color="pink"] { --cube-face-color: #ec8bb7; }
+.cube-3d-face[data-face-color="cyan"] { --cube-face-color: #59d6e5; }
+.cube-3d-face[data-face-color="red"] { --cube-face-color: #e76565; }
+.cube-3d-face[data-face-color="white"] { --cube-face-color: #f8fafc; }
+.cube-3d-face[data-face-color="green"] { --cube-face-color: #69c77c; }
+.cube-3d-face.is-selected { outline: 3px solid #fff; outline-offset: -5px; }
+.cube-3d-face-label { font-size: 13px; font-weight: 800; text-shadow: 0 1px 3px #111; }
+.cube-3d-face-count { justify-self: end; align-self: center; font-size: 11px; font-variant-numeric: tabular-nums; opacity: .9; }
+.cube-3d-mini-grid {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+  align-self: center;
+  justify-self: center;
+  width: min(100%, calc(var(--cube-size) * .58));
+  padding: 3px;
+  border: 1px solid rgba(255,255,255,.35);
+  border-radius: 5px;
+  background: rgba(15, 23, 42, .25);
+}
+.cube-3d-mini-cell { aspect-ratio: 1; border-radius: 2px; background: rgba(255,255,255,.13); }
+.cube-3d-mini-cell.is-filled { background: rgba(255,255,255,.86); box-shadow: 0 0 4px rgba(255,255,255,.4); }
+.cube-3d-face-front { transform: translateZ(var(--cube-half)); }
+.cube-3d-face-back { transform: rotateY(180deg) translateZ(var(--cube-half)); }
+.cube-3d-face-right { transform: rotateY(90deg) translateZ(var(--cube-half)); }
+.cube-3d-face-left { transform: rotateY(-90deg) translateZ(var(--cube-half)); }
+.cube-3d-face-top { transform: rotateX(90deg) translateZ(var(--cube-half)); }
+.cube-3d-face-bottom { transform: rotateX(-90deg) translateZ(var(--cube-half)); }
+
+/* Keep the mobile header compact and prevent the face controls from covering
+   the parameter label or each other on 320px screens. */
+.cube-grid.is-mobile .cube-toolbar {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 6px;
+}
+.cube-grid.is-mobile .cube-parameter-control {
+  display: grid;
+  grid-template-columns: max-content 64px minmax(0, 1fr);
+  align-items: center;
+  gap: 5px;
+}
+.cube-grid.is-mobile .cube-parameter-control input { width: 64px; }
+.cube-grid.is-mobile .cube-parameter-hint { overflow: hidden; text-overflow: ellipsis; }
+.cube-grid.is-mobile .cube-rotatable-control { grid-column: 1 / -1; }
+.cube-grid.is-mobile .cube-face-switcher {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 36px;
+  gap: 5px;
+  width: 100%;
+}
+.cube-grid.is-mobile .cube-face-switcher select { min-width: 0; width: 100%; }
+.cube-grid.is-mobile .cube-show-all {
+  position: static;
+  grid-column: 1 / -1;
+  width: 100%;
+  min-height: 32px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cube-3d-object { transition: none; }
+}
