@@ -480,7 +480,7 @@ export function BestiaryPage({ lang, server, userKey, linkedDraft, onLinkHandled
           <div className="best-row"><button type="button" className="best-primary" onClick={()=>void open(pendingLink.id,pendingLink.edit?'book':'preview')}>{ru?'Открыть файл по ссылке':'Open linked file'}</button>
           <button type="button" onClick={()=>{acknowledgeLink();say('')}}>{ru?'Оставить текущий файл':'Keep current file'}</button></div>
         </aside>}
-        {mode==='preview'&&<BookPreview source={w.source} filename={w.filename} lang={lang} onEdit={()=>changeMode('book')} renderIcon={renderIcon} resolveItemName={resolveItemName}/>}
+        {mode==='preview'&&<BookPreview server={server} source={w.source} filename={w.filename} lang={lang} onEdit={()=>changeMode('book')} renderIcon={renderIcon} resolveItemName={resolveItemName}/>}
         {message && (
           <div role="status" className="best-notice">
             {message}{' '}

@@ -1,0 +1,1223 @@
+[
+  {
+    "dimensionId": -236,
+    "name": "Кристальный хаос",
+    "provider": "com.eifel.draconicrevolt.worldgen.dragonworld.DragonDimensions$CrystalWorldProvider",
+    "description": "Синие кристаллы и острова Кристального дракона. Описана только кристаллическая руда.",
+    "resources": [
+      {
+        "name": "Кристаллическая руда",
+        "raw": null,
+        "status": "documented",
+        "source": "https://cubixworld.net/autumn-update-2026",
+        "note": "Руда подтверждена официальным описанием; точный ID в доступном каталоге не найден."
+      }
+    ],
+    "source": "https://cubixworld.net/autumn-update-2026"
+  },
+  {
+    "dimensionId": -235,
+    "name": "Демоническая обитель",
+    "provider": "com.eifel.draconicrevolt.worldgen.dragonworld.DragonDimensions$DemonicWorldProvider",
+    "description": "Фиолетовое измерение с путями к острову Демонического дракона. Описана демоническая руда.",
+    "resources": [
+      {
+        "name": "Демоническая руда",
+        "raw": "<draconicrevolt:der_demonicore>",
+        "status": "documented",
+        "source": "https://cubixworld.net/autumn-update-2026",
+        "note": "Официальное описание и точный ID из NEI."
+      }
+    ],
+    "source": "https://cubixworld.net/autumn-update-2026"
+  },
+  {
+    "dimensionId": -234,
+    "name": "Серый невертейл",
+    "provider": "com.eifel.draconicrevolt.worldgen.dragonworld.DragonDimensions$ChaoticWorldProvider",
+    "description": "Серые разрушенные острова и обломки, область Дракона Бездны. Из руд описана только руда Бездны.",
+    "resources": [
+      {
+        "name": "Руда Бездны",
+        "raw": "<draconicrevolt:der_chaoticore>",
+        "status": "documented",
+        "source": "https://cubixworld.net/autumn-update-2026",
+        "note": "Официальное описание и точный ID из NEI."
+      }
+    ],
+    "source": "https://cubixworld.net/autumn-update-2026"
+  },
+  {
+    "dimensionId": -233,
+    "name": "Эмеральдовые пустоши",
+    "provider": "com.eifel.draconicrevolt.worldgen.dragonworld.DragonDimensions$OrichalcumWorldProvider",
+    "description": "Зеленоватые острова, на малых островах встречаются руины и сундуки. В опубликованном описании указана только орихалковая руда.",
+    "resources": [
+      {
+        "name": "Орихалковая руда",
+        "raw": "<draconicrevolt:der_orichalcumore>",
+        "status": "documented",
+        "source": "https://cubixworld.net/autumn-update-2026",
+        "note": "Тип руды подтверждён официальным описанием измерения, ID — каталогом NEI."
+      }
+    ],
+    "source": "https://cubixworld.net/autumn-update-2026"
+  },
+  {
+    "dimensionId": -232,
+    "name": "Null-Измерение",
+    "provider": "com.eifel.draconicrevolt.worldgen.nullworld.NullDimension$NullDimensionWorldProvider",
+    "description": "Заключительный мир с чёрными и оранжевыми островами, арена Null-дракона.",
+    "resources": [
+      {
+        "name": "Null-руда",
+        "raw": null,
+        "status": "documented",
+        "source": "https://cubixworld.net/autumn-update-2026",
+        "note": "Руда подтверждена официальным описанием; точный ID в доступном каталоге не найден."
+      }
+    ],
+    "source": "https://cubixworld.net/autumn-update-2026"
+  },
+  {
+    "dimensionId": -112,
+    "name": "Last Millennium",
+    "provider": "com.rwtema.extrautils.worldgen.endoftime.WorldProviderEndOfTime",
+    "description": "Подтверждён серверный провайдер EndOfTime. Оригинальный Last Millennium в Extra Utilities 1.2.3 — пустое измерение; стандартные естественные жилы не заявлены. Пользовательские структуры и ресурсы HiTech не проверены.",
+    "source": "https://www.curseforge.com/minecraft/mc-mods/extra-utilities/files/2232507",
+    "resources": []
+  },
+  {
+    "dimensionId": -100,
+    "name": "Подземный мир Underdark",
+    "provider": "com.rwtema.extrautils.worldgen.Underdark.WorldProviderUnderdark",
+    "description": "Подтверждён серверный провайдер Underdark. Автор Extra Utilities характеризует исходный Deep Dark как богатый обычными и модовыми рудами, с опасной темнотой. Состав и плотность HiTech не проверены; точные ID не назначены без измерений.",
+    "source": "https://www.minecraftforum.net/forums/mapping-and-modding-java-edition/minecraft-mods/wip-mods/1443963-extra-utilities-v1-1-0k",
+    "resources": []
+  },
+  {
+    "dimensionId": -10,
+    "name": "Мир -10",
+    "provider": "biomesoplenty.common.world.WorldProviderSurfaceBOP",
+    "description": "Отдельный ID с таким же серверным классом провайдера поверхности BOP, как у мира 0. Совпадение содержимого не доказано. Йелорит не внесён: отрицательные ID по умолчанию отключены у Big Reactors.",
+    "source": "https://www.minecraft.net/en-us/article/block-week-iron-ore",
+    "resources": [
+      {
+        "name": "Угольная руда",
+        "raw": "<minecraft:coal_ore:0>",
+        "status": "provider_based_candidate",
+        "source": "https://www.minecraft.net/en-us/article/block-week-coal-ore",
+        "note": "Обычная ванильная руда; стандартная генерация Minecraft 1.7.10. Точные месторождения HiTech не проверены. ID -10 использует такой же класс провайдера поверхности; собственная конфигурация не проверена."
+      },
+      {
+        "name": "Железная руда",
+        "raw": "<minecraft:iron_ore:0>",
+        "status": "provider_based_candidate",
+        "source": "https://www.minecraft.net/en-us/article/block-week-iron-ore",
+        "note": "Обычная ванильная руда; стандартная генерация Minecraft 1.7.10. Точные месторождения HiTech не проверены. ID -10 использует такой же класс провайдера поверхности; собственная конфигурация не проверена."
+      },
+      {
+        "name": "Золотая руда",
+        "raw": "<minecraft:gold_ore:0>",
+        "status": "provider_based_candidate",
+        "source": "https://www.minecraft.net/en-us/article/block-week-gold-ore",
+        "note": "Обычная ванильная руда; стандартная генерация Minecraft 1.7.10. Точные месторождения HiTech не проверены. ID -10 использует такой же класс провайдера поверхности; собственная конфигурация не проверена."
+      },
+      {
+        "name": "Лазуритовая руда",
+        "raw": "<minecraft:lapis_ore:0>",
+        "status": "provider_based_candidate",
+        "source": "https://oldcofh.github.io/docs/thermal-foundation/world-generation/ores/",
+        "note": "Обычная ванильная руда; стандартная генерация Minecraft 1.7.10. Точные месторождения HiTech не проверены. ID -10 использует такой же класс провайдера поверхности; собственная конфигурация не проверена."
+      },
+      {
+        "name": "Алмазная руда",
+        "raw": "<minecraft:diamond_ore:0>",
+        "status": "provider_based_candidate",
+        "source": "https://www.minecraft.net/en-us/article/block-week-diamond-ore",
+        "note": "Обычная ванильная руда; стандартная генерация Minecraft 1.7.10. Точные месторождения HiTech не проверены. ID -10 использует такой же класс провайдера поверхности; собственная конфигурация не проверена."
+      },
+      {
+        "name": "Красная руда",
+        "raw": "<minecraft:redstone_ore:0>",
+        "status": "provider_based_candidate",
+        "source": "https://oldcofh.github.io/docs/thermal-foundation/world-generation/ores/",
+        "note": "Обычная ванильная руда; стандартная генерация Minecraft 1.7.10. Точные месторождения HiTech не проверены. ID -10 использует такой же класс провайдера поверхности; собственная конфигурация не проверена."
+      },
+      {
+        "name": "Изумрудная руда",
+        "raw": "<minecraft:emerald_ore:0>",
+        "status": "provider_based_candidate",
+        "source": "https://oldcofh.github.io/docs/thermal-foundation/world-generation/ores/",
+        "note": "Обычная ванильная руда; стандартная генерация Minecraft 1.7.10. Точные месторождения HiTech не проверены. Обычно привязана к горным биомам. ID -10 использует такой же класс провайдера поверхности; собственная конфигурация не проверена."
+      },
+      {
+        "name": "Медная руда",
+        "raw": "<IC2:blockOreCopper:0>",
+        "status": "provider_based_candidate",
+        "source": "https://forum.industrial-craft.net/thread/10059-lead-ore-range/?postID=140865",
+        "note": "Обычная руда IC2. Генерация и выбор варианта могут изменяться сборкой. ID -10 использует такой же класс провайдера поверхности; собственная конфигурация не проверена."
+      },
+      {
+        "name": "Оловянная руда",
+        "raw": "<IC2:blockOreTin:0>",
+        "status": "provider_based_candidate",
+        "source": "https://forum.industrial-craft.net/thread/10059-lead-ore-range/?postID=140865",
+        "note": "Обычная руда IC2. Генерация и выбор варианта могут изменяться сборкой. ID -10 использует такой же класс провайдера поверхности; собственная конфигурация не проверена."
+      },
+      {
+        "name": "Урановая руда",
+        "raw": "<IC2:blockOreUran:0>",
+        "status": "provider_based_candidate",
+        "source": "https://forum.industrial-craft.net/thread/10059-lead-ore-range/?postID=140865",
+        "note": "Обычная руда IC2. Генерация и выбор варианта могут изменяться сборкой. ID -10 использует такой же класс провайдера поверхности; собственная конфигурация не проверена."
+      },
+      {
+        "name": "Свинцовая руда",
+        "raw": "<IC2:blockOreLead:0>",
+        "status": "provider_based_candidate",
+        "source": "https://forum.industrial-craft.net/thread/10059-lead-ore-range/?postID=140865",
+        "note": "Обычная руда IC2. Генерация и выбор варианта могут изменяться сборкой. ID -10 использует такой же класс провайдера поверхности; собственная конфигурация не проверена."
+      },
+      {
+        "name": "Медная руда",
+        "raw": "<ThermalFoundation:Ore:0>",
+        "status": "provider_based_candidate",
+        "source": "https://oldcofh.github.io/docs/thermal-foundation/world-generation/ores/",
+        "note": "Стандартная генерация Thermal Foundation в обычном мире; настройки CoFH могут её изменить. ID -10 использует такой же класс провайдера поверхности; собственная конфигурация не проверена."
+      },
+      {
+        "name": "Оловянная руда",
+        "raw": "<ThermalFoundation:Ore:1>",
+        "status": "provider_based_candidate",
+        "source": "https://oldcofh.github.io/docs/thermal-foundation/world-generation/ores/",
+        "note": "Стандартная генерация Thermal Foundation в обычном мире; настройки CoFH могут её изменить. ID -10 использует такой же класс провайдера поверхности; собственная конфигурация не проверена."
+      },
+      {
+        "name": "Серебряная руда",
+        "raw": "<ThermalFoundation:Ore:2>",
+        "status": "provider_based_candidate",
+        "source": "https://oldcofh.github.io/docs/thermal-foundation/world-generation/ores/",
+        "note": "Стандартная генерация Thermal Foundation в обычном мире; настройки CoFH могут её изменить. ID -10 использует такой же класс провайдера поверхности; собственная конфигурация не проверена."
+      },
+      {
+        "name": "Свинцовая руда",
+        "raw": "<ThermalFoundation:Ore:3>",
+        "status": "provider_based_candidate",
+        "source": "https://oldcofh.github.io/docs/thermal-foundation/world-generation/ores/",
+        "note": "Стандартная генерация Thermal Foundation в обычном мире; настройки CoFH могут её изменить. ID -10 использует такой же класс провайдера поверхности; собственная конфигурация не проверена."
+      },
+      {
+        "name": "Никелевая руда",
+        "raw": "<ThermalFoundation:Ore:4>",
+        "status": "provider_based_candidate",
+        "source": "https://oldcofh.github.io/docs/thermal-foundation/world-generation/ores/",
+        "note": "Стандартная генерация Thermal Foundation в обычном мире; настройки CoFH могут её изменить. ID -10 использует такой же класс провайдера поверхности; собственная конфигурация не проверена."
+      },
+      {
+        "name": "Платиновая руда",
+        "raw": "<ThermalFoundation:Ore:5>",
+        "status": "provider_based_candidate",
+        "source": "https://oldcofh.github.io/docs/thermal-foundation/world-generation/ores/",
+        "note": "Стандартная генерация Thermal Foundation в обычном мире; настройки CoFH могут её изменить. Очень редкая в стандартной конфигурации. ID -10 использует такой же класс провайдера поверхности; собственная конфигурация не проверена."
+      },
+      {
+        "name": "Апатитовая руда",
+        "raw": "<Forestry:resources:0>",
+        "status": "provider_based_candidate",
+        "source": "https://github.com/ForestryMC/ForestryMC/blob/320ea990908fde884ab83eb2bb97e42d6f22af59/src/main/java/forestry/core/worldgen/WorldGenerator.java",
+        "note": "Генерация Forestry с отдельным переключателем каждой руды. Апатит требует достаточно высокого каменного рельефа; в плоском мире не гарантирован. ID -10 использует такой же класс провайдера поверхности; собственная конфигурация не проверена."
+      },
+      {
+        "name": "Медная руда",
+        "raw": "<Forestry:resources:1>",
+        "status": "provider_based_candidate",
+        "source": "https://github.com/ForestryMC/ForestryMC/blob/320ea990908fde884ab83eb2bb97e42d6f22af59/src/main/java/forestry/core/worldgen/WorldGenerator.java",
+        "note": "Генерация Forestry с отдельным переключателем каждой руды. ID -10 использует такой же класс провайдера поверхности; собственная конфигурация не проверена."
+      },
+      {
+        "name": "Оловянная руда",
+        "raw": "<Forestry:resources:2>",
+        "status": "provider_based_candidate",
+        "source": "https://github.com/ForestryMC/ForestryMC/blob/320ea990908fde884ab83eb2bb97e42d6f22af59/src/main/java/forestry/core/worldgen/WorldGenerator.java",
+        "note": "Генерация Forestry с отдельным переключателем каждой руды. ID -10 использует такой же класс провайдера поверхности; собственная конфигурация не проверена."
+      },
+      {
+        "name": "Медная руда",
+        "raw": "<ImmersiveEngineering:ore:0>",
+        "status": "provider_based_candidate",
+        "source": "https://github.com/BluSunrize/ImmersiveEngineering/blob/425b5c1e92f96c87efa7b66d70896ff56c99dda3/src/main/java/blusunrize/immersiveengineering/common/world/IEWorldGen.java",
+        "note": "Руда есть в каталоге; IE поддерживает генерацию в камне с отключением по измерениям. Выбор включённых руд HiTech не подтверждён. ID -10 использует такой же класс провайдера поверхности; собственная конфигурация не проверена."
+      },
+      {
+        "name": "Бокситовая руда",
+        "raw": "<ImmersiveEngineering:ore:1>",
+        "status": "provider_based_candidate",
+        "source": "https://github.com/BluSunrize/ImmersiveEngineering/blob/425b5c1e92f96c87efa7b66d70896ff56c99dda3/src/main/java/blusunrize/immersiveengineering/common/world/IEWorldGen.java",
+        "note": "Руда есть в каталоге; IE поддерживает генерацию в камне с отключением по измерениям. Выбор включённых руд HiTech не подтверждён. ID -10 использует такой же класс провайдера поверхности; собственная конфигурация не проверена."
+      },
+      {
+        "name": "Свинцовая руда",
+        "raw": "<ImmersiveEngineering:ore:2>",
+        "status": "provider_based_candidate",
+        "source": "https://github.com/BluSunrize/ImmersiveEngineering/blob/425b5c1e92f96c87efa7b66d70896ff56c99dda3/src/main/java/blusunrize/immersiveengineering/common/world/IEWorldGen.java",
+        "note": "Руда есть в каталоге; IE поддерживает генерацию в камне с отключением по измерениям. Выбор включённых руд HiTech не подтверждён. ID -10 использует такой же класс провайдера поверхности; собственная конфигурация не проверена."
+      },
+      {
+        "name": "Серебряная руда",
+        "raw": "<ImmersiveEngineering:ore:3>",
+        "status": "provider_based_candidate",
+        "source": "https://github.com/BluSunrize/ImmersiveEngineering/blob/425b5c1e92f96c87efa7b66d70896ff56c99dda3/src/main/java/blusunrize/immersiveengineering/common/world/IEWorldGen.java",
+        "note": "Руда есть в каталоге; IE поддерживает генерацию в камне с отключением по измерениям. Выбор включённых руд HiTech не подтверждён. ID -10 использует такой же класс провайдера поверхности; собственная конфигурация не проверена."
+      },
+      {
+        "name": "Никелевая руда",
+        "raw": "<ImmersiveEngineering:ore:4>",
+        "status": "provider_based_candidate",
+        "source": "https://github.com/BluSunrize/ImmersiveEngineering/blob/425b5c1e92f96c87efa7b66d70896ff56c99dda3/src/main/java/blusunrize/immersiveengineering/common/world/IEWorldGen.java",
+        "note": "Руда есть в каталоге; IE поддерживает генерацию в камне с отключением по измерениям. Выбор включённых руд HiTech не подтверждён. ID -10 использует такой же класс провайдера поверхности; собственная конфигурация не проверена."
+      },
+      {
+        "name": "Руда истинного кварца",
+        "raw": "<appliedenergistics2:tile.OreQuartz:0>",
+        "status": "provider_based_candidate",
+        "source": "https://github.com/AppliedEnergistics/Applied-Energistics-2/blob/f558e64ef99d8ce49ad350c36614e82934355141/src/main/java/appeng/worldgen/QuartzWorldGen.java",
+        "note": "Генерируется в камне при разрешённой генерации кварца AE2 в данном мире. ID -10 использует такой же класс провайдера поверхности; собственная конфигурация не проверена."
+      },
+      {
+        "name": "Заряженная руда истинного кварца",
+        "raw": "<appliedenergistics2:tile.OreQuartzCharged:0>",
+        "status": "provider_based_candidate",
+        "source": "https://github.com/AppliedEnergistics/Applied-Energistics-2/blob/f558e64ef99d8ce49ad350c36614e82934355141/src/main/java/appeng/worldgen/QuartzWorldGen.java",
+        "note": "Генерируется в камне при разрешённой генерации кварца AE2 в данном мире. ID -10 использует такой же класс провайдера поверхности; собственная конфигурация не проверена."
+      },
+      {
+        "name": "Медная руда",
+        "raw": "<TConstruct:SearedBrick:3>",
+        "status": "provider_based_candidate",
+        "source": "https://github.com/SlimeKnights/TinkersConstruct/blob/9ea7a0e60fe180aff591701b12c89da21da99289/src/main/java/tconstruct/world/gen/TBaseWorldGenerator.java",
+        "note": "Обычная каменная руда TConstruct. Переключатель каждой руды, для плоского мира отдельное разрешение. ID -10 использует такой же класс провайдера поверхности; собственная конфигурация не проверена."
+      },
+      {
+        "name": "Оловянная руда",
+        "raw": "<TConstruct:SearedBrick:4>",
+        "status": "provider_based_candidate",
+        "source": "https://github.com/SlimeKnights/TinkersConstruct/blob/9ea7a0e60fe180aff591701b12c89da21da99289/src/main/java/tconstruct/world/gen/TBaseWorldGenerator.java",
+        "note": "Обычная каменная руда TConstruct. Переключатель каждой руды, для плоского мира отдельное разрешение. ID -10 использует такой же класс провайдера поверхности; собственная конфигурация не проверена."
+      },
+      {
+        "name": "Алюминиевая руда",
+        "raw": "<TConstruct:SearedBrick:5>",
+        "status": "provider_based_candidate",
+        "source": "https://github.com/SlimeKnights/TinkersConstruct/blob/9ea7a0e60fe180aff591701b12c89da21da99289/src/main/java/tconstruct/world/gen/TBaseWorldGenerator.java",
+        "note": "Обычная каменная руда TConstruct. Переключатель каждой руды, для плоского мира отдельное разрешение. ID -10 использует такой же класс провайдера поверхности; собственная конфигурация не проверена."
+      },
+      {
+        "name": "Дракониевая руда",
+        "raw": "<DraconicEvolution:draconiumOre:0>",
+        "status": "provider_based_candidate",
+        "source": "https://github.com/Draconic-Inc/Draconic-Evolution/blob/1032180d6041643cc8d2f5abfa4ecda40eb274ef/src/main/java/com/brandon3055/draconicevolution/common/world/DraconicWorldGenerator.java",
+        "note": "Не эксклюзивная руда Края: оригинальный код поддерживает камень обычного мира, а также адский камень и камень Края. Измерения настраиваются. ID -10 использует такой же класс провайдера поверхности; собственная конфигурация не проверена."
+      }
+    ]
+  },
+  {
+    "dimensionId": -1,
+    "name": "Нижний мир",
+    "provider": "biomesoplenty.common.world.WorldProviderBOPHell",
+    "description": "В Nether используются отдельные руды NetherOres; обычные руды из плоского мира майнинга не переносить. Дополнительные материалы только как кандидаты до проверки серверной конфигурации.",
+    "source": "https://cubixworld.net/servers/hitech",
+    "resources": [
+      {
+        "name": "Адский камень",
+        "raw": "<minecraft:netherrack>",
+        "status": "vanilla_default_candidate",
+        "source": "https://cubixworld.net/servers/hitech",
+        "note": "Базовые природные блоки Нижнего мира. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Песок душ",
+        "raw": "<minecraft:soul_sand>",
+        "status": "vanilla_default_candidate",
+        "source": "https://cubixworld.net/servers/hitech",
+        "note": "Базовые природные блоки Нижнего мира. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Светокамень",
+        "raw": "<minecraft:glowstone>",
+        "status": "vanilla_default_candidate",
+        "source": "https://cubixworld.net/servers/hitech",
+        "note": "Базовые природные блоки Нижнего мира. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Кварцевая руда",
+        "raw": "<minecraft:quartz_ore>",
+        "status": "vanilla_default_candidate",
+        "source": "https://www.minecraft.net/en-us/article/nether-quartz-ore",
+        "note": "Нативная кварцевая руда Нижнего мира. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Адские кирпичи",
+        "raw": "<minecraft:nether_brick>",
+        "status": "vanilla_default_candidate",
+        "source": "https://cubixworld.net/servers/hitech",
+        "note": "Блок адской крепости, не рудная жила. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Гравий",
+        "raw": "<minecraft:gravel>",
+        "status": "vanilla_default_candidate",
+        "source": "https://cubixworld.net/servers/hitech",
+        "note": "Базовые природные блоки Нижнего мира. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Угольная руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.0>",
+        "status": "official_mod_default_candidate",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Специальная адская разновидность руды, не обычный блок руды из мира майнинга. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Алмазная руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.0:1>",
+        "status": "official_mod_default_candidate",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Специальная адская разновидность руды, не обычный блок руды из мира майнинга. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Золотая руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.0:2>",
+        "status": "official_mod_default_candidate",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Специальная адская разновидность руды, не обычный блок руды из мира майнинга. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Железная руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.0:3>",
+        "status": "official_mod_default_candidate",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Специальная адская разновидность руды, не обычный блок руды из мира майнинга. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Лазуритовая руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.0:4>",
+        "status": "official_mod_default_candidate",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Специальная адская разновидность руды, не обычный блок руды из мира майнинга. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Красная руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.0:5>",
+        "status": "official_mod_default_candidate",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Специальная адская разновидность руды, не обычный блок руды из мира майнинга. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Медная руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.0:6>",
+        "status": "official_mod_default_candidate",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Специальная адская разновидность руды, не обычный блок руды из мира майнинга. Мод-источник материала присутствует в сборке. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Оловянная руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.0:7>",
+        "status": "official_mod_default_candidate",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Специальная адская разновидность руды, не обычный блок руды из мира майнинга. Мод-источник материала присутствует в сборке. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Изумрудная руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.0:8>",
+        "status": "official_mod_default_candidate",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Специальная адская разновидность руды, не обычный блок руды из мира майнинга. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Серебряная руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.0:9>",
+        "status": "official_mod_default_candidate",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Специальная адская разновидность руды, не обычный блок руды из мира майнинга. Мод-источник материала присутствует в сборке. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Свинцовая руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.0:10>",
+        "status": "official_mod_default_candidate",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Специальная адская разновидность руды, не обычный блок руды из мира майнинга. Мод-источник материала присутствует в сборке. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Урановая руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.0:11>",
+        "status": "official_mod_default_candidate",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Специальная адская разновидность руды, не обычный блок руды из мира майнинга. Мод-источник материала присутствует в сборке. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Николитовая руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.0:12>",
+        "status": "conditional_mod_material",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Специальная адская разновидность руды, не обычный блок руды из мира майнинга. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Рубиновая руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.0:13>",
+        "status": "conditional_mod_material",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Специальная адская разновидность руды, не обычный блок руды из мира майнинга. Мод-источник материала присутствует в сборке. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Оливиновая руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.0:14>",
+        "status": "conditional_mod_material",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Специальная адская разновидность руды, не обычный блок руды из мира майнинга. Мод-источник материала присутствует в сборке. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Сапфировая руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.0:15>",
+        "status": "conditional_mod_material",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Специальная адская разновидность руды, не обычный блок руды из мира майнинга. Мод-источник материала присутствует в сборке. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Платиновая руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.1>",
+        "status": "conditional_mod_material",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Адская разновидность руды NetherOres. Условная: генерация зависит от наличия совместимого материала, конфигурации CoFH и рецепта обработки. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Никелевая руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.1:1>",
+        "status": "conditional_mod_material",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Адская разновидность руды NetherOres. Условная: генерация зависит от наличия совместимого материала, конфигурации CoFH и рецепта обработки. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Стальная руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.1:2>",
+        "status": "conditional_mod_material",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Адская разновидность руды NetherOres. Условная: генерация зависит от наличия совместимого материала, конфигурации CoFH и рецепта обработки. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Иридиевая руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.1:3>",
+        "status": "conditional_mod_material",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Адская разновидность руды NetherOres. Условная: генерация зависит от наличия совместимого материала, конфигурации CoFH и рецепта обработки. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Осмиевая руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.1:4>",
+        "status": "conditional_mod_material",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Адская разновидность руды NetherOres. Условная: генерация зависит от наличия совместимого материала, конфигурации CoFH и рецепта обработки. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Серная руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.1:5>",
+        "status": "conditional_mod_material",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Адская разновидность руды NetherOres. Условная: генерация зависит от наличия совместимого материала, конфигурации CoFH и рецепта обработки. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Титановая руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.1:6>",
+        "status": "conditional_mod_material",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Адская разновидность руды NetherOres. Условная: генерация зависит от наличия совместимого материала, конфигурации CoFH и рецепта обработки. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Мифриловая руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.1:7>",
+        "status": "conditional_mod_material",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Адская разновидность руды NetherOres. Условная: генерация зависит от наличия совместимого материала, конфигурации CoFH и рецепта обработки. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Адамантитовая руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.1:8>",
+        "status": "conditional_mod_material",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Адская разновидность руды NetherOres. Условная: генерация зависит от наличия совместимого материала, конфигурации CoFH и рецепта обработки. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Рутиловая руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.1:9>",
+        "status": "conditional_mod_material",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Адская разновидность руды NetherOres. Условная: генерация зависит от наличия совместимого материала, конфигурации CoFH и рецепта обработки. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Вольфрамовая руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.1:10>",
+        "status": "conditional_mod_material",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Адская разновидность руды NetherOres. Условная: генерация зависит от наличия совместимого материала, конфигурации CoFH и рецепта обработки. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Янтарная руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.1:11>",
+        "status": "conditional_mod_material",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Адская разновидность руды NetherOres. Условная: генерация зависит от наличия совместимого материала, конфигурации CoFH и рецепта обработки. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Теннантитовая руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.1:12>",
+        "status": "conditional_mod_material",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Адская разновидность руды NetherOres. Условная: генерация зависит от наличия совместимого материала, конфигурации CoFH и рецепта обработки. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Соляная руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.1:13>",
+        "status": "conditional_mod_material",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Адская разновидность руды NetherOres. Условная: генерация зависит от наличия совместимого материала, конфигурации CoFH и рецепта обработки. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Селитровая руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.1:14>",
+        "status": "conditional_mod_material",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Адская разновидность руды NetherOres. Условная: генерация зависит от наличия совместимого материала, конфигурации CoFH и рецепта обработки. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Магниевая руда Нижнего мира",
+        "raw": "<NetherOres:tile.netherores.ore.1:15>",
+        "status": "conditional_mod_material",
+        "source": "https://www.curseforge.com/minecraft/mc-mods/netherores",
+        "note": "Адская разновидность руды NetherOres. Условная: генерация зависит от наличия совместимого материала, конфигурации CoFH и рецепта обработки. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Кобальтовая руда",
+        "raw": "<TConstruct:SearedBrick:1>",
+        "status": "mod_default_candidate",
+        "source": "https://github.com/SlimeKnights/TinkersConstruct/wiki/World-Generators-for-SimpleRetrogen",
+        "note": "Адская руда Tinkers’ Construct; версия мода может разрешать/отключать генерацию. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Ардитовая руда",
+        "raw": "<TConstruct:SearedBrick:2>",
+        "status": "mod_default_candidate",
+        "source": "https://github.com/SlimeKnights/TinkersConstruct/wiki/World-Generators-for-SimpleRetrogen",
+        "note": "Адская руда Tinkers’ Construct; версия мода может разрешать/отключать генерацию. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Пепельный блок",
+        "raw": "<BiomesOPlenty:ash>",
+        "status": "mod_default_candidate",
+        "source": "https://github.com/Glitchfiend/BiomesOPlenty/issues/526",
+        "note": "Пепельный грунт адских биомов BOP. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Пепельный камень",
+        "raw": "<BiomesOPlenty:ashStone>",
+        "status": "mod_default_candidate",
+        "source": "https://github.com/Glitchfiend/BiomesOPlenty/issues/526",
+        "note": "Каменный пепельный грунт адских биомов BOP. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Плоть",
+        "raw": "<BiomesOPlenty:flesh>",
+        "status": "mod_default_candidate",
+        "source": "https://github.com/Glitchfiend/BiomesOPlenty/issues/526",
+        "note": "Блок плоти, характерный для адских биомов BOP. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Заросший камень Нижнего мира",
+        "raw": "<BiomesOPlenty:overgrownNetherrack>",
+        "status": "mod_default_candidate",
+        "source": "https://github.com/Glitchfiend/BiomesOPlenty/issues/526",
+        "note": "Растительный покров Нижнего мира BOP. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Дракониевая руда",
+        "raw": "<DraconicEvolution:draconiumOre>",
+        "status": "conditional_mod_material",
+        "source": "https://github.com/Draconic-Inc/PI-Docs/blob/master/ModDocs/draconicevolution/2.3.0/en_us/draconium/draconium_ore_87f4d.md",
+        "note": "Дракониевая руда имеет адскую генерацию в оригинальном моде; параметр отключения допускает изменения. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Циннаcитовая руда (Cincinnasite) — BetterNether",
+        "raw": null,
+        "status": "upstream_only_unverified_backport",
+        "source": "https://github.com/paulevsGitch/BetterNether/issues/354",
+        "note": "Документация авторов подтверждает генерацию в версии 1.12.2, но не конкретном бэкпорте 1.7.10. Ссылка относится к оригинальному моду другой версии, а не к установленному бэкпорту; точного ID и генерации HiTech нет в каталоге. Не импортировать как подтверждённый блок."
+      }
+    ]
+  },
+  {
+    "dimensionId": 0,
+    "name": "Обычный мир",
+    "provider": "biomesoplenty.common.world.WorldProviderSurfaceBOP",
+    "description": "Обычный мир: стандартные кандидатные руды Minecraft 1.7.10 и установленных модов. Серверный провайдер BOP подтверждён. Настройки генерации и дубли руд не проверены.",
+    "source": "https://www.minecraft.net/en-us/article/block-week-iron-ore",
+    "resources": [
+      {
+        "name": "Угольная руда",
+        "raw": "<minecraft:coal_ore:0>",
+        "status": "default_candidate",
+        "source": "https://www.minecraft.net/en-us/article/block-week-coal-ore",
+        "note": "Обычная ванильная руда; стандартная генерация Minecraft 1.7.10. Точные месторождения HiTech не проверены."
+      },
+      {
+        "name": "Железная руда",
+        "raw": "<minecraft:iron_ore:0>",
+        "status": "default_candidate",
+        "source": "https://www.minecraft.net/en-us/article/block-week-iron-ore",
+        "note": "Обычная ванильная руда; стандартная генерация Minecraft 1.7.10. Точные месторождения HiTech не проверены."
+      },
+      {
+        "name": "Золотая руда",
+        "raw": "<minecraft:gold_ore:0>",
+        "status": "default_candidate",
+        "source": "https://www.minecraft.net/en-us/article/block-week-gold-ore",
+        "note": "Обычная ванильная руда; стандартная генерация Minecraft 1.7.10. Точные месторождения HiTech не проверены."
+      },
+      {
+        "name": "Лазуритовая руда",
+        "raw": "<minecraft:lapis_ore:0>",
+        "status": "default_candidate",
+        "source": "https://oldcofh.github.io/docs/thermal-foundation/world-generation/ores/",
+        "note": "Обычная ванильная руда; стандартная генерация Minecraft 1.7.10. Точные месторождения HiTech не проверены."
+      },
+      {
+        "name": "Алмазная руда",
+        "raw": "<minecraft:diamond_ore:0>",
+        "status": "default_candidate",
+        "source": "https://www.minecraft.net/en-us/article/block-week-diamond-ore",
+        "note": "Обычная ванильная руда; стандартная генерация Minecraft 1.7.10. Точные месторождения HiTech не проверены."
+      },
+      {
+        "name": "Красная руда",
+        "raw": "<minecraft:redstone_ore:0>",
+        "status": "default_candidate",
+        "source": "https://oldcofh.github.io/docs/thermal-foundation/world-generation/ores/",
+        "note": "Обычная ванильная руда; стандартная генерация Minecraft 1.7.10. Точные месторождения HiTech не проверены."
+      },
+      {
+        "name": "Изумрудная руда",
+        "raw": "<minecraft:emerald_ore:0>",
+        "status": "default_candidate",
+        "source": "https://oldcofh.github.io/docs/thermal-foundation/world-generation/ores/",
+        "note": "Обычная ванильная руда; стандартная генерация Minecraft 1.7.10. Точные месторождения HiTech не проверены. Обычно привязана к горным биомам."
+      },
+      {
+        "name": "Медная руда",
+        "raw": "<IC2:blockOreCopper:0>",
+        "status": "default_candidate",
+        "source": "https://forum.industrial-craft.net/thread/10059-lead-ore-range/?postID=140865",
+        "note": "Обычная руда IC2. Генерация и выбор варианта могут изменяться сборкой."
+      },
+      {
+        "name": "Оловянная руда",
+        "raw": "<IC2:blockOreTin:0>",
+        "status": "default_candidate",
+        "source": "https://forum.industrial-craft.net/thread/10059-lead-ore-range/?postID=140865",
+        "note": "Обычная руда IC2. Генерация и выбор варианта могут изменяться сборкой."
+      },
+      {
+        "name": "Урановая руда",
+        "raw": "<IC2:blockOreUran:0>",
+        "status": "default_candidate",
+        "source": "https://forum.industrial-craft.net/thread/10059-lead-ore-range/?postID=140865",
+        "note": "Обычная руда IC2. Генерация и выбор варианта могут изменяться сборкой."
+      },
+      {
+        "name": "Свинцовая руда",
+        "raw": "<IC2:blockOreLead:0>",
+        "status": "default_candidate",
+        "source": "https://forum.industrial-craft.net/thread/10059-lead-ore-range/?postID=140865",
+        "note": "Обычная руда IC2. Генерация и выбор варианта могут изменяться сборкой."
+      },
+      {
+        "name": "Медная руда",
+        "raw": "<ThermalFoundation:Ore:0>",
+        "status": "default_candidate",
+        "source": "https://oldcofh.github.io/docs/thermal-foundation/world-generation/ores/",
+        "note": "Стандартная генерация Thermal Foundation в обычном мире; настройки CoFH могут её изменить."
+      },
+      {
+        "name": "Оловянная руда",
+        "raw": "<ThermalFoundation:Ore:1>",
+        "status": "default_candidate",
+        "source": "https://oldcofh.github.io/docs/thermal-foundation/world-generation/ores/",
+        "note": "Стандартная генерация Thermal Foundation в обычном мире; настройки CoFH могут её изменить."
+      },
+      {
+        "name": "Серебряная руда",
+        "raw": "<ThermalFoundation:Ore:2>",
+        "status": "default_candidate",
+        "source": "https://oldcofh.github.io/docs/thermal-foundation/world-generation/ores/",
+        "note": "Стандартная генерация Thermal Foundation в обычном мире; настройки CoFH могут её изменить."
+      },
+      {
+        "name": "Свинцовая руда",
+        "raw": "<ThermalFoundation:Ore:3>",
+        "status": "default_candidate",
+        "source": "https://oldcofh.github.io/docs/thermal-foundation/world-generation/ores/",
+        "note": "Стандартная генерация Thermal Foundation в обычном мире; настройки CoFH могут её изменить."
+      },
+      {
+        "name": "Никелевая руда",
+        "raw": "<ThermalFoundation:Ore:4>",
+        "status": "default_candidate",
+        "source": "https://oldcofh.github.io/docs/thermal-foundation/world-generation/ores/",
+        "note": "Стандартная генерация Thermal Foundation в обычном мире; настройки CoFH могут её изменить."
+      },
+      {
+        "name": "Платиновая руда",
+        "raw": "<ThermalFoundation:Ore:5>",
+        "status": "default_candidate",
+        "source": "https://oldcofh.github.io/docs/thermal-foundation/world-generation/ores/",
+        "note": "Стандартная генерация Thermal Foundation в обычном мире; настройки CoFH могут её изменить. Очень редкая в стандартной конфигурации."
+      },
+      {
+        "name": "Апатитовая руда",
+        "raw": "<Forestry:resources:0>",
+        "status": "default_candidate",
+        "source": "https://github.com/ForestryMC/ForestryMC/blob/320ea990908fde884ab83eb2bb97e42d6f22af59/src/main/java/forestry/core/worldgen/WorldGenerator.java",
+        "note": "Генерация Forestry с отдельным переключателем каждой руды. Апатит требует достаточно высокого каменного рельефа; в плоском мире не гарантирован."
+      },
+      {
+        "name": "Медная руда",
+        "raw": "<Forestry:resources:1>",
+        "status": "default_candidate",
+        "source": "https://github.com/ForestryMC/ForestryMC/blob/320ea990908fde884ab83eb2bb97e42d6f22af59/src/main/java/forestry/core/worldgen/WorldGenerator.java",
+        "note": "Генерация Forestry с отдельным переключателем каждой руды."
+      },
+      {
+        "name": "Оловянная руда",
+        "raw": "<Forestry:resources:2>",
+        "status": "default_candidate",
+        "source": "https://github.com/ForestryMC/ForestryMC/blob/320ea990908fde884ab83eb2bb97e42d6f22af59/src/main/java/forestry/core/worldgen/WorldGenerator.java",
+        "note": "Генерация Forestry с отдельным переключателем каждой руды."
+      },
+      {
+        "name": "Медная руда",
+        "raw": "<ImmersiveEngineering:ore:0>",
+        "status": "default_candidate",
+        "source": "https://github.com/BluSunrize/ImmersiveEngineering/blob/425b5c1e92f96c87efa7b66d70896ff56c99dda3/src/main/java/blusunrize/immersiveengineering/common/world/IEWorldGen.java",
+        "note": "Руда есть в каталоге; IE поддерживает генерацию в камне с отключением по измерениям. Выбор включённых руд HiTech не подтверждён."
+      },
+      {
+        "name": "Бокситовая руда",
+        "raw": "<ImmersiveEngineering:ore:1>",
+        "status": "default_candidate",
+        "source": "https://github.com/BluSunrize/ImmersiveEngineering/blob/425b5c1e92f96c87efa7b66d70896ff56c99dda3/src/main/java/blusunrize/immersiveengineering/common/world/IEWorldGen.java",
+        "note": "Руда есть в каталоге; IE поддерживает генерацию в камне с отключением по измерениям. Выбор включённых руд HiTech не подтверждён."
+      },
+      {
+        "name": "Свинцовая руда",
+        "raw": "<ImmersiveEngineering:ore:2>",
+        "status": "default_candidate",
+        "source": "https://github.com/BluSunrize/ImmersiveEngineering/blob/425b5c1e92f96c87efa7b66d70896ff56c99dda3/src/main/java/blusunrize/immersiveengineering/common/world/IEWorldGen.java",
+        "note": "Руда есть в каталоге; IE поддерживает генерацию в камне с отключением по измерениям. Выбор включённых руд HiTech не подтверждён."
+      },
+      {
+        "name": "Серебряная руда",
+        "raw": "<ImmersiveEngineering:ore:3>",
+        "status": "default_candidate",
+        "source": "https://github.com/BluSunrize/ImmersiveEngineering/blob/425b5c1e92f96c87efa7b66d70896ff56c99dda3/src/main/java/blusunrize/immersiveengineering/common/world/IEWorldGen.java",
+        "note": "Руда есть в каталоге; IE поддерживает генерацию в камне с отключением по измерениям. Выбор включённых руд HiTech не подтверждён."
+      },
+      {
+        "name": "Никелевая руда",
+        "raw": "<ImmersiveEngineering:ore:4>",
+        "status": "default_candidate",
+        "source": "https://github.com/BluSunrize/ImmersiveEngineering/blob/425b5c1e92f96c87efa7b66d70896ff56c99dda3/src/main/java/blusunrize/immersiveengineering/common/world/IEWorldGen.java",
+        "note": "Руда есть в каталоге; IE поддерживает генерацию в камне с отключением по измерениям. Выбор включённых руд HiTech не подтверждён."
+      },
+      {
+        "name": "Руда истинного кварца",
+        "raw": "<appliedenergistics2:tile.OreQuartz:0>",
+        "status": "default_candidate",
+        "source": "https://github.com/AppliedEnergistics/Applied-Energistics-2/blob/f558e64ef99d8ce49ad350c36614e82934355141/src/main/java/appeng/worldgen/QuartzWorldGen.java",
+        "note": "Генерируется в камне при разрешённой генерации кварца AE2 в данном мире."
+      },
+      {
+        "name": "Заряженная руда истинного кварца",
+        "raw": "<appliedenergistics2:tile.OreQuartzCharged:0>",
+        "status": "default_candidate",
+        "source": "https://github.com/AppliedEnergistics/Applied-Energistics-2/blob/f558e64ef99d8ce49ad350c36614e82934355141/src/main/java/appeng/worldgen/QuartzWorldGen.java",
+        "note": "Генерируется в камне при разрешённой генерации кварца AE2 в данном мире."
+      },
+      {
+        "name": "Йелоритовая руда",
+        "raw": "<BigReactors:YelloriteOre:0>",
+        "status": "default_candidate",
+        "source": "https://github.com/erogenousbeef-zz/BigReactors/blob/fdb050fb9cff0f7f8b79cabc08b157122832a90f/src/main/java/erogenousbeef/bigreactors/common/BigReactors.java",
+        "note": "Генерация Big Reactors имеет отдельный переключатель; отрицательные измерения по умолчанию отключены, допускается белый список."
+      },
+      {
+        "name": "Медная руда",
+        "raw": "<TConstruct:SearedBrick:3>",
+        "status": "default_candidate",
+        "source": "https://github.com/SlimeKnights/TinkersConstruct/blob/9ea7a0e60fe180aff591701b12c89da21da99289/src/main/java/tconstruct/world/gen/TBaseWorldGenerator.java",
+        "note": "Обычная каменная руда TConstruct. Переключатель каждой руды, для плоского мира отдельное разрешение."
+      },
+      {
+        "name": "Оловянная руда",
+        "raw": "<TConstruct:SearedBrick:4>",
+        "status": "default_candidate",
+        "source": "https://github.com/SlimeKnights/TinkersConstruct/blob/9ea7a0e60fe180aff591701b12c89da21da99289/src/main/java/tconstruct/world/gen/TBaseWorldGenerator.java",
+        "note": "Обычная каменная руда TConstruct. Переключатель каждой руды, для плоского мира отдельное разрешение."
+      },
+      {
+        "name": "Алюминиевая руда",
+        "raw": "<TConstruct:SearedBrick:5>",
+        "status": "default_candidate",
+        "source": "https://github.com/SlimeKnights/TinkersConstruct/blob/9ea7a0e60fe180aff591701b12c89da21da99289/src/main/java/tconstruct/world/gen/TBaseWorldGenerator.java",
+        "note": "Обычная каменная руда TConstruct. Переключатель каждой руды, для плоского мира отдельное разрешение."
+      },
+      {
+        "name": "Дракониевая руда",
+        "raw": "<DraconicEvolution:draconiumOre:0>",
+        "status": "default_candidate",
+        "source": "https://github.com/Draconic-Inc/Draconic-Evolution/blob/1032180d6041643cc8d2f5abfa4ecda40eb274ef/src/main/java/com/brandon3055/draconicevolution/common/world/DraconicWorldGenerator.java",
+        "note": "Не эксклюзивная руда Края: оригинальный код поддерживает камень обычного мира, а также адский камень и камень Края. Измерения настраиваются."
+      }
+    ]
+  },
+  {
+    "dimensionId": 1,
+    "name": "Край",
+    "provider": "org.betterx.betterend.backport.world.BetterEndProvider",
+    "description": "Провайдер BetterEnd подключён, но стандартные ID BetterEnd отсутствуют в обоих локальных NEI. Не присваивать сырой ID незнакомым ресурсам. Обычные руды мира майнинга не переносить.",
+    "source": "https://github.com/Draconic-Inc/Draconic-Evolution/issues/1295",
+    "resources": [
+      {
+        "name": "Камень Края",
+        "raw": "<minecraft:end_stone>",
+        "status": "vanilla_default_candidate",
+        "source": "https://cubixworld.net/servers/hitech",
+        "note": "Основа островов Края. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Обсидиан",
+        "raw": "<minecraft:obsidian>",
+        "status": "vanilla_default_candidate",
+        "source": "https://cubixworld.net/servers/hitech",
+        "note": "Блок обсидиановых столбов, не жила. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Дракониевая руда",
+        "raw": "<DraconicEvolution:draconiumOre>",
+        "status": "mod_default_candidate",
+        "source": "https://github.com/Draconic-Inc/Draconic-Evolution/issues/1295",
+        "note": "Дракониевая руда в Крае предусмотрена в 1.7.10; может быть отключена. BetterEnd может менять генерацию. Наличие в каталоге подтверждено; серверные настройки генерации не проверены."
+      },
+      {
+        "name": "Талласиевая руда (Thallasium)",
+        "raw": null,
+        "status": "upstream_only_unverified_backport",
+        "source": "https://github.com/paulevsGitch/BetterEnd/blob/master/src/main/java/ru/betterend/registry/EndFeatures.java#L1385-L1396",
+        "note": "Оригинальный BetterEnd регистрирует генератор этого природного ресурса. Ссылка относится к оригинальному моду другой версии, а не к установленному бэкпорту; точного ID и генерации HiTech нет в каталоге. Не импортировать как подтверждённый блок."
+      },
+      {
+        "name": "Эндер-руда (Ender ore)",
+        "raw": null,
+        "status": "upstream_only_unverified_backport",
+        "source": "https://github.com/paulevsGitch/BetterEnd/blob/master/src/main/java/ru/betterend/registry/EndFeatures.java#L1385-L1396",
+        "note": "Оригинальный BetterEnd регистрирует генератор этого природного ресурса. Ссылка относится к оригинальному моду другой версии, а не к установленному бэкпорту; точного ID и генерации HiTech нет в каталоге. Не импортировать как подтверждённый блок."
+      },
+      {
+        "name": "Янтарная руда (Amber ore)",
+        "raw": null,
+        "status": "upstream_only_unverified_backport",
+        "source": "https://github.com/paulevsGitch/BetterEnd/blob/master/src/main/java/ru/betterend/registry/EndFeatures.java#L1385-L1396",
+        "note": "Оригинальный BetterEnd регистрирует генератор этого природного ресурса. Ссылка относится к оригинальному моду другой версии, а не к установленному бэкпорту; точного ID и генерации HiTech нет в каталоге. Не импортировать как подтверждённый блок."
+      },
+      {
+        "name": "Драконья кость",
+        "raw": null,
+        "status": "upstream_only_unverified_backport",
+        "source": "https://github.com/paulevsGitch/BetterEnd/blob/master/src/main/java/ru/betterend/registry/EndFeatures.java#L1385-L1396",
+        "note": "Оригинальный BetterEnd регистрирует генератор этого природного ресурса. Ссылка относится к оригинальному моду другой версии, а не к установленному бэкпорту; точного ID и генерации HiTech нет в каталоге. Не импортировать как подтверждённый блок."
+      },
+      {
+        "name": "Виолецит (Violecite)",
+        "raw": null,
+        "status": "upstream_only_unverified_backport",
+        "source": "https://github.com/paulevsGitch/BetterEnd/blob/master/src/main/java/ru/betterend/registry/EndFeatures.java#L1385-L1396",
+        "note": "Оригинальный BetterEnd регистрирует генератор этого природного ресурса. Ссылка относится к оригинальному моду другой версии, а не к установленному бэкпорту; точного ID и генерации HiTech нет в каталоге. Не импортировать как подтверждённый блок."
+      },
+      {
+        "name": "Флаволит (Flavolite)",
+        "raw": null,
+        "status": "upstream_only_unverified_backport",
+        "source": "https://github.com/paulevsGitch/BetterEnd/blob/master/src/main/java/ru/betterend/registry/EndFeatures.java#L1385-L1396",
+        "note": "Оригинальный BetterEnd регистрирует генератор этого природного ресурса. Ссылка относится к оригинальному моду другой версии, а не к установленному бэкпорту; точного ID и генерации HiTech нет в каталоге. Не импортировать как подтверждённый блок."
+      },
+      {
+        "name": "Кристалл Смарагданта (Smaragdant)",
+        "raw": null,
+        "status": "upstream_only_unverified_backport",
+        "source": "https://github.com/paulevsGitch/BetterEnd/blob/master/src/main/java/ru/betterend/registry/EndFeatures.java#L1385-L1396",
+        "note": "Оригинальный BetterEnd регистрирует генератор этого природного ресурса. Ссылка относится к оригинальному моду другой версии, а не к установленному бэкпорту; точного ID и генерации HiTech нет в каталоге. Не импортировать как подтверждённый блок."
+      },
+      {
+        "name": "Кристалл Авроры (Aurora crystal)",
+        "raw": null,
+        "status": "upstream_only_unverified_backport",
+        "source": "https://github.com/paulevsGitch/BetterEnd/blob/master/src/main/java/ru/betterend/registry/EndFeatures.java#L1385-L1396",
+        "note": "Оригинальный BetterEnd регистрирует генератор этого природного ресурса. Ссылка относится к оригинальному моду другой версии, а не к установленному бэкпорту; точного ID и генерации HiTech нет в каталоге. Не импортировать как подтверждённый блок."
+      }
+    ]
+  },
+  {
+    "dimensionId": 6,
+    "name": "Шахтёрский мир",
+    "provider": "aroma1997.world.dimension.WorldProviderMiner",
+    "description": "Шахтёрский мир Aroma1997: пользователь подтвердил плоский мир со всеми обычными и модовыми рудами, кроме эксклюзивных руд Ада и Края. Конкретный вариант одинаковой руды из разных модов проверять отдельно.",
+    "source": "https://www.curseforge.com/minecraft/mc-mods/aroma1997s-dimensional-world",
+    "resources": [
+      {
+        "name": "Угольная руда",
+        "raw": "<minecraft:coal_ore:0>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://www.minecraft.net/en-us/article/block-week-coal-ore",
+        "note": "Обычная ванильная руда; стандартная генерация Minecraft 1.7.10. Точные месторождения HiTech не проверены. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      },
+      {
+        "name": "Железная руда",
+        "raw": "<minecraft:iron_ore:0>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://www.minecraft.net/en-us/article/block-week-iron-ore",
+        "note": "Обычная ванильная руда; стандартная генерация Minecraft 1.7.10. Точные месторождения HiTech не проверены. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      },
+      {
+        "name": "Золотая руда",
+        "raw": "<minecraft:gold_ore:0>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://www.minecraft.net/en-us/article/block-week-gold-ore",
+        "note": "Обычная ванильная руда; стандартная генерация Minecraft 1.7.10. Точные месторождения HiTech не проверены. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      },
+      {
+        "name": "Лазуритовая руда",
+        "raw": "<minecraft:lapis_ore:0>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://oldcofh.github.io/docs/thermal-foundation/world-generation/ores/",
+        "note": "Обычная ванильная руда; стандартная генерация Minecraft 1.7.10. Точные месторождения HiTech не проверены. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      },
+      {
+        "name": "Алмазная руда",
+        "raw": "<minecraft:diamond_ore:0>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://www.minecraft.net/en-us/article/block-week-diamond-ore",
+        "note": "Обычная ванильная руда; стандартная генерация Minecraft 1.7.10. Точные месторождения HiTech не проверены. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      },
+      {
+        "name": "Красная руда",
+        "raw": "<minecraft:redstone_ore:0>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://oldcofh.github.io/docs/thermal-foundation/world-generation/ores/",
+        "note": "Обычная ванильная руда; стандартная генерация Minecraft 1.7.10. Точные месторождения HiTech не проверены. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      },
+      {
+        "name": "Изумрудная руда",
+        "raw": "<minecraft:emerald_ore:0>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://oldcofh.github.io/docs/thermal-foundation/world-generation/ores/",
+        "note": "Обычная ванильная руда; стандартная генерация Minecraft 1.7.10. Точные месторождения HiTech не проверены. Обычно привязана к горным биомам. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      },
+      {
+        "name": "Медная руда",
+        "raw": "<IC2:blockOreCopper:0>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://forum.industrial-craft.net/thread/10059-lead-ore-range/?postID=140865",
+        "note": "Обычная руда IC2. Генерация и выбор варианта могут изменяться сборкой. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      },
+      {
+        "name": "Оловянная руда",
+        "raw": "<IC2:blockOreTin:0>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://forum.industrial-craft.net/thread/10059-lead-ore-range/?postID=140865",
+        "note": "Обычная руда IC2. Генерация и выбор варианта могут изменяться сборкой. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      },
+      {
+        "name": "Урановая руда",
+        "raw": "<IC2:blockOreUran:0>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://forum.industrial-craft.net/thread/10059-lead-ore-range/?postID=140865",
+        "note": "Обычная руда IC2. Генерация и выбор варианта могут изменяться сборкой. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      },
+      {
+        "name": "Свинцовая руда",
+        "raw": "<IC2:blockOreLead:0>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://forum.industrial-craft.net/thread/10059-lead-ore-range/?postID=140865",
+        "note": "Обычная руда IC2. Генерация и выбор варианта могут изменяться сборкой. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      },
+      {
+        "name": "Медная руда",
+        "raw": "<ThermalFoundation:Ore:0>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://oldcofh.github.io/docs/thermal-foundation/world-generation/ores/",
+        "note": "Стандартная генерация Thermal Foundation в обычном мире; настройки CoFH могут её изменить. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      },
+      {
+        "name": "Оловянная руда",
+        "raw": "<ThermalFoundation:Ore:1>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://oldcofh.github.io/docs/thermal-foundation/world-generation/ores/",
+        "note": "Стандартная генерация Thermal Foundation в обычном мире; настройки CoFH могут её изменить. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      },
+      {
+        "name": "Серебряная руда",
+        "raw": "<ThermalFoundation:Ore:2>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://oldcofh.github.io/docs/thermal-foundation/world-generation/ores/",
+        "note": "Стандартная генерация Thermal Foundation в обычном мире; настройки CoFH могут её изменить. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      },
+      {
+        "name": "Свинцовая руда",
+        "raw": "<ThermalFoundation:Ore:3>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://oldcofh.github.io/docs/thermal-foundation/world-generation/ores/",
+        "note": "Стандартная генерация Thermal Foundation в обычном мире; настройки CoFH могут её изменить. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      },
+      {
+        "name": "Никелевая руда",
+        "raw": "<ThermalFoundation:Ore:4>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://oldcofh.github.io/docs/thermal-foundation/world-generation/ores/",
+        "note": "Стандартная генерация Thermal Foundation в обычном мире; настройки CoFH могут её изменить. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      },
+      {
+        "name": "Платиновая руда",
+        "raw": "<ThermalFoundation:Ore:5>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://oldcofh.github.io/docs/thermal-foundation/world-generation/ores/",
+        "note": "Стандартная генерация Thermal Foundation в обычном мире; настройки CoFH могут её изменить. Очень редкая в стандартной конфигурации. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      },
+      {
+        "name": "Апатитовая руда",
+        "raw": "<Forestry:resources:0>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://github.com/ForestryMC/ForestryMC/blob/320ea990908fde884ab83eb2bb97e42d6f22af59/src/main/java/forestry/core/worldgen/WorldGenerator.java",
+        "note": "Генерация Forestry с отдельным переключателем каждой руды. Апатит требует достаточно высокого каменного рельефа; в плоском мире не гарантирован. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      },
+      {
+        "name": "Медная руда",
+        "raw": "<Forestry:resources:1>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://github.com/ForestryMC/ForestryMC/blob/320ea990908fde884ab83eb2bb97e42d6f22af59/src/main/java/forestry/core/worldgen/WorldGenerator.java",
+        "note": "Генерация Forestry с отдельным переключателем каждой руды. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      },
+      {
+        "name": "Оловянная руда",
+        "raw": "<Forestry:resources:2>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://github.com/ForestryMC/ForestryMC/blob/320ea990908fde884ab83eb2bb97e42d6f22af59/src/main/java/forestry/core/worldgen/WorldGenerator.java",
+        "note": "Генерация Forestry с отдельным переключателем каждой руды. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      },
+      {
+        "name": "Медная руда",
+        "raw": "<ImmersiveEngineering:ore:0>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://github.com/BluSunrize/ImmersiveEngineering/blob/425b5c1e92f96c87efa7b66d70896ff56c99dda3/src/main/java/blusunrize/immersiveengineering/common/world/IEWorldGen.java",
+        "note": "Руда есть в каталоге; IE поддерживает генерацию в камне с отключением по измерениям. Выбор включённых руд HiTech не подтверждён. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      },
+      {
+        "name": "Бокситовая руда",
+        "raw": "<ImmersiveEngineering:ore:1>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://github.com/BluSunrize/ImmersiveEngineering/blob/425b5c1e92f96c87efa7b66d70896ff56c99dda3/src/main/java/blusunrize/immersiveengineering/common/world/IEWorldGen.java",
+        "note": "Руда есть в каталоге; IE поддерживает генерацию в камне с отключением по измерениям. Выбор включённых руд HiTech не подтверждён. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      },
+      {
+        "name": "Свинцовая руда",
+        "raw": "<ImmersiveEngineering:ore:2>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://github.com/BluSunrize/ImmersiveEngineering/blob/425b5c1e92f96c87efa7b66d70896ff56c99dda3/src/main/java/blusunrize/immersiveengineering/common/world/IEWorldGen.java",
+        "note": "Руда есть в каталоге; IE поддерживает генерацию в камне с отключением по измерениям. Выбор включённых руд HiTech не подтверждён. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      },
+      {
+        "name": "Серебряная руда",
+        "raw": "<ImmersiveEngineering:ore:3>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://github.com/BluSunrize/ImmersiveEngineering/blob/425b5c1e92f96c87efa7b66d70896ff56c99dda3/src/main/java/blusunrize/immersiveengineering/common/world/IEWorldGen.java",
+        "note": "Руда есть в каталоге; IE поддерживает генерацию в камне с отключением по измерениям. Выбор включённых руд HiTech не подтверждён. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      },
+      {
+        "name": "Никелевая руда",
+        "raw": "<ImmersiveEngineering:ore:4>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://github.com/BluSunrize/ImmersiveEngineering/blob/425b5c1e92f96c87efa7b66d70896ff56c99dda3/src/main/java/blusunrize/immersiveengineering/common/world/IEWorldGen.java",
+        "note": "Руда есть в каталоге; IE поддерживает генерацию в камне с отключением по измерениям. Выбор включённых руд HiTech не подтверждён. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      },
+      {
+        "name": "Руда истинного кварца",
+        "raw": "<appliedenergistics2:tile.OreQuartz:0>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://github.com/AppliedEnergistics/Applied-Energistics-2/blob/f558e64ef99d8ce49ad350c36614e82934355141/src/main/java/appeng/worldgen/QuartzWorldGen.java",
+        "note": "Генерируется в камне при разрешённой генерации кварца AE2 в данном мире. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      },
+      {
+        "name": "Заряженная руда истинного кварца",
+        "raw": "<appliedenergistics2:tile.OreQuartzCharged:0>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://github.com/AppliedEnergistics/Applied-Energistics-2/blob/f558e64ef99d8ce49ad350c36614e82934355141/src/main/java/appeng/worldgen/QuartzWorldGen.java",
+        "note": "Генерируется в камне при разрешённой генерации кварца AE2 в данном мире. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      },
+      {
+        "name": "Йелоритовая руда",
+        "raw": "<BigReactors:YelloriteOre:0>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://github.com/erogenousbeef-zz/BigReactors/blob/fdb050fb9cff0f7f8b79cabc08b157122832a90f/src/main/java/erogenousbeef/bigreactors/common/BigReactors.java",
+        "note": "Генерация Big Reactors имеет отдельный переключатель; отрицательные измерения по умолчанию отключены, допускается белый список. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      },
+      {
+        "name": "Медная руда",
+        "raw": "<TConstruct:SearedBrick:3>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://github.com/SlimeKnights/TinkersConstruct/blob/9ea7a0e60fe180aff591701b12c89da21da99289/src/main/java/tconstruct/world/gen/TBaseWorldGenerator.java",
+        "note": "Обычная каменная руда TConstruct. Переключатель каждой руды, для плоского мира отдельное разрешение. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      },
+      {
+        "name": "Оловянная руда",
+        "raw": "<TConstruct:SearedBrick:4>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://github.com/SlimeKnights/TinkersConstruct/blob/9ea7a0e60fe180aff591701b12c89da21da99289/src/main/java/tconstruct/world/gen/TBaseWorldGenerator.java",
+        "note": "Обычная каменная руда TConstruct. Переключатель каждой руды, для плоского мира отдельное разрешение. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      },
+      {
+        "name": "Алюминиевая руда",
+        "raw": "<TConstruct:SearedBrick:5>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://github.com/SlimeKnights/TinkersConstruct/blob/9ea7a0e60fe180aff591701b12c89da21da99289/src/main/java/tconstruct/world/gen/TBaseWorldGenerator.java",
+        "note": "Обычная каменная руда TConstruct. Переключатель каждой руды, для плоского мира отдельное разрешение. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      },
+      {
+        "name": "Дракониевая руда",
+        "raw": "<DraconicEvolution:draconiumOre:0>",
+        "status": "user_confirmed_family_candidate",
+        "source": "https://github.com/Draconic-Inc/Draconic-Evolution/blob/1032180d6041643cc8d2f5abfa4ecda40eb274ef/src/main/java/com/brandon3055/draconicevolution/common/world/DraconicWorldGenerator.java",
+        "note": "Не эксклюзивная руда Края: оригинальный код поддерживает камень обычного мира, а также адский камень и камень Края. Измерения настраиваются. Обычная группа руд подтверждена пользователем для шахтёрского мира; этот конкретный вариант ID/meta не подтверждён."
+      }
+    ]
+  },
+  {
+    "dimensionId": 2534,
+    "name": "Oil Islands World",
+    "provider": "ua.serstarstory.cubix_crypto.mod.helpers.worldgen.OilIslandWorldProvider",
+    "description": "Островное нефтяное измерение. Нефтяные жилы предназначены для установки нефтевышек.",
+    "resources": [
+      {
+        "name": "Нефтяная жила",
+        "raw": null,
+        "status": "documented",
+        "source": "https://cubixworld.net/en/autumn-update-2025",
+        "note": "Официальное описание добычи нефти. Точный ID блока жилы не найден в доступном каталоге; осколок телепорта и нефтевышка не являются природными блоками."
+      }
+    ],
+    "source": "https://cubixworld.net/en/autumn-update-2025"
+  }
+]

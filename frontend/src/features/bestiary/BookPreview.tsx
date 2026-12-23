@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { categories, commandByName, type Category, type Lang } from './catalog';
 import { scanBestiary, type BestiaryCall } from './script';
 import { entityReferences } from '../entity-catalog/entityCatalog';
+import { findWorldResources, trustedSourceLink, resourceStatus, type Resource } from './worldResources';
 import './bookPreview.css';
 
 type IconRenderer = (raw: string) => React.ReactNode;
 type NameResolver = (raw: string) => string | null;
-type Props = { source: string; filename: string; lang: Lang; onEdit: () => void; renderIcon?: IconRenderer; resolveItemName?: NameResolver };
+type Props = { server?: string; source: string; filename: string; lang: Lang; onEdit: () => void; renderIcon?: IconRenderer; resolveItemName?: NameResolver };
 type Page = {
   key: string;
   id: string;
@@ -179,7 +180,7 @@ function Leaf({ side, children, number }: { side: 'left' | 'right' | 'single'; c
   </section>;
 }
 
-export function BookPreview({ source, filename, lang, onEdit, renderIcon, resolveItemName }: Props) {
+export function BookPreview({ server, source, filename, lang, onEdit, renderIcon, resolveItemName }: Props) {
   const ru = lang === 'ru';
   const single = useSinglePage();
   const book = useMemo(() => buildBook(source), [source]);
@@ -201,6 +202,7 @@ export function BookPreview({ source, filename, lang, onEdit, renderIcon, resolv
   const [entryKey, setEntryKey] = useState<string | null>(null);
   const [listPage, setListPage] = useState(0);
   const [detailPage, setDetailPage] = useState(0);
+  const [resourceMode,setResourceMode] = useState(false);
   const section = categories.find(([cat]) => cat === category);
   const allPages = category ? book.pages.get(category) ?? [] : [];
   const pages = allPages.filter(page => {
@@ -210,6 +212,14 @@ export function BookPreview({ source, filename, lang, onEdit, renderIcon, resolv
     return true;
   });
   const worldPage = context ? book.pages.get('worlds')?.find(page=>page.key===context.world) : undefined;
+  const worldResources = context && context.biome == null && category==='biomes'
+    ? findWorldResources(server, (book.pages.get('worlds') ?? []).flatMap(page=>page.records).filter(call=>call.args[0]?.kind==='string'&&argument(call,0)===context.world))
+    : undefined;
+  const resourceView = resourceMode && !!worldResources;
+  const resourceCapacity = single ? 3 : 6;
+  const resourcePageCount = Math.max(1,Math.ceil((worldResources?.resources.length??0)/resourceCapacity));
+  const resourceIndex = Math.min(listPage,resourcePageCount-1);
+  const resources = worldResources?.resources.slice(resourceIndex*resourceCapacity,(resourceIndex+1)*resourceCapacity)??[];
   const biomePage = context?.biome!=null ? book.pages.get('biomes')?.find(page=>page.key===JSON.stringify([context.world,context.biome])) : undefined;
   const needle = query.trim().toLocaleLowerCase();
   const shown = useMemo(() => pages.filter(page => !needle ||
@@ -230,7 +240,7 @@ export function BookPreview({ source, filename, lang, onEdit, renderIcon, resolv
   const viewPages = shown.slice(listIndex * spreadCapacity, (listIndex + 1) * spreadCapacity);
   const viewRecords = selectedRecords.slice(detailIndex * recordCapacity, (detailIndex + 1) * recordCapacity);
 
-  function resetPage() { setQuery(''); setEntryKey(null); setListPage(0); setDetailPage(0); setMobDetails(false); }
+  function resetPage() { setQuery(''); setEntryKey(null); setListPage(0); setDetailPage(0); setMobDetails(false); setResourceMode(false); }
   function openSection(next: Category) { setCategory(next); setContext(null); resetPage(); }
   function home() { setCategory(null); setContext(null); resetPage(); }
   function showWorld(world:string) { setCategory('biomes'); setContext({world}); resetPage(); }
@@ -241,7 +251,8 @@ export function BookPreview({ source, filename, lang, onEdit, renderIcon, resolv
     setCategory(page.category); setEntryKey(page.key); setDetailPage(0); setMobDetails(false);
   }
   function backToList() {
-    if (selected) { setEntryKey(null); setDetailPage(0); setMobDetails(false); }
+    if (resourceView) {setResourceMode(false);setListPage(0);}
+    else if (selected) { setEntryKey(null); setDetailPage(0); setMobDetails(false); }
     else if (context?.biome!=null) showWorld(context.world);
     else if (context) openSection('worlds');
     else home();
@@ -251,7 +262,10 @@ export function BookPreview({ source, filename, lang, onEdit, renderIcon, resolv
       if (delta > 0) openSection(firstCategory ?? 'worlds');
       return;
     }
-    if (selected) {
+    if (resourceView) {
+      if (delta<0&&resourceIndex===0) backToList();
+      else setListPage(Math.max(0,Math.min(resourcePageCount-1,resourceIndex+delta)));
+    } else if (selected) {
       if (delta < 0 && detailIndex === 0) backToList();
       else setDetailPage(Math.max(0, Math.min(detailCount - 1, detailIndex + delta)));
     } else {
@@ -285,6 +299,11 @@ export function BookPreview({ source, filename, lang, onEdit, renderIcon, resolv
   const listHeading = (continued = false) => <div className="bookp-chapter-heading">
     <div className="bookp-overline">{ru ? 'ГЛАВА' : 'CHAPTER'} {section ? String(categories.indexOf(section) + 1).padStart(2, '0') : ''}</div>
     <h3><span aria-hidden="true">{section?.[1]}</span> {sectionName}{continued && <small>{ru ? 'Продолжение' : 'Continued'}</small>}</h3>
+    {!continued && worldResources && !resourceView && <div className="bookp-world-overview">
+      <small>{ru?'Справочник HiTech PC':'HiTech PC field guide'} · ID {worldResources.dimensionId}</small>
+      <p>{worldResources.description}</p>
+      <button type="button" className="bookp-mob-toggle" onClick={()=>{setResourceMode(true);setListPage(0);}}>{ru?'⛏ Ресурсы мира':'⛏ World resources'} · {worldResources.resources.length}</button>
+    </div>}
     {!continued && <label className="bookp-search"><span className="bookp-sr-only">{ru ? 'Поиск в этом разделе' : 'Search this section'}</span>
       <input type="search" value={query} onChange={event => { setQuery(event.target.value); setListPage(0); }} placeholder={ru ? 'Найти запись…' : 'Find an entry…'}/>
     </label>}
@@ -344,12 +363,37 @@ export function BookPreview({ source, filename, lang, onEdit, renderIcon, resolv
     {mobFacts}
     <button className="bookp-mob-toggle" type="button" onClick={()=>{setMobDetails(v=>!v);setDetailPage(0);}}>{mobDetails?(ru?'Условия':'Conditions'):(ru?'Детали':'Details')}</button>
   </>;
-  const physicalPage = selected ? detailIndex : listIndex;
-  const flipKey = [category ?? 'home', context?.world, context?.biome, entryKey ?? 'index', physicalPage, single, mobDetails].join('/');
+  const externalSource = (raw:string) => {
+    const href=trustedSourceLink(raw);
+    return href ? <a href={href} target="_blank" rel="noopener noreferrer">{ru?'Источник ↗':'Source ↗'}</a> : <small>{ru?'Источник недоступен':'Source unavailable'}</small>;
+  };
+  const resourceHeading = (continued=false) => <div className="bookp-entry-heading">
+    <div className="bookp-overline">{ru?'СПРАВОЧНЫЕ ДАННЫЕ · HITECH PC':'REFERENCE DATA · HITECH PC'} · ID {worldResources?.dimensionId}</div>
+    <h3>{ru?'⛏ Ресурсы мира':'⛏ World resources'}{continued?' · '+(ru?'Продолжение':'Continued'):''}</h3>
+    {!continued&&<><h4>{worldPage?.name??worldResources?.name}</h4>
+      <small className="bookp-world-provider">{worldResources?.provider}</small>
+      <p>{worldResources?.description}</p>
+      <p className="bookp-resource-caveat">{ru?'Не из .zs. Справочные данные о генерации; точные настройки сервера не проверены.':'Not from .zs. Generation references; exact server configuration not verified.'} {worldResources&&externalSource(worldResources.source)}</p></>}
+  </div>;
+  const resourceList = (entries:Resource[]) => <div className="bookp-records">{entries.map((resource,i)=><article className="bookp-record bookp-world-resource" key={resource.name+':'+i}>
+    <div className="bookp-location"><PageIcon raw={resource.raw??undefined} fallback="⛏" renderIcon={renderIcon} lang={lang}/><strong>{resource.name}</strong></div>
+    {resource.raw?<code>{resource.raw}</code>:<small>{ru?'Точный ID неизвестен':'Exact ID unknown'}</small>}
+    <span className="bookp-resource-status">{resourceStatus(resource.status,ru)}</span>
+    {resource.note&&<p>{resource.note}</p>}
+    {externalSource(resource.source)}
+  </article>)}
+  {!worldResources?.resources.length&&<p className="bookp-empty">{ru?'Подтверждённых ресурсов пока нет.':'No confirmed resources yet.'}</p>}</div>;
+  const physicalPage = resourceView ? resourceIndex : selected ? detailIndex : listIndex;
+  const flipKey = [category ?? 'home', context?.world, context?.biome, entryKey ?? 'index', physicalPage, single, mobDetails, resourceView].join('/');
   let sheets: React.ReactNode;
   if (!category) {
     sheets = single ? <Leaf side="single" number={1}>{cover}{contents}</Leaf> : <>
       <Leaf side="left" number={1}>{cover}</Leaf><Leaf side="right" number={2}>{contents}</Leaf>
+    </>;
+  } else if (resourceView) {
+    sheets=single?<Leaf side="single" number={resourceIndex+1}>{resourceHeading()}{resourceList(resources)}</Leaf>:<>
+      <Leaf side="left" number={resourceIndex*2+1}>{resourceHeading()}{resourceList(resources.slice(0,resourceCapacity/2))}</Leaf>
+      <Leaf side="right" number={resourceIndex*2+2}>{resourceHeading(true)}{resourceList(resources.slice(resourceCapacity/2))}</Leaf>
     </>;
   } else if (isMob) {
     sheets=single?<Leaf side="single" number={detailIndex+1}>{portrait}{mobRight}</Leaf>:<><Leaf side="left" number={detailIndex*2+1}>{portrait}</Leaf><Leaf side="right" number={detailIndex*2+2}>{mobRight}</Leaf></>;
@@ -372,21 +416,21 @@ export function BookPreview({ source, filename, lang, onEdit, renderIcon, resolv
       <nav className="bookp-crumbs" aria-label={ru ? 'Навигация по книге' : 'Book navigation'}>
         <button type="button" onClick={home} disabled={!category}>⌂ {ru ? 'Оглавление' : 'Contents'}</button>
         {context&&<><span aria-hidden="true">›</span><button type="button" onClick={()=>showWorld(context.world)}>{worldPage?.name??context.world}</button></>}
-        {category && <><span aria-hidden="true">›</span><button type="button" onClick={backToList} disabled={!selected&&!context}>{context?.biome?(biomePage?.name??context.biome):section?.[ru?2:3]??sectionName}</button></>}
+        {category && <><span aria-hidden="true">›</span><button type="button" onClick={backToList} disabled={!selected&&!context}>{resourceView?(ru?'Ресурсы мира':'World resources'):context?.biome?(biomePage?.name??context.biome):section?.[ru?2:3]??sectionName}</button></>}
       </nav>
       <button className="bookp-edit" type="button" onClick={onEdit}>✎ {ru ? 'Редактировать' : 'Edit book'}</button>
     </header>
     <div className={'bookp-volume' + (single ? ' bookp-single-volume' : '')}>
       <div className="bookp-cover-corner bookp-tl" aria-hidden="true"/><div className="bookp-cover-corner bookp-tr" aria-hidden="true"/>
       <div className="bookp-cover-corner bookp-bl" aria-hidden="true"/><div className="bookp-cover-corner bookp-br" aria-hidden="true"/>
-      <div className={'bookp-spread' + (single ? ' bookp-single-spread' : '')} key={flipKey} aria-label={selected ? (ru ? 'Страница предпросмотра' : 'Preview page') : undefined} role={selected ? 'region' : undefined}>
+      <div className={'bookp-spread' + (single ? ' bookp-single-spread' : '')} key={flipKey} aria-label={resourceView ? (ru?'Справочник ресурсов':'Resource guide') : selected ? (ru ? 'Страница предпросмотра' : 'Preview page') : undefined} role={selected||resourceView ? 'region' : undefined}>
         {sheets}
         {!single && <div className="bookp-spine" aria-hidden="true"/>}
       </div>
       <div className="bookp-flips">
         <button type="button" onClick={() => changePage(-1)} disabled={!category} aria-label={ru ? 'Предыдущая страница' : 'Previous page'}>◀ <span>{ru ? 'Назад' : 'Back'}</span></button>
-        <span aria-live="polite">{category ? (selected ? (detailIndex + 1) + ' / ' + detailCount : (listIndex + 1) + ' / ' + listCount) : (ru ? 'Оглавление' : 'Contents')}</span>
-        <button type="button" onClick={() => changePage(1)} disabled={!!category && (selected ? detailIndex + 1 >= detailCount : listIndex + 1 >= listCount)} aria-label={ru ? 'Следующая страница' : 'Next page'}><span>{ru ? 'Далее' : 'Next'}</span> ▶</button>
+        <span aria-live="polite">{category ? (resourceView ? (resourceIndex+1)+' / '+resourcePageCount : selected ? (detailIndex + 1) + ' / ' + detailCount : (listIndex + 1) + ' / ' + listCount) : (ru ? 'Оглавление' : 'Contents')}</span>
+        <button type="button" onClick={() => changePage(1)} disabled={!!category && (resourceView ? resourceIndex+1>=resourcePageCount : selected ? detailIndex + 1 >= detailCount : listIndex + 1 >= listCount)} aria-label={ru ? 'Следующая страница' : 'Next page'}><span>{ru ? 'Далее' : 'Next'}</span> ▶</button>
       </div>
     </div>
     <p className="bookp-disclaimer">

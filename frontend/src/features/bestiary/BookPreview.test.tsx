@@ -172,6 +172,65 @@ describe('read-only bestiary preview', () => {
     expect(detail().queryByText(/Каталог:/)).toBeNull();
   });
 
+  test('world resources are supplementary PC data matched only by exact dimension ID',()=>{
+    const source = 'Bestiary.addDimension("custom", "Мой мир", null, -233);\nBestiary.addDimension("similar", "Кристальный хаос", null, 123);\nBestiary.addDimension("crystal", "Кристаллы", null, -236);';
+    const renderIcon=vi.fn((raw:string)=><span>{raw}</span>);
+    const onEdit=vi.fn();
+    render(<BookPreview source={source} filename="refs.zs" lang="ru" server="hitech" onEdit={onEdit} renderIcon={renderIcon}/>);
+    selectCategory(/Миры/);
+    open(/Мой мир custom/);
+    open(/Ресурсы мира · 1/);
+    const guide=within(screen.getByRole('region',{name:'Справочник ресурсов'}));
+    expect(guide.getByText('Орихалковая руда')).toBeTruthy();
+    expect(guide.getByText('Официальный источник')).toBeTruthy();
+    expect(guide.getAllByRole('link',{name:/Источник/}).every(node=>node.getAttribute('href')==='https://cubixworld.net/autumn-update-2026')).toBe(true);
+    expect(renderIcon).toHaveBeenCalledWith('<draconicrevolt:der_orichalcumore>');
+    expect(onEdit).not.toHaveBeenCalled();
+    open(/Предыдущая страница/);
+    expect(screen.getByRole('button',{name:/Ресурсы мира · 1/})).toBeTruthy();
+    selectCategory(/Миры/);
+    open(/Кристаллы crystal/);
+    open(/Ресурсы мира · 1/);
+    expect(screen.getByText('Точный ID неизвестен')).toBeTruthy();
+    selectCategory(/Миры/);
+    open(/Кристальный хаос similar/);
+    expect(screen.queryByRole('button',{name:/Ресурсы мира/})).toBeNull();
+    cleanup();
+    render(<BookPreview source={source} filename="refs.zs" lang="ru" server="hitech-mobile" onEdit={onEdit}/>);
+    selectCategory(/Миры/);
+    open(/Мой мир custom/);
+    expect(screen.queryByRole('button',{name:/Ресурсы мира/})).toBeNull();
+  });
+
+  test('conflicting or nonnumeric declarations are never enriched; Nether guide paginates independently',()=>{
+    const source=[
+      'Bestiary.addDimension("dup", "Дубль", null, -233);',
+      'Bestiary.addDimension("dup", "Дубль", null, -236);',
+      'Bestiary.addDimension("string_id", "Строка", null, "-233");',
+      'Bestiary.addDimension("nether", "Ад", null, -1);',
+      'Bestiary.addBiome("nether","Hell","Биом ада");',
+      'Bestiary.addMob("nether","Hell","Zombie");',
+    ].join('\n');
+    render(<BookPreview source={source} filename="refs.zs" lang="ru" server="hitech" onEdit={()=>{}}/>);
+    selectCategory(/Миры/);
+    open(/Дубль dup/);
+    expect(screen.queryByRole('button',{name:/Ресурсы мира/})).toBeNull();
+    selectCategory(/Миры/);
+    open(/Строка string_id/);
+    expect(screen.queryByRole('button',{name:/Ресурсы мира/})).toBeNull();
+    selectCategory(/Миры/);
+    open(/Ад nether/);
+    open(/Ресурсы мира · 46/);
+    expect(screen.getByText('Адский камень')).toBeTruthy();
+    open(/Следующая страница/);
+    expect(screen.queryByText('Адский камень')).toBeNull();
+    expect(screen.getByText('2 / 8')).toBeTruthy();
+    open(/^Ад$/);
+    expect(screen.getByRole('button',{name:/Биом ада nether/})).toBeTruthy();
+    open(/Биом ада nether/);
+    expect(screen.getByRole('button',{name:/Зомби/})).toBeTruthy();
+  });
+
   test('page flip returns real slices, mobile renders one leaf',()=>{
     const source=Array.from({length:25},(_,i)=>'Bestiary.addItem(<minecraft:item'+i+'>);').join('\n');
     render(<BookPreview source={source} filename="many.zs" lang="ru" onEdit={()=>{}}/>);

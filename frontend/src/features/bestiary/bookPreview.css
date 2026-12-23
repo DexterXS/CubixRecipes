@@ -219,3 +219,11 @@
 .bookp-single .bookp-portrait-page { min-height: 0; padding-top: 6px; }
 .bookp-single .bookp-portrait-frame { width: min(100%,155px); }
 .bookp-catalog-name { display:block; font-family:Georgia,serif; font-size:12px; color:#51371d; margin-bottom:2px; }
+.bookp-world-overview { display:grid; gap:5px; padding:8px 0; border-top: 1px solid #bba06c7a; border-bottom:1px solid #bba06c7a; }
+.bookp-world-overview p,.bookp-world-resource p,.bookp-resource-caveat { margin:0; font-size:12px; line-height:1.45; color:#614821; overflow-wrap:anywhere; }
+.bookp-world-overview small,.bookp-world-resource small,.bookp-resource-status { color:#785b31; font-size:11px; }
+.bookp-world-resource code { font-size:11px; overflow-wrap:anywhere; }
+.bookp-world-resource a,.bookp-resource-caveat a { color:#624000; font-size:12px; text-decoration:underline; }
+.bookp-resource-status { font-weight:700; }
+.bookp-world-provider { display:block; font-size:11px; color:#785b31; overflow-wrap:anywhere; }
+.bookp-resource-status { justify-self:start; padding:2px 6px; border:1px solid #bca06e; border-radius:4px; background:#e9d8b24a; }
