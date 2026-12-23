@@ -73,6 +73,19 @@ class RecipeMcpTests(unittest.TestCase):
         self.assertFalse(result.get('isError'),result)
         return result['structuredContent']
 
+    def test_resource_tools_are_read_only(self):
+        found=self.call('search_resources',{'tag':'form:ingot','limit':10})
+        self.assertEqual(found['total'],2)
+        selected=self.call('search_resources',{'tags':['material:iron','form:ingot'],'domain':'vanilla','family':'minecraft','limit':10})
+        self.assertEqual(selected['total'],1)
+        self.assertEqual(selected['items'][0]['raw'],'<minecraft:iron_ingot>')
+        profile=self.call('get_resource_profile',{'raw':'<minecraft:iron_ingot>'})
+        self.assertEqual(profile['local']['price']['status'],'installed')
+        self.assertEqual(profile['local']['price']['price'],2)
+        self.assertEqual(profile['local']['recipe_counts']['used'],1)
+        similar=self.call('find_similar_resources',{'raw':'<minecraft:iron_ingot>','limit':2})
+        self.assertEqual(similar['items'][0]['raw'],'<minecraft:gold_ingot>')
+
     def test_protocol_and_security(self):
         self.assertEqual(self.rpc('tools/list',headers={}).status_code,401)
         self.assertEqual(self.rpc('tools/list',headers={**self.headers,'X-Server-Id':'mobile'}).status_code,403)
@@ -81,7 +94,7 @@ class RecipeMcpTests(unittest.TestCase):
         notification=self.client.post('/api/mcp',headers=self.headers,json={'jsonrpc':'2.0','method':'notifications/initialized'})
         self.assertEqual(notification.status_code,202)
         tools=self.rpc('tools/list').json()['result']['tools']
-        self.assertEqual(len(tools),19)
+        self.assertEqual(len(tools),22)
         self.assertNotIn('publish_recipe',[t['name'] for t in tools])
         self.assertEqual(self.call('get_context')['server_id'],'pc')
         self.assertEqual(self.call('list_manual_price_changes')['changes'],[])

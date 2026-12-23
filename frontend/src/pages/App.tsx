@@ -1,5 +1,6 @@
 import { type CSSProperties, type DragEvent, type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { AppWorkspaceNav } from '../app/AppWorkspaceNav';
+import { setSpecialWorkspace } from '../app/specialWorkspace';
 import { ServerContextChip } from '../app/ServerContextChip';
 import { buildWorkspaceNavigation, type WorkspaceTab } from '../app/workspaceNavigation';
 import { Panel } from '../components/Panel';
@@ -1768,6 +1769,12 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   const canManageTasks = can(authUser, 'tasks:manage');
   const canUseAuctions = canEditRecipes;
   const canUseTechnicalPanel = canManageModIcons || canManagePrices || canManageRoles || canUseDebug;
+  useEffect(() => {
+    if (!canManagePrices) return;
+    const openPrices = () => { changeWorkspaceTab('technical'); setDebugSection('itemPrices'); };
+    window.addEventListener('cubixrecipes:open-item-prices', openPrices);
+    return () => window.removeEventListener('cubixrecipes:open-item-prices', openPrices);
+  }, [canManagePrices, workspaceTab]);
   const canUseItemCaseAliases = canCreateTemplates || canEditRecipes || canManageModIcons;
   const canOpenSettings = canManageSettings || canUseNeiFavorites;
   const itemCaseAliases = itemCaseAliasReport?.itemAliases ?? EMPTY_ITEM_CASE_ALIASES;
@@ -5177,14 +5184,16 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     setLastParseResult(recipeToOpen.recipe_type);
   }
 
-  async function openRecipeFromCatalog(recipeUid: string) {
+  async function openRecipeFromCatalog(recipeUid: string, expectedServer?: string) {
     const statusText = String(saveStatus ?? '');
     const hasUnsavedChanges = recipe.source.kind === 'generated'
       || /unsaved|не сохран|измен|чернов/i.test(statusText);
     if (hasUnsavedChanges && !window.confirm('В текущем рецепте есть несохранённые изменения. Открыть другой рецепт и заменить их?')) {
-      return;
+      return false;
     }
+    if (expectedServer && (itemPricesServerRef.current ?? 'hitech') !== expectedServer) return false;
     const nextRecipe = await getRecipeByUid(recipeUid);
+    if (expectedServer && (itemPricesServerRef.current ?? 'hitech') !== expectedServer) return false;
     applyRecipe(nextRecipe, '', { rememberCurrent: true });
     setSimilarRecipes(null);
     cancelHeldItem('open-recipe-catalog');
@@ -5192,7 +5201,20 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     setStatus(`Открыт рецепт ${nextRecipe.output.raw} из ${nextRecipe.source.path ?? 'каталога'}.`);
     setLastParseResult(nextRecipe.recipe_type);
     setLastApiStatus(t('values.ok'));
+    return true;
   }
+
+  useEffect(() => {
+    const openResourceRecipe = (event: Event) => {
+      const detail = (event as CustomEvent<{uid?: string; serverId?: string}>).detail;
+      if (!detail?.uid || detail.serverId !== (activeServerId ?? 'hitech')) return;
+      void openRecipeFromCatalog(detail.uid, detail.serverId).then(opened => {
+        if (opened) setSpecialWorkspace(null);
+      }).catch(error => setStatus(error instanceof Error ? error.message : 'Не удалось открыть рецепт'));
+    };
+    window.addEventListener('cubixrecipes:open-resource-recipe', openResourceRecipe);
+    return () => window.removeEventListener('cubixrecipes:open-resource-recipe', openResourceRecipe);
+  });
 
   function changeRecipeUsesPage(direction: -1 | 1) {
     setRecipeUsesModal((current) => {
@@ -7621,7 +7643,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           ) : null}
         </Panel>
         <RecipeCatalog
-          onOpenRecipe={openRecipeFromCatalog}
+          onOpenRecipe={async uid => { await openRecipeFromCatalog(uid); }}
           english={uiPreferences.language === 'en'}
           resolveOutputTitle={resolveCellTitle}
           renderOutputIcon={(raw, iconUrl, title) => renderCraftItemIcon(raw, iconUrl ?? getCachedItemIconUrl(raw), false, undefined, title)}
@@ -8402,7 +8424,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       { id: 'access', label: 'Доступ', description: 'Роли и whitelist', visible: canManageRoles },
       { id: 'caseAliases', label: 'Словарь регистра', description: 'Облако → itempanel', visible: canManageModIcons },
       { id: 'oreDictPriority', label: 'OreDict иконки', description: 'Приоритет модов', visible: canManageModIcons },
-      { id: 'mcp', label: '🤖 MCP для ИИ', description: 'Ключи доступа, черновики и цены', visible: canCreateTemplates },
+      { id: 'mcp', label: '🤖 MCP для ИИ', description: 'Ключи, ресурсы, черновики и цены', visible: canCreateTemplates },
       { id: 'itemPrices', label: 'Минимальные цены', description: 'Импорт правил и NEI', visible: canManagePrices },
       { id: 'modReplacement', label: 'Замена мода', description: 'Замена предметов мода в рецептах', visible: canEditRecipes },
       { id: 'runtime', label: 'Состояния', description: 'UI, API, загрузки', visible: canUseDebug },

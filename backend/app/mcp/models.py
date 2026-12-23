@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 class Args(BaseModel):
@@ -57,3 +57,12 @@ class DraftExport(Args):
 class KeyCreate(Args):
     label: str = Field(min_length=1, max_length=100)
     days: int = Field(default=90, ge=1, le=365)
+
+class ResourceSearch(SearchItems):
+    domain: str = Field(default='',max_length=80)
+    family: str = Field(default='',max_length=80)
+    tag: str = Field(default='', max_length=80)
+    tags: list[Annotated[str, Field(min_length=1,max_length=80)]] = Field(default_factory=list,max_length=8,description='All specified tags must match (AND), in addition to the optional single tag.')
+
+class ResourceSimilar(Item):
+    limit: int = Field(default=12, ge=1, le=50)

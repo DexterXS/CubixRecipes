@@ -77,6 +77,8 @@ def permission_for_request(method: str, path: str) -> str:
         return 'files:manage'
     if path.startswith('/api/nei/favorites'):
         return 'nei-favorites:manage'
+    if path == '/api/resource-catalog/annotation':
+        return 'recipes:edit' if normalized_method != 'GET' else 'view'
     if path == '/api/recipe-save-presets':
         return 'files:add' if normalized_method != 'GET' else 'view'
     if path == '/api/recipe-drafts/preferences':

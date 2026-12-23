@@ -9,11 +9,15 @@ from app.services.recipe_service import RecipeService
 from app.domain.models import MetaMode
 from app.mcp import models
 from app.mcp.costs import PriceLookup
+from app.services.resource_catalog import ResourceCatalog
 from app.mcp.recipes import Catalogue, construct
 
 COVERAGE = 'Only recipes indexed in CubixRecipes scripts; missing recipe is not proof of no native/mod/machine recipe.'
 INFO = {
 'get_context': (models.Empty,'Current server, catalogue size, source coverage and draft-only policy.',True),
+'search_resources': (models.ResourceSearch,'Search active resources by lexical tags (AND across tags list), names, mods; no old database or external AI.',True),
+'get_resource_profile': (models.Item,'Read exact resource variant, inferred/manual fields, indexed recipes and price status.',True),
+'find_similar_resources': (models.ResourceSimilar,'Compare sparse weighted tags (not learned embeddings); not proof of substitution.',True),
 'list_mods': (models.Empty,'List available mod namespaces and catalogue entry counts.',True),
 'find_uncatalogued_crafts': (models.SearchItems,'Find items without a matching indexed output; this is NOT proof of no native/mod recipe.',True),
 'search_items': (models.SearchItems,'Search NEI item catalogue by Russian/English name, registry name, OreDict and mod; paginate.',True),
@@ -118,6 +122,12 @@ class RecipeTools:
         args = model.model_validate(raw)
         if not role_has_permission(self.user['role'],'templates:create',self.user['email']):
             raise PermissionError('Current role does not allow recipe draft access')
+        if name=='search_resources':
+            return ResourceCatalog(self.ctx).search(args.q,args.mod,args.tag,args.offset,args.limit,args.tags,args.domain,args.family)
+        if name=='get_resource_profile':
+            return ResourceCatalog(self.ctx).profile(args.raw)
+        if name=='find_similar_resources':
+            return ResourceCatalog(self.ctx).similar(args.raw,args.limit)
         if name=='get_context':
             return {'server_id':self.ctx.server_id,'server_name':self.ctx.name,'items':len(self.catalogue.entries),
                     'recipes':len(self.ctx.storage.list_recipes()),'policy':'draft_only','coverage':COVERAGE,'catalogue_scope':self.catalogue_scope(),

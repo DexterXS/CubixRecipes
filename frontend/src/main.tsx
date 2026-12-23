@@ -16,6 +16,7 @@ import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { ItemDatabasePage } from './features/item-database/ItemDatabasePage';
 import { useSpecialWorkspace } from './app/specialWorkspace';
 import { AuthUser } from './types';
+import { can } from './auth/permissions';
 
 installConsoleCapture();
 function installAtlasPageCacheWorker() {
@@ -73,7 +74,7 @@ function ServerGate({ authUser, onLogout }: ServerGateProps) {
       />
       {itemDatabaseOpen ? (
         <div className="item-db-embedded">
-          <ItemDatabasePage activeServerId={selectedServer} />
+          <ItemDatabasePage activeServerId={selectedServer} canEdit={can(authUser, 'recipes:edit')} canManagePrices={can(authUser, 'prices:manage')} />
         </div>
       ) : null}
     </>

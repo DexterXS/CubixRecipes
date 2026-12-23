@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { expect, test, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { ItemDatabasePage } from './ItemDatabasePage';
 import { getItemCatalog, searchItemIntelligence, getBasicEnrichmentStatus } from '../../services/api';
+import type { ResourceCatalogItem, ResourceModProfile, ResourceProfile } from '../../services/api/resourceCatalog';
 
 vi.mock('../../services/api', () => ({
   getItemCatalog: vi.fn(async () => ({ entries: [] })),
@@ -15,18 +16,201 @@ vi.mock('../../services/api', () => ({
   getItemIntelligenceMods: async () => ({ mods: [] }),
   catalogBootstrapPending: () => false
 }));
+const base: ResourceCatalogItem = { raw: '<minecraft:stick>', name: 'Палка', display_ru: 'Палка', display_en: 'Stick', mod: 'minecraft', meta: 0, tags: ['wood'], category: 'component', has_icon: false, icon_url: null };
+const second: ResourceCatalogItem = { ...base, raw: '<minecraft:planks>', name: 'Доски', display_ru: 'Доски' };
+const tech: ResourceCatalogItem = { ...base, raw: '<ic2addon:plate>', name: 'Техническая пластина', mod: 'ic2addon' };
+const modProfile = (id: string): ResourceModProfile => id === 'minecraft' ? {id,domain:'vanilla',family:'minecraft',relation:'base',parent_mods:[],related_mods:[],source:'curated'} : id === 'ic2addon' ? {id,domain:'technology',family:'ic2',relation:'addon',parent_mods:['IC2'],related_mods:['GregTech'],source:'curated'} : {id,domain:null,family:null,relation:'unknown',parent_mods:[],related_mods:[],source:'unknown'};
+const mobile: ResourceCatalogItem = { ...base, raw: '<mobile:item>', name: 'Мобильный предмет', mod: 'mobile' };
+let storedTags: string[];
+function profileFor(item: ResourceCatalogItem, revision = 0): ResourceProfile {
+  return {
+    item: { ...item, registry: item.raw.slice(1,-1), ore_groups: [], mod_profile: modProfile(item.mod) },
+    global: { category: item.category, material: null, form: null, colors: [], roles: [], tags: storedTags, purpose: null, rarity: null, provenance: {}, vector: {'material:wood': 2}, ...(item.raw === second.raw ? { appearance: {source:'nei_icon_exact',palette:[{color:'brown',hex:'#805020',share:0.7}]} } : {}) },
+    local: { price: { status: item.raw === base.raw ? 'unknown' : 'derived_partial', price: item.raw === base.raw ? null : 1.5 }, recipe_counts: { produced: 1, used: 2 },
+      produced_by: [{ uid: 'r1', raw: item.raw, name: item.name, recipe_type: 'shaped', station: 'crafting' }], used_in: [], notes: null },
+    annotation: { revision, tags: storedTags, purpose: null, local_notes: null, rarity: null, color: null, form: null }
+  };
+}
+const respond = (value: unknown, status = 200) => Promise.resolve({ ok: status < 400, status, json: async () => value } as Response);
+let fetcher: ReturnType<typeof vi.fn>;
+function mockResourceCall(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const request = new URL(String(input), 'https://test.example');
+  const server = new Headers(init?.headers).get('X-Server-Id');
+  if (request.pathname === '/api/resource-catalog') {
+    const q = request.searchParams.get('q') || '';
+    const mod = request.searchParams.get('mod') || '';
+    const tag = request.searchParams.get('tag') || '';
+    const domain = request.searchParams.get('domain') || '';
+    const family = request.searchParams.get('family') || '';
+    const offset = Number(request.searchParams.get('offset')) || 0;
+    const items = (server === 'mobile' ? [mobile] : [base,second,tech]).filter(item => item.name.includes(q) && (!mod || item.mod === mod) && (!tag || storedTags.includes(tag)) && (!domain || modProfile(item.mod).domain === domain) && (!family || modProfile(item.mod).family === family));
+    return respond({ total: q || mod || tag || domain || family ? items.length : 220, offset, limit: 100, items,
+      mods: [{ ...modProfile('minecraft'), count: 2 }, { ...modProfile('mobile'), count: 1 }, { ...modProfile('ic2addon'), count: 1 }],
+      domains: [{id:'vanilla',count:2},{id:'technology',count:1}], families:[{id:'minecraft',count:2},{id:'ic2',count:1}], tags: [{ id: 'wood', count: 2 }, { id: 'tool', count: 1 }],
+      coverage: { catalog_items: 220, tagged_items: 2, source: 'nei', recipe_scope: 'server' } });
+  }
+  if (request.pathname.endsWith('/profile')) {
+    const raw = request.searchParams.get('raw');
+    return respond(profileFor([base,second,mobile,tech].find(item => item.raw === raw)!));
+  }
+  if (request.pathname.endsWith('/similar')) {
+    const raw = request.searchParams.get('raw');
+    return respond({ raw, items: raw === base.raw ? [{ ...second, score: 0.6, shared_tags: ['wood'] }] : [], method: 'tags' });
+  }
+  if (request.pathname.endsWith('/annotation')) {
+    const patch = JSON.parse(String(init?.body));
+    storedTags = patch.tags;
+    return respond(profileFor(base, 1));
+  }
+  return respond({ detail: 'Unexpected endpoint' }, 404);
+}
+beforeEach(() => {
+  storedTags = ['wood'];
+  window.localStorage.clear();
+  vi.clearAllMocks();
+  fetcher = vi.fn(mockResourceCall);
+  vi.stubGlobal('fetch', fetcher);
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.localStorage.clear(); });
 
-test('keeps archive read-only and seeds only the selected server', async () => {
-  const view = render(<ItemDatabasePage activeServerId="mobile" />);
-  const archive = screen.getByRole('button', { name: 'Архив production' }) as HTMLButtonElement;
-  await waitFor(() => expect(archive.disabled).toBe(false));
-  expect(getItemCatalog).toHaveBeenCalledWith('mobile');
-  expect(getBasicEnrichmentStatus).toHaveBeenCalledWith('mobile');
-  expect(searchItemIntelligence).toHaveBeenCalledWith(expect.objectContaining({ serverId: 'mobile' }));
-  fireEvent.click(archive);
+test('active resource database uses NEI resources and never seeds old item intelligence, archive explicitly read-only', async () => {
+  window.localStorage.setItem('active_server_id', 'mobile');
+  render(<ItemDatabasePage activeServerId="mobile" />);
+  expect(await screen.findByRole('heading', { name: 'Мобильный предмет' })).toBeTruthy();
+  expect(screen.queryByText(/Stage A/)).toBeNull();
+  expect(getItemCatalog).not.toHaveBeenCalled();
+  expect(searchItemIntelligence).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: /Архив production/ }));
   await waitFor(() => expect(searchItemIntelligence).toHaveBeenCalledWith(expect.objectContaining({ serverId: 'production' })));
-  expect(screen.getByText('Только чтение')).toBeTruthy();
+  expect(await screen.findByText('Только чтение')).toBeTruthy();
   expect(screen.queryByRole('button', { name: /Загрузить цены/ })).toBeNull();
-  expect(getItemCatalog).toHaveBeenCalledTimes(1);
-  view.unmount();
+  expect(getItemCatalog).not.toHaveBeenCalled();
+  expect(getBasicEnrichmentStatus).toHaveBeenCalledWith('production');
+  fireEvent.click(screen.getByRole('button', { name: /Вернуться в базу ресурсов/ }));
+  expect(await screen.findByRole('heading', { name: 'Мобильный предмет' })).toBeTruthy();
+});
+
+test('renders unknown values truthfully, switches similar item, filters and requests pages of 100', async () => {
+  window.localStorage.setItem('active_server_id', 'hitech');
+  render(<ItemDatabasePage activeServerId="hitech" />);
+  const card = within(await screen.findByLabelText('Карточка предмета'));
+  expect(await card.findByRole('heading', { name: 'Палка' })).toBeTruthy();
+  expect(card.getByText('Цена неизвестна')).toBeTruthy();
+  expect(card.getAllByText('Неизвестно').length).toBeGreaterThan(1);
+  expect(card.getByText('Верстак 3×3')).toBeTruthy();
+  const openRecipe = vi.fn();
+  window.addEventListener('cubixrecipes:open-resource-recipe', openRecipe);
+  fireEvent.click(card.getByRole('button', { name: /Палка Верстак/ }));
+  expect(openRecipe).toHaveBeenCalledWith(expect.objectContaining({ detail: { uid: 'r1', serverId: 'hitech' } }));
+  window.removeEventListener('cubixrecipes:open-resource-recipe', openRecipe);
+  fireEvent.click(await card.findByRole('button', { name: /Доски/ }));
+  expect(await card.findByRole('heading', { name: 'Доски' })).toBeTruthy();
+  expect(card.getByText('1,5 куб + X / шт.')).toBeTruthy();
+  expect(card.getByText('🎨 По иконке')).toBeTruthy();
+  expect(card.getByText('коричневый')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Следующая страница' }));
+  await waitFor(() => expect(fetcher.mock.calls.some(([url]) => String(url).includes('offset=100') && String(url).includes('limit=100'))).toBe(true));
+  fireEvent.change(screen.getByLabelText('Поиск предметов'), { target: { value: 'Палка' } });
+  fireEvent.change(screen.getByLabelText('Мод'), { target: { value: 'minecraft' } });
+  fireEvent.change(screen.getByLabelText('Ярлык'), { target: { value: 'wood' } });
+  await waitFor(() => expect(fetcher.mock.calls.some(([url]) => {
+    const p = new URL(String(url), 'https://test.example').searchParams;
+    return p.get('q') === 'Палка' && p.get('mod') === 'minecraft' && p.get('tag') === 'wood' && p.get('offset') === '0';
+  })).toBe(true));
+  expect(await card.findByRole('heading', { name: 'Палка' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /Изменить/ })).toBeNull();
+});
+
+test('filters by direction and family, groups mods by direction and shows an addon classification and collapsed vector', async () => {
+  window.localStorage.setItem('active_server_id','hitech');
+  render(<ItemDatabasePage activeServerId="hitech" />);
+  await screen.findByRole('heading', { name: 'Палка' });
+  const direction = screen.getByLabelText('Направление') as HTMLSelectElement;
+  const families = screen.getByLabelText('Семейство модов') as HTMLSelectElement;
+  const mods = screen.getByLabelText('Мод') as HTMLSelectElement;
+  expect(mods.querySelector('optgroup[label="⚙️ Технические"]')).toBeTruthy();
+  fireEvent.change(direction,{target:{value:'technology'}});
+  await screen.findByRole('heading', {name:'Техническая пластина'});
+  expect([...families.options].map(option=>option.value)).toEqual(['','ic2']);
+  fireEvent.change(families,{target:{value:'ic2'}});
+  await waitFor(()=>expect(fetcher.mock.calls.some(([url]) => {
+    const p = new URL(String(url),'https://test.example').searchParams;
+    return p.get('domain') === 'technology' && p.get('family') === 'ic2' && p.get('offset') === '0';
+  })).toBe(true));
+  const card = within(await screen.findByLabelText('Карточка предмета'));
+  const classification = within(await card.findByLabelText('Классификация мода'));
+  expect(classification.getByText('Аддон')).toBeTruthy();
+  expect(classification.getByText(/IC2/)).toBeTruthy();
+  expect(classification.getByText(/GregTech/)).toBeTruthy();
+  const vector = card.getByText(/Смысловой вектор/).closest('details')!;
+  expect(vector.open).toBe(false);
+  expect([...mods.options].map(option=>option.value)).toEqual(['','ic2addon']);
+  fireEvent.click(screen.getByRole('button',{name:'Сбросить'}));
+  expect(direction.value).toBe('');
+  expect(families.value).toBe('');
+  expect(mods.value).toBe('');
+});
+
+test('edits annotations using exact revision and server header, exposes current tech price navigation', async () => {
+  window.localStorage.setItem('active_server_id', 'hitech');
+  const navigate = vi.fn();
+  window.addEventListener('cubixrecipes:open-item-prices', navigate);
+  render(<ItemDatabasePage activeServerId="hitech" canEdit canManagePrices />);
+  fireEvent.click(await screen.findByRole('button', { name: /Изменить/ }));
+  const dialog = within(screen.getByRole('dialog', { name: 'Редактировать описание' }));
+  fireEvent.change(dialog.getByLabelText('Ярлыки (через запятую)'), { target: { value: 'wood, tool, tool' } });
+  fireEvent.change(dialog.getByLabelText('Назначение'), { target: { value: 'Рукоять' } });
+  fireEvent.click(dialog.getByRole('button', { name: 'Сохранить' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  const call = fetcher.mock.calls.find(([url, init]) => String(url).endsWith('/annotation') && init.method === 'PATCH')!;
+  expect(new Headers(call[1].headers).get('X-Server-Id')).toBe('hitech');
+  expect(JSON.parse(call[1].body)).toMatchObject({ raw: base.raw, expected_revision: 0, tags: ['wood','tool'], purpose: 'Рукоять' });
+  expect(await screen.findByRole('button', { name: '#tool' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /Мин\. цены/ }));
+  expect(navigate).toHaveBeenCalled();
+  window.removeEventListener('cubixrecipes:open-item-prices', navigate);
+});
+
+test('annotation revision conflict is visible and requires explicit reload', async () => {
+  window.localStorage.setItem('active_server_id','hitech');
+  fetcher.mockImplementation((input: RequestInfo | URL, init?: RequestInit) =>
+    String(input).endsWith('/annotation') ? respond({ detail: 'conflict' },409) : mockResourceCall(input,init));
+  render(<ItemDatabasePage activeServerId="hitech" canEdit />);
+  fireEvent.click(await screen.findByRole('button', {name:/Изменить/}));
+  const dialog = within(screen.getByRole('dialog',{name:'Редактировать описание'}));
+  fireEvent.change(dialog.getByLabelText('Назначение'),{target:{value:'Локальный черновик'}});
+  fireEvent.click(dialog.getByRole('button',{name:'Сохранить'}));
+  expect(await dialog.findByRole('alert')).toBeTruthy();
+  expect((dialog.getByRole('button',{name:'Сохранить'}) as HTMLButtonElement).disabled).toBe(true);
+  expect((dialog.getByLabelText('Назначение') as HTMLTextAreaElement).value).toBe('Локальный черновик');
+  fireEvent.click(dialog.getByRole('button',{name:'Обновить карточку'}));
+  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+});
+
+test('discard responses from old server even when transport ignores abort', async () => {
+  window.localStorage.setItem('active_server_id', 'hitech');
+  let release: () => void = () => {};
+  fetcher.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).includes('/resource-catalog?') && new Headers(init?.headers).get('X-Server-Id') === 'hitech') {
+      return new Promise<Response>(resolve => { release = () => resolve({ ok: true, status: 200, json: async () => ({ total: 1, items: [base], coverage: { catalog_items: 1, tagged_items: 1 }, mods: [], tags: [] }) } as Response); });
+    }
+    return mockResourceCall(input, init);
+  });
+  const view = render(<ItemDatabasePage activeServerId="hitech" />);
+  await waitFor(() => expect(fetcher.mock.calls.some(([url]) => String(url).includes('/resource-catalog?'))).toBe(true));
+  window.localStorage.setItem('active_server_id','mobile');
+  view.rerender(<ItemDatabasePage activeServerId="mobile" />);
+  expect(await screen.findByRole('heading', { name: 'Мобильный предмет' })).toBeTruthy();
+  release();
+  await waitFor(() => expect(screen.queryByRole('heading', { name: 'Палка' })).toBeNull());
+  expect(screen.getByRole('heading', { name: 'Мобильный предмет' })).toBeTruthy();
+});
+
+test('reports unavailable source without displaying misleading zero counts', async () => {
+  fetcher.mockImplementation(() => respond({ detail: 'Сервер недоступен' }, 503));
+  render(<ItemDatabasePage activeServerId="hitech" />);
+  expect(await screen.findByRole('alert')).toBeTruthy();
+  expect(screen.getByText('База временно недоступна')).toBeTruthy();
+  expect(screen.queryByText('0 / 0')).toBeNull();
+  expect(screen.queryByText('0 предметов')).toBeNull();
 });

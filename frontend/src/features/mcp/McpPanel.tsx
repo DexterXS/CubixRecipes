@@ -67,7 +67,7 @@ export function McpPanel({serverId}: {serverId:string}) {
     finally{if(mounted.current)setBusy(false);}
   }
   return <section className="mcp-panel" aria-label="MCP для ИИ">
-    <header><h2>🤖 MCP для ИИ</h2><p>Поиск предметов, цен и рецептов, проверка и сохранение крафтов в черновики. ИИ не может менять действующие рецепты или публиковать скрипты.</p></header>
+    <header><h2>🤖 MCP для ИИ</h2><p>Смысловой поиск ресурсов по ярлыкам, похожие предметы, цены и рецепты. Проверка и сохранение крафтов в черновики. ИИ не может менять действующие рецепты или публиковать скрипты.</p></header>
     <div className="mcp-url"><label>Адрес Streamable HTTP</label><code>{endpoint}</code><small>Ключ привязан к вашей учётной записи и выбранному серверу: {serverId}.</small></div>
     <form className="mcp-key-form" onSubmit={e=>{e.preventDefault();void create();}}>
       <label>Название клиента<input value={label} maxLength={100} onChange={e=>setLabel(e.target.value)} required/></label>

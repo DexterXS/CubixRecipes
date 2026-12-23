@@ -1,0 +1,143 @@
+"""Small, lazy observations of exact NEI sprite pixels; never item rarity or 3D geometry."""
+from __future__ import annotations
+
+import colorsys
+import struct
+import threading
+import zlib
+from collections import OrderedDict
+from pathlib import Path
+
+from app.indexer.itempanel_icon_catalog import GOOD_ICON
+
+_MAX_BYTES = 512 * 1024
+_MAX_SIDE = 256
+_cache: OrderedDict[tuple, dict | None] = OrderedDict()
+_lock = threading.RLock()
+
+
+def _bounded_png(data: bytes) -> bool:
+    # Validate file and decompressed scanline bounds before using the existing
+    # texture decoder. This also keeps icon analysis from allocating on bombs.
+    if len(data) > _MAX_BYTES or len(data) < 33 or not data.startswith(b'\x89PNG\r\n\x1a\n'):
+        return False
+    try:
+        if data[12:16] != b'IHDR' or struct.unpack_from('>I', data, 8)[0] != 13:
+            return False
+        w, h, depth, typ, compression, filtering, interlace = struct.unpack_from('>IIBBBBB', data, 16)
+        if not (0 < w <= _MAX_SIDE and 0 < h <= _MAX_SIDE and depth == 8 and typ in (0, 2, 3, 6) and compression == filtering == interlace == 0):
+            return False
+        bound = h * (1 + w * {0: 1, 2: 3, 3: 1, 6: 4}[typ])
+        pos, payload = 8, bytearray()
+        while pos + 12 <= len(data):
+            n = struct.unpack_from('>I', data, pos)[0]
+            end = pos + 12 + n
+            if end > len(data):
+                return False
+            name = data[pos+4:pos+8]
+            if name == b'IDAT':
+                payload.extend(data[pos+8:pos+8+n])
+            pos = end
+            if name == b'IEND':
+                break
+        decoder = zlib.decompressobj()
+        raw = decoder.decompress(payload, bound + 1)
+        return len(raw) == bound and decoder.eof and not decoder.unconsumed_tail
+    except (ValueError, KeyError, struct.error, zlib.error, OverflowError):
+        return False
+
+
+def color_family(r: int, g: int, b: int) -> str:
+    h, s, v = colorsys.rgb_to_hsv(r/255, g/255, b/255)
+    h *= 360
+    if v < .17:
+        return 'black'
+    if s < .16:
+        return 'white' if v > .80 else 'gray'
+    if h < 16 or h >= 344:
+        return 'red' if v >= .44 else 'brown'
+    if h < 40:
+        return 'orange' if v >= .60 else 'brown'
+    if h < 68:
+        return 'yellow' if v >= .55 else 'brown'
+    if h < 165:
+        return 'green'
+    if h < 200:
+        return 'cyan'
+    if h < 252:
+        return 'blue'
+    if h < 300:
+        return 'purple'
+    return 'pink'
+
+
+def summarize_pixels(width: int, height: int, rows: list[bytes]) -> dict | None:
+    bins: dict[str, list[float]] = {}
+    total = 0.0
+    min_x, min_y, max_x, max_y = width, height, -1, -1
+    for y, row in enumerate(rows):
+        for x in range(width):
+            r, g, b, a = row[4*x:4*x+4]
+            if a < 128:
+                continue
+            weight = a/255
+            total += weight
+            min_x, max_x, min_y, max_y = min(min_x, x), max(max_x, x), min(min_y, y), max(max_y, y)
+            acc = bins.setdefault(color_family(r,g,b), [0.,0.,0.,0.])
+            for i, val in enumerate((r,g,b)):
+                acc[i] += val*weight
+            acc[3] += weight
+    if total < 3 or max_x < min_x or max_y < min_y:
+        return None
+    palette = []
+    for name, acc in sorted(bins.items(), key=lambda kv: (-kv[1][3],kv[0])):
+        share=acc[3]/total
+        if share < .10 and palette:
+            continue
+        rgb=[round(acc[i]/acc[3]) for i in range(3)]
+        palette.append({'color':name,'hex':'#'+''.join(f'{v:02x}' for v in rgb),'share':round(share,3)})
+        if len(palette)>=3:
+            break
+    w,h=max_x-min_x+1,max_y-min_y+1
+    silhouette='wide' if w/h>1.35 else 'tall' if h/w>1.35 else 'balanced'
+    return {'palette':palette,'silhouette':silhouette,'aspect_ratio':round(w/h,2),'source':'nei_icon_exact','scope':'2D icon pixels; not physical item geometry or material'}
+
+
+def read_icon_semantics(context, entry) -> dict | None:
+    # Never substitute a different meta or NBT variant, even if render fallback
+    # is acceptable for display. Only analyze a known exact base sprite.
+    if getattr(entry,'has_nbt',False) or getattr(entry,'nbt_raw',None):
+        return None
+    catalog=getattr(context,'itempanel_icon_catalog',None)
+    if catalog is None:
+        return None
+    exact=catalog.entries_by_key.get((entry.canonical_key.lower(),entry.meta))
+    if exact is None and entry.meta==0:
+        exact=catalog.entries_by_key.get((entry.canonical_key.lower(),None))
+    if exact is None:
+        return None
+    try:
+        root=Path(catalog.icons_dir).resolve()
+        path=(root/exact.icon_file).resolve()
+        if not path.is_relative_to(root) or not path.is_file():
+            return None
+        stat=path.stat()
+        if stat.st_size>_MAX_BYTES:
+            return None
+        key=(str(path),stat.st_size,stat.st_mtime_ns)
+        with _lock:
+            if key in _cache:
+                _cache.move_to_end(key)
+                return _cache[key]
+        data=path.read_bytes()
+        result=None
+        if _bounded_png(data) and catalog.inspect_png_bytes(data)==GOOD_ICON:
+            width,height,rows=catalog.read_png_rgba_bytes(data)
+            result=summarize_pixels(width,height,rows)
+        with _lock:
+            _cache[key]=result
+            while len(_cache)>2048:
+                _cache.popitem(last=False)
+        return result
+    except (OSError,ValueError,TypeError,IndexError,struct.error,zlib.error):
+        return None

@@ -1,0 +1,269 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { getAtlasV2Index, getItemPanelAtlas } from '../../services/api';
+import { listResources, readResourceProfile, readSimilarResources, type ResourceCatalogList, type ResourceModFacet, type ResourceModProfile, type ResourcePrice, type ResourceProfile, type ResourceRecipe, type SimilarResources } from '../../services/api/resourceCatalog';
+import { createAtlasLookup } from '../../services/atlas/atlasLookup';
+import { ItemSprite } from '../icons/ItemSprite';
+import { ResourceAnnotationDialog } from './ResourceAnnotationDialog';
+import { semanticLabel, semanticTag, semanticSource, modDomainLabel, modFamilyLabel, modRelationLabel } from './resourceLabels';
+import './ResourceCatalogPage.css';
+
+type Props = { serverId: string; canEdit?: boolean; canManagePrices?: boolean; onArchive: () => void; onOpenPrices?: () => void; onOpenRecipe?: (uid: string) => void };
+const PAGE_SIZE = 100;
+const unknown = 'Неизвестно';
+const textOrUnknown = (value: string | null | undefined) => value?.trim() || unknown;
+const arrayOrUnknown = (value: string[] | undefined) => value?.length ? value.map(semanticLabel).join(', ') : unknown;
+const stations: Record<string, string> = { hypercube: 'Гиперкуб', cubixcraft: 'CubixCraft', avaritia: 'Невероятный верстак', crafting: 'Верстак 3×3', inventory: 'Сетка 2×2', shaped: 'Форменный рецепт', shapeless: 'Бесформенный рецепт' };
+const number = (value: number) => value.toLocaleString('ru-RU', { maximumFractionDigits: 20 });
+const priceText = (price: ResourcePrice) => {
+  const valid = price.price !== null && Number.isFinite(price.price);
+  switch (price.status) {
+    case 'installed': return { label: 'Установленная минималка', value: valid ? number(price.price!) + ' куб / шт.' : unknown };
+    case 'manual': return { label: 'Минималка · правка на сайте', value: valid ? number(price.price!) + ' куб / шт.' : unknown };
+    case 'derived': return { label: 'Расчётная минималка', value: valid ? number(price.price!) + ' куб / шт.' : unknown };
+    case 'derived_partial': return { label: 'Расчётная · неполная', value: valid && price.price! > 0 ? number(price.price!) + ' куб + X / шт.' : 'X куб / шт.' };
+    case 'ambiguous': return { label: 'Минималка', value: 'Несколько правил — уточняется' };
+    default: return { label: 'Минималка', value: 'Цена неизвестна' };
+  }
+};
+const errorMessage = (reason: unknown) => reason instanceof Error ? reason.message : String(reason);
+
+function DetailField({ name, value, source }: { name: string; value: string; source?: string }) {
+  return <div className="resource-field"><span>{name}</span><strong title={source ? `Источник: ${semanticSource(source)}` : undefined}>{value}</strong></div>;
+}
+
+function RecipeExamples({ title, count, recipes, onOpenRecipe }: { title: string; count: number; recipes: ResourceRecipe[]; onOpenRecipe?: (uid: string) => void }) {
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => setExpanded(false), [recipes]);
+  return <details className="resource-recipe-group" open={Boolean(recipes.length)}>
+    <summary>{title}<b>{number(count)}</b></summary>
+    {recipes.length ? <ul>{(expanded ? recipes : recipes.slice(0,3)).map((recipe, idx) => <li key={recipe.uid + ':' + idx}>
+      <button type="button" className="resource-recipe-link" disabled={!onOpenRecipe} onClick={() => onOpenRecipe?.(recipe.uid)} title={recipe.raw}>
+        <strong>{recipe.name || recipe.raw}{recipe.output_amount && recipe.output_amount > 1 ? ` ×${number(recipe.output_amount)}` : ''}</strong><span>{stations[recipe.station || recipe.recipe_type] || recipe.station || recipe.recipe_type || unknown}</span>
+      </button>
+    </li>)}{recipes.length>3&&<li><button type="button" className="resource-quiet" onClick={()=>setExpanded(x=>!x)}>{expanded ? 'Свернуть примеры' : `Ещё примеры (${recipes.length-3})`}</button></li>}</ul> : <p className="resource-muted">{count === 0 ? 'В доступных рецептах не найдено.' : 'Примеры не загружены.'}</p>}
+  </details>;
+}
+
+
+function ModClassification({ profile, onDomain, onFamily }: { profile?: ResourceModProfile; onDomain: (id: string) => void; onFamily: (id: string) => void }) {
+  const title = profile?.source === 'curated' ? 'Справочная классификация известных семейств; связи не доказывают зависимости между модами' : 'Справочные сведения о семействе не установлены';
+  return <section className="resource-mod-profile" aria-label="Классификация мода" title={title}>
+    <strong>🧩 Мод</strong>
+    {profile ? <>
+      {profile.domain ? <button className="resource-tag" type="button" onClick={() => onDomain(profile.domain!)} title={profile.domain}>{modDomainLabel(profile.domain)}</button> : <span className="resource-muted">Направление неизвестно</span>}
+      {profile.family ? <button className="resource-tag" type="button" onClick={() => onFamily(profile.family!)} title={profile.family}>{modFamilyLabel(profile.family)}</button> : <span className="resource-muted">Семейство неизвестно</span>}
+      <span className="resource-mod-relation" title={profile.relation}>{modRelationLabel(profile.relation)}</span>
+      {profile.parent_mods?.length > 0 && <span className="resource-mod-links"><b>Основа:</b> {profile.parent_mods.join(', ')}</span>}
+      {profile.related_mods?.length > 0 && <span className="resource-mod-links"><b>Связанные:</b> {profile.related_mods.join(', ')}</span>}
+    </> : <span className="resource-muted">Не классифицировано</span>}
+  </section>;
+}
+
+export function ResourceCatalogPage(props: Props) {
+  // Remount the scope on server switch. Async requests and edit dialogs from
+  // the old server can never populate this server's screen.
+  return <ResourceCatalogScope key={props.serverId} {...props} />;
+}
+function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, onOpenPrices, onOpenRecipe }: Props) {
+  const [query, setQuery] = useState('');
+  const [mod, setMod] = useState('');
+  const [domain, setDomain] = useState('');
+  const [family, setFamily] = useState('');
+  const [tag, setTag] = useState('');
+  const [offset, setOffset] = useState(0);
+  const [result, setResult] = useState<ResourceCatalogList | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState('');
+  const [selected, setSelected] = useState<string | null>(null);
+  const [profile, setProfile] = useState<ResourceProfile | null>(null);
+  const [profileError, setProfileError] = useState('');
+  const [similar, setSimilar] = useState<SimilarResources | null>(null);
+  const [similarError, setSimilarError] = useState('');
+  const [similarLoading, setSimilarLoading] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [profileRevision, setProfileRevision] = useState(0);
+  const [editing, setEditing] = useState(false);
+  const [atlas, setAtlas] = useState<Awaited<ReturnType<typeof getItemPanelAtlas>> | null>(null);
+  const [atlasV2, setAtlasV2] = useState<Awaited<ReturnType<typeof getAtlasV2Index>> | null>(null);
+  const detailRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void getItemPanelAtlas(serverId).then(value => { if (!cancelled) setAtlas(value); }).catch(() => {});
+    void getAtlasV2Index(serverId).then(value => { if (!cancelled) setAtlasV2(value); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [serverId]);
+  const lookup = useMemo(() => createAtlasLookup({ primaryAtlas: atlas, atlasV2Index: atlasV2 }), [atlas, atlasV2]);
+  const icon = (raw: string, size = 28) => {
+    const style = lookup.resolve(raw, { surface: 'diagnostics', preferredSize: 32 })?.style;
+    return <span className="resource-icon-shell" style={{ width: size, height: size }}><ItemSprite
+      atlasStyle={style ? { ...style, width: 32, height: 32, transform: `scale(${size / 32})`, transformOrigin: 'center', imageRendering: 'pixelated' } : undefined}
+      atlasClassName="resource-atlas-icon" alt="" fallback={<span className="resource-icon-fallback" aria-hidden="true">▫</span>} /></span>;
+  };
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true); setListError('');
+    const timer = window.setTimeout(() => {
+      void listResources(serverId, { q: query.trim(), mod, tag, domain, family, offset, limit: PAGE_SIZE }, controller.signal)
+        .then(value => {
+          if (controller.signal.aborted) return;
+          setResult(value);
+          // Keep the selected item only if it is still on the page. A similar-item
+          // selection stays until a filter/page changes or refresh is requested.
+          setSelected(prev => value.items.some(item => item.raw === prev) ? prev : value.items[0]?.raw ?? null);
+        })
+        .catch(reason => {
+          if (!controller.signal.aborted) { setResult(null); setSelected(null); setListError(errorMessage(reason)); }
+        })
+        .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    }, query ? 180 : 0);
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [serverId, query, mod, tag, domain, family, offset, revision]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setProfile(null); setProfileError(''); setSimilar(null); setSimilarError(''); setEditing(false);
+    if (!selected) return () => controller.abort();
+    setSimilarLoading(true);
+    void readResourceProfile(serverId, selected, controller.signal).then(data => {
+      if (!controller.signal.aborted) setProfile(data);
+    }).catch(reason => { if (!controller.signal.aborted) setProfileError(errorMessage(reason)); });
+    void readSimilarResources(serverId, selected, 8, controller.signal).then(data => {
+      if (!controller.signal.aborted) setSimilar(data);
+    }).catch(reason => { if (!controller.signal.aborted) setSimilarError(errorMessage(reason)); })
+      .finally(() => { if (!controller.signal.aborted) setSimilarLoading(false); });
+    return () => controller.abort();
+  }, [serverId, selected, profileRevision]);
+
+  const resetFilters = () => { setOffset(0); setMod(''); setDomain(''); setFamily(''); setTag(''); setQuery(''); setSelected(null); setProfile(null); };
+  const filterChange = (setter: (value: string) => void, value: string) => {
+    setOffset(0); setter(value); setEditing(false);
+  };
+  const choose = (raw: string) => {
+    setSelected(raw); if (raw !== selected) setProfile(null);
+    if (window.innerWidth <= 760) window.requestAnimationFrame(() => detailRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' as ScrollBehavior }));
+  };
+  const availableMods = (result?.mods ?? []).filter(facet => (!domain || (facet.domain ?? 'unknown') === domain) && (!family || (facet.family ?? 'unknown') === family));
+  const groupedMods = new Map<string, ResourceModFacet[]>();
+  for (const facet of availableMods) {
+    const key = facet.domain || 'unknown';
+    const group = groupedMods.get(key) || [];
+    group.push(facet);
+    groupedMods.set(key, group);
+  }
+  const availableFamilies = (result?.families ?? []).filter(facet => !domain || result?.mods.some(m => (m.domain ?? 'unknown') === domain && (m.family ?? 'unknown') === facet.id));
+  const readyProfile = selected && profile?.item.raw === selected ? profile : null;
+  const price = readyProfile ? priceText(readyProfile.local.price) : null;
+
+  return <section className="resource-catalog" aria-label="База предметов">
+    <header className="resource-header">
+      <div><h1>🧩 База ресурсов</h1><p>Предметы, цены и свойства для создания крафтов · {serverId}</p></div>
+      <div className="resource-header-actions">
+        {canManagePrices && onOpenPrices && <button className="resource-quiet" onClick={onOpenPrices} type="button">💰 Мин. цены</button>}
+        <button className="resource-quiet" type="button" onClick={onArchive}>🗄️ Архив production</button>
+      </div>
+    </header>
+    {result && <div className="resource-coverage"><span>📦 {number(result.coverage.catalog_items)} предметов</span><span>🏷️ {number(result.coverage.tagged_items)} с ярлыками (вкл. моды)</span><span>Цены сервера · по рецептам сайта</span></div>}
+    <div className="resource-toolbar">
+      <input aria-label="Поиск предметов" placeholder="🔎 Название или ID" value={query} onChange={event => filterChange(setQuery, event.target.value)} />
+      <select aria-label="Направление" value={domain} onChange={event => {
+        setFamily(''); setMod(''); filterChange(setDomain, event.target.value);
+      }}>
+        <option value="">Все направления</option>
+        {domain && !result?.domains?.some(facet => facet.id === domain) && <option value={domain}>{modDomainLabel(domain)}</option>}
+        {result?.domains?.map(facet => <option key={facet.id} value={facet.id}>{modDomainLabel(facet.id)} ({facet.count})</option>)}
+      </select>
+      <select aria-label="Семейство модов" value={family} onChange={event => {
+        setMod(''); filterChange(setFamily, event.target.value);
+      }}>
+        <option value="">Все семейства</option>
+        {family && !availableFamilies.some(facet => facet.id === family) && <option value={family}>{modFamilyLabel(family)}</option>}
+        {availableFamilies.map(facet => <option key={facet.id} value={facet.id}>{modFamilyLabel(facet.id)} ({facet.count})</option>)}
+      </select>
+      <select aria-label="Мод" value={mod} onChange={event => filterChange(setMod, event.target.value)}>
+        <option value="">Все моды</option>
+        {mod && !availableMods.some(facet => facet.id === mod) && <option value={mod}>{mod}</option>}
+        {[...groupedMods].map(([group, facets]) => <optgroup key={group} label={modDomainLabel(group)}>
+          {facets.map(facet => <option key={facet.id} value={facet.id} title={facet.family ? modFamilyLabel(facet.family) : undefined}>{facet.id} ({facet.count})</option>)}
+        </optgroup>)}
+      </select>
+      <select aria-label="Ярлык" value={tag} onChange={event => filterChange(setTag, event.target.value)}>
+        <option value="">Все ярлыки</option>
+        {tag && !result?.tags.some(facet => facet.id === tag) && <option value={tag}>{semanticTag(tag)}</option>}
+        {result?.tags.map(facet => <option key={facet.id} value={facet.id}>{semanticTag(facet.id)} ({facet.count})</option>)}
+      </select>
+      {(query || mod || tag || domain || family) && <button type="button" className="resource-quiet" onClick={resetFilters}>Сбросить</button>}
+    </div>
+
+    {listError ? <div className="resource-empty resource-error" role="alert">
+      <strong>База временно недоступна</strong><p>{listError}</p><button className="resource-quiet" type="button" onClick={() => setRevision(n => n + 1)}>↻ Повторить</button>
+    </div> : <div className="resource-layout">
+      <div className="resource-list-panel">
+        <header><span>{loading ? 'Загрузка…' : result ? `Найдено: ${number(result.total)}` : ''}</span>
+          {result && result.total > PAGE_SIZE && !loading && <span>{offset + 1}–{Math.min(offset + PAGE_SIZE, result.total)}</span>}</header>
+        <div className="resource-list" aria-busy={loading}>
+          {!loading && result?.items.map(item => <button key={item.raw} className={`resource-row${selected === item.raw ? ' selected' : ''}`} type="button" aria-pressed={selected === item.raw} onClick={() => choose(item.raw)}>
+            {icon(item.raw)}<span className="resource-row-copy"><strong>{item.name || item.display_ru || item.display_en || item.raw}</strong><small>{item.raw}</small></span><span className="resource-row-mod">{item.mod}</span>
+          </button>)}
+          {!loading && result?.items.length === 0 && <p className="resource-empty">{query || mod || tag || domain || family ? 'По этому запросу ничего не найдено.' : 'На сервере нет опубликованных предметов в текущем источнике.'}</p>}
+        </div>
+        {result && result.total > PAGE_SIZE && <footer><button className="resource-quiet" type="button" aria-label="Предыдущая страница" disabled={loading || offset === 0} onClick={() => { setSelected(null); setOffset(n => Math.max(0, n - PAGE_SIZE)); }}>‹</button>
+          <span>{Math.floor(offset / PAGE_SIZE) + 1} / {Math.ceil(result.total / PAGE_SIZE)}</span>
+          <button className="resource-quiet" type="button" aria-label="Следующая страница" disabled={loading || offset + PAGE_SIZE >= result.total} onClick={() => { setSelected(null); setOffset(n => n + PAGE_SIZE); }}>›</button></footer>}
+      </div>
+
+      <aside className="resource-detail" ref={detailRef} aria-label="Карточка предмета">
+        {profileError ? <div className="resource-empty resource-error" role="alert"><strong>Не удалось открыть карточку</strong><p>{profileError}</p><button type="button" className="resource-quiet" onClick={() => setProfileRevision(n => n + 1)}>↻ Повторить</button></div>
+          : !readyProfile ? <p className="resource-empty">{selected ? 'Загрузка карточки…' : 'Выберите предмет из списка.'}</p> : <>
+          <header className="resource-detail-head">
+            {icon(readyProfile.item.raw, 48)}
+            <div className="resource-title"><h2>{readyProfile.item.name}</h2><code>{readyProfile.item.raw}</code><span>{readyProfile.item.mod} · Meta: {readyProfile.item.meta}</span></div>
+            {canEdit && <button className="resource-quiet" onClick={() => setEditing(true)} type="button">✏️ Изменить</button>}
+          </header>
+          <ModClassification profile={readyProfile.item.mod_profile} onDomain={id => { setFamily(''); setMod(''); filterChange(setDomain, id); }} onFamily={id => { setDomain(''); setMod(''); filterChange(setFamily, id); }} />
+          <div className="resource-detail-grid">
+            <section className="resource-card">
+              <h3>🧠 Назначение</h3><p className="resource-description">{textOrUnknown(readyProfile.global.purpose)}</p>
+              <div className="resource-tags">{readyProfile.global.tags.length ? readyProfile.global.tags.map(label => <button type="button" className="resource-tag" key={label} title={label} onClick={() => filterChange(setTag, label)}>#{semanticTag(label)}</button>) : <span className="resource-muted">Ярлыки не указаны</span>}</div>
+              <div className="resource-fields">
+                <DetailField name="Категория" value={textOrUnknown(readyProfile.global.category ? semanticLabel(readyProfile.global.category) : null)} source={readyProfile.global.provenance.category}/>
+                <DetailField name="Роли" value={arrayOrUnknown(readyProfile.global.roles)} source={readyProfile.global.provenance.roles}/>
+                <DetailField name="Материал" value={textOrUnknown(readyProfile.global.material ? semanticLabel(readyProfile.global.material) : null)} source={readyProfile.global.provenance.material}/>
+                <DetailField name="Форма" value={textOrUnknown(readyProfile.global.form ? semanticLabel(readyProfile.global.form) : null)} source={readyProfile.global.provenance.form}/>
+                <DetailField name="Цвет · ярлык" value={arrayOrUnknown(readyProfile.global.colors)} source={readyProfile.global.provenance.colors}/>
+                <DetailField name="Редкость" value={textOrUnknown(readyProfile.global.rarity)} source={readyProfile.global.provenance.rarity}/>
+              </div>
+              {readyProfile.global.appearance?.source === 'nei_icon_exact' && Boolean(readyProfile.global.appearance.palette?.length) && <div className="resource-appearance">
+                <strong>🎨 По иконке</strong><div>{readyProfile.global.appearance.palette!.filter(p => /^#[0-9a-f]{6}$/i.test(p.hex)).map((p, index) => <span key={index} className="resource-swatch"><i style={{ backgroundColor: p.hex }} title={p.hex} />{semanticLabel(p.color)}</span>)}</div>
+              </div>}
+              {!!readyProfile.global.vector && Object.keys(readyProfile.global.vector).length > 0 && <details className="resource-vector">
+                <summary title="Координаты разреженного смыслового вектора; цена и редкость не участвуют в сравнении.">🧬 Смысловой вектор · {Object.keys(readyProfile.global.vector).length}</summary>
+                <div>{Object.entries(readyProfile.global.vector).map(([label, coordinate]) => <span key={label} title={label}>{semanticTag(label)} <b>{coordinate.toFixed(2)}</b></span>)}</div>
+              </details>}
+              {readyProfile.item.ore_groups?.length > 0 && <div className="resource-ore"><strong>OreDict</strong><span>{readyProfile.item.ore_groups.join(', ')}</span></div>}
+            </section>
+            <section className="resource-card">
+              <h3>💰 Цена и рецепты</h3><p className="resource-muted" title="Рецепты из файлов .zs, загруженных на сайт. Отсутствие не исключает крафты самого мода или машин.">По рецептам сайта · не весь игровой реестр</p>
+              <div className="resource-price"><span>{price?.label}</span><strong>{price?.value}</strong>{readyProfile.local.price.status === 'manual' && <small>Цена игрового сервера не изменена.</small>}</div>
+              <RecipeExamples title="🛠️ Получение" count={readyProfile.local.recipe_counts.produced} recipes={readyProfile.local.produced_by} onOpenRecipe={onOpenRecipe}/>
+              <RecipeExamples title="🔧 Использование" count={readyProfile.local.recipe_counts.used} recipes={readyProfile.local.used_in} onOpenRecipe={onOpenRecipe}/>
+              {!!readyProfile.local.usage_by_mod?.length && <div className="resource-ore"><strong title="По модам результата индексируемых крафтов, не зависимости между модами">🔗 Используется в модах</strong><span>{readyProfile.local.usage_by_mod.slice(0,5).map(x=>`${x.mod} (${number(x.count)})`).join(' · ')}</span></div>}
+              <h3 className="resource-notes-title">📝 Заметка сервера</h3>{readyProfile.local.notes ? <p className="resource-description">{readyProfile.local.notes}</p> : <p className="resource-muted">Нет заметки</p>}
+            </section>
+            <section className="resource-card resource-similar">
+              <h3 title="Сходство по взвешенным ярлыкам, а не гарантия взаимозаменяемости">🔎 Похожие ресурсы</h3>
+              {similarLoading ? <p className="resource-muted">Поиск похожих…</p> : similarError ? <p className="resource-muted">Не удалось загрузить похожие</p> : similar?.items.length ? <div className="resource-similar-list">
+                {similar.items.map(item => <button key={item.raw} className="resource-row" type="button" onClick={() => choose(item.raw)}>
+                  {icon(item.raw, 24)}<span className="resource-row-copy"><strong>{item.name}</strong><small>{item.shared_tags.map(semanticTag).join(', ') || item.raw}</small></span>
+                </button>)}</div> : <p className="resource-muted">Нет совпадений по известным сведениям</p>}
+            </section>
+          </div>
+          {editing && canEdit && <ResourceAnnotationDialog key={readyProfile.item.raw} serverId={serverId} profile={readyProfile}
+            onClose={() => setEditing(false)} onReload={() => { setEditing(false); setProfileRevision(n => n + 1); }}
+            onSaved={updated => { if (updated.item.raw === selected) { setProfile(updated); setRevision(n => n + 1); setProfileRevision(n => n + 1); } }}/>}
+        </>}
+      </aside>
+    </div>}
+  </section>;
+}

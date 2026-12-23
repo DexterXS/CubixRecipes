@@ -11,6 +11,7 @@ from app.api.item_prices import router as item_prices_router
 from app.api.manual_item_prices import router as manual_item_prices_router
 from app.api.derived_item_prices import router as derived_item_prices_router
 from app.api.recipe_save_presets import router as recipe_save_presets_router
+from app.api.resource_catalog import router as resource_catalog_router
 from app.api.version import router as version_router
 
 app = create_app(config_path=os.environ.get('CUBIXRECIPES_CONFIG'))
@@ -24,4 +25,5 @@ app.include_router(item_prices_router)
 app.include_router(manual_item_prices_router)
 app.include_router(derived_item_prices_router)
 app.include_router(recipe_save_presets_router)
+app.include_router(resource_catalog_router)
 app.include_router(version_router)

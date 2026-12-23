@@ -38,7 +38,7 @@ describe('buildWorkspaceNavigation', () => {
         id: 'itemdb',
         label: 'Item Database',
         area: 'recipes',
-        description: 'Item passports and indexing progress'
+        description: 'Resources, traits and value'
       }
     ]);
   });

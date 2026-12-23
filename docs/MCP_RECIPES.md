@@ -17,3 +17,13 @@ Streamable HTTP: POST `/api/mcp`, заголовок `Authorization: Bearer <в�
 Hypercube: 18 строк по 3 ячейки (front, back, left, right, top, bottom). Avaritia/CubixCraft: 9×9, обычный рецепт: не более 3×3. Пустая ячейка — JSON null. Для результата quantity задаётся output_amount. У каждого recipe draft есть sourceText, вид, матрица, сохранённый результат.
 
 MCP не запускает игры, не может записать/удалить действующий .zs, менять каталог, цены, аукционы или аккаунты. Полномочия текущей учётной записи и whitelist проверяются при каждом запросе.
+
+### Resource semantics (read-only)
+
+- `search_resources`: `{q?,mod?,domain?,family?,tag?,tags?,offset?,limit?}` (limit 1–100; up to 8 tags with exact AND matching, in addition to the single tag), active NEI catalogue and visible manual annotations, term and tag counts.
+- `get_resource_profile`: `{raw}` requires exact registry/meta/NBT variant; returns lexical fields (unknown = null), manual annotation and provenance, server-local price status, examples/counts of indexed recipes and uses.
+- `find_similar_resources`: `{raw,limit?}` (1–50), weighted sparse lexical/annotation tag cosine (`get_resource_profile` also exposes `global.vector` feature coordinates), scores and shared tags. This is explainable similarity, not learned embeddings or proof of interchangeability.
+
+Price status distinguishes installed rules, pending manual overrides, derived estimates, partial estimates (known subtotal + unknown X), ambiguous and unknown. Rarity is never inferred from price. Recipe coverage is indexed scripts only (exact/wildcard/OreDict references); modified/unsupported inputs and native mod recipes may be missing. Station is inferred from editor layout, not tested gameplay. No legacy Intelligence DB or external model is used; none of these methods writes game or recipe files.
+
+Mod-domain/family metadata is a curated context map, not runtime dependency detection. Known addon/companion relationships are descriptive; unknown namespaces remain unknown. Context-only similarity is capped at 0.15. Resource profiles expose observed indexed recipe usage by output mod and production by editor-station eligibility.

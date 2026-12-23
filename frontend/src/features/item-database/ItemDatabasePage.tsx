@@ -33,6 +33,8 @@ import type { AtlasV2Index } from '../../services/atlas/types';
 import { ItemSprite } from '../icons/ItemSprite';
 import { PriceImportDialog } from './PriceImportDialog';
 import './ItemDatabasePage.css';
+import { ResourceCatalogPage } from './ResourceCatalogPage';
+import { setSpecialWorkspace } from '../../app/specialWorkspace';
 
 function displayValue(value: unknown): string {
   if (Array.isArray(value)) return value.length ? value.join(', ') : '—';
@@ -75,6 +77,8 @@ type Connector = 'passport' | 'prices' | 'evidence' | 'metrics';
 
 export interface ItemDatabasePageProps {
   activeServerId: string;
+  canEdit?: boolean;
+  canManagePrices?: boolean;
 }
 
 type LoadIndexOptions = {
@@ -85,10 +89,17 @@ function itemDatabaseIndexKey(serverId: string, query: string, modFilter: string
   return `${serverId}\u0000${query}\u0000${modFilter}`;
 }
 
-export function ItemDatabasePage({ activeServerId }: ItemDatabasePageProps) {
+export function ItemDatabasePage({ activeServerId, canEdit, canManagePrices }: ItemDatabasePageProps) {
   const [archive, setArchive] = useState(false);
-  const serverId = archive ? 'production' : activeServerId;
-  return <CatalogView key={serverId} activeServerId={activeServerId} archive={archive} onSwitch={() => setArchive(!archive)} />;
+  return archive
+    ? <CatalogView key="archive-production" activeServerId={activeServerId} archive onSwitch={() => setArchive(false)} />
+    : <ResourceCatalogPage serverId={activeServerId} canEdit={canEdit} canManagePrices={canManagePrices}
+        onArchive={() => setArchive(true)} onOpenPrices={() => {
+          setSpecialWorkspace(null);
+          window.dispatchEvent(new CustomEvent('cubixrecipes:open-item-prices'));
+        }} onOpenRecipe={uid => {
+          window.dispatchEvent(new CustomEvent('cubixrecipes:open-resource-recipe', { detail: { uid, serverId: activeServerId } }));
+        }} />;
 }
 
 function CatalogView({ activeServerId, archive, onSwitch }: ItemDatabasePageProps & { archive: boolean; onSwitch: () => void }) {
@@ -420,21 +431,21 @@ function CatalogView({ activeServerId, archive, onSwitch }: ItemDatabasePageProp
 
   return <section className="item-db-page" aria-label="База предметов">
     <header className="item-db-header">
-      <div><div className="item-db-eyebrow">CubixWorld Item Intelligence · {serverId}</div><h1>База предметов</h1></div>
+      <div><div className="item-db-eyebrow">CubixWorld Item Intelligence · {serverId}</div><h1>{archive ? '🗄️ Архив production' : 'База предметов'}</h1></div>
       <div className="item-db-header-actions">
-        {activeServerId !== 'production' && <button type="button" className="ghost-button"
-          disabled={loading || saving || basicRunning || !!editGroup} onClick={onSwitch}>
-          {archive ? 'Вернуться на сервер' : 'Архив production'}
+        {(archive || activeServerId !== 'production') && <button type="button" className="ghost-button"
+          disabled={!archive && (loading || saving || basicRunning || !!editGroup)} onClick={onSwitch}>
+          {archive ? 'Вернуться в базу ресурсов' : 'Архив production'}
         </button>}
         {archive ? <span>Только чтение</span> : <>
         <button type="button" className="ghost-button" disabled={basicRunning || loading || !!bootstrapFailureServerRef.current} onClick={() => void runStageA()}>{basicRunning ? 'Stage A…' : basicRun?.status === 'completed' ? '↻ Stage A' : '▶ Stage A'}</button>
         <button type="button" className="ghost-button" disabled={loading || !!bootstrapFailureServerRef.current} onClick={() => setPriceImportOpen(true)}>↑ Загрузить цены</button>
         </>}
-        <div className="item-db-counter">{items.length} / {total}</div>
+        <div className="item-db-counter">{error ? 'Недоступен' : loading ? '…' : `${items.length} / ${total}`}</div>
       </div>
     </header>
 
-    <div className="item-db-status-row compact">
+    {!error && !loading && <div className="item-db-status-row compact">
       <span className="item-db-status-chip">DB: {summary.items_total ? 'online' : 'пустая'}</span>
       <span className="item-db-status-chip">Все серверы: {summary.items_total}</span>
       <span className="item-db-status-chip">Источники: {summary.sources_total}</span>
@@ -442,7 +453,7 @@ function CatalogView({ activeServerId, archive, onSwitch }: ItemDatabasePageProp
       <span className="item-db-status-chip">Средняя готовность: {summary.average_completion}%</span>
       <span className="item-db-status-chip">Stage A: {basicRun?.status ?? 'not_started'} {basicRun?.total_items ? `${basicRun.processed_items}/${basicRun.total_items} · ${basicRun.progress_percent}%` : ''}</span>
       <span className="item-db-status-chip">Lazy API: ON</span>
-    </div>
+    </div>}
 
     <div className="item-db-toolbar">
       <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Поиск по серверу…" />

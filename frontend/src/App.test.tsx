@@ -781,6 +781,9 @@ beforeEach(() => {
       if(init?.method==='PUT') { const value=JSON.parse(String(init.body)); mockSavePresets={...value,revision:value.revision+1}; }
       return Promise.resolve({ok:true,headers:new Headers({'content-type':'application/json'}),json:async()=>structuredClone(mockSavePresets)}) as Promise<Response>;
     }
+    if (url === '/api/recipes/resource-test') {
+      return Promise.resolve({ok:true,headers:new Headers({'content-type':'application/json'}),json:async()=>({recipe_uid:'resource-test',recipe_type:'ct_shaped',binding_mode:'soft',name:null,output:{raw:'<minecraft:torch>'},output_amount:4,output_resolution:null,grid_w:1,grid_h:1,matrix:[[{raw:'<minecraft:coal>',resolution:null}]],source:{kind:'zs_file',path:'minecraft.zs'}})}) as Promise<Response>;
+    }
     if (url === '/api/recipes/create') {
       const body = JSON.parse(String(init?.body ?? '{}'));
       return Promise.resolve({
@@ -831,6 +834,16 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+test('resource catalogue opens the exact recipe after confirmation and respects current server',async()=>{
+  render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId="hitech"/>);
+  fireEvent(window,new CustomEvent('cubixrecipes:open-resource-recipe',{detail:{uid:'resource-test',serverId:'mobile'}}));
+  expect(vi.mocked(global.fetch).mock.calls.some(([url])=>url==='/api/recipes/resource-test')).toBe(false);
+  fireEvent(window,new CustomEvent('cubixrecipes:open-resource-recipe',{detail:{uid:'resource-test',serverId:'hitech'}}));
+  await waitFor(()=>expect(craftOutputRaw()).toBe('<minecraft:torch>'));
+  fireEvent(window,new Event('cubixrecipes:open-item-prices'));
+  expect(await screen.findByLabelText('debug-section-itemPrices')).toBeTruthy();
 });
 
 test('renders the cleaned static workspace for admins', async () => {
