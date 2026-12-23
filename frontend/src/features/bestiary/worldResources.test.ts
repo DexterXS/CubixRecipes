@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { findWorldResources, resourceStatus, trustedSourceLink } from './worldResources';
+import { appendResourceArticles, planResourceArticles, findWorldResources, resourceStatus, trustedSourceLink } from './worldResources';
 import { scanBestiary } from './script';
 import rows from './worldResources.json';
 
@@ -40,4 +40,33 @@ describe('world resource guide integrity',()=>{
     for(const arg of ['null','"-233"','-233.0','expr()','-2340']) expect(findWorldResources('hitech',script(arg))).toBeUndefined();
     expect(findWorldResources('hitech',[...script('-233'),...script('expr()')])).toBeUndefined();
   });
+});
+
+test('article import preserves exact original, labels uncertainty, does not overwrite or duplicate',()=>{
+  const original='\uFEFFimport mods.cubixbestiary.Bestiary;\r\nBestiary.addDimension("mine","Майнинг",null,6);\r\nBestiary.addDimension("end","Край",null,1);\r\nBestiary.addArticle("my_article","Моя статья");\r\n';
+  const plan=planResourceArticles('hitech',original);
+  expect(plan.articles).toHaveLength(2);
+  expect(plan.resources).toBe(43);
+  const updated=appendResourceArticles('hitech',original);
+  expect(updated.startsWith(original)).toBe(true);
+  expect(updated).toContain('Ресурсы: Майнинг');
+  expect(updated).toContain('не являются гарантией');
+  expect(updated.slice(original.length).replaceAll('\r\n','')).not.toContain('\n');
+  const added=scanBestiary(updated).slice(scanBestiary(original).length);
+  expect(added.filter(c=>c.name==='addArticle')).toHaveLength(2);
+  expect(added.every(c=>c.editable)).toBe(true);
+  expect(appendResourceArticles('hitech',updated)).toBe(updated);
+  expect(appendResourceArticles('mobile',original)).toBe(original);
+  const collision=original+'Bestiary.addArticle("cubix_world_resources_6","Моя версия");';
+  expect(planResourceArticles('hitech',collision).articles.map(a=>a.world.dimensionId)).toEqual([1]);
+});
+
+test('full set of thirteen declared worlds exports all 158 source-backed resource rows',()=>{
+  const source=rows.map((w,i)=>'Bestiary.addDimension("w'+i+'",'+JSON.stringify(w.name)+',null,'+w.dimensionId+');').join('\n');
+  expect(planResourceArticles('hitech',source)).toMatchObject({matched:13,resources:158});
+  const updated=appendResourceArticles('hitech',source);
+  const added=scanBestiary(updated).slice(13);
+  expect(added.filter(c=>c.name==='addArticle')).toHaveLength(13);
+  for(const world of rows)for(const row of world.resources)expect(added.some(c=>c.name==='addArticleText'&&c.args[1]?.text?.startsWith(row.name+' — '))).toBe(true);
+  expect(appendResourceArticles('hitech',updated)).toBe(updated);
 });

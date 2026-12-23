@@ -202,6 +202,8 @@ export function BookPreview({ server, source, filename, lang, onEdit, renderIcon
   const [entryKey, setEntryKey] = useState<string | null>(null);
   const [listPage, setListPage] = useState(0);
   const [detailPage, setDetailPage] = useState(0);
+  const worldGuide=(page:Page)=>page.category==='worlds'?findWorldResources(server,page.records):undefined;
+  const guideWorlds=(book.pages.get('worlds')??[]).filter(page=>worldGuide(page));
   const [resourceMode,setResourceMode] = useState(false);
   const section = categories.find(([cat]) => cat === category);
   const allPages = category ? book.pages.get(category) ?? [] : [];
@@ -293,7 +295,7 @@ export function BookPreview({ server, source, filename, lang, onEdit, renderIcon
       <span className="bookp-chapter-no" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
       <span className="bookp-chapter-icon" aria-hidden="true">{emoji}</span>
       <strong>{ru ? r : e}</strong><span className="bookp-dots" aria-hidden="true"/>
-      <small>{book.pages.get(id)?.length ?? 0}</small><span aria-hidden="true">›</span>
+      <small>{book.pages.get(id)?.length ?? 0}{id==='worlds'&&guideWorlds.length>0&&<span> · ⛏ {guideWorlds.length}</span>}</small><span aria-hidden="true">›</span>
     </button>)}
   </nav>;
   const listHeading = (continued = false) => <div className="bookp-chapter-heading">
@@ -314,10 +316,10 @@ export function BookPreview({ server, source, filename, lang, onEdit, renderIcon
       <span className="bookp-entry-number" aria-hidden="true">{String(listIndex * spreadCapacity + i + 1 + (!single && !coverLeft ? spreadCapacity / 2 : 0)).padStart(2, '0')}</span>
       <PageIcon raw={pageItem(page)} fallback={section?.[1]??'◇'} renderIcon={renderIcon} lang={lang}/>
       <span className="bookp-entry-info"><strong>{displayName(page)}</strong>
-        <small>{displayName(page) !== page.id && <>{page.id} · </>}{page.references ? referenceLabel : <>{ru ? 'Команд:' : 'Commands:'} {page.records.length}</>}{catalogEntity(page)&&<> · {catalogLabel(page)}</>}</small>
+        <small>{displayName(page) !== page.id && <>{page.id} · </>}{page.references ? referenceLabel : <>{ru ? 'Команд:' : 'Commands:'} {page.records.length}</>}{catalogEntity(page)&&<> · {catalogLabel(page)}</>}{worldGuide(page)&&<> · ⛏ {worldGuide(page)!.resources.length} {ru?'ресурсов':'resources'}</>}</small>
         {!!page.description && <span className="bookp-excerpt">{page.description}</span>}
       </span><span className="bookp-row-arrow" aria-hidden="true">›</span></button>
-      {['worlds','biomes'].includes(page.category)&&<button type="button" className="bookp-inspect" aria-label={(ru?'Сведения: ':'Details: ')+page.name} onClick={()=>openEntry(page,true)}>ⓘ</button>}</div>)}
+      {worldGuide(page)&&<button type="button" className="bookp-inspect" aria-label={(ru?'Ресурсы мира: ':'World resources: ')+page.name} onClick={()=>{showWorld(page.key);setResourceMode(true);}}>⛏</button>}{['worlds','biomes'].includes(page.category)&&<button type="button" className="bookp-inspect" aria-label={(ru?'Сведения: ':'Details: ')+page.name} onClick={()=>openEntry(page,true)}>ⓘ</button>}</div>)}
     {!entries.length && coverLeft && <p className="bookp-empty">{needle ? (ru ? 'Совпадений нет.' : 'No matches.') :
       (ru ? 'В этом разделе пока нет записей.' : 'This section has no draft entries yet.')}</p>}
   </div>;

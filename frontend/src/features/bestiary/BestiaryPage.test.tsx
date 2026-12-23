@@ -482,4 +482,17 @@ describe('Bestiary workshop integration', () => {
       else Reflect.deleteProperty(URL, 'revokeObjectURL');
     }
   });
+  test('world resource import writes actual article commands into the current draft',async()=>{
+    render(page());
+    const source=sample+'Bestiary.addDimension("mine","Майнинг",null,6);\r\n';
+    inputFile('cubix-original.zs',new TextEncoder().encode(source));
+    await waitFor(()=>expect(workbook().source).toBe(source));
+    click(/Заполнить книгу: 1 статей/);
+    await waitFor(()=>expect(workbook().source).toContain('Bestiary.addArticle("cubix_world_resources_6", "Ресурсы: Майнинг"'));
+    expect(workbook().source.startsWith(source)).toBe(true);
+    expect(workbook().dirty).toBe(true);
+    expect(screen.queryByRole('button',{name:/Заполнить книгу/})).toBeNull();
+    expect(screen.getByText(/Статьи добавлены в файл/)).toBeTruthy();
+  });
+
 });

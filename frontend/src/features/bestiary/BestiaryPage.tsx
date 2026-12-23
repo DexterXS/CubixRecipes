@@ -22,6 +22,7 @@ import {
   type Workbook
 } from './document';
 import { scriptWarnings } from './script';
+import { appendResourceArticles, planResourceArticles } from './worldResources';
 import { validateCloudRecipeFilename } from '../recipe-save/savePresets';
 import './bestiary.css';
 function validateOpenedDraft(value:unknown,expectedId:string):void {
@@ -141,6 +142,7 @@ export function BestiaryPage({ lang, server, userKey, linkedDraft, onLinkHandled
           : 'Replace the current file with unsaved changes?'
       ));
   const warnings = useMemo(() => scriptWarnings(w.source), [w.source]);
+  const resourcePlan = useMemo(()=>planResourceArticles(server,w.source),[server,w.source]);
   const bytes = useMemo(
     () => new TextEncoder().encode(w.source).length,
     [w.source]
@@ -475,6 +477,15 @@ export function BestiaryPage({ lang, server, userKey, linkedDraft, onLinkHandled
             {w.revision ? ' · v' + w.revision : ''}
           </small>
         </div>
+        {resourcePlan.matched>0 && <aside className="best-notice" aria-label={ru?'Ресурсы миров':'World resources'}>
+          <strong>⛏ {ru?'Ресурсы миров HiTech PC':'HiTech PC world resources'} · {resourcePlan.matched}</strong>
+          {resourcePlan.articles.length>0?<><p>{ru?'Справочник доступен в предпросмотре. Чтобы сведения вошли в скачиваемый .zs, добавьте их в текущую книгу как статьи.':'References are visible in Preview. Add them as articles to include them in the downloadable .zs.'}</p>
+          <button type="button" className="best-primary" onClick={()=>{if(!allow())return;try{
+            const next=appendResourceArticles(server,w.source);
+            if(new TextEncoder().encode(next).length>maxBytes)throw Error(ru?'Файл больше 2 МиБ.':'File exceeds 2 MiB.');
+            if(next!==w.source){patch(next);setStaged(false);setMode('preview');say(ru?'Статьи добавлены в файл. Нажмите «Сохранить» для облачной копии.':'Articles added to the file. Select Save to store the cloud copy.');}
+          }catch(e){say(e instanceof Error?e.message:String(e));}}}>{ru?'＋ Заполнить книгу: ':'＋ Fill book: '}{resourcePlan.articles.length} {ru?'статей':'articles'} · {resourcePlan.resources} {ru?'ресурсов':'resources'}</button></>:<p>{ru?'Сведения уже добавлены или ID статей занят.':'References already added or article ID occupied.'}</p>}
+        </aside>}
         {pendingLink&&<aside className="best-warn" aria-label={ru?'Черновик по ссылке':'Linked draft'}>
           <p>{w.dirty?(ru?'В открытом локальном файле есть изменения. Чтобы открыть другой файл из облака, сначала сохраните или скачайте текущий.':'Unsaved local changes. Save or download before replacing the current file.'):(ru?'Черновик по ссылке не открыт. Текущий файл не изменён.':'Linked draft not opened. Current file is unchanged.')}</p>
           <div className="best-row"><button type="button" className="best-primary" onClick={()=>void open(pendingLink.id,pendingLink.edit?'book':'preview')}>{ru?'Открыть файл по ссылке':'Open linked file'}</button>

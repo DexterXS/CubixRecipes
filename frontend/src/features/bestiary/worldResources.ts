@@ -1,5 +1,5 @@
 import rows from './worldResources.json';
-import type { BestiaryCall } from './script';
+import { appendCall, quoteString, scanBestiary, type BestiaryCall } from './script';
 
 export type Resource = {name:string;raw:string|null;status:string;source:string;note?:string};
 export type WorldResources = {dimensionId:number;name:string;provider:string;description:string;resources:Resource[];source:string};
@@ -42,4 +42,54 @@ export function resourceStatus(status:string,ru:boolean):string {
     user:['Подтверждено пользователем','Confirmed by user'],
   };
   return (labels[status]??['Статус не подтверждён','Status unknown'])[ru?0:1];
+}
+
+// Export as documented CubixBestiary article commands, preserving every authored byte.
+// Reference text is never represented as a runtime generation rule.
+export function planResourceArticles(server:string, source:string) {
+  const calls=scanBestiary(source);
+  const groups=new Map<string,BestiaryCall[]>();
+  for(const call of calls) {
+    if(call.name!=='addDimension'||call.args[0]?.kind!=='string') continue;
+    const key=call.args[0].text!;
+    const group=groups.get(key)??[]; group.push(call);groups.set(key,group);
+  }
+  const occupied=new Set(calls.flatMap(call=>call.args.filter(arg=>arg.kind==='string').map(arg=>arg.text)));
+  const seen=new Set<number>();
+  const articles:{id:string;title:string;world:WorldResources}[]=[];
+  for(const group of groups.values()){
+    const world=findWorldResources(server,group);
+    if(!world||seen.has(world.dimensionId)) continue;
+    seen.add(world.dimensionId);
+    const id='cubix_world_resources_'+(world.dimensionId<0?'minus_':'')+Math.abs(world.dimensionId);
+    if(occupied.has(id)||occupied.has('article/'+id)) continue;
+    const title=group[0].args[1]?.kind==='string' ? group[0].args[1].text! : world.name;
+    articles.push({id,title,world});
+  }
+  return {articles,matched:seen.size,resources:articles.reduce((n,a)=>n+a.world.resources.length,0)};
+}
+export function appendResourceArticles(server:string, source:string) {
+  const {articles}=planResourceArticles(server,source);
+  if(!articles.length) return source;
+  const eol=source.match(/\r\n|\n|\r/)?.[0]??'\n';
+  const lines:string[]=[];
+  const emit=(name:string,...args:string[])=>lines.push('Bestiary.'+name+'('+args.map(quoteString).join(', ')+');');
+  // Validate source boundary once with the same safe appender as the editor.
+  const first=articles[0];
+  const result=appendCall(source,'addArticle',[quoteString(first.id),quoteString('Ресурсы: '+first.title),'<minecraft:book>']);
+  for(const [index,{id,title,world}] of articles.entries()){
+    if(index) lines.push('Bestiary.addArticle('+quoteString(id)+', '+quoteString('Ресурсы: '+title)+', <minecraft:book>);');
+    emit('addArticleHeading',id,'Измерение '+world.dimensionId);
+    emit('addArticleText',id,world.description);
+    emit('addArticleText',id,'Справочные сведения. Точные настройки генерации сервера не проверены; кандидаты не являются гарантией.');
+    if(world.resources.length) {
+      for(const row of world.resources) {
+        emit('addArticleText',id,row.name+' — '+resourceStatus(row.status,true)+'.'+(row.raw?' ID: '+row.raw+'.':'')+(row.note?' '+row.note:''));
+      }
+    } else emit('addArticleText',id,'Точный список ресурсов пока не подтверждён.');
+    emit('addArticleHeading',id,'Источники');
+    for(const url of new Set([world.source,...world.resources.map(row=>row.source)])) if(trustedSourceLink(url)) emit('addArticleText',id,url);
+  }
+  // Existing article IDs are never modified, even when only a reference exists.
+  return result+lines.join(eol)+eol;
 }
