@@ -387,6 +387,6 @@
 .cube-grid.is-mobile .cube-3d-face .cell-icon-slot { color: #fff; padding: 2px; }
 .cube-grid.is-mobile .cube-3d-face .grid-cell .cube-quantity-badge { min-width: 18px; min-height: 14px; padding: 0 2px; font-size: 9px; }
 .cube-3d-scene[data-dragging='true'] .item-tooltip { display: none !important; }
-.cube-3d-scene[data-dragging='true'] .cube-3d-face { pointer-events: none; }
+/* Keep the touched face hit-testable during implicit touch capture. */
 .cube-current-label { color: var(--cube-face-color, #eee8ff); }
 @media (prefers-reduced-motion: reduce) { .cube-3d-object { transition: none; } }

@@ -5,8 +5,8 @@ import { closestCubeFace, Cube3DPreview, FACE_ROTATIONS } from './Cube3DPreview'
 
 afterEach(cleanup);
 const matrices = () => CUBE_FACES.map((_, face) => Array.from({ length: 3 }, (_, r) => Array.from({length:3}, (_, c)=>({raw:r===0&&c===0&&face!==1?'<minecraft:stone>':null}))));
-function pointer(target: Element, kind: string, clientX: number, clientY: number) {
-  const e = new MouseEvent(kind,{bubbles:true,clientX,clientY,button:0}); Object.defineProperty(e,'pointerId',{value:1}); fireEvent(target,e);
+function pointer(target: EventTarget, kind: string, clientX: number, clientY: number) {
+  const e = new MouseEvent(kind,{bubbles:true,cancelable:true,clientX,clientY,button:0}); Object.defineProperty(e,'pointerId',{value:1}); Object.defineProperty(e,'pointerType',{value:'touch'}); fireEvent(target,e);
 }
 
 test('all six canonical views report the correct current face', () => {
@@ -46,4 +46,20 @@ test('mobile cube edits the correct slots directly and has no duplicate lower gr
   expect(change).not.toHaveBeenCalled();
   fireEvent.click(getByRole('button',{name:'Показать все грани'}));expect(container.querySelector('.cube-3d-preview')).toBeNull();expect(container.querySelectorAll('.cube-face-grid .grid-cell')).toHaveLength(54);
   fireEvent.click(getByRole('button',{name:'3D-куб'}));expect(container.querySelector('.cube-face-grid')).toBeNull();
+});
+
+// Android can release the child cell's implicit capture when a capture target
+// changes. That must not terminate the active drag, even outside the 3D scene.
+test('a held finger keeps rotating after child lostpointercapture and outside the face', () => {
+  const select=vi.fn(),click=vi.fn(); const {container,getByRole}=render(<Cube3DPreview faces={CUBE_FACES} matrices={matrices()} activeFace={0} onSelectFace={select} renderFaceGrid={i=><div onClick={click}>Grid {i}</div>}/>);
+  const cell=within(getByRole('group',{name:/Грань Перед/})).getByText('Grid 0'); const obj=container.querySelector('.cube-3d-object')! as HTMLElement;
+  pointer(cell,'pointerdown',10,10); pointer(cell,'pointermove',16,10);
+  pointer(cell,'lostpointercapture',16,10);
+  for(let i=17;i<=160;i++)pointer(window,'pointermove',i,10);
+  expect(select).not.toHaveBeenCalled();
+  pointer(window,'pointerup',160,10);
+  expect(Number.parseFloat(obj.style.getPropertyValue('--cube-rotation-y'))).toBeCloseTo(148.5);
+  expect(select).toHaveBeenLastCalledWith(1);
+  fireEvent.click(cell,{detail:1});expect(click).not.toHaveBeenCalled();
+  pointer(window,'pointermove',220,10);expect(Number.parseFloat(obj.style.getPropertyValue('--cube-rotation-y'))).toBeCloseTo(148.5);
 });

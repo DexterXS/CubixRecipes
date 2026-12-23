@@ -32,6 +32,7 @@ export function Cube3DPreview({ faces, matrices, activeFace, onSelectFace, rende
   const rotation = useRef<Rotation>(FACE_ROTATIONS[activeFace] ?? FACE_ROTATIONS[0]);
   const pointer = useRef<{ id: number; x: number; y: number; start: Rotation; moved: boolean } | null>(null);
   const frame = useRef<number | null>(null);
+  const removeGestureListeners = useRef<(() => void) | null>(null);
   const suppressClick = useRef(false);
   const skipSnap = useRef<number | null>(null);
 
@@ -59,40 +60,68 @@ export function Cube3DPreview({ faces, matrices, activeFace, onSelectFace, rende
     rotation.current = { x: target.x, y };
     flush();
   }, [activeFace]);
-  useEffect(() => () => { if (frame.current !== null) cancelAnimationFrame(frame.current); }, []);
+  useEffect(() => () => {
+    removeGestureListeners.current?.();
+    if (frame.current !== null) cancelAnimationFrame(frame.current);
+  }, []);
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
     if (pointer.current) return;
     suppressClick.current = false;
     if (interactiveControl(event.target) || (event.button !== 0 && event.pointerType !== 'touch')) return;
     pointer.current = { id: event.pointerId, x: event.clientX, y: event.clientY, start: { ...rotation.current }, moved: false };
-  }
-  function onPointerMove(event: PointerEvent<HTMLDivElement>) {
-    const start = pointer.current;
-    if (!start || start.id !== event.pointerId) return;
-    const dx = event.clientX - start.x, dy = event.clientY - start.y;
-    if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
-    if (!start.moved && Math.hypot(dx, dy) < 5) return;
-    if (!start.moved) {
-      start.moved = true;
-      suppressClick.current = true;
-      scene.current?.setAttribute('data-dragging', 'true');
-      try { event.currentTarget.setPointerCapture?.(event.pointerId); } catch { /* pointer may have already ended */ }
-    }
-    event.preventDefault();
-    rotation.current = { x: clampTilt(start.start.x - dy * 0.95), y: start.start.y + dx * 1.15 };
-    schedulePaint();
-  }
-  function onPointerEnd(event: PointerEvent<HTMLDivElement>) {
-    const start = pointer.current;
-    if (!start || start.id !== event.pointerId) return;
-    pointer.current = null;
-    if (start.moved) {
-      flush();
-      scene.current?.removeAttribute('data-dragging');
-      reportFace(closestCubeFace(rotation.current));
-    }
-    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) event.currentTarget.releasePointerCapture?.(event.pointerId);
+    // Touch starts with implicit capture on the actual item/cell. Moving that
+    // capture to the scene can emit a bubbling lostpointercapture from the cell
+    // (especially Android Chrome). Never treat that event as finger-up. Capture
+    // window events for the whole gesture, even if a rotating face leaves the finger.
+    const id = event.pointerId;
+    const move = (native: globalThis.PointerEvent) => {
+      const start = pointer.current;
+      if (!start || start.id !== native.pointerId) return;
+      const dx = native.clientX - start.x, dy = native.clientY - start.y;
+      if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
+      if (!start.moved && Math.hypot(dx, dy) < 5) return;
+      if (!start.moved) {
+        start.moved = true;
+        suppressClick.current = true;
+        scene.current?.setAttribute('data-dragging', 'true');
+        // Mouse has no implicit capture; it can safely capture on the scene.
+        // Touch keeps its original implicit capture until actual pointerup/cancel.
+        if (native.pointerType === 'mouse') {
+          try { scene.current?.setPointerCapture?.(id); } catch { /* window tracking still works */ }
+        }
+      }
+      if (native.cancelable) native.preventDefault();
+      rotation.current = { x: clampTilt(start.start.x - dy * 0.95), y: start.start.y + dx * 1.15 };
+      schedulePaint();
+    };
+    const finish = (native?: globalThis.PointerEvent) => {
+      const start = pointer.current;
+      if (!start || (native && native.pointerId !== id)) return;
+      if (native?.type === 'pointerup' && start.moved) move(native);
+      pointer.current = null;
+      removeGestureListeners.current?.();
+      if (start.moved) {
+        flush();
+        scene.current?.removeAttribute('data-dragging');
+        reportFace(closestCubeFace(rotation.current));
+      }
+      if (scene.current?.hasPointerCapture?.(id)) {
+        try { scene.current.releasePointerCapture(id); } catch { /* already released */ }
+      }
+    };
+    const blur = () => finish();
+    removeGestureListeners.current = () => {
+      window.removeEventListener('pointermove', move, true);
+      window.removeEventListener('pointerup', finish, true);
+      window.removeEventListener('pointercancel', finish, true);
+      window.removeEventListener('blur', blur);
+      removeGestureListeners.current = null;
+    };
+    window.addEventListener('pointermove', move, {capture: true, passive: false});
+    window.addEventListener('pointerup', finish, true);
+    window.addEventListener('pointercancel', finish, true);
+    window.addEventListener('blur', blur);
   }
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (interactiveControl(event.target)) return;
@@ -109,7 +138,7 @@ export function Cube3DPreview({ faces, matrices, activeFace, onSelectFace, rende
   return <section className="cube-3d-preview" aria-label="3D-просмотр граней гиперкуба">
     <div className="cube-3d-current" aria-live="polite">Текущая грань: <strong className={`cube-current-label cube-face-${faces[activeFace]?.color ?? 'yellow'}`}>{faces[activeFace]?.label ?? 'Перед'}</strong> · {filledCount(matrices[activeFace] ?? [])}/9</div>
     <div ref={scene} className="cube-3d-scene" tabIndex={0} role="group" aria-label="Поворот 3D-куба" onKeyDown={onKeyDown}
-      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd} onLostPointerCapture={onPointerEnd}
+      onPointerDown={onPointerDown}
       onClickCapture={e => { if (suppressClick.current && e.detail !== 0) { e.preventDefault(); e.stopPropagation(); suppressClick.current = false; } }}
       onContextMenuCapture={e => { suppressClick.current = true; if (pointer.current?.moved) { e.preventDefault(); e.stopPropagation(); } }}>
       <div ref={object} className="cube-3d-object" style={{'--cube-rotation-x': `${rotation.current.x}deg`, '--cube-rotation-y': `${rotation.current.y}deg`} as CSSProperties}>
