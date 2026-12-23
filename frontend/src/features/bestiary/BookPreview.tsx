@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { categories, commandByName, type Category, type Lang } from './catalog';
 import { scanBestiary, type BestiaryCall } from './script';
+import { entityReferences } from '../entity-catalog/entityCatalog';
 import './bookPreview.css';
 
 type IconRenderer = (raw: string) => React.ReactNode;
@@ -13,6 +14,9 @@ type Page = {
   name: string;
   description: string;
   records: BestiaryCall[];
+  references?: BestiaryCall[];
+  authoredName?: boolean;
+  location?: { world: string; biome?: string };
 };
 type Book = {
   pages: Map<Category, Page[]>;
@@ -30,7 +34,7 @@ function identity(call: BestiaryCall, category: Category): { key: string; id: st
   const args = call.args;
   const a = argument(call, 0), b = argument(call, 1);
   // Dynamic identities are deliberately left as distinct authored records.
-  if (!call.editable) return { key: 'raw@' + call.start, id: a || call.name };
+  if (!call.editable || (['addDimension','addBiome','addMob'].includes(call.name) && !literalLocation(call))) return { key: 'raw@' + call.start, id: a || call.name };
   if (category === 'biomes') return { key: JSON.stringify([a, b]), id: a + ' / ' + b };
   if (category === 'mobs' && call.name === 'addMob') {
     const id = argument(call, 2);
@@ -45,10 +49,18 @@ function identity(call: BestiaryCall, category: Category): { key: string; id: st
   return { key: a, id: a };
 }
 
+const entityNames = new Map(entityReferences.map(entity => [entity.entityId, entity]));
+function literalLocation(call: BestiaryCall): Page['location'] {
+  if (!call.editable) return undefined;
+  const count = call.name === 'addDimension' ? 1 : call.name === 'addBiome' ? 2 : call.name === 'addMob' ? 3 : 0;
+  if (!count || Array.from({length: count}, (_, i) => call.args[i]).some(arg => arg?.kind !== 'string' || !arg.text?.trim())) return undefined;
+  return { world: argument(call, 0), ...(count > 1 ? { biome: argument(call, 1) } : {}) };
+}
 function buildBook(source: string): Book {
   const byCategory = new Map<Category, Map<string, Page>>();
   let known = 0, unknown = 0, opaque = 0;
-  for (const call of scanBestiary(source)) {
+  const calls = scanBestiary(source);
+  for (const call of calls) {
     const command = commandByName.get(call.name);
     if (!command) { unknown++; continue; }
     known++;
@@ -63,6 +75,7 @@ function buildBook(source: string): Book {
       group.set(key, page);
     }
     page.records.push(call);
+    if (category === 'worlds' || category === 'biomes') page.location ??= literalLocation(call);
     if (!call.editable) continue;
     // A title/summary is an authored value in the document, not a computed
     // in-game property or an assertion that the record exists at runtime.
@@ -70,10 +83,29 @@ function buildBook(source: string): Book {
       ['addBiome', 'addGroup'].includes(call.name) ? 2 : -1;
     const descAt = ['setMobDescription', 'setMobLore', 'addItem', 'addArticleText'].includes(call.name) ? 1 :
       ['addChest', 'addTrader', 'addTraderMarket'].includes(call.name) ? 3 : -1;
-    if (nameAt >= 0 && argument(call, nameAt)) page.name = argument(call, nameAt);
+    if (nameAt >= 0 && argument(call, nameAt)) { page.name = argument(call, nameAt); page.authoredName = true; }
     // Keep an actual excerpt for the index, while preserving all source
     // records (including repeated overrides) in the selected page.
     if (descAt >= 0 && !page.description) page.description = argument(call, descAt);
+  }
+  function referencePage(category: 'worlds' | 'biomes', location: NonNullable<Page['location']>, call: BestiaryCall) {
+    let group = byCategory.get(category);
+    if (!group) { group = new Map(); byCategory.set(category, group); }
+    const key = category === 'worlds' ? location.world : JSON.stringify([location.world, location.biome]);
+    const id = category === 'worlds' ? location.world : location.world + ' / ' + location.biome;
+    let page = group.get(key);
+    if (!page) {
+      page = { key, id, name: category === 'worlds' ? location.world : location.biome!, category, description: '', records: [], references: [], location };
+      group.set(key, page);
+    }
+    if (!page.records.length) page.references?.push(call);
+  }
+  for (const call of calls) {
+    if (call.name !== 'addBiome' && call.name !== 'addMob') continue;
+    const loc = literalLocation(call);
+    if (!loc) continue;
+    referencePage('worlds', {world: loc.world}, call);
+    if (call.name === 'addMob') referencePage('biomes', loc, call);
   }
   const pages = new Map<Category, Page[]>();
   byCategory.forEach((value, category) => pages.set(category, Array.from(value.values())));
@@ -153,10 +185,14 @@ export function BookPreview({ source, filename, lang, onEdit, renderIcon, resolv
   const book = useMemo(() => buildBook(source), [source]);
   const firstCategory = categories.find(([cat]) => book.pages.get(cat)?.length)?.[0];
   const featured = firstCategory ? book.pages.get(firstCategory)?.[0] : undefined;
-  const totalEntries = Array.from(book.pages.values()).reduce((count, pages) => count + pages.length, 0);
+  const totalEntries = Array.from(book.pages.values()).flat().filter(page => page.records.length).length;
+  const referenceEntries = Array.from(book.pages.values()).flat().filter(page => !page.records.length).length;
+  function catalogEntity(page:Page) { return page.category==='mobs' && page.key===page.id && !page.authoredName && page.records.some(c=>c.editable && c.args[c.name==='addMob'?2:0]?.kind==='string') ? entityNames.get(page.id) : undefined; }
+  const referenceLabel = ru?'Из связи':'From reference';
+  const catalogLabel = (page:Page)=>catalogEntity(page)?.source==='battlePass' ? (ru?'Каталог: боевой пропуск':'Catalog: battle pass') : (ru?'Каталог: список ограничений спавнера':'Catalog: spawner restrictions');
   function displayName(page:Page):string {
     const ref=page.category==='items'?iconReference(page.id):null;
-    return (ref&&resolveItemName?.(ref))||page.name;
+    return (ref&&resolveItemName?.(ref))||catalogEntity(page)?.name[lang]||page.name;
   }
   const [category, setCategory] = useState<Category | null>(null);
   const [query, setQuery] = useState('');
@@ -169,8 +205,8 @@ export function BookPreview({ source, filename, lang, onEdit, renderIcon, resolv
   const allPages = category ? book.pages.get(category) ?? [] : [];
   const pages = allPages.filter(page => {
     if (!context) return true;
-    if (category==='biomes') return page.records.some(call=>call.editable&&call.name==='addBiome'&&argument(call,0)===context.world);
-    if (category==='mobs' && context.biome!=null) return page.records.some(call=>call.editable&&call.name==='addMob'&&argument(call,0)===context.world&&argument(call,1)===context.biome);
+    if (category==='biomes') return page.location?.world===context.world;
+    if (category==='mobs' && context.biome!=null) return page.records.some(call=>call.name==='addMob'&&literalLocation(call)?.world===context.world&&literalLocation(call)?.biome===context.biome);
     return true;
   });
   const worldPage = context ? book.pages.get('worlds')?.find(page=>page.key===context.world) : undefined;
@@ -185,7 +221,7 @@ export function BookPreview({ source, filename, lang, onEdit, renderIcon, resolv
   const isMob = selected?.category==='mobs';
   const conditionNames = ['addMob','setMobTime','setMobHeight'];
   const mobRecords = isMob ? selected!.records.filter(call => mobDetails ? !conditionNames.includes(call.name) : conditionNames.includes(call.name)) : [];
-  const selectedRecords = isMob ? mobRecords : selected?.records ?? [];
+  const selectedRecords = isMob ? mobRecords : selected?.references ?? selected?.records ?? [];
   const recordCapacity = isMob ? 6 : single ? 4 : 8;
   const listCount = Math.max(1, Math.ceil(shown.length / spreadCapacity));
   const detailCount = Math.max(1, Math.ceil(selectedRecords.length / recordCapacity));
@@ -200,8 +236,8 @@ export function BookPreview({ source, filename, lang, onEdit, renderIcon, resolv
   function showWorld(world:string) { setCategory('biomes'); setContext({world}); resetPage(); }
   function showBiome(world:string, biome:string) { setCategory('mobs'); setContext({world,biome}); resetPage(); }
   function openEntry(page: Page, detailsOnly = false) {
-    if(!detailsOnly && page.category==='worlds') { const record=page.records.find(c=>c.editable&&c.name==='addDimension'); if(record){showWorld(argument(record,0));return;} }
-    if(!detailsOnly && page.category==='biomes') { const record=page.records.find(c=>c.editable&&c.name==='addBiome'); if(record){showBiome(argument(record,0),argument(record,1));return;} }
+    if(!detailsOnly && page.category==='worlds' && page.location) {showWorld(page.location.world);return;}
+    if(!detailsOnly && page.category==='biomes' && page.location?.biome) {showBiome(page.location.world,page.location.biome);return;}
     setCategory(page.category); setEntryKey(page.key); setDetailPage(0); setMobDetails(false);
   }
   function backToList() {
@@ -231,8 +267,8 @@ export function BookPreview({ source, filename, lang, onEdit, renderIcon, resolv
     <h2>{ru ? 'Бестиарий' : 'Bestiary'}</h2>
     <p className="bookp-subtitle">{ru ? 'Иллюстрированный справочник мира' : 'Illustrated world field guide'}</p>
     <div className="bookp-rule" aria-hidden="true"><span>◆</span></div>
-    <div className="bookp-tally"><span><strong>{totalEntries}</strong>{ru ? 'записей черновика' : 'draft entries'}</span><span><strong>{book.known}</strong>{ru ? 'команд' : 'commands'}</span></div>
-    {featured ? <div className="bookp-featured"><small>{ru ? 'Первая запись' : 'First draft entry'}</small><h3>{displayName(featured)}</h3>
+    <div className="bookp-tally"><span><strong>{totalEntries}</strong>{ru ? 'записей черновика' : 'draft entries'}</span><span><strong>{book.known}</strong>{ru ? 'команд' : 'commands'}</span>{!!referenceEntries&&<span><strong>{referenceEntries}</strong>{ru?'записей из связей':'reference entries'}</span>}</div>
+    {featured ? <div className="bookp-featured"><small>{featured.references ? referenceLabel : (ru ? 'Первая запись' : 'First draft entry')}</small><h3>{displayName(featured)}</h3>
       <button type="button" onClick={() => openEntry(featured)}>{ru ? 'Открыть' : 'Read'} →</button></div>
       : <div className="bookp-featured"><h3>{ru ? 'Чистая страница' : 'A blank page'}</h3><button type="button" onClick={onEdit}>{ru ? 'Добавить записи' : 'Add entries'}</button></div>}
   </div>;
@@ -252,14 +288,14 @@ export function BookPreview({ source, filename, lang, onEdit, renderIcon, resolv
     {!continued && <label className="bookp-search"><span className="bookp-sr-only">{ru ? 'Поиск в этом разделе' : 'Search this section'}</span>
       <input type="search" value={query} onChange={event => { setQuery(event.target.value); setListPage(0); }} placeholder={ru ? 'Найти запись…' : 'Find an entry…'}/>
     </label>}
-    {!continued && <p className="bookp-index-count">{ru ? 'Записей черновика:' : 'Draft entries:'} {shown.length} / {pages.length}</p>}
+    {!continued && <p className="bookp-index-count">{ru ? 'Записей в разделе:' : 'Section entries:'} {shown.length} / {pages.length}</p>}
   </div>;
   const listing = (entries: Page[], coverLeft = false) => <div className="bookp-list">
     {entries.map((page, i) => <div key={page.key} className="bookp-list-line"><button type="button" className="bookp-list-row" onClick={() => openEntry(page)}>
       <span className="bookp-entry-number" aria-hidden="true">{String(listIndex * spreadCapacity + i + 1 + (!single && !coverLeft ? spreadCapacity / 2 : 0)).padStart(2, '0')}</span>
       <PageIcon raw={pageItem(page)} fallback={section?.[1]??'◇'} renderIcon={renderIcon} lang={lang}/>
       <span className="bookp-entry-info"><strong>{displayName(page)}</strong>
-        <small>{displayName(page) !== page.id && <>{page.id} · </>}{ru ? 'Команд:' : 'Commands:'} {page.records.length}</small>
+        <small>{displayName(page) !== page.id && <>{page.id} · </>}{page.references ? referenceLabel : <>{ru ? 'Команд:' : 'Commands:'} {page.records.length}</>}{catalogEntity(page)&&<> · {catalogLabel(page)}</>}</small>
         {!!page.description && <span className="bookp-excerpt">{page.description}</span>}
       </span><span className="bookp-row-arrow" aria-hidden="true">›</span></button>
       {['worlds','biomes'].includes(page.category)&&<button type="button" className="bookp-inspect" aria-label={(ru?'Сведения: ':'Details: ')+page.name} onClick={()=>openEntry(page,true)}>ⓘ</button>}</div>)}
@@ -267,7 +303,7 @@ export function BookPreview({ source, filename, lang, onEdit, renderIcon, resolv
       (ru ? 'В этом разделе пока нет записей.' : 'This section has no draft entries yet.')}</p>}
   </div>;
   const entryHeading = (continued = false) => <div className="bookp-entry-heading">
-    <div className="bookp-overline">{ru ? 'СТРАНИЦА ЧЕРНОВИКА' : 'DRAFT PAGE'} · {selected?.records.length ?? 0}</div>
+    <div className="bookp-overline">{selected?.references ? referenceLabel : (ru ? 'СТРАНИЦА ЧЕРНОВИКА' : 'DRAFT PAGE')} · {selected?.records.length ?? 0}{selected?.references && <p>{ru?'Нет объявления в черновике; ниже исходные связи.':'No declaration in draft; source references below.'}</p>}</div>
     <h3>{continued ? (ru ? 'Подробности' : 'Details') : <><span aria-hidden="true">{section?.[1]}</span> {selected?displayName(selected):''}</>}</h3>
     {!continued && selected && displayName(selected) !== selected.id && <code>{selected.id}</code>}
   </div>;
@@ -279,18 +315,19 @@ export function BookPreview({ source, filename, lang, onEdit, renderIcon, resolv
       <PageIcon raw={pageItem(selected)} fallback="🐾" renderIcon={renderIcon} lang={lang}/>
       <span className="bookp-portrait-corner" aria-hidden="true">✦</span>
     </div>
-    <h3>{selected.name}</h3>
+    <h3>{displayName(selected)}</h3>
+    {catalogEntity(selected)&&<p>{catalogLabel(selected)}</p>}
     <code>{selected.id}</code>
     <p>{pageItem(selected)?(ru?'Значок из черновика, не 3D-модель.':'Draft item icon, not a 3D model.'):(ru?'3D-модель или портрет недоступны.':'No 3D model or portrait available.')}</p>
   </div>;
   const mobFacts = <div className="bookp-mob-facts">
     {viewRecords.map(call=>{
-      if(!mobDetails&&call.editable&&call.name==='addMob'){
+      if(!mobDetails&&call.name==='addMob'&&literalLocation(call)){
         const world=argument(call,0),biome=argument(call,1);
         const authoredWorld=book.pages.get('worlds')?.find(p=>p.key===world);
         const authoredBiome=book.pages.get('biomes')?.find(p=>p.key===JSON.stringify([world,biome]));
         return <article className="bookp-record" key={call.start}>
-          <div className="bookp-record-head">{ru?'🌍 Место появления':'🌍 Spawn location'}</div>
+          <div className="bookp-record-head">{ru?'🌍 Связь в черновике':'🌍 Draft location reference'}</div>
           <div className="bookp-location"><PageIcon raw={authoredWorld&&pageItem(authoredWorld)}fallback="🌍" renderIcon={renderIcon} lang={lang}/>
             <button type="button" onClick={()=>showWorld(world)}>{authoredWorld?.name??world}</button></div>
           <div className="bookp-location"><PageIcon raw={authoredBiome&&pageItem(authoredBiome)}fallback="🌿" renderIcon={renderIcon} lang={lang}/>

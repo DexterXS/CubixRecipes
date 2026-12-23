@@ -62,8 +62,8 @@ describe('read-only bestiary preview', () => {
     expect(document.querySelector('img')).toBeNull();
     open(/Предыдущая страница/);
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Cow' } });
-    open(/Cow Команд/);
-    expect(detail().getByRole('heading', { name: /Cow/ })).toBeTruthy();
+    open(/Корова Cow · Команд/);
+    expect(detail().getByRole('heading', { name: /Корова/ })).toBeTruthy();
     expect(detail().queryByText('<minecraft:rotten_flesh>')).toBeNull();
   });
 
@@ -118,7 +118,7 @@ describe('read-only bestiary preview', () => {
     expect(screen.queryByRole('button',{name:/Ад nether/})).toBeNull();
     expect(renderIcon).toHaveBeenCalledWith('<minecraft:tallgrass:1>');
     open(/Равнины overworld/);
-    expect(screen.getByRole('button',{name:/Cow Команд/})).toBeTruthy();
+    expect(screen.getByRole('button',{name:/Корова Cow · Команд/})).toBeTruthy();
     expect(screen.queryByRole('button',{name:/Ghast Команд/})).toBeNull();
     open(/Нежить Zombie/);
     expect(detail().getByRole('heading',{name:'Условия появления'})).toBeTruthy();
@@ -127,6 +127,49 @@ describe('read-only bestiary preview', () => {
     expect(renderIcon).toHaveBeenCalledWith('<minecraft:rotten_flesh>');
     selectCategory(/Предметы/);
     expect(screen.getByRole('button',{name:/Алмаз/})).toBeTruthy();
+  });
+
+  test('materializes only exact location references and keeps declaration counts distinct',()=>{
+    const source = [
+      'Bestiary.addBiome("known", "Forest", "Лес");',
+      'Bestiary.addMob("known", "Forest", "Cow");',
+      'Bestiary.addMob("unknown", "Cave", "Zombie");',
+      'Bestiary.addMob("unknown", "Cave", "Zombie");',
+      'Bestiary.addMob("other", "Cave", "Creeper");',
+      'Bestiary.addMob("bad", expression(), "Spider");',
+      'Bestiary.addMob("bad2", "Cave", entity());',
+      'Bestiary.addMob("bad3", null, "Spider");',
+      'Bestiary.addMob("bad4", "Cave", null);',
+      'Bestiary.addMob("bad5", "Cave", 12);',
+      'Bestiary.addMob("bad6", "", "Spider");',
+      'Bestiary.addMob("bad7", "Cave", "");',
+      '// Bestiary.addMob("comment", "Cave", "Zombie");',
+      'Bestiary.setMobName("Creeper", "Подрывник");'
+    ].join('\n');
+    render(<BookPreview source={source} filename="refs.zs" lang="ru" onEdit={()=>{}}/>);
+    selectCategory(/Миры/);
+    expect(screen.getAllByRole('button',{name:/Из связи/})).toHaveLength(3);
+    expect(screen.queryByRole('button',{name:/bad|comment/})).toBeNull();
+    open(/unknown Из связи/);
+    expect(screen.getAllByRole('button',{name:/Cave unknown \/ Cave · Из связи/})).toHaveLength(1);
+    open(/Cave unknown \/ Cave · Из связи/);
+    open(/Зомби Zombie · Команд: 2/);
+    expect(detail().getByRole('heading',{name:'Зомби'})).toBeTruthy();
+    expect(detail().getByText('Каталог: боевой пропуск')).toBeTruthy();
+    expect(detail().getAllByText('🌍 Связь в черновике')).toHaveLength(2);
+    selectCategory(/Миры/);
+    open(/Сведения: unknown/);
+    expect(detail().getAllByText('Нет объявления в черновике; ниже исходные связи.')).toBeTruthy();
+    selectCategory(/Миры/);
+    open(/^known Из связи$/);
+    expect(screen.getByRole('button',{name:/Лес known \/ Forest · Команд: 1/})).toBeTruthy();
+    open(/Лес known \/ Forest/);
+    expect(screen.getByRole('button',{name:/Корова Cow · Команд: 1/})).toBeTruthy();
+    selectCategory(/Миры/);
+    open(/other Из связи/);
+    open(/Cave other \/ Cave · Из связи/);
+    open(/Подрывник Creeper/);
+    expect(detail().queryByText(/Каталог:/)).toBeNull();
   });
 
   test('page flip returns real slices, mobile renders one leaf',()=>{
