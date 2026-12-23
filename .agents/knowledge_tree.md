@@ -191,8 +191,13 @@ Last full rebuild: 2026-06-29
   - JSON-backed per-server Auctions planner state for frontend day folders and lots.
   - Class: `AuctionPlannerStore`.
   - Persists under the backend data-root (`/data/.cubixrecipes_admin/servers/{server_id}/auction_planner.json` on Railway/data-volume setups), bounds nested folder/lot/item lists plus the persistent lot database, dynamic command-generation profile modes, editable command templates, player target, status filters, per-command enabled flags, and per-mode generation order (`grouped` or `perLot`), and keeps the full local planner state across page reloads and deploys.
+- `backend/app/mcp/` — authenticated Streamable HTTP for AI crafting.
+  - `router.py`: /api/mcp bearer transport, /api/mcp/keys session-authenticated issue/list/revoke; account role, whitelist and server binding checked every call.
+  - `keys.py`: hashed, expiring keys stored in persistent global admin data. No key material in frontend logging.
+  - `tools.py`, `models.py`, `recipes.py`, `costs.py`: 17 schema-validated read/draft/export tools; safe .zs rendering, catalogue validation, conservative minimum price estimates, no live publication; uses existing recipe and draft services.
+  - `frontend/src/features/mcp/McpPanel.tsx`: technical-panel key management, one-time copy config by server.
 - `backend/app/storage/recipe_drafts.py`
-  - JSON-backed shared/admin draft templates.
+  - JSON-backed shared/admin draft templates; owner-CAS update/delete, capacity rejection and MCP exact-draft deduplication.
   - Class: `RecipeDraftTemplateStore`.
 - `backend/app/storage/recipe_draft_preferences.py`
   - Atomic JSON-backed per-user recipe-draft sort/group preferences.

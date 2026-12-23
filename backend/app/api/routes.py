@@ -1613,7 +1613,10 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
     @router.post('/recipe-drafts/templates')
     def create_recipe_draft_template(request: Request, payload: RecipeDraftTemplateRequest):
         user = request.state.auth_user
-        template = recipe_draft_store.create_for_user(payload.model_dump(), user['email'])
+        try:
+            template = recipe_draft_store.create_for_user(payload.model_dump(), user['email'])
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         log_service.log('BACKEND', 'INFO', 'RECIPES', 'Recipe draft template saved', {'draft_id': template['id'], 'output_raw': template['outputRaw'], 'created_by': user['email']})
         return {'ok': True, 'template': template}
 
@@ -1903,7 +1906,8 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         path = request.url.path
         if request.method.upper() == 'OPTIONS':
             return await call_next(request)
-        if not path.startswith('/api') or _is_public_api_path(path):
+        # Exact MCP transport path authenticates its own revocable bearer key.
+        if path == '/api/mcp' or not path.startswith('/api') or _is_public_api_path(path):
             return await call_next(request)
         if not auth_service.is_configured:
             return JSONResponse(
@@ -2032,5 +2036,8 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         return {'ok': True}
 
     app.include_router(router)
+    from app.mcp.router import make_mcp_router
+    app.include_router(make_mcp_router(server_manager, auth_service, access_control_store, admin_data_dir,
+        serialize_recipe, _recipe_browse_station, cors_origins))
     return app
 

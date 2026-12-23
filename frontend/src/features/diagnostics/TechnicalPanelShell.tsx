@@ -8,6 +8,7 @@ export type DiagnosticsSectionId =
   | 'access'
   | 'caseAliases'
   | 'itemPrices'
+  | 'mcp'
   | 'oreDictPriority'
   | 'modReplacement'
   | 'recipe'

@@ -1,0 +1,195 @@
+"""MCP tool registry. There is deliberately no live recipe write or publish tool."""
+from __future__ import annotations
+
+from pathlib import Path
+from app.auth.permissions import role_has_permission
+from app.services.item_price_store import ItemPriceStore
+from app.services.recipe_service import RecipeService
+from app.domain.models import MetaMode
+from app.mcp import models
+from app.mcp.costs import PriceLookup
+from app.mcp.recipes import Catalogue, construct
+
+COVERAGE = 'Only recipes indexed in CubixRecipes scripts; missing recipe is not proof of no native/mod/machine recipe.'
+INFO = {
+'get_context': (models.Empty,'Current server, catalogue size, source coverage and draft-only policy.',True),
+'list_mods': (models.Empty,'List available mod namespaces and catalogue entry counts.',True),
+'find_uncatalogued_crafts': (models.SearchItems,'Find items without a matching indexed output; this is NOT proof of no native/mod recipe.',True),
+'search_items': (models.SearchItems,'Search NEI item catalogue by Russian/English name, registry name, OreDict and mod; paginate.',True),
+'get_item': (models.Item,'Find exact item registry variants / OreDictionary members. No guessed item IDs.',True),
+'list_recipes': (models.RecipeList,'Browse indexed recipes by workbench, mod and search query. Absence does not rule out native mod recipes.',True),
+'find_recipes': (models.RecipeSearch,'Find indexed recipes producing the specified item (metadata-aware).',True),
+'find_usages': (models.RecipeSearch,'Find indexed recipes using an item. Complex alternative/ore matching may not be indexed.',True),
+'get_recipe': (models.RecipeID,'Read exact indexed recipe, grid and recipe type by ID.',True),
+'get_price': (models.Item,'Lookup imported minimum price rule for exact item and amount, never invent a market price.',True),
+'validate_recipe': (models.RecipeSpec,'Validate item IDs, matrix size and safe syntax; render script and estimate minimum input/output value; nothing saved.',True),
+'list_drafts': (models.Page,'List drafts belonging to this account and server.',True),
+'get_draft': (models.RecipeID,'Read owned draft and revision (updatedAt).',True),
+'create_draft': (models.DraftCreate,'Create a validated recipe in the website drafts; never changes .zs or game server.',False),
+'update_draft': (models.DraftUpdate,'Replace an owned draft based on its exact updatedAt; never edits active recipe.',False),
+'delete_draft': (models.DraftDelete,'Delete only the selected owned draft using its current updatedAt.',False),
+'export_drafts': (models.DraftExport,'Return .zs text for explicitly selected owned recipe drafts; does not publish or write any script files.',True),
+}
+
+
+def descriptors():
+    return [{'name': name, 'description': desc, 'inputSchema': model.model_json_schema(),
+             'annotations':{'readOnlyHint': ro,'destructiveHint':name=='delete_draft',
+                            'idempotentHint':ro,'openWorldHint':False}}
+            for name,(model,desc,ro) in INFO.items()]
+
+
+class RecipeTools:
+    def __init__(self, context, user, serialize, station):
+        self.ctx = context
+        self.user = user
+        self.serialize = serialize
+        self.station = station
+        self._catalogue = None
+        self._prices = None
+
+    @property
+    def catalogue(self):
+        if self._catalogue is None:
+            self._catalogue = Catalogue(self.ctx.item_catalog_service.entries)
+        return self._catalogue
+
+    @property
+    def prices(self):
+        if self._prices is None:
+            self._prices = PriceLookup(ItemPriceStore(self.ctx.admin_data_dir).read())
+        return self._prices
+
+    def summary(self, recipe):
+        entries = self.catalogue.by_key.get(recipe.output.canonical_key, [])
+        entry = next((e for e in entries if e.meta == (recipe.output.meta_value or 0)), None)
+        return {'id':recipe.recipe_uid,'output_raw':recipe.output.raw,'output_amount':recipe.output.quantity,
+                'name':entry.display_ru or entry.display_en if entry else recipe.output.raw,
+                'recipe_type':recipe.recipe_type,'station':self.station(recipe),'grid_w':recipe.grid_w,'grid_h':recipe.grid_h}
+
+    def safe_serialized(self, recipe):
+        result = self.serialize(recipe)
+        if result['source']['path']:
+            result['source']['path'] = Path(result['source']['path']).name
+        return result
+
+    @staticmethod
+    def page(items,args, key='items'):
+        return {'total':len(items),'offset':args.offset,key:items[args.offset:args.offset+args.limit]}
+
+    def owned_drafts(self):
+        return self.ctx.recipe_draft_store.list_for_user(self.user['email'],False,strict=True)
+
+    def draft(self,id):
+        found = next((r for r in self.owned_drafts() if r['id']==id),None)
+        if found is None:
+            raise KeyError('Owned draft not found')
+        return found
+
+    def catalogue_scope(self):
+        path=getattr(self.ctx.item_catalog_service,'csv_path',None)
+        if path is None: return 'server-catalogue'
+        return 'server-catalogue' if Path(path).resolve().is_relative_to(Path(self.ctx.admin_data_dir).resolve()) else 'bundled-fallback'
+
+    def validate(self,spec):
+        if self.catalogue_scope()=='bundled-fallback' and self.ctx.server_id!='hitech':
+            raise ValueError('Upload this server’s own item catalogue before creating recipes; the shared fallback is not authoritative')
+        recipe, script = construct(self.ctx,spec,self.catalogue)
+        duplicate_candidates = self.ctx.storage.search_by_output(recipe.output.raw)
+        existing = [self.summary(r) for r in duplicate_candidates
+                    if r.output.base_key == recipe.output.base_key and
+                    (r.output.meta_value or 0)==(recipe.output.meta_value or 0)]
+        return recipe,script,{'valid':True,'recipe':self.safe_serialized(recipe),'script':script,
+                               'cost':self.prices.recipe_cost(recipe),'existing_indexed_recipes':existing[:30],
+                               'existing_count':len(existing),'coverage':COVERAGE}
+
+    def call(self,name,raw):
+        if name not in INFO:
+            raise ValueError('Unknown tool')
+        model,_,readonly = INFO[name]
+        args = model.model_validate(raw)
+        if not role_has_permission(self.user['role'],'templates:create',self.user['email']):
+            raise PermissionError('Current role does not allow recipe draft access')
+        if name=='get_context':
+            return {'server_id':self.ctx.server_id,'server_name':self.ctx.name,'items':len(self.catalogue.entries),
+                    'recipes':len(self.ctx.storage.list_recipes()),'policy':'draft_only','coverage':COVERAGE,'catalogue_scope':self.catalogue_scope(),
+                    'price_revision':self.prices.revision,'price_updated_at':self.prices.updated_at}
+        if name=='list_mods':
+            from collections import Counter
+            counts=Counter(e.canonical_key.split(':',1)[0] for e in self.catalogue.entries)
+            return {'mods':[{'id':k,'items':v} for k,v in sorted(counts.items())]}
+        if name=='find_uncatalogued_crafts':
+            outputs={(r.output.canonical_key, r.output.meta_value or 0) for r in self.ctx.storage.list_recipes()}
+            wildcard={r.output.canonical_key for r in self.ctx.storage.list_recipes() if r.output.meta_mode==MetaMode.WILDCARD}
+            query=args.q.casefold()
+            entries=[e for e in self.catalogue.entries if e.canonical_key not in wildcard
+                     and (e.canonical_key,e.meta) not in outputs
+                     and (not args.mod or e.canonical_key.split(':',1)[0].casefold()==args.mod.casefold())
+                     and (not query or query in f'{e.canonical_key} {e.display_ru} {e.display_en}'.casefold())]
+            return {'total':len(entries),'offset':args.offset,'items':[e.to_api() for e in entries[args.offset:args.offset+args.limit]],
+                    'coverage':COVERAGE}
+        if name=='search_items':
+            return self.catalogue.search(args.q,args.mod,args.offset,args.limit)
+        if name=='get_item':
+            ref=self.ctx.parser.parse_item_ref(args.raw if args.raw.startswith('<') else '<'+args.raw+'>')
+            entries=self.catalogue.ore_groups.get(ref.canonical_name,[]) if ref.modid=='ore' else self.catalogue.by_key.get(ref.canonical_key,[])
+            if ref.meta_mode==MetaMode.EXACT:
+                entries=[e for e in entries if e.meta==ref.meta_value]
+            return {'total':len(entries),'items':[e.to_api() for e in entries[:100]]}
+        if name=='get_price':
+            raw=args.raw if args.raw.startswith('<') else '<'+args.raw+'>'
+            return {**self.prices.match(raw),'revision':self.prices.revision,'updated_at':self.prices.updated_at,
+                    'currency':'куб','source':'Imported minimum price rules'}
+        if name=='list_recipes':
+            results=[]
+            for recipe in self.ctx.storage.list_recipes():
+                item=self.summary(recipe)
+                if args.station!='all' and item['station']!=args.station and not (args.station=='crafting' and item['station']=='inventory'):
+                    continue
+                if args.mod and recipe.output.modid!=args.mod.casefold():
+                    continue
+                if args.q and args.q.casefold() not in f"{item['output_raw']} {item['name']}".casefold():
+                    continue
+                results.append(item)
+            return {**self.page(results,args,'recipes'),'coverage':COVERAGE}
+        if name in {'find_recipes','find_usages'}:
+            raw=args.raw if args.raw.startswith('<') else '<'+args.raw+'>'
+            ref=self.ctx.parser.parse_item_ref(raw)
+            found=(self.ctx.storage.search_by_output(raw) if name=='find_recipes' else self.ctx.storage.search_by_ingredient(raw))
+            if name=='find_recipes' and ref.meta_mode!=MetaMode.WILDCARD:
+                found=[r for r in found if r.output.meta_mode==MetaMode.WILDCARD or (r.output.meta_value or 0)==(ref.meta_value or 0)]
+            return {**self.page([self.summary(r) for r in found],args,'recipes'),'coverage':COVERAGE}
+        if name=='get_recipe':
+            return self.safe_serialized(self.ctx.storage.get_recipe(args.id))
+        if name=='validate_recipe':
+            return self.validate(args)[2]
+        if name=='list_drafts':
+            small=[{k:r[k] for k in ('id','outputRaw','name','updatedAt','createdAt')} for r in self.owned_drafts()]
+            return self.page(small,args,'drafts')
+        if name=='get_draft':
+            return self.draft(args.id)
+        if name in {'create_draft','update_draft'}:
+            recipe,script,details=self.validate(args.recipe)
+            payload={'outputRaw':recipe.output.raw,'name':args.name,'recipe':self.serialize(recipe),'sourceText':script}
+            store=self.ctx.recipe_draft_store
+            draft=(store.create_for_user(payload,self.user['email'],deduplicate=True) if name=='create_draft' else
+                   store.update_owned(args.id,payload,self.user['email'],args.expected_updated_at))
+            return {'draft':draft,'existing_indexed_recipes':details['existing_indexed_recipes'],'cost':details['cost'],'published':False}
+        if name=='delete_draft':
+            self.ctx.recipe_draft_store.delete_owned(args.id,self.user['email'],args.expected_updated_at)
+            return {'deleted':args.id,'published':False}
+        if name=='export_drafts':
+            if len(set(args.ids))!=len(args.ids):
+                raise ValueError('Duplicate draft IDs')
+            scripts=[]
+            for id in args.ids:
+                d=self.draft(id)
+                r=d['recipe']
+                spec=models.RecipeSpec(recipe_type=r['recipe_type'],output_raw=self.ctx.parser._strip_quantity_from_item(r['output']['raw']),
+                    output_amount=r['output_amount'],matrix=[[cell.get('raw') for cell in row] for row in r['matrix']],
+                    cube_parameter=r.get('cube_parameter',0),cube_rotatable=r.get('cube_rotatable',False),
+                    recipe_group=r.get('recipe_group') or 'common',preferred=r.get('preferred',False),binding_mode=r.get('binding_mode','soft'))
+                recipe,script=construct(self.ctx,spec,self.catalogue)
+                scripts.append('// Draft '+id+'\n'+script)
+            return {'filename':'CubixRecipes_drafts.zs','sourceText':'\n\n'.join(scripts)+'\n','count':len(scripts),'published':False}
+        raise ValueError('Unknown tool')

@@ -39,6 +39,7 @@ import { MobileHintButton } from '../features/recipe-editor/mobile/MobileHintBut
 import { UnifiedCubixVariants } from '../features/cubixcraft/UnifiedCubixVariants';
 import { cloneMatrix, craftModeFromRecipeType, isCubixCraftRecipeType, maxGridWidth, normalizeGridSize, recipeTypeFromCraftMode, resizeMatrix, toCellMatrix, type RecipeBindingMode, type RecipeCraftMode, type RecipeType } from '../features/recipe-editor/recipeMatrix';
 import { TechnicalPanelShell, type DiagnosticsSectionId, type TechnicalPanelSection } from '../features/diagnostics/TechnicalPanelShell';
+import { McpPanel } from '../features/mcp/McpPanel';
 import { ItemPricesPanel } from '../features/item-prices/ItemPricesPanel';
 import { buildItemPriceIndex, matchIndexedItemPrice, type ItemPriceIndex } from '../features/item-prices/itemPrices';
 import { DiagnosticsAccessPanel } from '../features/diagnostics/DiagnosticsAccessPanel';
@@ -8219,6 +8220,8 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         return renderOreDictPriorityPanel();
       case 'modReplacement':
         return renderModReplacementPanel();
+      case 'mcp':
+        return activeServerId && canCreateTemplates ? <McpPanel key={activeServerId} serverId={activeServerId} /> : null;
       case 'itemPrices':
         return (
           <ItemPricesPanel
@@ -8493,6 +8496,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       { id: 'access', label: 'Доступ', description: 'Роли и whitelist', visible: canManageRoles },
       { id: 'caseAliases', label: 'Словарь регистра', description: 'Облако → itempanel', visible: canManageModIcons },
       { id: 'oreDictPriority', label: 'OreDict иконки', description: 'Приоритет модов', visible: canManageModIcons },
+      { id: 'mcp', label: '🤖 MCP для ИИ', description: 'Ключи доступа, черновики и цены', visible: canCreateTemplates },
       { id: 'itemPrices', label: 'Минимальные цены', description: 'Импорт правил и NEI', visible: canManagePrices },
       { id: 'modReplacement', label: 'Замена мода', description: 'Замена предметов мода в рецептах', visible: canEditRecipes },
       { id: 'runtime', label: 'Состояния', description: 'UI, API, загрузки', visible: canUseDebug },

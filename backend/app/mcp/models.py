@@ -1,0 +1,59 @@
+from typing import Literal
+from pydantic import BaseModel, ConfigDict, Field
+
+class Args(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+
+class Empty(Args):
+    pass
+
+class Page(Args):
+    offset: int = Field(default=0, ge=0)
+    limit: int = Field(default=30, ge=1, le=100)
+
+class SearchItems(Page):
+    q: str = Field(default='', max_length=160)
+    mod: str = Field(default='', max_length=100)
+
+class Item(Args):
+    raw: str = Field(min_length=1, max_length=8192)
+
+class RecipeSearch(Page):
+    raw: str = Field(min_length=1, max_length=8192)
+
+class RecipeList(Page):
+    q: str = Field(default='', max_length=160)
+    station: Literal['all','inventory','crafting','hypercube','avaritia','cubixcraft'] = 'all'
+    mod: str = Field(default='', max_length=100)
+
+class RecipeID(Args):
+    id: str = Field(min_length=1, max_length=200)
+
+class RecipeSpec(Args):
+    recipe_type: Literal['ct_shaped','ct_shapeless','hypercube','avaritia_extreme_shaped','cubixcraft_shaped']
+    output_raw: str = Field(min_length=1, max_length=8192)
+    output_amount: int = Field(default=1, ge=1, le=1_000_000_000)
+    matrix: list[list[str | None]] = Field(min_length=1, max_length=18, description='Hypercube: 18x3 rows, ordered front/back/left/right/top/bottom. Avaritia/CubixCraft: 9x9. Vanilla: 2x2 or 3x3; null empty. Counts in item expressions only on HyperCube/CubixCraft.')
+    cube_parameter: int = Field(default=0, ge=0, le=32767)
+    cube_rotatable: bool = False
+    recipe_group: str = Field(default='common', min_length=1, max_length=64)
+    preferred: bool = False
+    binding_mode: Literal['soft','strict'] = 'soft'
+
+class DraftCreate(Args):
+    name: str = Field(min_length=1, max_length=255)
+    recipe: RecipeSpec
+
+class DraftUpdate(DraftCreate):
+    id: str = Field(min_length=1, max_length=200)
+    expected_updated_at: int = Field(ge=0)
+
+class DraftDelete(RecipeID):
+    expected_updated_at: int = Field(ge=0)
+
+class DraftExport(Args):
+    ids: list[str] = Field(min_length=1, max_length=30)
+
+class KeyCreate(Args):
+    label: str = Field(min_length=1, max_length=100)
+    days: int = Field(default=90, ge=1, le=365)
