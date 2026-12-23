@@ -78,6 +78,7 @@ class ResourceAnnotation(Item):
 
 class ResourceSimilar(Item):
     limit: int = Field(default=12, ge=1, le=50)
+    mode: Literal['semantic','visual'] = Field(default='semantic',description='Visual: compare observed displayed sprite color shares and shades across item categories.')
 
 class ServerRecipeRun(Args):
     run_id: str = Field(min_length=1,max_length=128)

@@ -16,6 +16,28 @@ export function maxGridWidth(matrix: CellValue[][]): number {
   return Math.max(0, ...matrix.map((row) => row.length));
 }
 
+/** Ordinary Minecraft workbench presentation; never resize a recipe's source on read. */
+export function ordinaryDisplaySize<T>(matrix: T[][], recipeType: string): 2 | 3 | null {
+  if (recipeType !== 'ct_shaped' && recipeType !== 'ct_shapeless') return null;
+  const extent = Math.max(matrix.length, ...matrix.map(row => row.length));
+  return extent > 3 ? null : extent <= 2 ? 2 : 3;
+}
+
+export function padOrdinaryDisplay<T>(matrix: T[][], recipeType: string, empty: () => T): T[][] {
+  const size = ordinaryDisplaySize(matrix, recipeType);
+  if (size === null || (matrix.length === size && matrix.every(row => row.length === size))) return matrix;
+  return Array.from({length:size}, (_, row) => Array.from({length:size}, (_, col) => col < (matrix[row]?.length ?? 0) ? matrix[row][col] : empty()));
+}
+
+/** A write outside the source expands it only if the user places an ingredient. */
+export function writeDisplayedCell<T>(matrix: T[][], recipeType: string, row: number, col: number, hasIngredient: boolean, empty: () => T, update: (previous: T) => T): T[][] {
+  const outside = row >= matrix.length || col >= (matrix[row]?.length ?? 0);
+  const size = ordinaryDisplaySize(matrix, recipeType);
+  if (row < 0 || col < 0 || (outside && (!hasIngredient || size === null || row >= size || col >= size))) return matrix;
+  const source = outside ? padOrdinaryDisplay(matrix, recipeType, empty) : matrix;
+  return source.map((line,r) => r !== row ? line : line.map((cell,c) => c === col ? update(cell) : cell));
+}
+
 export function normalizeGridSize(size: number): 2 | 3 | 9 | 18 {
   if (size === 18) return 18;
   if (size >= 9) return 9;

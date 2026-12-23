@@ -40,8 +40,8 @@ def get_profile(request:Request,raw:str=Query(...,min_length=1,max_length=8192))
 
 
 @router.get('/api/resource-catalog/similar')
-def get_similar(request:Request,raw:str=Query(...,min_length=1,max_length=8192),limit:int=Query(12,ge=1,le=50)):
-    return _invoke(lambda:_service(request).similar(raw,limit))
+def get_similar(request:Request,raw:str=Query(...,min_length=1,max_length=8192),limit:int=Query(12,ge=1,le=50),mode:str=Query('semantic',pattern='^(semantic|visual)$')):
+    return _invoke(lambda:_service(request).similar(raw,limit,mode))
 
 
 @router.patch('/api/resource-catalog/annotation')

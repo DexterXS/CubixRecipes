@@ -47,32 +47,46 @@ def _bounded_png(data: bytes) -> bool:
         return False
 
 
-def color_family(r: int, g: int, b: int) -> str:
+def _family_and_shade(r: int, g: int, b: int) -> tuple[str,str]:
     h, s, v = colorsys.rgb_to_hsv(r/255, g/255, b/255)
     h *= 360
-    if v < .17:
-        return 'black'
+    if v < .12:
+        return 'black','black'
     if s < .16:
-        return 'white' if v > .80 else 'gray'
-    if h < 16 or h >= 344:
-        return 'red' if v >= .44 else 'brown'
-    if h < 40:
-        return 'orange' if v >= .60 else 'brown'
-    if h < 68:
-        return 'yellow' if v >= .55 else 'brown'
-    if h < 165:
-        return 'green'
-    if h < 200:
-        return 'cyan'
-    if h < 252:
-        return 'blue'
-    if h < 300:
-        return 'purple'
-    return 'pink'
+        color='white' if v > .80 else 'gray'
+    elif h < 16 or h >= 344:
+        color='red'
+    elif h < 40:
+        color='orange' if v >= .60 else 'brown'
+    elif h < 68:
+        color='yellow' if v >= .55 else 'brown'
+    elif h < 165:
+        color='green'
+    elif h < 200:
+        color='cyan'
+    elif h < 252:
+        color='blue'
+    elif h < 300:
+        color='purple'
+    else:
+        color='pink'
+    if color=='white':
+        shade=color
+    elif v < .46:
+        shade='dark_'+color
+    elif (v >= .72 and s <= .55) or (color=='gray' and v>=.65):
+        shade='light_'+color
+    else:
+        shade=color
+    return color,shade
+
+
+def color_family(r: int, g: int, b: int) -> str:
+    return _family_and_shade(r,g,b)[0]
 
 
 def summarize_pixels(width: int, height: int, rows: list[bytes]) -> dict | None:
-    bins: dict[str, list[float]] = {}
+    bins: dict[tuple[str,str], list[float]] = {}
     total = 0.0
     min_x, min_y, max_x, max_y = width, height, -1, -1
     for y, row in enumerate(rows):
@@ -83,24 +97,24 @@ def summarize_pixels(width: int, height: int, rows: list[bytes]) -> dict | None:
             weight = a/255
             total += weight
             min_x, max_x, min_y, max_y = min(min_x, x), max(max_x, x), min(min_y, y), max(max_y, y)
-            acc = bins.setdefault(color_family(r,g,b), [0.,0.,0.,0.])
+            acc = bins.setdefault(_family_and_shade(r,g,b), [0.,0.,0.,0.])
             for i, val in enumerate((r,g,b)):
                 acc[i] += val*weight
             acc[3] += weight
     if total < 3 or max_x < min_x or max_y < min_y:
         return None
     palette = []
-    for name, acc in sorted(bins.items(), key=lambda kv: (-kv[1][3],kv[0])):
+    remaining=0.0
+    for (name, shade), acc in sorted(bins.items(), key=lambda kv: (-kv[1][3],kv[0])):
         share=acc[3]/total
-        if share < .10 and palette:
+        if (share < .035 and palette) or len(palette)>=6:
+            remaining+=share
             continue
         rgb=[round(acc[i]/acc[3]) for i in range(3)]
-        palette.append({'color':name,'hex':'#'+''.join(f'{v:02x}' for v in rgb),'share':round(share,3)})
-        if len(palette)>=3:
-            break
+        palette.append({'color':name,'shade':shade,'hex':'#'+''.join(f'{v:02x}' for v in rgb),'share':round(share,3)})
     w,h=max_x-min_x+1,max_y-min_y+1
     silhouette='wide' if w/h>1.35 else 'tall' if h/w>1.35 else 'balanced'
-    return {'palette':palette,'silhouette':silhouette,'aspect_ratio':round(w/h,2),'source':'nei_icon_exact','scope':'2D icon pixels; not physical item geometry or material'}
+    return {'palette':palette,'other_share':round(remaining,3),'silhouette':silhouette,'aspect_ratio':round(w/h,2),'source':'nei_icon_exact','scope':'2D icon pixels; not physical item geometry or material'}
 
 
 def read_icon_semantics(context, entry) -> dict | None:

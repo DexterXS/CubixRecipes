@@ -23,3 +23,24 @@ class EnrichmentTests(unittest.TestCase):
         self.assertFalse(has_semantic_overlap(value['tags'],value['tags']))
         self.assertFalse(has_semantic_overlap(['domain:economy','mod_family:cubix','color:gray'],['domain:economy','mod_family:cubix','color:gray']))
         self.assertTrue(has_semantic_overlap(['role:crypto_mining','form:mining_rig'],['role:crypto_mining','form:asic']))
+
+    def test_pixel_share_vector_and_shade_aware_similarity(self):
+        from app.services.resource_visual_similarity import visual_features,visual_similarity,semantic_coordinates
+        from app.services.resource_semantics import weight
+        a={'source':'nei_icon_fallback','palette':[{'color':'cyan','shade':'light_cyan','share':.7},{'color':'blue','shade':'dark_blue','share':.3}]}
+        b={'source':'nei_icon_fallback','palette':[{'color':'cyan','shade':'light_cyan','share':.7},{'color':'blue','shade':'dark_blue','share':.3}]}
+        c={'source':'nei_icon_exact','palette':[{'color':'cyan','shade':'dark_cyan','share':.7},{'color':'blue','shade':'light_blue','share':.3}]}
+        self.assertAlmostEqual(visual_similarity(a,b)[0],1)
+        self.assertAlmostEqual(visual_similarity(a,c)[0],.65)
+        features=visual_features(a)
+        self.assertEqual(features['display_color:cyan'],.7)
+        self.assertEqual(features['display_shade:dark_blue'],.3)
+        vector=semantic_coordinates(features.keys(),weight,a)
+        self.assertGreater(vector['display_color:cyan'],vector['display_color:blue'])
+        self.assertAlmostEqual(vector['display_shade:dark_blue']**2,weight('display_shade:dark_blue')*.3,places=5)
+        self.assertEqual(visual_similarity(a,None)[0],0)
+        merged=icon_evidence({'tags':[],'colors':[],'provenance':{}},a)
+        self.assertEqual(merged['colors'],[])
+        self.assertIn('display_color:cyan',merged['tags'])
+        self.assertIn('display_shade:dark_blue',merged['tags'])
+        self.assertEqual(field_coverage([merged])['display_palette'],1)

@@ -25,7 +25,7 @@ let storedTags: string[];
 function profileFor(item: ResourceCatalogItem, revision = 0): ResourceProfile {
   return {
     item: { ...item, registry: item.raw.slice(1,-1), ore_groups: [], mod_profile: modProfile(item.mod) },
-    global: { category: item.category, material: null, form: null, colors: [], roles: [], tags: storedTags, purpose: null, rarity: null, provenance: {}, accessibility: {tier:'craftable_and_ingredient',source:'indexed_recipe_graph'}, vector: {'material:wood': 2}, ...(item.raw === second.raw ? { appearance: {source:'nei_icon_exact',palette:[{color:'brown',hex:'#805020',share:0.7}]} } : item.raw===mobile.raw ? {appearance:{source:'nei_icon_fallback',palette:[{color:'blue',hex:'#1450aa',share:0.6}]}} : {}) },
+    global: { category: item.category, material: null, form: null, colors: [], roles: [], tags: storedTags, purpose: null, rarity: null, provenance: {}, accessibility: {tier:'craftable_and_ingredient',source:'indexed_recipe_graph'}, vector: {'material:wood': 2}, ...(item.raw === second.raw ? { appearance: {source:'nei_icon_exact',palette:[{color:'brown',shade:'dark_brown',hex:'#805020',share:0.7}]} } : item.raw===mobile.raw ? {appearance:{source:'nei_icon_fallback',palette:[{color:'blue',shade:'dark_blue',hex:'#1450aa',share:0.6}]}} : {}) },
     local: { price: { status: item.raw === base.raw ? 'unknown' : 'derived_partial', price: item.raw === base.raw ? null : 1.5 }, recipe_counts: { produced: 1, used: 2 },
       produced_by: [{ uid: 'r1', raw: item.raw, name: item.name, recipe_type: 'shaped', station: 'crafting' }], used_in: [], notes: null },
     annotation: { revision, tags: storedTags, purpose: null, local_notes: null, rarity: null, color: null, form: null }
@@ -55,7 +55,7 @@ function mockResourceCall(input: RequestInfo | URL, init?: RequestInit): Promise
   }
   if (request.pathname.endsWith('/similar')) {
     const raw = request.searchParams.get('raw');
-    return respond({ raw, items: raw === base.raw ? [{ ...second, score: 0.6, shared_tags: ['wood'] }] : [], method: 'tags' });
+    return respond({ raw, items: request.searchParams.get('mode') === 'visual' ? [{...tech, score:.73,shared_tags:['display_color:brown']}] : raw === base.raw ? [{ ...second, score: 0.6, shared_tags: ['wood'] }] : [], method: 'tags' });
   }
   if (request.pathname.endsWith('/annotation')) {
     const patch = JSON.parse(String(init?.body));
@@ -77,8 +77,9 @@ test('active resource database uses NEI resources and never seeds old item intel
   window.localStorage.setItem('active_server_id', 'mobile');
   render(<ItemDatabasePage activeServerId="mobile" />);
   expect(await screen.findByRole('heading', { name: 'Мобильный предмет' })).toBeTruthy();
-  expect(screen.getByText('🎨 Цвета отображаемой иконки (прибл.)')).toBeTruthy();
-  expect(screen.getByText('Не подтверждает цвет точного варианта.')).toBeTruthy();
+  expect(screen.getByText('🎨 Цвет иконки')).toBeTruthy();
+  expect(screen.getByText('≈ прибл.')).toBeTruthy();
+  expect(screen.getByText(/Не подтверждает цвет точного варианта/)).toBeTruthy();
   expect(screen.getByText('Не показатель редкости.')).toBeTruthy();
   expect(screen.getByText('Есть получение и использование')).toBeTruthy();
   expect(screen.getByText(/Анализ иконок · 30/)).toBeTruthy();
@@ -112,7 +113,7 @@ test('renders unknown values truthfully, switches similar item, filters and requ
   fireEvent.click(await card.findByRole('button', { name: /Доски/ }));
   expect(await card.findByRole('heading', { name: 'Доски' })).toBeTruthy();
   expect(card.getByText('1,5 куб + X / шт.')).toBeTruthy();
-  expect(card.getByText('🎨 По иконке')).toBeTruthy();
+  expect(card.getByText('🎨 Цвет иконки')).toBeTruthy();
   expect(card.getByText('коричневый')).toBeTruthy();
   fireEvent.click(screen.getByText('Покрытие свойств'));
   const refresh = screen.getByRole('button',{name:/Обновить сведения/});
@@ -251,4 +252,30 @@ test('background coverage refresh preserves similar-item card outside current pa
   expect(card.getByRole('heading',{name:'Доски'})).toBeTruthy();
   await waitFor(()=>expect(refresh.disabled).toBe(false));
   expect(card.getByRole('heading',{name:'Доски'})).toBeTruthy();
+});
+
+test('icon palette shows proportional observed colors, filters global hues and shades, and uses visual similarity separately', async () => {
+  window.localStorage.setItem('active_server_id','hitech');
+  render(<ItemDatabasePage activeServerId="hitech" />);
+  const card = within(await screen.findByLabelText('Карточка предмета'));
+  fireEvent.click(await card.findByRole('button',{name:/Доски/}));
+  await card.findByRole('heading',{name:'Доски'});
+  const palette = within(card.getByLabelText('Цвет иконки'));
+  expect(palette.getByText('70%')).toBeTruthy();
+  expect(palette.getByText('#805020')).toBeTruthy();
+  expect(palette.getByText('Остальные оттенки: ≈ 30%')).toBeTruthy();
+  expect(palette.queryByText(/Неизвестно/)).toBeNull();
+  fireEvent.click(card.getByRole('button',{name:'🎨 По цвету'}));
+  expect(await card.findByText(/≈ 73%/)).toBeTruthy();
+  expect(card.getByRole('heading',{name:'Доски'})).toBeTruthy();
+  expect(fetcher.mock.calls.some(([url]) => String(url).includes('mode=visual'))).toBe(true);
+  fireEvent.click(palette.getByRole('button',{name:'Найти по цвету: коричневый'}));
+  await waitFor(()=>expect(fetcher.mock.calls.some(([url])=>new URL(String(url),'https://test.example').searchParams.get('tag')==='display_color:brown')).toBe(true));
+  // Reopen the known palette to prove shade filters use the full typed ID.
+  fireEvent.click(screen.getByRole('button',{name:'Сбросить'}));
+  await card.findByRole('heading',{name:'Палка'});
+  fireEvent.click(await screen.findByRole('button',{name:/Доски.*minecraft/}));
+  const shadePalette = within(await card.findByLabelText('Цвет иконки'));
+  fireEvent.click(await shadePalette.findByRole('button',{name:/тёмный · коричневый/}));
+  await waitFor(()=>expect(fetcher.mock.calls.some(([url])=>new URL(String(url),'https://test.example').searchParams.get('tag')==='display_shade:dark_brown')).toBe(true));
 });

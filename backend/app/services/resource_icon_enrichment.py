@@ -20,9 +20,9 @@ from typing import Any
 
 from app.items.item_catalog import build_item_raw
 from app.services.resource_icon_semantics import read_icon_semantics, summarize_pixels
-from app.services.resource_icon_sources import _candidate_key, _legacy_service, _legacy_marker, _rect, _index_candidates, _legacy_candidates
+from app.services.resource_icon_sources import _candidate_key, _legacy_service, _legacy_marker, _rect, _index_candidates, _legacy_candidates, DisplayCandidates
 
-_VERSION = 2
+_VERSION = 3
 _MAX_COMPRESSED = 16 * 1024 * 1024
 _MAX_PIXELS = 24 * 1024 * 1024
 _MAX_ENTRIES = 100_000
@@ -91,7 +91,7 @@ def _cache_key(context, entries, revision, legacy_marker):
 
 def _safe_icon_record(record):
     return (isinstance(record, dict) and record.get('source') in {'nei_icon_exact', 'nei_icon_fallback'}
-            and isinstance(record.get('palette'), list) and len(record['palette']) <= 3)
+            and isinstance(record.get('palette'), list) and len(record['palette']) <= 6)
 
 
 def _load_checkpoint(path: Path, key, total):
@@ -220,28 +220,25 @@ def _work(scope, context, entries, state):
             # an exact original-image claim.
             identities=defaultdict(set)
             for entry in entries:
-                identities[_identity(entry)].add(entry.canonical_key)
+                identities[_identity(entry)[0]].add(entry.canonical_key)
+            lookup=DisplayCandidates(primary,fallback,legacy)
             jobs=[]
             for entry in entries:
                 raw=_raw(entry)
+                registry,meta=_identity(entry)
                 key=_candidate_key(raw)
-                ambiguous=not key or len(identities[_identity(entry)])!=1
+                ambiguous=not key or len(identities[registry])!=1
                 eligible=_eligible(entry) and not ambiguous
                 if ambiguous: diagnostics['skip_ambiguous_raw']+=1
                 elif eligible: diagnostics['eligible_exact']+=1
                 else: diagnostics['skip_exact_nbt_or_meta']+=1
-                exact=primary.get(key) if eligible else None
-                if exact and exact.get('meta')!=entry.meta: exact=None
-                alt=fallback.get(key) if not ambiguous else None
-                if alt and alt.get('meta') is not None and alt.get('meta')!=entry.meta: alt=None
-                legacy_alt=legacy.get(key) if not ambiguous else None
-                if legacy_alt and legacy_alt.get('meta') is not None and legacy_alt.get('meta')!=entry.meta: legacy_alt=None
-                if exact:diagnostics['items_primary_mapped']+=1
-                if alt:diagnostics['items_v2_fallback_mapped']+=1
-                if legacy_alt:diagnostics['items_legacy_mapped']+=1
-                if not ambiguous and not (exact or alt or legacy_alt): diagnostics['items_no_atlas_mapping']+=1
-                first=exact or alt or legacy_alt or {}
-                jobs.append(((first.get('_backend',''),first.get('page','')),raw,entry,exact,alt,legacy_alt,eligible,ambiguous))
+                candidates=lookup.match(raw,registry,meta,eligible) if not ambiguous else []
+                for candidate in candidates:
+                    binding=candidate['_binding']
+                    diagnostics['items_'+binding]+=1
+                if not ambiguous and not candidates: diagnostics['items_no_atlas_mapping']+=1
+                first=candidates[0] if candidates else {}
+                jobs.append(((first.get('_backend',''),first.get('page','')),raw,entry,candidates,eligible,ambiguous))
             jobs.sort(key=lambda job:(job[0],job[1]))
             records,processed,saved_diagnostics=_load_checkpoint(path,state.key,len(jobs))
             # Saved runtime diagnostics reflect completed work; mapping
@@ -252,8 +249,8 @@ def _work(scope, context, entries, state):
             if processed:diagnostics['checkpoint_resumed']=processed
             _publish(scope,state,records,processed,'running',diagnostics=diagnostics)
             page_rects=defaultdict(set)
-            for _,_,_,exact,alt,legacy_alt,_,_ in jobs[processed:]:
-                for candidate in (exact,alt,legacy_alt):
+            for _,_,_,candidates,_,_ in jobs[processed:]:
+                for candidate in candidates:
                     if candidate:
                         page_rects[(candidate['_backend'],candidate['page'])].add(_rect(candidate))
             # Tiny palette summaries only; one bounded inflated page at a time.
@@ -299,22 +296,31 @@ def _work(scope, context, entries, state):
                         'scope':'2D exact NEI sprite pixels; not physical geometry or material' if exact else
                                 '2D display fallback art; not verified pixels of this exact item variant',
                         'atlas_revision':candidate['_revision'],
-                        'icon_binding':'primary_exact' if exact else ('legacy_display_fallback' if backend=='legacy' else 'display_fallback')}
+                        'icon_binding':candidate['_binding'], 'icon_source':candidate['source'],
+                        'display_registry':candidate['_registry'], 'display_meta':candidate['_meta']}
 
             for index in range(processed,len(jobs)):
                 if index%_BATCH==0 and not _is_current(scope,state):return
-                _,raw,entry,exact,alt,legacy_alt,eligible,ambiguous=jobs[index]
+                _,raw,entry,candidates,eligible,ambiguous=jobs[index]
                 if not ambiguous:
-                    result=observe(exact)
+                    result=None
                     direct_result=None
+                    preferred=candidates[0] if candidates else None
+                    if preferred and preferred['_exact']:
+                        result=observe(preferred)
+                    # Original exact primary files match the UI's direct
+                    # primary atlas preference. Never use original NBT as exact.
                     if result is None and eligible:
                         diagnostics['direct_attempts']+=1
                         direct_result=read_icon_semantics(context,entry)
                         if direct_result:
                             diagnostics['direct_observed']+=1
                             if direct_result.get('source')=='nei_icon_exact':result=direct_result
-                    if result is None:result=observe(alt)
-                    if result is None:result=observe(legacy_alt)
+                    if result is None:
+                        for candidate in candidates:
+                            if candidate is preferred and preferred['_exact']:continue
+                            result=observe(candidate)
+                            if result:break
                     if result is None:result=direct_result
                     if result:
                         records[raw]=result
@@ -322,7 +328,7 @@ def _work(scope, context, entries, state):
                     else:
                         diagnostics['skip_unobserved']+=1
                         if any(candidate and page_errors.get((candidate['_backend'],candidate['page']))
-                               for candidate in (exact,alt,legacy_alt)):
+                               for candidate in candidates):
                             unresolved=True
                 processed=index+1
                 if processed%_BATCH==0 or processed==len(jobs):

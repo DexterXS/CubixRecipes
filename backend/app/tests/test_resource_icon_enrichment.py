@@ -80,14 +80,14 @@ class ResourceIconEnrichmentTests(unittest.TestCase):
         rows,status=self.wait()
         self.assertEqual(status['processed'],len(self.entries))
         self.assertEqual(status['observed'],2)
-        self.assertEqual(status['fallback'],2)
+        self.assertEqual(status['fallback'],3)
         self.assertEqual(rows['<mod:plate>']['palette'][0]['color'],'red')
         self.assertEqual(rows['<mod:plate>']['source'],'nei_icon_exact')
         self.assertEqual(rows['<mod:plate:1>']['palette'][0]['color'],'blue')
         self.assertEqual(rows['<mod:plate:1>']['source'],'nei_icon_fallback')
         self.assertEqual(rows['<mod:direct>']['source'],'nei_icon_exact')
         self.assertEqual(rows['<mod:unqualified>']['source'],'nei_icon_fallback')
-        self.assertNotIn('<mod:plate:2>.withTag({})',rows)
+        self.assertEqual(rows['<mod:plate:2>.withTag({})']['source'],'nei_icon_fallback')
         self.assertNotIn('<mod:bad>',rows)
         self.assertNotIn('<MOD:Collision>',rows)
         self.assertNotIn('<mod:collision>',rows)
@@ -193,6 +193,30 @@ class ResourceIconEnrichmentTests(unittest.TestCase):
         self.assertEqual(rows['<mod:large:349525>']['palette'][0]['color'],'blue')
         self.assertEqual(status['diagnostics']['v2_unverified_quality'],1)
         self.assertEqual(status['diagnostics']['pages_decoded'],1)
+
+    def test_explicit_key_meta_and_registry_fallback(self):
+        self.entries.extend([
+            entry('<AdvancedSolarPanel:BlockAdvSolarPanel:1>','AdvancedSolarPanel:BlockAdvSolarPanel',1),
+            entry('<AdvancedSolarPanel:BlockAdvSolarPanel:3>.withTag({})','AdvancedSolarPanel:BlockAdvSolarPanel',3,True),
+        ])
+        self.store.read_json=lambda *_:{'revision':self.revision,'candidates':[
+            {'raw':'advancedsolarpanel:blockadvsolarpanel:1','key':'advancedsolarpanel:blockadvsolarpanel','meta':1,
+             'quality':'good','source':'primary','size':32,'page':'page.png','x':4,'y':0,'w':4,'h':4},
+            {'raw':'<advancedsolarpanel:blockadvsolarpanel>','key':'advancedsolarpanel:blockadvsolarpanel','meta':0,
+             'quality':'good','source':'zip','size':32,'page':'page.png','x':0,'y':0,'w':4,'h':4},
+        ]}
+        rows,status=self.wait()
+        one=rows['<AdvancedSolarPanel:BlockAdvSolarPanel:1>']
+        self.assertEqual(one['source'],'nei_icon_fallback')
+        self.assertEqual(one['icon_binding'],'display_same_meta_fallback')
+        self.assertEqual(one['display_meta'],1)
+        self.assertEqual(one['palette'][0]['color'],'blue')
+        tagged=rows['<AdvancedSolarPanel:BlockAdvSolarPanel:3>.withTag({})']
+        self.assertEqual(tagged['source'],'nei_icon_fallback')
+        self.assertEqual(tagged['icon_binding'],'display_registry_fallback')
+        self.assertEqual(tagged['display_meta'],1)
+        self.assertEqual(tagged['palette'][0]['color'],'blue')
+        self.assertEqual(status['diagnostics']['v2_explicit_key_recovered'],1)
 
     def test_bounded_page_decode_rejects_bad_dimensions(self):
         valid=self.page('rev-one')

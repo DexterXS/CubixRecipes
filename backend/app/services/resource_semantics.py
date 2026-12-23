@@ -90,7 +90,7 @@ for key,values in FORM_TERMS.items():
     _FORMS[key]=tuple(set(_FORMS.get(key,())) | set(values.split()))
 _ORE_FORMS = ('ingot','dust','nugget','ore','gem','plate','wire','gear','rod','block','sheet','foil','crystal')
 _MAT_SUFFIX = {alias: key for key, aliases in _MATERIALS.items() for alias in aliases if alias.isascii()}
-_WEIGHTS = {'material': 4.0, 'form': 3.0, 'role': 3.0, 'color': 1.5, 'category': 1.0, 'custom': 2.0, 'domain': 0.5, 'mod_family': 1.2, 'rarity':0.7, 'display_color':0.35, 'silhouette':0.25}
+_WEIGHTS = {'material': 4.0, 'form': 3.0, 'role': 3.0, 'color': 1.5, 'category': 1.0, 'custom': 2.0, 'domain': 0.5, 'mod_family': 1.2, 'rarity':0.7, 'display_color':0.35, 'display_shade':0.35, 'silhouette':0.25}
 _MATERIAL_FORMS={'ingot','dust','powder','nugget','ore','gem','plate','wire','gear','rod','sheet','foil','crystal','fiber','ball'}
 _TOOLPART_REGISTRY={'binding','toughbinding','crossbar','signhead','toolrod','toughrod','arrowhead','fletching','bowstring','crossbowlimbpart','crossbowbodypart','crossbowlimb','crossbowbody','largeswordblade','swordblade','knifeblade','shurikenblade','handguard','wideguard','fulguard'}
 _GRAPH_ROLES={'recipe_ingredient','recipe_output'}

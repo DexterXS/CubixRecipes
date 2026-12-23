@@ -31,3 +31,7 @@ Later, if needed, a multilingual text/image embedding can be added as a second r
 - Existing `validate_recipe`, `create_draft`, `export_drafts` remain the way to safely construct drafts. No automatic game writes or publication.
 
 An agent should choose a plausible purpose/category first, then examine price and actual recipe dependencies, validate each exact ingredient and output, and only create a draft on explicit request. Do not infer native mod recipes from the site catalogue. Keep provenance and limitations in any balance recommendation.
+
+## Visual recipe design
+
+The observed displayed icon palette is a visual aid, not proof of material or item physical color. The scanner follows the same exact/raw, registry/meta, or registry display fallback used by the shared icon registry; fallbacks are clearly approximate. Pixel groups include base hue, shade, mean HEX and fraction of visible alpha-weighted pixels, plus an omitted residual. The `display_color:*` and `display_shade:*` tags are searchable and their semantic-vector coordinates scale with measured share. In normal semantic search, visual similarity alone still cannot recommend an unrelated item. Use `find_similar_resources(raw, mode="visual")` or the “По цвету” toggle to intentionally search across roles and mods by hue/shade overlap. For example, red корпус art may inform the color scheme of a new mechanism without implying recipe interchangeability.

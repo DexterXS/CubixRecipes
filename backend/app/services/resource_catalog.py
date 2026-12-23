@@ -13,8 +13,9 @@ from app.services.derived_price_cache import derived_prices_for_context, price_s
 from app.services.derived_recipe_prices import item_token, fold_registry
 from app.services.manual_item_prices import manual_price_identity
 from app.services.recipe_item_rules import ITEM_RAW_PATTERN, split_recipe_expression
-from app.services.resource_semantics import infer, apply_annotation, similarity, weight
+from app.services.resource_semantics import infer, apply_annotation, weight
 from app.services.resource_enrichment import recipe_evidence, icon_evidence, field_coverage, has_semantic_overlap, coordinates
+from app.services.resource_visual_similarity import VISUAL_METHOD, visual_similarity, palette_signature, cosine
 from app.services.resource_mod_taxonomy import mod_profile, mod_tags
 from app.storage.resource_annotations import ResourceAnnotationStore, default_annotation
 from app.services.item_price_store import PriceStoreError
@@ -333,7 +334,7 @@ class ResourceCatalog:
         semantic={**semantic,'provenance':dict(semantic['provenance'])}
         # These are actual sparse-vector coordinates used by weighted cosine.
         # Numeric economic data is deliberately not part of this vector.
-        semantic['vector']=coordinates(semantic['tags'],weight)
+        semantic['vector']=coordinates(semantic['tags'],weight,semantic.get('appearance'))
         recipes=self.recipes
         produced=recipes.produced.get(token,[])
         used=recipes.usage(token,info)
@@ -354,23 +355,54 @@ class ResourceCatalog:
                          'notes':annotation['local_notes'],
                          'recipe_scope':RECIPE_SCOPE},'annotation':annotation}
 
-    def similar(self,raw,limit=12):
+    def similar(self,raw,limit=12,mode='semantic'):
         if not 1<=limit<=50: raise ValueError('Invalid limit')
+        if mode not in ('semantic','visual'): raise ValueError('Invalid similarity mode')
         token,data=self._find(raw)
         source,_=self._effective(token,data)
         score_cache={}
+        source_palette=source.get('appearance')
+        source_vector=coordinates(source['tags'],weight,source_palette)
         def candidates():
-            if not source['tags']: return
+            if mode=='visual' and not palette_signature(source_palette):return
+            if mode=='semantic' and not source['tags']:return
             for key,other in self.catalogue.items.items():
                 if key==token: continue
-                tags=self._effective(key,other)[0]['tags'] if key in self.annotations else self.semantics[3][key]['tags']
-                signature=tuple(tags)
+                semantic=self._effective(key,other)[0] if key in self.annotations else self.semantics[3][key]
+                tags=semantic['tags'];appearance=semantic.get('appearance')
+                palette=palette_signature(appearance)
+                signature=(tuple(tags),palette) if mode=='semantic' else palette
                 if signature not in score_cache:
-                    score_cache[signature]=similarity(source['tags'],tags) if has_semantic_overlap(source['tags'],tags) else (0.0,[])
+                    if mode=='visual':
+                        score_cache[signature]=visual_similarity(source_palette,appearance)
+                    elif has_semantic_overlap(source['tags'],tags):
+                        score_cache[signature]=cosine(source_vector,coordinates(tags,weight,appearance))
+                    else:score_cache[signature]=(0.0,[])
                 score,shared=score_cache[signature]
                 if score>0: yield (score,key,shared)
-        scores=heapq.nsmallest(limit,candidates(),key=lambda row:(-row[0],row[1]))
-        return {'raw':data[1]['raw'],'items':[{**self._summary(k,self.catalogue.items[k]),'score':score,'shared_tags':shared} for score,k,shared in scores],'method':METHOD}
+        ranked=candidates()
+        if mode=='visual':
+            # Thousands of NBT variants can display the same sprite. Show
+            # distinct registry/palette options, not a page of identical art.
+            unique={}
+            for row in ranked:
+                _score,key,_shared=row
+                entry,info,_,_=self.catalogue.items[key]
+                identity=(info['registry'],palette_signature(self.semantics[3][key].get('appearance')))
+                prior=unique.get(identity)
+                if prior is None or (bool(getattr(entry,'has_nbt',False)),key)<(bool(getattr(self.catalogue.items[prior[1]][0],'has_nbt',False)),prior[1]):
+                    unique[identity]=row
+            ranked=iter(unique.values())
+        scores=heapq.nsmallest(limit,ranked,key=lambda row:(-row[0],row[1]))
+        items=[]
+        for score,key,shared in scores:
+            row={**self._summary(key,self.catalogue.items[key]),'score':score,'shared_tags':shared}
+            if mode=='visual':
+                appearance=self.semantics[3][key].get('appearance') or {}
+                row['visual_palette']=appearance.get('palette',[])
+                row['visual_source']=appearance.get('source')
+            items.append(row)
+        return {'raw':data[1]['raw'],'items':items,'mode':mode,'method':VISUAL_METHOD if mode=='visual' else METHOD}
 
     def annotate(self,payload):
         raw=payload.get('raw')

@@ -14,6 +14,7 @@ _BAD = {'question', 'empty', 'invalid', 'missing_texture_icon', 'transparent_ico
         'empty_or_black_icon', 'unsupported_icon', 'no_icon_file'}
 _MAX_MANIFEST_BYTES = 64 * 1024 * 1024
 _MAX_ENTRIES = 100_000
+_registry = re.compile(r'^[A-Za-z0-9_|.-]+:[A-Za-z0-9_./-]+$')
 _safe_page = re.compile(r'^[A-Za-z0-9._-]+\.png$')
 
 def _candidate_key(raw):
@@ -92,27 +93,100 @@ def _candidate_add(candidate, primary, fallback, diagnostics, prefix, revision, 
     if not _rect(normalized):
         diagnostics[prefix+'_invalid_geometry']+=1;return
     raw=candidate.get('raw')
-    key=_candidate_key(raw)
-    if not key:
+    raw_key=_candidate_key(raw)
+    match=ITEM_RAW_PATTERN.fullmatch(raw.strip()) if raw_key else None
+    explicit_key=candidate.get('key')
+    explicit_meta=candidate.get('meta')
+    if isinstance(explicit_key,str) and _registry.fullmatch(explicit_key):
+        registry=explicit_key.casefold()
+        if match and match[1].casefold()!=registry:
+            diagnostics[prefix+'_registry_mismatch']+=1;return
+    elif match:
+        registry=match[1].casefold()
+    else:
         diagnostics[prefix+'_invalid_raw']+=1;return
+    if explicit_meta is not None and (type(explicit_meta) is not int or not 0<=explicit_meta<=2147483647):
+        diagnostics[prefix+'_invalid_meta']+=1;return
+    meta=explicit_meta if explicit_meta is not None else int(match[2] or 0) if match else 0
+    if match and explicit_meta is not None and int(match[2] or 0)!=explicit_meta:
+        diagnostics[prefix+'_meta_mismatch']+=1;return
     source=candidate.get('source')
     if source not in ('primary','zip'):
         diagnostics[prefix+'_invalid_source']+=1;return
-    match=ITEM_RAW_PATTERN.fullmatch(raw.strip())
-    if source=='primary' and match[3]:
-        # Original NEI files never establish exact NBT binding. ZIP mapping
-        # can explicitly provide a display variant, conservatively below.
-        diagnostics[prefix+'_primary_nbt_skipped']+=1;return
-    exact=not legacy and source=='primary' and verified_quality and type(candidate.get('meta')) is int
-    if exact and candidate['meta']!=int(match[2] or 0):
-        diagnostics[prefix+'_meta_mismatch']+=1;return
-    normalized.update(_backend='legacy' if legacy else 'v2',_exact=exact,_revision=revision)
+    if not raw_key:
+        diagnostics[prefix+'_explicit_key_recovered']+=1
+    exact=bool(not legacy and source=='primary' and verified_quality and match and
+               not match[3] and type(explicit_meta) is int)
+    if source=='primary' and match and match[3]:
+        diagnostics[prefix+'_primary_nbt_display']+=1
+    normalized.update(_backend='legacy' if legacy else 'v2',_exact=exact,_revision=revision,
+                      _registry=registry,_meta=meta,_raw_key=raw_key)
     bucket=primary if exact else fallback
+    # Retain registry-only sources separately from exact raw identity so a
+    # legacy raw-less manifest cannot displace a real mapped raw candidate.
+    key=(registry,meta,raw_key,source)
     old=bucket.get(key)
     size=normalized.get('size')
     normalized['size']=size if type(size) is int and size>0 else 32
     if old is None or normalized['size']<old['size']:
         bucket[key]=normalized
+
+
+class DisplayCandidates:
+    """Precompute top candidates by raw/registry-meta/registry, O(N) space.
+
+    Match order follows AtlasLookup. Unknown quality is usable display art
+    but never exact identity; bad/placeholder quality was filtered upstream.
+    Keep at most one candidate per source backend per match level to allow
+    a bounded fallback when an atlas page is unavailable.
+    """
+    def __init__(self,*maps):
+        self.by_raw={}
+        self.by_meta={}
+        self.by_registry={}
+        self._selected={}
+        for candidates in maps:
+            for candidate in candidates.values():
+                for index,key in (
+                    (self.by_raw,candidate['_raw_key']),
+                    (self.by_meta,(candidate['_registry'],candidate['_meta'])),
+                    (self.by_registry,candidate['_registry'])):
+                    if key is None:continue
+                    bucket=index.setdefault(key,{})
+                    source=(candidate['_backend'],candidate['source'])
+                    prior=bucket.get(source)
+                    if prior is None or (self._rank(candidate), index is self.by_registry and candidate['_meta']==0) > (self._rank(prior), index is self.by_registry and prior['_meta']==0):
+                        bucket[source]=candidate
+
+    @staticmethod
+    def _rank(candidate):
+        return (candidate['source']=='primary',candidate['size']==32,
+                candidate['_revision'],candidate['_backend']=='v2')
+
+    def match(self,raw,registry,meta,eligible):
+        raw_key=_candidate_key(raw)
+        found={}
+        for rank,group in ((3,self.by_raw.get(raw_key,{})),
+                           (2,self.by_meta.get((registry,meta),{})),
+                           (1,self.by_registry.get(registry,{}))):
+            for candidate in group.values():
+                unique=(candidate['_backend'],candidate['page'],_rect(candidate))
+                if unique in found:continue
+                exact=bool(rank==3 and eligible and candidate['_exact'])
+                binding=('primary_exact' if exact else
+                         'legacy_display_fallback' if candidate['_backend']=='legacy' else
+                         'display_raw_fallback' if rank==3 else
+                         'display_same_meta_fallback' if rank==2 else 'display_registry_fallback')
+                # Reuse selected records across thousands of NBT variants
+                # sharing displayed art; avoid copying sprite descriptors per item.
+                selection=(id(candidate),exact,binding)
+                selected=self._selected.get(selection)
+                if selected is None:
+                    selected={**candidate,'_exact':exact,'_binding':binding}
+                    self._selected[selection]=selected
+                found[unique]=(rank,selected)
+        ranked=sorted(found.values(),key=lambda row:(row[0],self._rank(row[1])),reverse=True)
+        return [candidate for _,candidate in ranked[:4]]
 
 
 def _index_candidates(service, revision, diagnostics):

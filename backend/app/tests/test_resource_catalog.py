@@ -166,6 +166,25 @@ class ResourceTests(unittest.TestCase):
         self.assertNotIn('appliedenergistics2',[row['mod'] for row in nearby['items']])
         self.assertFalse(any(set(row['shared_tags']) <= {'domain:technology','mod_family:ae2'} for row in nearby['items']))
 
+    def test_visual_mode_matches_icon_shades_across_item_categories(self):
+        context=self.contexts['pc']
+        context.item_catalog_service.entries=[entry('<mod:iron_plate>','Iron Plate'),entry('<mod:chest>','Chest'),entry('<mod:iron_ingot>','Iron Ingot')]
+        red={'source':'nei_icon_fallback','palette':[{'color':'red','shade':'dark_red','hex':'#9d0202','share':.8},{'color':'black','shade':'black','hex':'#111111','share':.2}]}
+        blue={'source':'nei_icon_fallback','palette':[{'color':'blue','shade':'dark_blue','hex':'#1010aa','share':1}]}
+        observations={'<mod:iron_plate>':red,'<mod:chest>':red,'<mod:iron_ingot>':blue}
+        with patch('app.services.resource_icon_enrichment.resource_icon_observations',return_value=(observations,{'status':'complete','processed':3,'total':3,'fallback':3,'observed':0})):
+            profile=self.profile('<mod:iron_plate>')
+            self.assertIn('display_shade:dark_red',profile['global']['vector'])
+            visual=self.client.get('/api/resource-catalog/similar',params={'raw':'<mod:iron_plate>','mode':'visual'}).json()
+            self.assertEqual(visual['mode'],'visual')
+            self.assertEqual(visual['items'][0]['raw'],'<mod:chest>')
+            self.assertAlmostEqual(visual['items'][0]['score'],1)
+            semantic=self.client.get('/api/resource-catalog/similar',params={'raw':'<mod:iron_plate>'}).json()
+            self.assertNotIn('<mod:chest>',[item['raw'] for item in semantic['items']])
+            result=self.client.get('/api/resource-catalog',params={'tag':'display_shade:dark_red'}).json()
+            self.assertEqual(result['total'],2)
+            self.assertEqual(result['coverage']['fields']['display_palette'],3)
+
     def test_cubix_mining_rig_neighbours_not_armor(self):
         context=self.contexts['pc']
         context.item_catalog_service.entries=[

@@ -36,6 +36,7 @@ let mockRecipeDraftTemplates: any[] = [];
 let mockServerRecipesEnabled=false;
 let mockServerRecipeSupported=true;
 let mockServerAlsoCloud=false;
+let mockRectangularRecipe: {rows:number;cols:number;type?:string}|null = null;
 const serverEnderSummary={id:'ender-server-id',run_id:'run-ender',source:'minecraft:crafting',type:'crafting',layout:'shaped',detailsAvailable:true,has_detail:true,result:{delegate:'minecraft:ender_chest',count:1,damage:0}};
 const serverPlanksSummary={...serverEnderSummary,id:'planks-server-id',result:{delegate:'minecraft:planks',count:1,damage:0}};
 const serverEnderRecipe={recipe_uid:'new-recipe',recipe_type:'ct_shaped',binding_mode:'strict',name:null,output:{raw:'<minecraft:ender_chest>'},output_amount:1,output_resolution:null,grid_w:3,grid_h:3,matrix:Array.from({length:3},(_,r)=>Array.from({length:3},(_,c)=>({raw:r===1&&c===1?'<minecraft:ender_eye>':'<minecraft:obsidian:*>',resolution:null}))),source:{kind:'server_snapshot',path:null},remove_template:null};
@@ -176,7 +177,7 @@ beforeEach(() => {
   Object.defineProperty(window, 'innerHeight', { configurable: true, value: 768 });
   window.localStorage.clear();
   mockRecipeDraftTemplates = [];
-  mockServerRecipesEnabled=false;mockServerRecipeSupported=true;mockServerAlsoCloud=false;
+  mockServerRecipesEnabled=false;mockServerRecipeSupported=true;mockServerAlsoCloud=false;mockRectangularRecipe=null;
   mockSavePresets = { revision: 0, presets: [], defaultId: null };
   mockRecipeTasks = [];
   mockRecipeTaskBoardMode = 'free';
@@ -755,10 +756,11 @@ beforeEach(() => {
           name: null,
           output: { raw: '<minecraft:planks>' },
           output_resolution: { display_name: 'Дубовые доски', icon_url: '/api/icons/planks' },
-          grid_w: 1,
-          grid_h: 1,
+          grid_w: mockRectangularRecipe?.cols ?? 1,
+          grid_h: mockRectangularRecipe?.rows ?? 1,
+          ...(mockRectangularRecipe?{binding_mode:'strict',recipe_type:mockRectangularRecipe.type??'ct_shaped'}:{}),
           source: { kind: 'zs_file', path: 'scripts/planks.zs' },
-          matrix: [[{ raw: '<minecraft:stick>', resolution: { display_name: 'Палка', icon_url: '/api/icons/stick', animated: false } }]]
+          matrix: Array.from({length:mockRectangularRecipe?.rows??1},()=>Array.from({length:mockRectangularRecipe?.cols??1},()=>({ raw: '<minecraft:stick>', resolution: { display_name: 'Палка', icon_url: '/api/icons/stick', animated: false } })))
         }
         : null;
       return Promise.resolve({
@@ -769,7 +771,7 @@ beforeEach(() => {
     }
     if (url.startsWith('/api/server-recipes/editor-preview?')&&mockServerRecipesEnabled) {
       const id=new URLSearchParams(url.split('?')[1]).get('id')||'ender-server-id';
-      return Promise.resolve({ok:true,headers:new Headers({'content-type':'application/json'}),json:async()=>({supported:mockServerRecipeSupported,reason:mockServerRecipeSupported?null:'Состав не поддерживается без потерь',reason_code:mockServerRecipeSupported?null:'unsupported',server_id:'hitech',run_id:'run-ender',id,recipe:mockServerRecipeSupported?(id==='planks-server-id'?{...serverEnderRecipe,output:{raw:'<minecraft:planks>'}}:serverEnderRecipe):null})}) as Promise<Response>;
+      return Promise.resolve({ok:true,headers:new Headers({'content-type':'application/json'}),json:async()=>({supported:mockServerRecipeSupported,reason:mockServerRecipeSupported?null:'Состав не поддерживается без потерь',reason_code:mockServerRecipeSupported?null:'unsupported',server_id:'hitech',run_id:'run-ender',id,recipe:mockServerRecipeSupported?(id==='planks-server-id'?{...serverEnderRecipe,output:{raw:'<minecraft:planks>'}}:mockRectangularRecipe?{...serverEnderRecipe,grid_w:mockRectangularRecipe.cols,grid_h:mockRectangularRecipe.rows,matrix:Array.from({length:mockRectangularRecipe.rows},()=>Array.from({length:mockRectangularRecipe!.cols},()=>({raw:'<minecraft:obsidian:*>',resolution:null})))}:serverEnderRecipe):null})}) as Promise<Response>;
     }
     if (url === '/api/recipes/uses' && init?.method === 'POST') {
       const body = JSON.parse(String(init.body));
@@ -2858,4 +2860,46 @@ test('cloud recipe stays primary with server alternative available without previ
   fireEvent.click(screen.getByText('📡 Сервер: 1'));
   fireEvent.click(screen.getByRole('button',{name:/Открыть копию/}));
   expect(await screen.findByLabelText('Источник серверного рецепта')).toBeTruthy();
+});
+
+test('ordinary 1×2 cloud recipe displays square 2×2 while unmodified draft retains 1×2 source',async()=>{
+  mockRectangularRecipe={rows:2,cols:1};
+  render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId="hitech"/>);
+  fireEvent.click(await screen.findByTestId('nei-mod-minecraft'));
+  fireEvent.mouseEnter(await screen.findByLabelText('nei-item-<minecraft:planks>'));
+  fireEvent.keyDown(window,{key:'r',code:'KeyR'});
+  await waitFor(()=>expect(craftOutputRaw()).toBe('<minecraft:planks>'));
+  const board=document.querySelector('.recipe-craft-board.ordinary-board')!;
+  expect(board.querySelectorAll('.grid-cell')).toHaveLength(4);
+  expect(board.querySelector('.grid-wrap')?.getAttribute('data-grid-size')).toBe('2');
+  expect(board.firstElementChild?.classList.contains('craft-board-menu')).toBe(true);
+  expect((screen.getByLabelText('recipe-grid-size') as HTMLSelectElement).value).toBe('2');
+  fireEvent.contextMenu(screen.getByLabelText('craft-cell-0-1'));
+  openRecipeActions();fireEvent.click(screen.getByLabelText('save-draft-template'));
+  await waitFor(()=>expect(mockRecipeDraftTemplates).toHaveLength(1));
+  expect(mockRecipeDraftTemplates[0].recipe).toMatchObject({grid_w:1,grid_h:2});
+  expect(mockRecipeDraftTemplates[0].recipe.matrix.map((row:any[])=>row.map(cell=>cell.raw))).toEqual([['<minecraft:stick>'],['<minecraft:stick>']]);
+});
+
+test('ordinary 1×3 server recipe displays square 3×3 and only a padded-cell placement grows source',async()=>{
+  mockServerRecipesEnabled=true;mockRectangularRecipe={rows:1,cols:3};
+  render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId="hitech"/>);
+  fireEvent.click(await screen.findByTestId('nei-mod-minecraft'));
+  fireEvent.mouseEnter(await screen.findByLabelText('nei-item-<minecraft:ender_chest>'));
+  fireEvent.keyDown(window,{key:'r',code:'KeyR'});
+  expect(await screen.findByLabelText('Источник серверного рецепта')).toBeTruthy();
+  expect(document.querySelector('.recipe-craft-board.ordinary-board')?.querySelectorAll('.grid-cell')).toHaveLength(9);
+  const stick=await screen.findByLabelText('nei-item-<minecraft:stick>');
+  fireEvent.click(stick);fireEvent.click(screen.getByLabelText('craft-cell-0-1'));
+  openRecipeActions();fireEvent.click(screen.getByLabelText('save-draft-template'));
+  await waitFor(()=>expect(mockRecipeDraftTemplates).toHaveLength(1));
+  expect(mockRecipeDraftTemplates[0].recipe).toMatchObject({grid_h:1,grid_w:3});
+  expect(mockRecipeDraftTemplates[0].recipe.matrix[0].map((cell:any)=>cell.raw)).toEqual(['<minecraft:obsidian:*>','<minecraft:stick>','<minecraft:obsidian:*>']);
+  if(!document.querySelector('.held-item-cursor'))fireEvent.click(stick);
+  fireEvent.click(screen.getByLabelText('craft-cell-2-2'));
+  openRecipeActions();fireEvent.click(screen.getByLabelText('save-draft-template'));
+  await waitFor(()=>expect(mockRecipeDraftTemplates).toHaveLength(2));
+  const square=mockRecipeDraftTemplates.find(x=>x.recipe.grid_h===3)!;
+  expect(square.recipe.grid_w).toBe(3);
+  expect(square.recipe.matrix.map((row:any[])=>row.map(cell=>cell.raw))).toEqual([['<minecraft:obsidian:*>','<minecraft:stick>','<minecraft:obsidian:*>'],[null,null,null],[null,null,'<minecraft:stick>']]);
 });

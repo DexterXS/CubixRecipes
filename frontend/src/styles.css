@@ -1221,9 +1221,27 @@ h1 { margin-bottom: 4px; font-size: 26px; }
   min-width: 0;
 }
 
+/* The sidebar can be narrow even on a wide desktop viewport. */
+.draft-items-panel .panel-body { container: draft-items / inline-size; }
 .draft-filter-grid {
-  grid-template-columns: minmax(0, 1fr) minmax(140px, 180px) minmax(140px, 180px) 34px minmax(96px, 120px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 34px;
+  grid-template-areas: "search search settings" "sort group group" "pager pager pager";
   gap: 6px;
+}
+.draft-filter-grid > input { grid-area: search; width: 100%; min-width: 0; }
+.draft-filter-grid > select:first-of-type { grid-area: sort; }
+.draft-filter-grid > select:nth-of-type(2) { grid-area: group; }
+.draft-filter-grid > .icon-settings-trigger-inline { grid-area: settings; }
+.draft-filter-grid > .draft-item-pager {
+  grid-area: pager; justify-self: end; min-width: 0;
+  grid-template-columns: 32px minmax(36px, auto) 32px; gap: 4px;
+}
+.draft-filter-grid > .draft-item-pager strong { white-space: nowrap; }
+@container draft-items (min-width: 660px) {
+  .draft-filter-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(125px, 160px) minmax(125px, 160px) 34px auto;
+    grid-template-areas: "search sort group settings pager";
+  }
 }
 
 .draft-item-list {
@@ -1554,7 +1572,9 @@ h1 { margin-bottom: 4px; font-size: 26px; }
   bottom: 0;
   z-index: 5;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(170px, auto) auto auto;
+  grid-template-columns: minmax(0, 1fr) 32px;
+  grid-template-areas: "count clear" "hint hint" "mode mode" "export export";
+  min-width: 0;
   gap: 6px;
   align-items: center;
   margin-top: 6px;
@@ -1583,8 +1603,16 @@ h1 { margin-bottom: 4px; font-size: 26px; }
   font-size: 11px;
 }
 
-.draft-selection-bar button {
-  white-space: nowrap;
+.draft-selection-bar strong { grid-area: count; }
+.draft-selection-bar span { grid-area: hint; }
+.draft-selection-bar select { grid-area: mode; width: 100%; min-width: 0; }
+.draft-selection-bar > button:not(.icon-button) { grid-area: export; min-width: 0; white-space: normal; }
+.draft-selection-bar > .icon-button { grid-area: clear; width: 32px; min-width: 32px; padding: 0; }
+@container draft-items (min-width: 700px) {
+  .draft-selection-bar {
+    grid-template-columns: auto minmax(0, 1fr) minmax(130px, 200px) auto 32px;
+    grid-template-areas: "count hint mode export clear";
+  }
 }
 
 .draft-batch-cloud-modal {
@@ -1592,24 +1620,6 @@ h1 { margin-bottom: 4px; font-size: 26px; }
 }
 
 @media (max-width: 900px) {
-  .draft-filter-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .draft-selection-bar {
-    grid-template-columns: 1fr auto;
-  }
-
-  .draft-selection-bar span {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-
-  .draft-selection-bar select,
-  .draft-selection-bar > button:not(.icon-button) {
-    grid-column: 1 / -1;
-  }
-
   .draft-template-card-row {
     grid-template-columns: auto 38px minmax(0, 1fr);
   }

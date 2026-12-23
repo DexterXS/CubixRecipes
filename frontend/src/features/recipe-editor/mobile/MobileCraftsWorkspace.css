@@ -653,10 +653,11 @@
 .mobile-crafts-navigation-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 .mobile-crafts-sheet-panel-drafts .draft-filter-grid {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px;
   grid-template-areas:
     "search search settings"
-    "group sort pager";
+    "sort group group"
+    "pager pager pager";
   gap: 5px;
 }
 
@@ -687,10 +688,9 @@
 
 .mobile-crafts-sheet-panel-drafts .draft-item-pager {
   grid-area: pager;
-  grid-column: auto;
   min-width: 0;
   width: auto;
-  justify-self: stretch;
+  justify-self: end;
   justify-content: center;
   gap: 4px;
 }
@@ -699,9 +699,6 @@
   white-space: nowrap;
 }
 
-.mobile-crafts-sheet-panel-drafts .draft-item-pager button:disabled {
-  display: none;
-}
 
 .harness-real-recipe {
   display: flex;

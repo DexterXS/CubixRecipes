@@ -44,14 +44,17 @@ export type ResourcePrice = {
   unknown_count?: number;
 };
 export type ResourceRecipe = { uid: string; raw: string; name: string; recipe_type: string; output_amount?: number; station?: string | null };
+export type ResourcePaletteEntry = { color: string; shade?: string; hex: string; share: number };
+export type ResourceAppearance = { palette?: ResourcePaletteEntry[]; silhouette?: string | null; source: string; scope?: string; sample_step?: number; other_share?: number };
+export type ResourceSimilarityMode = 'semantic' | 'visual';
 export type ResourceProfile = {
   item: Omit<ResourceCatalogItem, 'tags' | 'category'> & { registry: string; ore_groups: string[]; mod_profile?: ResourceModProfile };
-  global: { category: string | null; material: string | null; form: string | null; colors: string[]; roles: string[]; tags: string[]; purpose: string | null; rarity: string | null; provenance: Record<string, string>; vector?: Record<string, number>; accessibility?: {tier:'unknown'|'craftable'|'ingredient'|'craftable_and_ingredient';source:string}; appearance?: {palette?: Array<{color: string; hex: string; share: number}>; silhouette?: string | null; source: string;scope?:string;sample_step?:number} };
+  global: { category: string | null; material: string | null; form: string | null; colors: string[]; roles: string[]; tags: string[]; purpose: string | null; rarity: string | null; provenance: Record<string, string>; vector?: Record<string, number>; accessibility?: {tier:'unknown'|'craftable'|'ingredient'|'craftable_and_ingredient';source:string}; appearance?: ResourceAppearance };
   local: { price: ResourcePrice; server_snapshot?: {total: number | null; sources?: Array<{source:string;observed_at?:string}>; unavailable?:boolean; match_scope?:string}; recipe_counts: { produced: number; used: number }; produced_by: ResourceRecipe[]; used_in: ResourceRecipe[]; usage_by_mod?: Array<{mod:string;count:number}>; production_by_station?: Array<{station:string;count:number}>; notes: string | null };
   annotation: ResourceAnnotation;
 };
 export type SimilarResourceItem = ResourceCatalogItem & { score: number; shared_tags: string[] };
-export type SimilarResources = { raw: string; items: SimilarResourceItem[]; method: string };
+export type SimilarResources = { raw: string; items: SimilarResourceItem[]; method: string; mode?: ResourceSimilarityMode };
 export type ResourceAnnotationPatch = Omit<ResourceAnnotation, 'revision'> & { raw: string; expected_revision: number };
 
 async function resourceRequest<T>(serverId: string, suffix: string, signal?: AbortSignal, body?: ResourceAnnotationPatch): Promise<T> {
@@ -82,8 +85,8 @@ export function listResources(serverId: string, filters: { q: string; mod: strin
 export function readResourceProfile(serverId: string, raw: string, signal?: AbortSignal) {
   return resourceRequest<ResourceProfile>(serverId, '/profile?' + new URLSearchParams({ raw }), signal);
 }
-export function readSimilarResources(serverId: string, raw: string, limit: number, signal?: AbortSignal) {
-  return resourceRequest<SimilarResources>(serverId, '/similar?' + new URLSearchParams({ raw, limit: String(limit) }), signal);
+export function readSimilarResources(serverId: string, raw: string, limit: number, signal?: AbortSignal, mode: ResourceSimilarityMode = 'semantic') {
+  return resourceRequest<SimilarResources>(serverId, '/similar?' + new URLSearchParams({ raw, limit: String(limit), mode }), signal);
 }
 export function updateResourceAnnotation(serverId: string, patch: ResourceAnnotationPatch, signal?: AbortSignal) {
   return resourceRequest<ResourceProfile>(serverId, '/annotation', signal, patch);

@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 from collections import Counter
-from math import sqrt
+from app.services.resource_visual_similarity import palette_distribution, visual_features, semantic_coordinates
 
-FIELDS=('category','roles','material','form','colors','rarity','purpose','appearance','accessibility')
+FIELDS=('category','roles','material','form','colors','display_palette','rarity','purpose','appearance','accessibility')
 _GENERIC={'role:recipe_ingredient','role:recipe_output','role:crafting_material'}
 
 
@@ -28,17 +28,20 @@ def icon_evidence(base:dict, appearance:dict|None) -> dict:
     result['provenance']['appearance']=appearance.get('source','icon_pixels')
     # Measured dominant icon colors are more reliable than an arbitrary name.
     # Preserve the lexical descriptors as evidence, not as measured colors.
-    palette=appearance.get('palette') or []
-    colors=[p['color'] for p in palette if p.get('color') and p.get('share',0)>=.10]
-    if colors and appearance.get('source')=='nei_icon_fallback':
-        result['tags']=sorted(set(base['tags'])|{f'display_color:{c}' for c in colors})
-        result['provenance']['display_colors']='approximate display icon; not verified variant colors'
-    if colors and appearance.get('source')=='nei_icon_exact':
-        result['colors']=colors
-        tags={tag for tag in base['tags'] if not tag.startswith('color:')}
-        tags.update(f'color:{c}' for c in colors)
-        result['tags']=sorted(tags)
-        result['provenance']['colors']=f"observed 2D icon palette ({appearance.get('source','icon_pixels')}); not physical material"
+    hues,_=palette_distribution(appearance)
+    colors=[hue for hue,share in sorted(hues.items(),key=lambda pair:(-pair[1],pair[0])) if share>=.05]
+    # Search all observed display art by hue and shade, exact or approximate.
+    # Those measured shares are visual facts, not claims about the material.
+    features=visual_features(appearance)
+    result['tags']=sorted(set(base['tags'])|{tag for tag,share in features.items() if share>0})
+    if colors:
+        result['provenance']['display_colors']='observed displayed 2D icon pixel shares; not physical item material'
+        if appearance.get('source')=='nei_icon_exact':
+            result['colors']=colors
+            tags={tag for tag in result['tags'] if not tag.startswith('color:')}
+            tags.update(f'color:{c}' for c in colors)
+            result['tags']=sorted(tags)
+            result['provenance']['colors']='exact 2D icon palette; not physical material'
     if appearance.get('source')=='nei_icon_exact' and appearance.get('silhouette') in {'wide','tall','balanced'}:
         result['tags']=sorted(set(result['tags'])|{f"silhouette:{appearance['silhouette']}"})
     return result
@@ -51,6 +54,7 @@ def field_coverage(values) -> dict[str,int]:
             data=value.get(field)
             if field=='accessibility': data=(data or {}).get('tier') not in (None,'unknown')
             elif field=='appearance': data=(data or {}).get('source')=='nei_icon_exact'
+            elif field=='display_palette': data=bool((value.get('appearance') or {}).get('palette'))
             if data: counts[field]+=1
     return dict(counts)
 
@@ -61,5 +65,5 @@ def has_semantic_overlap(a,b):
     return any(t not in _GENERIC and t.startswith(('role:','material:','form:','custom:','function:','subtype:')) for t in shared)
 
 
-def coordinates(tags, weight):
-    return {tag:round(sqrt(weight(tag)),6) for tag in tags}
+def coordinates(tags, weight, appearance=None):
+    return semantic_coordinates(tags,weight,appearance)

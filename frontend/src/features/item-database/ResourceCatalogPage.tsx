@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getAtlasV2Index, getItemPanelAtlas } from '../../services/api';
-import { listResources, readResourceProfile, readSimilarResources, type ResourceCatalogList, type ResourceModFacet, type ResourceModProfile, type ResourcePrice, type ResourceProfile, type ResourceRecipe, type SimilarResources } from '../../services/api/resourceCatalog';
+import { listResources, readResourceProfile, readSimilarResources, type ResourceCatalogList, type ResourceModFacet, type ResourceModProfile, type ResourcePrice, type ResourceProfile, type ResourceRecipe, type SimilarResources, type ResourceSimilarityMode } from '../../services/api/resourceCatalog';
 import { createAtlasLookup } from '../../services/atlas/atlasLookup';
 import { ItemSprite } from '../icons/ItemSprite';
 import { ResourceAnnotationDialog } from './ResourceAnnotationDialog';
+import { ResourceColorPalette } from './ResourceColorPalette';
 import { semanticLabel, semanticTag, semanticSource, modDomainLabel, modFamilyLabel, modRelationLabel } from './resourceLabels';
 import './ResourceCatalogPage.css';
 
@@ -14,9 +15,8 @@ const textOrUnknown = (value: string | null | undefined) => value?.trim() || unk
 const arrayOrUnknown = (value: string[] | undefined) => value?.length ? value.map(semanticLabel).join(', ') : unknown;
 const stations: Record<string, string> = { hypercube: 'Гиперкуб', cubixcraft: 'CubixCraft', avaritia: 'Невероятный верстак', crafting: 'Верстак 3×3', inventory: 'Сетка 2×2', shaped: 'Форменный рецепт', shapeless: 'Бесформенный рецепт' };
 const number = (value: number) => value.toLocaleString('ru-RU', { maximumFractionDigits: 20 });
-const propertyNames: Record<string,string> = {category:'Категория',roles:'Роли',material:'Материал',form:'Форма',colors:'Цвет',rarity:'Редкость',purpose:'Назначение',appearance:'Наблюдаемая иконка',accessibility:'Доступность по рецептам'};
+const propertyNames: Record<string,string> = {category:'Категория',roles:'Роли',material:'Материал',form:'Форма',colors:'Цвет',rarity:'Редкость',purpose:'Назначение',appearance:'Точная иконка',display_palette:'Цвет отображаемой иконки',accessibility:'Доступность по рецептам'};
 const accessibilityNames: Record<string,string> = {unknown:'Неизвестно',craftable:'Есть рецепт получения',ingredient:'Используется в рецептах',craftable_and_ingredient:'Есть получение и использование'};
-const silhouettes: Record<string,string> = {wide:'широкая',tall:'высокая',balanced:'сбалансированная'};
 const priceText = (price: ResourcePrice) => {
   const valid = price.price !== null && Number.isFinite(price.price);
   switch (price.status) {
@@ -81,6 +81,7 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
   const [profile, setProfile] = useState<ResourceProfile | null>(null);
   const [profileError, setProfileError] = useState('');
   const [similar, setSimilar] = useState<SimilarResources | null>(null);
+  const [similarMode, setSimilarMode] = useState<ResourceSimilarityMode>('semantic');
   const [similarError, setSimilarError] = useState('');
   const [similarLoading, setSimilarLoading] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -128,18 +129,25 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
 
   useEffect(() => {
     const controller = new AbortController();
-    setProfile(null); setProfileError(''); setSimilar(null); setSimilarError(''); setEditing(false);
+    setProfile(null); setProfileError(''); setEditing(false);
     if (!selected) return () => controller.abort();
-    setSimilarLoading(true);
     void readResourceProfile(serverId, selected, controller.signal).then(data => {
       if (!controller.signal.aborted) setProfile(data);
     }).catch(reason => { if (!controller.signal.aborted) setProfileError(errorMessage(reason)); });
-    void readSimilarResources(serverId, selected, 8, controller.signal).then(data => {
+    return () => controller.abort();
+  }, [serverId, selected, profileRevision]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setSimilar(null); setSimilarError('');
+    if (!selected) return () => controller.abort();
+    setSimilarLoading(true);
+    void readSimilarResources(serverId, selected, 8, controller.signal, similarMode).then(data => {
       if (!controller.signal.aborted) setSimilar(data);
     }).catch(reason => { if (!controller.signal.aborted) setSimilarError(errorMessage(reason)); })
       .finally(() => { if (!controller.signal.aborted) setSimilarLoading(false); });
     return () => controller.abort();
-  }, [serverId, selected, profileRevision]);
+  }, [serverId, selected, profileRevision, similarMode]);
 
   const refreshCoverage = useCallback(async (manual = false) => {
     if (loading || editing || coverageRequest.current) return;
@@ -185,6 +193,9 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
   const resetFilters = () => { setOffset(0); setMod(''); setDomain(''); setFamily(''); setTag(''); setQuery(''); setSelected(null); setProfile(null); };
   const filterChange = (setter: (value: string) => void, value: string) => {
     setOffset(0); setter(value); setEditing(false);
+  };
+  const filterAllByColor = (tag: string) => {
+    setQuery(''); setMod(''); setDomain(''); setFamily(''); setOffset(0); setTag(tag); setEditing(false);
   };
   const choose = (raw: string) => {
     setSelected(raw); if (raw !== selected) setProfile(null);
@@ -288,18 +299,13 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
                 <DetailField name="Роли" value={arrayOrUnknown(readyProfile.global.roles)} source={readyProfile.global.provenance.roles}/>
                 <DetailField name="Материал" value={textOrUnknown(readyProfile.global.material ? semanticLabel(readyProfile.global.material) : null)} source={readyProfile.global.provenance.material}/>
                 <DetailField name="Форма" value={textOrUnknown(readyProfile.global.form ? semanticLabel(readyProfile.global.form) : null)} source={readyProfile.global.provenance.form}/>
-                <DetailField name="Цвет · сведения" value={arrayOrUnknown(readyProfile.global.colors)} source={readyProfile.global.provenance.colors}/>
+                {!!readyProfile.global.colors.length && <DetailField name="Цвет · сведения" value={arrayOrUnknown(readyProfile.global.colors)} source={readyProfile.global.provenance.colors}/>}
                 <DetailField name="Редкость" value={textOrUnknown(readyProfile.global.rarity)} source={readyProfile.global.provenance.rarity}/>
               </div>
               {readyProfile.global.accessibility && <div className="resource-accessibility" title="Оценка только по рецептам, индексированным на сайте. Это не редкость, цена или доступность на игровом сервере.">
                 <strong>🧭 Доступность по рецептам сайта</strong><span>{accessibilityNames[readyProfile.global.accessibility.tier] || 'Неизвестно'}</span><small>Не показатель редкости.</small>
               </div>}
-              {readyProfile.global.appearance && Boolean(readyProfile.global.appearance.palette?.length) && <div className="resource-appearance" title={readyProfile.global.appearance.scope || 'Наблюдение 2D-графики, не физического материала или формы.'}>
-                <strong>{readyProfile.global.appearance.source==='nei_icon_exact'?'🎨 По иконке':'🎨 Цвета отображаемой иконки (прибл.)'}</strong>
-                <div>{readyProfile.global.appearance.palette!.filter(p => /^#[0-9a-f]{6}$/i.test(p.hex)).map((p, index) => <span key={index} className="resource-swatch"><i style={{ backgroundColor: p.hex }} title={p.hex} />{semanticLabel(p.color)} <small>{Math.round(p.share*100)}%</small></span>)}</div>
-                {readyProfile.global.appearance.silhouette&&<small>Силуэт иконки: {silhouettes[readyProfile.global.appearance.silhouette]||readyProfile.global.appearance.silhouette} (2D)</small>}
-                {readyProfile.global.appearance.source!=='nei_icon_exact'?<small>Не подтверждает цвет точного варианта.</small>:<small>Точная привязка NEI · 2D изображение.</small>}
-              </div>}
+              <ResourceColorPalette appearance={readyProfile.global.appearance} onFilter={filterAllByColor}/>
               {!!readyProfile.global.vector && Object.keys(readyProfile.global.vector).length > 0 && <details className="resource-vector">
                 <summary title="Координаты разреженного смыслового вектора; цена не входит в вектор; известная или ручная редкость имеет низкий вес.">🧬 Смысловой вектор · {Object.keys(readyProfile.global.vector).length}</summary>
                 <div>{Object.entries(readyProfile.global.vector).map(([label, coordinate]) => <span key={label} title={label}>{semanticTag(label)} <b>{coordinate.toFixed(2)}</b></span>)}</div>
@@ -319,10 +325,14 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
             </section>
             <section className="resource-card resource-similar">
               <h3 title="Сходство по взвешенным ярлыкам, а не гарантия взаимозаменяемости">🔎 Похожие ресурсы</h3>
+              <div className="resource-similarity-toggle" role="group" aria-label="Режим сходства">
+                <button type="button" className="resource-quiet" aria-pressed={similarMode==='semantic'} onClick={()=>setSimilarMode('semantic')}>По смыслу</button>
+                <button type="button" className="resource-quiet" aria-pressed={similarMode==='visual'} onClick={()=>setSimilarMode('visual')}>🎨 По цвету</button>
+              </div>
               {similarLoading ? <p className="resource-muted">Поиск похожих…</p> : similarError ? <p className="resource-muted">Не удалось загрузить похожие</p> : similar?.items.length ? <div className="resource-similar-list">
                 {similar.items.map(item => <button key={item.raw} className="resource-row" type="button" onClick={() => choose(item.raw)}>
-                  {icon(item.raw, 24)}<span className="resource-row-copy"><strong>{item.name}</strong><small>{item.shared_tags.map(semanticTag).join(', ') || item.raw}</small></span>
-                </button>)}</div> : <p className="resource-muted">Нет смысловых совпадений. Общий мод или цвет сами по себе не подтверждают сходство.</p>}
+                  {icon(item.raw, 24)}<span className="resource-row-copy"><strong>{item.name}</strong><small>{similarMode==='visual'&&Number.isFinite(item.score)?`≈ ${Math.round(item.score*100)}% · `:''}{item.shared_tags.map(semanticTag).join(', ') || item.raw}</small></span>
+                </button>)}</div> : <p className="resource-muted">{similarMode==='visual'?'Нет совпадений по доступным палитрам иконок.':'Нет смысловых совпадений. Общий мод или цвет сами по себе не подтверждают сходство.'}</p>}
             </section>
           </div>
           {editing && canEdit && <ResourceAnnotationDialog key={readyProfile.item.raw} serverId={serverId} profile={readyProfile}

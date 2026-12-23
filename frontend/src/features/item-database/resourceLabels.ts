@@ -42,7 +42,7 @@ const labels: Record<string, string> = {
   red:'красный',blue:'синий',green:'зелёный',yellow:'жёлтый',black:'чёрный',white:'белый',orange:'оранжевый',
   purple:'фиолетовый',pink:'розовый',cyan:'бирюзовый',gray:'серый',brown:'коричневый',
 };
-const groups = new Set(['material','form','role','color','category','rarity','species','display_color']);
+const groups = new Set(['material','form','role','color','category','rarity','species','display_color','display_shade']);
 /** Translate only our documented lexical taxonomy. User-defined labels remain intact. */
 export function semanticLabel(value: string) { return labels[value] ?? value; }
 export function semanticTag(value: string) {
@@ -52,8 +52,18 @@ export function semanticTag(value: string) {
   if (group==='domain') return modDomainLabel(id);
   if (group==='mod_family') return modFamilyLabel(id);
   if (!groups.has(group)) return value;
-  if (group==='display_color') return `иконка: ${labels[id] ?? id} (прибл.)`;
+  if (group==='display_color') return `иконка: ${labels[id] ?? id}`;
+  if (group==='display_shade') return `оттенок: ${shadeLabel('',id)}`;
   return labels[id] ?? value;
+}
+export function shadeLabel(color: string, shade?: string) {
+  if (!shade) return semanticLabel(color);
+  const normalized = shade.replace(/:/g,'_');
+  const parts = normalized.split('_');
+  const prefix = parts[0];
+  const family = parts.length > 1 ? parts.slice(1).join('_') : color;
+  const tone: Record<string,string> = {light:'светлый',medium:'средний',dark:'тёмный',muted:'приглушённый',bright:'яркий'};
+  return tone[prefix] ? [tone[prefix], family ? semanticLabel(family) : ''].filter(Boolean).join(' · ') : semanticLabel(normalized);
 }
 export function semanticSource(value?: string) {
   if (!value) return undefined;

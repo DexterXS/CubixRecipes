@@ -45,3 +45,13 @@
 .mobile-crafts-editor .panel-recipe-builder .recipe-craft-board.cube-board:has(.cube-grid.is-mobile) {
   margin: 0;
 }
+
+/* The settings trigger occupies its own layout row, never the result slot or
+   quantity label. This applies to both phone and desktop ordinary workbenches. */
+.recipe-craft-board.ordinary-board > .craft-board-menu {
+  position: relative; inset: auto; grid-column: 1 / -1; grid-row: 1; justify-self: end;
+}
+.recipe-craft-board.ordinary-board > .grid-wrap { grid-column: 1; grid-row: 2; }
+.recipe-craft-board.ordinary-board > .craft-arrow { grid-column: 2; grid-row: 2; }
+.recipe-craft-board.ordinary-board > .craft-output-column { grid-column: 3; grid-row: 2; }
+.recipe-craft-board.ordinary-board > .craft-recipe-nav { grid-row: 3; }

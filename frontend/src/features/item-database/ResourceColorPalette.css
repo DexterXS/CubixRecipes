@@ -1,0 +1,20 @@
+.resource-color-palette {border:1px solid var(--resource-border);border-radius:5px;padding:7px;background:var(--resource-surface);display:grid;gap:6px;margin-top:8px;min-width:0;font-size:11px}
+.resource-color-palette header{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.resource-color-palette header span,.resource-color-palette small{color:var(--resource-muted);font-size:10px}
+.resource-color-bar{display:flex;height:12px;border:1px solid var(--resource-border);border-radius:4px;overflow:hidden;background:repeating-linear-gradient(45deg,transparent 0 3px,var(--resource-border) 3px 4px);gap:0}
+.resource-color-bar span{flex:none;height:100%}
+.resource-color-chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:4px}
+.resource-color-chip{border:1px solid var(--resource-border);border-radius:4px;padding:3px;min-width:0}
+.resource-color-chip button{color:var(--resource-text);background:transparent;border:0;text-align:left;cursor:pointer;font-size:11px;padding:4px;min-width:0;border-radius:4px}
+.resource-color-chip button:hover,.resource-color-chip button:focus-visible{background:var(--resource-field);outline:1px solid var(--resource-border)}
+.resource-palette-hue{display:flex;gap:4px;align-items:center;width:100%}
+.resource-palette-hue span{overflow-wrap:anywhere;flex:1}
+.resource-palette-hue b{white-space:nowrap;font-size:11px}
+.resource-palette-hue i{width:13px;height:13px;flex:none;border:1px solid var(--resource-border);border-radius:3px}
+.resource-shade-line{display:flex;align-items:center;gap:2px;justify-content:space-between;flex-wrap:wrap;color:var(--resource-muted)}
+.resource-shade-line code{font-size:9px;margin:2px 4px}
+.resource-shade-line button{font-size:10px;color:var(--resource-muted)}
+.resource-similarity-toggle{display:flex;gap:4px;margin-bottom:7px}
+.resource-similarity-toggle button{flex:1;white-space:normal}
+.resource-similarity-toggle button[aria-pressed=true]{border-color:var(--accent,#79b7ff);background:color-mix(in srgb,var(--accent,#79b7ff) 12%,transparent)}
+@media (max-width:760px){.resource-color-chip button{min-height:32px}.resource-color-chips{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}}
