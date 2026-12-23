@@ -18,11 +18,13 @@ import { useSpecialWorkspace } from './app/specialWorkspace';
 import { AuthUser } from './types';
 import { restoreBestiaryRouteAfterLogin, readBestiaryRoute } from './features/bestiary/routes';
 import { can } from './auth/permissions';
+import { isFirstPartyApp } from './config/runtime';
 
 installConsoleCapture();
 restoreBestiaryRouteAfterLogin();
 function installAtlasPageCacheWorker() {
-  if (!('serviceWorker' in navigator)) return;
+  // No root-scope service worker on the API host: API access stays direct.
+  if (isFirstPartyApp() || !('serviceWorker' in navigator)) return;
   const supportedProtocol = window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
   if (!supportedProtocol) return;
   void navigator.serviceWorker.register('/atlas-cache-sw.js', { scope: '/' }).catch(() => {

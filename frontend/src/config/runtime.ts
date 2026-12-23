@@ -10,7 +10,30 @@ function isAbsoluteHttpUrl(value: string): boolean {
   return /^https?:\/\//i.test(value);
 }
 
+/** A separately opted-in app shell served by the API host. */
+export function isFirstPartyApp(): boolean {
+  return typeof window !== 'undefined' && /^\/app\/?$/.test(window.location.pathname);
+}
+
+export function appEntryPath(): string {
+  return isFirstPartyApp() ? '/app/' : '/';
+}
+
+/** The trial host comes only from the compiled HTTPS API base, never a URL parameter. */
+export function firstPartyAppLink(): string | null {
+  if (typeof window === 'undefined' || isFirstPartyApp()) return null;
+  try {
+    const base = new URL(getApiBase());
+    if (base.protocol !== 'https:' || base.username || base.password || base.port
+        || base.search || base.hash || base.pathname !== '/api' || base.origin === window.location.origin) return null;
+    return base.origin + '/app/';
+  } catch {
+    return null;
+  }
+}
+
 export function getApiBase(): string {
+  if (isFirstPartyApp()) return DEFAULT_API_BASE;
   const configured = import.meta.env.VITE_API_BASE?.trim();
   if (!configured) {
     return DEFAULT_API_BASE;

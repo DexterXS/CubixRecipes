@@ -1,3 +1,5 @@
+import { appEntryPath } from '../../config/runtime';
+
 // A link names a draft and its server only. It never authenticates the visitor.
 export type BestiaryRoute =
   | { kind: 'valid'; server: string; draftId: string | null; edit: boolean }
@@ -17,7 +19,7 @@ export function bestiaryPath(server:string,draftId?:string|null,edit=false):stri
  const p=new URLSearchParams({workspace:'bestiary',server});
  if(draftId)p.set('draft',draftId);
  if(edit)p.set('mode','edit');
- return '/?'+p.toString();
+ return appEntryPath()+'?'+p.toString();
 }
 export function removeBestiaryRoute():void {
  const u=new URL(window.location.href);
@@ -34,8 +36,9 @@ export function rememberBestiaryRouteForLogin():void{
 export function restoreBestiaryRouteAfterLogin():void {
  try {
  const path=window.sessionStorage.getItem(pendingKey);window.sessionStorage.removeItem(pendingKey);
- if(!path||window.location.search||!path.startsWith('/?'))return;
- const r=readBestiaryRoute(path.slice(1));if(r?.kind!=='valid')return;
+ const base=appEntryPath();
+ if(!path||window.location.search||!path.startsWith(base+'?'))return;
+ const r=readBestiaryRoute(path.slice(base.length));if(r?.kind!=='valid')return;
  // Regenerate the route instead of allowing an arbitrary session-storage URL.
  window.history.replaceState(window.history.state,'',bestiaryPath(r.server,r.draftId,r.edit));
  } catch {/* Leave the current URL intact. */}

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getCurrentUser, getGoogleLoginUrl, logoutCurrentUser } from '../services/api';
 import { AUTH_RECHECK_EVENT } from '../services/api/client';
-import { rememberBestiaryRouteForLogin } from '../features/bestiary/routes';
+import { rememberBestiaryRouteForLogin, readBestiaryRoute, bestiaryPath } from '../features/bestiary/routes';
+import { firstPartyAppLink } from '../config/runtime';
 import { flushLocalRecovery } from '../app/recovery';
 import { AuthMeResponse, AuthUser } from '../types';
 
@@ -126,5 +127,10 @@ export function AuthGate({children}:AuthGateProps) {
     </div>}</>;
   }
   const signIn=(choose=false)=>{rememberBestiaryRouteForLogin();window.location.href=getGoogleLoginUrl(choose);};
-  return <main className="auth-shell"><section className="auth-panel"><div><strong>CubixRecipes</strong><p>Для доступа к облаку нужна действующая сессия Google.</p></div><button type="button" onClick={()=>signIn()}>Войти с Google</button><button type="button" className="ghost-button" onClick={()=>signIn(true)}>Выбрать другой аккаунт</button></section></main>;
+  const trialLink=firstPartyAppLink();
+  const bookRoute=readBestiaryRoute(window.location.search);
+  const trialQuery=bookRoute?.kind==='valid' ? bestiaryPath(bookRoute.server, bookRoute.draftId, bookRoute.edit).split('?')[1] : '';
+  return <main className="auth-shell"><section className="auth-panel"><div><strong>CubixRecipes</strong><p>Для доступа к облаку нужна действующая сессия Google.</p></div><button type="button" onClick={()=>signIn()}>Войти с Google</button><button type="button" className="ghost-button" onClick={()=>signIn(true)}>Выбрать другой аккаунт</button>
+    {trialLink && <div><p>Если браузер сбрасывает вход между обновлениями, попробуйте приложение на домене сервера. Облачные черновики сохраняются; несохранённые локальные данные остаются на прежнем сайте.</p><a className="ghost-button" href={trialLink+(trialQuery?'?'+trialQuery:'')} target="_blank" rel="noopener noreferrer">Открыть стабильную сессию ↗</a></div>}
+  </section></main>;
 }

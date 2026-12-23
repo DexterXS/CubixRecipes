@@ -99,6 +99,8 @@ Last full rebuild: 2026-06-29
   - Recognizes `CUBIXRECIPES_DATA_DIR`, Railway volume env, and `/data`.
 
 ### Auth and Access
+- `backend/app/api/first_party_app.py`: optional `/app/` shell uses only configured HTTPS frontend origin and bounded allowlisted static assets; no proxy of API, user credentials or upstream redirects. Signed scoped Google state returns to canonical backend app only.
+  - `frontend/src/config/runtime.ts` selects relative API on the trial; Bestiary route and OAuth restore retain `/app/`; no backend-origin service worker.
 - `backend/app/auth/database.py`
   - SQLAlchemy models and session factory.
   - Tables/classes: `UserRecord` -> `users`, `CustomItemRecord` -> `custom_items`, `Base`.

@@ -50,6 +50,8 @@ class PathProxy:
         return os.fspath(self._get_path_fn())
 
 
+from app.api.first_party_app import (configured_trial_origins, is_trial_state,
+    make_first_party_app_router, make_trial_state_payload, trial_state_is_fresh)
 from app.api.schemas import AccessControlRequest, AuctionPlannerRequest, BatchSearchRequest, CloudFileRequest, CreateFileRequest, CreateRecipeRequest, CustomItemRequest, DebugLogEventRequest, IndexScanRequest, IngredientSearchRequest, ItemCaseAliasManualRequest, ModReplacementRequest, NeiFavoritesRequest, ParseRequest, ProjectSettingsRequest, RecipeDraftPreferencesRequest, RecipeDraftTemplateRequest, RecipeTaskBoardRequest, RecipeTaskOrderRequest, RecipeTaskPatchRequest, RecipeTaskRequest, RenameCloudFileRequest, ResolveRequest, RoleUpdateRequest, SaveAsRequest, SearchRequest, UiPreferencesRequest, UpdateRecipeRequest, UploadCloudFileRequest
 from app.auth.access_control import AccessControlStore
 from app.auth.permissions import permission_for_request, role_has_permission
@@ -599,11 +601,15 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         return {'authenticated': True, 'user': user_payload, 'access_allowed': access_control_store.is_allowed(user_payload), **access_control_store.as_dict(), **auth_service.public_config()}
 
     @router.get('/auth/google/start')
-    def google_auth_start(request: Request, choose_account: bool = False):
+    def google_auth_start(request: Request, choose_account: bool = False, return_app: bool = False):
         if not auth_service.is_configured:
             raise HTTPException(status_code=503, detail=auth_service.configuration_error or 'Authentication is not configured')
         client_id, _client_secret = _google_client_config()
-        state = _sign_oauth_state(secrets.token_urlsafe(32))
+        if return_app:
+            trial = configured_trial_origins()
+            if not trial or _public_request_origin(request) != trial.backend or _google_redirect_uri(request) != trial.callback:
+                raise HTTPException(status_code=400, detail='First-party trial login unavailable on this origin')
+        state = _sign_oauth_state(make_trial_state_payload() if return_app else secrets.token_urlsafe(32))
         auth_params = {
             "client_id": client_id,
             "redirect_uri": _google_redirect_uri(request),
@@ -615,13 +621,16 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
             auth_params["prompt"] = "select_account"
         auth_url = f'{GOOGLE_AUTH_URL}?{urlencode(auth_params)}'
         response = RedirectResponse(auth_url)
-        same_site = _cookie_same_site()
+        # The trial cookie is created in a top-level HTTPS navigation and
+        # returned on Google's top-level GET callback, not as third-party
+        # subresource state. Lax is sufficient and prevents cross-site POSTs.
+        same_site = 'lax' if return_app else _cookie_same_site()
         response.set_cookie(
             OAUTH_STATE_COOKIE,
             state,
             max_age=600,
             httponly=True,
-            secure=_cookie_https_only(same_site),
+            secure=return_app or _cookie_https_only(same_site),
             samesite=same_site,
         )
         return response
@@ -637,7 +646,17 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         state = request.query_params.get('state')
         if not code:
             raise HTTPException(status_code=400, detail='Google OAuth callback did not include code')
-        if not _verify_oauth_state(request.cookies.get(OAUTH_STATE_COOKIE), state):
+        cookie_state = request.cookies.get(OAUTH_STATE_COOKIE)
+        trial = None
+        if is_trial_state(state):
+            trial = configured_trial_origins()
+            # Strongly bind the optional return target to a fresh signed
+            # nonce and the browser's HttpOnly state cookie on this host.
+            if (not trial or _public_request_origin(request) != trial.backend
+                    or _google_redirect_uri(request) != trial.callback
+                    or not cookie_state or not trial_state_is_fresh(state)):
+                raise HTTPException(status_code=400, detail='First-party trial login expired or invalid. Start login again.')
+        if not _verify_oauth_state(cookie_state, state):
             raise HTTPException(status_code=400, detail='Google OAuth state mismatch. Start login again.')
         client_id, client_secret = _google_client_config()
         try:
@@ -672,7 +691,7 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         session.clear()
         session['user_id'] = user.id
         session['user_email'] = user.email
-        response = RedirectResponse(_frontend_redirect_url())
+        response = RedirectResponse(trial.app_url if trial else _frontend_redirect_url())
         response.delete_cookie(OAUTH_STATE_COOKIE)
         return response
 
@@ -2056,6 +2075,7 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         return {'ok': True}
 
     app.include_router(router)
+    app.include_router(make_first_party_app_router(_public_request_origin))
     from app.mcp.router import make_mcp_router
     app.include_router(make_mcp_router(server_manager, auth_service, access_control_store, admin_data_dir,
         serialize_recipe, _recipe_browse_station, cors_origins))

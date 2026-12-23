@@ -1,12 +1,16 @@
 import { AccessControlSettings, AuthMeResponse, AuthUser, UserRole } from '../../types';
 import { apiPath, request } from './client';
+import { isFirstPartyApp } from '../../config/runtime';
 
 export async function getCurrentUser(): Promise<AuthMeResponse> {
   return request<AuthMeResponse>(apiPath('/auth/me'), {cache:'no-store'});
 }
 
 export function getGoogleLoginUrl(chooseAccount=false): string {
-  return apiPath('/auth/google/start'+(chooseAccount?'?choose_account=true':''));
+  const params = new URLSearchParams();
+  if (chooseAccount) params.set('choose_account', 'true');
+  if (isFirstPartyApp()) params.set('return_app', 'true');
+  return apiPath('/auth/google/start'+(params.size ? '?' + params.toString() : ''));
 }
 
 export async function logoutCurrentUser(): Promise<{ ok: boolean }> {
