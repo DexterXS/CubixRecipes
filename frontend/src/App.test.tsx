@@ -164,6 +164,7 @@ function openRecipeActions() {
 }
 
 beforeEach(() => {
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
   Object.defineProperty(window, 'innerHeight', { configurable: true, value: 768 });
   window.localStorage.clear();
@@ -344,6 +345,9 @@ beforeEach(() => {
         deadlineDate: body.deadlineDate,
         assigneeEmail: body.assigneeEmail,
         helperEmails: body.helperEmails ?? [],
+        emoji: body.emoji ?? '',
+        parentId: body.parentId ?? '',
+        checklistGroups: body.checklistGroups ?? [],
         createdByEmail: adminUser.email,
         createdAt: 1770000000000,
         updatedAt: 1770000000000,
@@ -2499,4 +2503,43 @@ test('NEI item tooltip shows 64-item and exact tiny per-item minimums', async ()
     expect(screen.getAllByText('Мин: 0,16 куб за 64 шт').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Мин: 0,0025 куб за 1 шт').length).toBeGreaterThan(0);
   });
+});
+
+test('ordinary tasks support emoji, checklist groups, fullscreen editor and nested tasks without a recipe', async () => {
+  render(<App authUser={adminUser} onLogout={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Задачи' }));
+  const board = await screen.findByLabelText('recipe-tasks-board');
+  const panel = within(board.closest('.panel') as HTMLElement);
+  fireEvent.click(panel.getByRole('button', { name: 'Новая задача' }));
+  const create = within(await screen.findByRole('dialog', { name: 'Создание задачи' }));
+  fireEvent.click(create.getByRole('button', {name:'Развернуть'}));
+  expect(create.getByRole('button', {name:'Компактно'})).toBeTruthy();
+  fireEvent.change(create.getByLabelText('Название'), {target:{value:'Обычная задача'}});
+  fireEvent.click(create.getByRole('button', {name:'create-emoji'}));
+  fireEvent.click(create.getByRole('button', {name:'Выбрать 🚀'}));
+  fireEvent.click(create.getByRole('button', {name:'Добавить группу'}));
+  fireEvent.change(create.getByLabelText('Название группы'), {target:{value:'Проверка'}});
+  fireEvent.click(create.getByRole('button', {name:'Эмодзи группы 1'}));
+  fireEvent.click(create.getByRole('button', {name:'Выбрать 🧪'}));
+  fireEvent.click(create.getByRole('button', {name:'Добавить пункт'}));
+  fireEvent.change(create.getByLabelText('Текст пункта'), {target:{value:'Проверить'}});
+  fireEvent.click(create.getByRole('checkbox', {name:'Выполнено: Проверить'}));
+  fireEvent.click(create.getByRole('button', {name:'Создать'}));
+  await waitFor(()=>expect(mockRecipeTasks).toHaveLength(1));
+  expect(mockRecipeTasks[0]).toMatchObject({title:'Обычная задача',itemRaw:'',emoji:'🚀',parentId:'',checklistGroups:[{title:'Проверка',emoji:'🧪',items:[{text:'Проверить',checked:true}]}]});
+  const parent = await screen.findByLabelText('task-card-task-1');
+  expect(within(parent).getByText('1/1')).toBeTruthy();
+  fireEvent.click(parent);
+  fireEvent.click(within(parent).getByRole('button',{name:'＋ Подзадача'}));
+  const child = within(await screen.findByRole('dialog',{name:'Создание задачи'}));
+  fireEvent.change(child.getByLabelText('Название'),{target:{value:'Подзадача'}});
+  fireEvent.click(child.getByRole('button',{name:'Создать'}));
+  await waitFor(()=>expect(mockRecipeTasks).toHaveLength(2));
+  expect(mockRecipeTasks[0]).toMatchObject({title:'Подзадача',parentId:'task-1',itemRaw:''});
+  expect(screen.queryByLabelText('task-card-task-2')).toBeFalsy();
+  fireEvent.click(within(parent).getByRole('button',{name:'1 подзадач'}));
+  expect(await screen.findByLabelText('task-card-task-2')).toBeTruthy();
+  expect(screen.queryByLabelText('task-card-task-1')).toBeFalsy();
+  fireEvent.click(screen.getByRole('button',{name:'← Все задачи'}));
+  expect(await screen.findByLabelText('task-card-task-1')).toBeTruthy();
 });

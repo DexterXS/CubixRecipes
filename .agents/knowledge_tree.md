@@ -185,8 +185,8 @@ Last full rebuild: 2026-06-29
   - Creates per-server config, storage, item catalogs, icon catalogs, resolver, drafts, tasks, favorites, custom items, case aliases, cloud backup service, and mod icon service.
   - Migrates legacy global data into default `hitech` server context.
 - `backend/app/storage/recipe_tasks.py`
-  - JSON-backed admin task board.
-  - Class: `RecipeTaskStore`.
+  - JSON-backed per-server admin task board; optional item association, emoji, parent ID and ordered checklist groups. Legacy records receive empty defaults.
+  - Class: `RecipeTaskStore`; depth limit 10 from root, cycle/missing-parent validation, leaf-only deletion, monotonic CAS timestamps, capacity rejection instead of truncation, fail-closed storage and atomic writes with a file lock.
 - `backend/app/storage/auction_planner.py`
   - JSON-backed per-server Auctions planner state for frontend day folders and lots.
   - Class: `AuctionPlannerStore`.
@@ -452,8 +452,12 @@ Last full rebuild: 2026-06-29
 
 ### Task Feature
 - `frontend/src/features/tasks/RecipeTasksBoard.tsx`
-  - Admin task board, task forms, drag/reorder/status operations, user/item search, deadline helpers.
-  - Uses task API functions and shared `Panel`.
+  - Admin task board, task forms, drag/reorder/status operations, user/item search, deadline helpers, status tabs and nested task navigation.
+  - Uses task API functions and shared `Panel`; ordinary tasks do not require a linked item. Checklist groups, emoji and parent ID are persisted through the existing task API.
+- `frontend/src/features/tasks/RecipeTasksBoard.css`
+  - Task-specific compact cards, drawer and responsive/mobile styling.
+- `frontend/src/features/tasks/TaskChecklistEditor.tsx`
+  - Ordered checklist groups and items, progress, checkbox state, reorder controls and a reusable emoji picker (including custom emoji).
 - `frontend/src/features/tasks/taskDefaults.ts`
   - Local task default templates and text expansion.
 
@@ -955,3 +959,8 @@ Last full rebuild: 2026-06-29
 - Backend price storage/API: `backend/app/services/item_price_store.py`, `backend/app/api/item_prices.py`, and server registration in `backend/app/main.py`; rules are server-scoped under the server's persistent admin data on the Railway mount; writes outside that mount fail closed. Rules use highest flag specificity (`META`/`NBT`) without guessing equal-specificity conflicts.
 - Frontend import/admin UI: `frontend/src/features/item-prices/ItemPricesPanel.tsx` and `ItemPricesPanel.css`, exposed as the `Минимальные цены` subsection of the Technical panel in `pages/App.tsx`. Local JSON validation precedes preview; merge and replace imports use revision checks and explicit confirmation for destructive replacement.
 - Frontend matcher/tooltip: `frontend/src/features/item-prices/itemPrices.ts` indexes exact registry/meta/NBT rules and returns exact, ambiguous, uncertain, or absent matches. `pages/App.tsx` adds conservative tooltip lines (`куб за 64 шт` and per-item minimum); unknown/ambiguous rules never display a fabricated zero or price. `services/api/itemPrices.ts` owns minimum-price API calls and `services/api/client.ts` redacts full price payloads from verbose debug logs.
+
+### Recipe tasks redesign
+- `frontend/src/features/tasks/RecipeTasksBoard.tsx` now supports ordinary tasks without an item, optional `emoji`, `parentId`, recursive subtasks (up to 10 levels in the selector), checklist groups/items, full breadcrumb navigation, search, assignee and priority filtering, mobile status tabs, compact cards, progress/overdue indicators, quick status select, recipe-open, and guarded deletion of parents with children.
+- `frontend/src/features/tasks/RecipeTasksBoard.css` contains the responsive task-board/editor styling. The editor uses a drawer presentation, full width on mobile, and keeps card actions inside the expanded details view to avoid bloated cards.
+- `frontend/src/types/index.ts` defines `RecipeTaskChecklistItem` and `RecipeTaskChecklistGroup`; `frontend/src/services/api/tasks.ts` carries `emoji`, `parentId`, `checklistGroups`, and optional `expectedUpdatedAt` for stale-edit protection. Backend validation remains authoritative for cycle/depth/missing-parent checks.

@@ -97,6 +97,19 @@ class RecipeDraftPreferencesRequest(BaseModel):
     groupMode: Literal['none', 'mod', 'author', 'date', 'grid-size']
 
 
+class RecipeTaskChecklistItemRequest(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    text: str = Field(min_length=1, max_length=8192)
+    checked: bool = False
+
+
+class RecipeTaskChecklistGroupRequest(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    title: str = Field(default='', max_length=255)
+    emoji: str = Field(default='', max_length=32)
+    items: list[RecipeTaskChecklistItemRequest] = Field(default_factory=list, max_length=200)
+
+
 class RecipeTaskRequest(BaseModel):
     itemRaw: str = Field(default='', max_length=1024)
     itemTitle: str = Field(default='', max_length=255)
@@ -109,6 +122,9 @@ class RecipeTaskRequest(BaseModel):
     assigneeEmail: str = Field(default='', max_length=255)
     helperEmails: list[str] = Field(default_factory=list, max_length=12)
     sortOrder: int = Field(default=0, ge=0)
+    emoji: str = Field(default='', max_length=32)
+    parentId: str = Field(default='', max_length=64)
+    checklistGroups: list[RecipeTaskChecklistGroupRequest] = Field(default_factory=list, max_length=100)
 
 
 class RecipeTaskPatchRequest(BaseModel):
@@ -123,6 +139,10 @@ class RecipeTaskPatchRequest(BaseModel):
     assigneeEmail: Optional[str] = Field(default=None, max_length=255)
     helperEmails: Optional[list[str]] = Field(default=None, max_length=12)
     sortOrder: Optional[int] = Field(default=None, ge=0)
+    emoji: Optional[str] = Field(default=None, max_length=32)
+    parentId: Optional[str] = Field(default=None, max_length=64)
+    checklistGroups: Optional[list[RecipeTaskChecklistGroupRequest]] = Field(default=None, max_length=100)
+    expectedUpdatedAt: Optional[int] = Field(default=None, ge=0)
 
 
 class RecipeTaskOrderItemRequest(BaseModel):

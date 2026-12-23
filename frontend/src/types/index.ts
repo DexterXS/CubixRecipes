@@ -171,6 +171,19 @@ export type RecipeTaskStatus = 'planned' | 'in_progress' | 'review' | 'done';
 export type RecipeTaskPriority = 'low' | 'normal' | 'high' | 'urgent';
 export type RecipeTaskBoardMode = 'free' | 'priority' | 'deadline' | 'created';
 
+export interface RecipeTaskChecklistItem {
+  id: string;
+  text: string;
+  checked: boolean;
+}
+
+export interface RecipeTaskChecklistGroup {
+  id: string;
+  title: string;
+  emoji: string;
+  items: RecipeTaskChecklistItem[];
+}
+
 export interface AuthUser {
   id: number;
   email: string;
@@ -245,6 +258,9 @@ export interface RecipeTask {
   reviewedByEmail: string;
   approvedAt: number;
   sortOrder: number;
+  emoji?: string;
+  parentId?: string;
+  checklistGroups?: RecipeTaskChecklistGroup[];
 }
 
 export interface RecipeTaskBoard {

@@ -72,7 +72,7 @@ from app.storage.zs_cloud import ZsCloudBackupService
 from app.storage.nei_favorites import NeiFavoritesStore
 from app.storage.auction_planner import AuctionPlannerStore
 from app.storage.recipe_drafts import RecipeDraftTemplateStore
-from app.storage.recipe_tasks import RecipeTaskStore
+from app.storage.recipe_tasks import RecipeTaskConflict, RecipeTaskStale, RecipeTaskStorageError, RecipeTaskStore
 from app.storage.zs_storage import ZsStorage
 
 
@@ -690,12 +690,20 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
 
     @router.get('/admin/tasks')
     def admin_list_recipe_tasks():
-        return recipe_task_store.list_board()
+        try:
+            return recipe_task_store.list_board()
+        except RecipeTaskStorageError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     @router.post('/admin/tasks')
     def admin_create_recipe_task(request: Request, payload: RecipeTaskRequest):
         user = request.state.auth_user
-        task = recipe_task_store.create(payload.model_dump(), user['email'])
+        try:
+            task = recipe_task_store.create(payload.model_dump(), user['email'])
+        except RecipeTaskConflict as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RecipeTaskStorageError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
         log_service.log('BACKEND', 'INFO', 'TASKS', 'Recipe task created', {'task_id': task['id'], 'item_raw': task['itemRaw'], 'created_by': user['email']})
         return {'ok': True, 'task': task}
 
@@ -706,18 +714,30 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
             task = recipe_task_store.update(task_id, payload.model_dump(exclude_unset=True), user['email'])
         except KeyError as exc:
             raise HTTPException(status_code=404, detail='Task not found') from exc
+        except RecipeTaskStale as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except RecipeTaskConflict as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RecipeTaskStorageError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
         log_service.log('BACKEND', 'INFO', 'TASKS', 'Recipe task updated', {'task_id': task['id'], 'status': task['status'], 'updated_by': user['email']})
         return {'ok': True, 'task': task}
 
     @router.put('/admin/tasks/order')
     def admin_reorder_recipe_tasks(request: Request, payload: RecipeTaskOrderRequest):
         user = request.state.auth_user
-        tasks = recipe_task_store.reorder([item.model_dump() for item in payload.tasks], user['email'])
+        try:
+            tasks = recipe_task_store.reorder([item.model_dump() for item in payload.tasks], user['email'])
+        except RecipeTaskStorageError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
         return {'ok': True, 'tasks': tasks}
 
     @router.put('/admin/tasks/board')
     def admin_update_recipe_task_board(payload: RecipeTaskBoardRequest):
-        return {'ok': True, **recipe_task_store.save_board_mode(payload.boardMode)}
+        try:
+            return {'ok': True, **recipe_task_store.save_board_mode(payload.boardMode)}
+        except RecipeTaskStorageError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     @router.delete('/admin/tasks/{task_id}')
     def admin_delete_recipe_task(task_id: str):
@@ -725,6 +745,10 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
             recipe_task_store.delete(task_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail='Task not found') from exc
+        except RecipeTaskConflict as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RecipeTaskStorageError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
         return {'ok': True}
 
     @router.get('/admin/auction-planner')

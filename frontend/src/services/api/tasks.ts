@@ -1,4 +1,4 @@
-import { RecipeTask, RecipeTaskBoard, RecipeTaskBoardMode, RecipeTaskPriority, RecipeTaskStatus } from '../../types';
+import { RecipeTask, RecipeTaskBoard, RecipeTaskBoardMode, RecipeTaskPriority, RecipeTaskStatus, RecipeTaskChecklistGroup } from '../../types';
 import { apiPath, request } from './client';
 
 export interface RecipeTaskPayload {
@@ -13,6 +13,10 @@ export interface RecipeTaskPayload {
   assigneeEmail: string;
   helperEmails: string[];
   sortOrder?: number;
+  emoji?: string;
+  parentId?: string;
+  checklistGroups?: RecipeTaskChecklistGroup[];
+  expectedUpdatedAt?: number;
 }
 
 type RecipeTaskPatchPayload = Partial<RecipeTaskPayload>;

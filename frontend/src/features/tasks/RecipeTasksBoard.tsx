@@ -2,8 +2,10 @@ import { type DragEvent, type FormEvent, type ReactNode, useEffect, useMemo, use
 import { Panel } from '../../components/Panel';
 import { IconSurfaceSettingsHost } from '../icon-settings/IconSurfaceSettingsHost';
 import { createRecipeTask, deleteRecipeTask, listRecipeTasks, listUsers, reorderRecipeTasks, updateRecipeTask, updateRecipeTaskBoardMode } from '../../services/api';
-import { AuthUser, RecipeTask, RecipeTaskBoardMode, RecipeTaskPriority, RecipeTaskStatus } from '../../types';
+import { AuthUser, RecipeTask, RecipeTaskBoardMode, RecipeTaskPriority, RecipeTaskStatus, RecipeTaskChecklistGroup } from '../../types';
 import { applyTaskTextTemplate, defaultTaskTemplate, loadTaskDefaultTemplate, RecipeTaskDefaultTemplate, saveTaskDefaultTemplate, taskTemplateDateInputValue, taskTemplateEmails } from './taskDefaults';
+import './RecipeTasksBoard.css';
+import { TaskChecklistEditor, TaskEmojiPicker } from './TaskChecklistEditor';
 
 const statuses: Array<{ id: RecipeTaskStatus; label: string }> = [
   { id: 'planned', label: 'Запланировано' },
@@ -28,7 +30,6 @@ const priorityRank: Record<RecipeTaskPriority, number> = {
 
 const DEFAULT_TASK_TITLE = 'Новая задача';
 const DAY_MS = 24 * 60 * 60 * 1000;
-
 export interface RecipeTaskItemOption {
   raw: string;
   title: string;
@@ -53,6 +54,9 @@ interface TaskFormState {
   deadlineDate: string;
   assigneeEmail: string;
   helperEmailsText: string;
+  emoji: string;
+  parentId: string;
+  checklistGroups: RecipeTaskChecklistGroup[];
 }
 
 interface TaskUserOption {
@@ -103,7 +107,10 @@ function emptyForm(currentItemRaw = '', currentItemTitle = '', authEmail = ''): 
     estimatedDays: 1,
     deadlineDate: todayDateInputValue(),
     assigneeEmail: authEmail,
-    helperEmailsText: ''
+    helperEmailsText: '',
+    emoji: '',
+    parentId: '',
+    checklistGroups: []
   };
 }
 
@@ -135,7 +142,10 @@ function formFromTask(task: RecipeTask): TaskFormState {
     estimatedDays: task.estimatedDays,
     deadlineDate: task.deadlineDate,
     assigneeEmail: task.assigneeEmail,
-    helperEmailsText: task.helperEmails.join(', ')
+    helperEmailsText: task.helperEmails.join(', '),
+    emoji: task.emoji ?? '',
+    parentId: task.parentId ?? '',
+    checklistGroups: task.checklistGroups ?? []
   };
 }
 
@@ -165,7 +175,10 @@ function payloadFromForm(form: TaskFormState) {
     estimatedDays: estimatedDaysForPayload(form.deadlineDate),
     deadlineDate: form.deadlineDate,
     assigneeEmail: form.assigneeEmail.trim().toLowerCase(),
-    helperEmails: helperEmailsFromText(form.helperEmailsText)
+    helperEmails: helperEmailsFromText(form.helperEmailsText),
+    emoji: form.emoji.trim(),
+    parentId: form.parentId.trim(),
+    checklistGroups: form.checklistGroups
   };
 }
 
@@ -199,10 +212,75 @@ export function RecipeTasksBoard({ authUser, itemOptions, prefillItem, onOpenRec
   const [taskDefaultTemplate, setTaskDefaultTemplate] = useState<RecipeTaskDefaultTemplate>(() => loadTaskDefaultTemplate());
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState<TaskFormState | null>(null);
+  const [editBaseUpdatedAt, setEditBaseUpdatedAt] = useState<number | null>(null);
+  const [isSavingTask, setIsSavingTask] = useState(false);
+  const [editorExpanded, setEditorExpanded] = useState(false);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [activeItemPickerKey, setActiveItemPickerKey] = useState<string | null>(null);
   const [activeUserPickerKey, setActiveUserPickerKey] = useState<string | null>(null);
+  const [taskSearch, setTaskSearch] = useState('');
+  const [myTasksOnly, setMyTasksOnly] = useState(false);
+  const [priorityFilter, setPriorityFilter] = useState<'all' | RecipeTaskPriority>('all');
+  const [activeParentId, setActiveParentId] = useState('');
+  const [taskStatusTab, setTaskStatusTab] = useState<RecipeTaskStatus | 'all'>('all');
+
+  const taskChildren = useMemo(() => {
+    const map = new Map<string, RecipeTask[]>();
+    tasks.forEach((task) => {
+      const parent = task.parentId ?? '';
+      map.set(parent, [...(map.get(parent) ?? []), task]);
+    });
+    return map;
+  }, [tasks]);
+
+  function taskDepth(taskId: string): number {
+    let depth = 0;
+    let current = tasks.find((task) => task.id === taskId);
+    const seen = new Set<string>();
+    while (current?.parentId && !seen.has(current.id)) {
+      seen.add(current.id);
+      depth += 1;
+      current = tasks.find((task) => task.id === current?.parentId);
+    }
+    return depth;
+  }
+
+  function isTaskDescendant(candidateId: string, ancestorId: string): boolean {
+    let current = tasks.find((task) => task.id === candidateId);
+    const seen = new Set<string>();
+    while (current?.parentId && !seen.has(current.id)) {
+      if (current.parentId === ancestorId) return true;
+      seen.add(current.id);
+      current = tasks.find((task) => task.id === current?.parentId);
+    }
+    return false;
+  }
+
+  const visibleTasks = useMemo(() => {
+    const query = taskSearch.trim().toLowerCase();
+    return tasks.filter((task) => {
+      if ((task.parentId ?? '') !== activeParentId) return false;
+      if (myTasksOnly && task.assigneeEmail.trim().toLowerCase() !== authUser.email.trim().toLowerCase()) return false;
+      if (priorityFilter !== 'all' && task.priority !== priorityFilter) return false;
+      if (!query) return true;
+      return `${task.title} ${task.description} ${task.itemTitle} ${task.itemRaw} ${task.assigneeEmail}`.toLowerCase().includes(query);
+    });
+  }, [tasks, taskSearch, myTasksOnly, priorityFilter, activeParentId, authUser.email]);
+
+  const activeBreadcrumb = useMemo(() => {
+    const result: RecipeTask[] = [];
+    let currentId = activeParentId;
+    const seen = new Set<string>();
+    while (currentId && !seen.has(currentId)) {
+      const current = tasks.find((task) => task.id === currentId);
+      if (!current) break;
+      result.unshift(current);
+      seen.add(current.id);
+      currentId = current.parentId ?? '';
+    }
+    return result;
+  }, [tasks, activeParentId]);
 
   const normalizedItemOptions = useMemo(() => {
     const unique = new Map<string, RecipeTaskItemOption>();
@@ -275,7 +353,7 @@ export function RecipeTasksBoard({ authUser, itemOptions, prefillItem, onOpenRec
   }, [authUser.email, prefillItem?.nonce, prefillItem?.raw, prefillItem?.title]);
 
   function sortedTasksForStatus(status: RecipeTaskStatus): RecipeTask[] {
-    const statusTasks = tasks.filter((task) => task.status === status);
+    const statusTasks = visibleTasks.filter((task) => task.status === status);
     if (boardMode === 'priority') {
       return [...statusTasks].sort((left, right) => priorityRank[left.priority] - priorityRank[right.priority] || left.deadlineDate.localeCompare(right.deadlineDate) || left.sortOrder - right.sortOrder);
     }
@@ -312,46 +390,63 @@ export function RecipeTasksBoard({ authUser, itemOptions, prefillItem, onOpenRec
 
   async function submitCreate(event: FormEvent) {
     event.preventDefault();
-    if (!createForm.itemRaw.trim()) {
-      setStatusText('Выберите предмет для задачи');
+    if (isSavingTask) return;
+    if (!createForm.title.trim() && !createForm.itemRaw.trim()) {
+      setStatusText('Добавьте название задачи');
       return;
     }
+    setIsSavingTask(true);
     try {
       const payload = await createRecipeTask(payloadFromForm(createForm));
       setTasks((current) => [payload.task, ...current]);
       setCreateForm(emptyForm('', '', authUser.email));
       setIsCreating(false);
+      setEditorExpanded(false);
       setStatusText('Задача создана');
     } catch (error) {
       setStatusText(error instanceof Error ? error.message : String(error));
+    } finally {
+      setIsSavingTask(false);
     }
   }
 
   async function submitEdit(task: RecipeTask, event: FormEvent) {
     event.preventDefault();
+    if (isSavingTask) return;
     const form = editForm ?? formFromTask(task);
-    if (!form.itemRaw.trim()) {
-      setStatusText('Выберите предмет для задачи');
+    if (!form.title.trim() && !form.itemRaw.trim()) {
+      setStatusText('Добавьте название задачи');
       return;
     }
+    setIsSavingTask(true);
     try {
-      const payload = await updateRecipeTask(task.id, payloadFromForm(form));
+      const payload = await updateRecipeTask(task.id, { ...payloadFromForm(form), expectedUpdatedAt: editBaseUpdatedAt ?? task.updatedAt });
       setTasks((current) => current.map((item) => item.id === payload.task.id ? payload.task : item));
       setEditingTaskId(null);
       setEditForm(null);
+      setEditorExpanded(false);
       setStatusText('Задача обновлена');
     } catch (error) {
       setStatusText(error instanceof Error ? error.message : String(error));
+    } finally {
+      setIsSavingTask(false);
     }
   }
 
   async function removeTask(task: RecipeTask) {
+    const children = taskChildren.get(task.id) ?? [];
+    if (children.length) {
+      setStatusText('Нельзя удалить задачу с подзадачами. Сначала переместите или удалите их.');
+      return;
+    }
+    if (!window.confirm(`Удалить задачу «${task.title || task.itemTitle || 'Без названия'}»?`)) return;
     try {
       await deleteRecipeTask(task.id);
       setTasks((current) => current.filter((item) => item.id !== task.id));
       if (editingTaskId === task.id) {
-        setEditingTaskId(null);
-        setEditForm(null);
+          setEditingTaskId(null);
+          setEditForm(null);
+          setEditorExpanded(false);
       }
       setStatusText('Задача удалена');
     } catch (error) {
@@ -360,19 +455,14 @@ export function RecipeTasksBoard({ authUser, itemOptions, prefillItem, onOpenRec
   }
 
   async function clearDoneTasks(doneTasks: RecipeTask[]) {
-    if (!doneTasks.length) return;
-    try {
-      await Promise.all(doneTasks.map((task) => deleteRecipeTask(task.id)));
-      const doneIds = new Set(doneTasks.map((task) => task.id));
-      setTasks((current) => current.filter((task) => !doneIds.has(task.id)));
-      if (editingTaskId && doneIds.has(editingTaskId)) {
-        setEditingTaskId(null);
-        setEditForm(null);
-      }
-      setStatusText(`Готовые задачи очищены: ${doneTasks.length}`);
-    } catch (error) {
-      setStatusText(error instanceof Error ? error.message : String(error));
-    }
+    const eligible = doneTasks.filter((task) => !(taskChildren.get(task.id)?.length));
+    const skipped = doneTasks.length - eligible.length;
+    if (!eligible.length) { setStatusText('Нет готовых задач без подзадач. Сначала разберите подзадачи.'); return; }
+    if (!window.confirm(`Удалить ${eligible.length} готовых задач? Задачи с подзадачами останутся.`)) return;
+    const results = await Promise.allSettled(eligible.map((task) => deleteRecipeTask(task.id)));
+    const deleted = new Set(eligible.filter((_, index) => results[index].status === 'fulfilled').map((task) => task.id));
+    setTasks((current) => current.filter((task) => !deleted.has(task.id)));
+    setStatusText(`Удалено: ${deleted.size}${skipped ? ` · с подзадачами оставлено: ${skipped}` : ''}${eligible.length !== deleted.size ? ` · не удалось: ${eligible.length - deleted.size}` : ''}`);
   }
 
   function beginDrag(taskId: string) {
@@ -388,41 +478,21 @@ export function RecipeTasksBoard({ authUser, itemOptions, prefillItem, onOpenRec
     if (!draggedTaskId) return;
     const dragged = tasks.find((task) => task.id === draggedTaskId);
     setDraggedTaskId(null);
-    if (!dragged) return;
-
-    if (boardMode !== 'free') {
-      const previousTasks = tasks;
-      const nextTasks = tasks.map((task) => task.id === dragged.id ? { ...task, status: targetStatus } : task);
-      setTasks(nextTasks);
-      try {
-        const payload = await updateRecipeTask(dragged.id, { status: targetStatus });
-        setTasks((current) => current.map((task) => task.id === payload.task.id ? payload.task : task));
-      } catch (error) {
-        setTasks(previousTasks);
-        setStatusText(error instanceof Error ? error.message : String(error));
-      }
-      return;
-    }
-
-    const previousTasks = tasks;
-    const nextByStatus = new Map<RecipeTaskStatus, RecipeTask[]>();
-    statuses.forEach((status) => nextByStatus.set(status.id, sortedTasksForStatus(status.id).filter((task) => task.id !== dragged.id)));
-    const targetList = nextByStatus.get(targetStatus) ?? [];
-    const moved = { ...dragged, status: targetStatus };
-    const beforeIndex = beforeTaskId ? targetList.findIndex((task) => task.id === beforeTaskId) : -1;
-    if (beforeIndex >= 0) {
-      targetList.splice(beforeIndex, 0, moved);
-    } else {
-      targetList.push(moved);
-    }
-    nextByStatus.set(targetStatus, targetList);
-    const orderedTasks = statuses.flatMap((status) => (nextByStatus.get(status.id) ?? []).map((task, index) => ({ ...task, sortOrder: (index + 1) * 1000 })));
-    setTasks(orderedTasks);
+    if (!dragged || dragged.id === beforeTaskId || taskSearch.trim() || myTasksOnly || priorityFilter !== 'all') return;
     try {
-      const payload = await reorderRecipeTasks(orderedTasks.map((task) => ({ id: task.id, status: task.status, sortOrder: task.sortOrder })));
-      setTasks(payload.tasks);
+      if (boardMode !== 'free') {
+        if (dragged.status === targetStatus) return;
+        const payload = await updateRecipeTask(dragged.id, { status: targetStatus, expectedUpdatedAt: dragged.updatedAt });
+        setTasks((current) => current.map((task) => task.id === payload.task.id ? payload.task : task));
+        return;
+      }
+      const targetList = sortedTasksForStatus(targetStatus).filter((task) => task.id !== dragged.id);
+      const beforeIndex = beforeTaskId ? targetList.findIndex((task) => task.id === beforeTaskId) : -1;
+      targetList.splice(beforeIndex >= 0 ? beforeIndex : targetList.length, 0, { ...dragged, status: targetStatus });
+      const updated = targetList.map((task, i) => ({ id: task.id, status: targetStatus, sortOrder: (i + 1) * 1000 }))
+        .filter((item) => { const task = tasks.find((t) => t.id === item.id); return task?.status !== item.status || task?.sortOrder !== item.sortOrder; });
+      if (updated.length) { const result = await reorderRecipeTasks(updated); setTasks(result.tasks); }
     } catch (error) {
-      setTasks(previousTasks);
       setStatusText(error instanceof Error ? error.message : String(error));
     }
   }
@@ -447,7 +517,9 @@ export function RecipeTasksBoard({ authUser, itemOptions, prefillItem, onOpenRec
 
   function beginEditTask(task: RecipeTask) {
     setEditForm(formFromTask(task));
+    setEditBaseUpdatedAt(task.updatedAt);
     setEditingTaskId(task.id);
+    setEditorExpanded(false);
     setActiveItemPickerKey(null);
   }
 
@@ -554,7 +626,6 @@ export function RecipeTasksBoard({ authUser, itemOptions, prefillItem, onOpenRec
                   onChange(itemPatchFromSearchInput(form, event.target.value));
                 }}
                 placeholder="Название, ID или <mod:item>"
-                required
               />
             </div>
             {form.itemRaw ? <code className="task-selected-item-raw">{form.itemRaw}</code> : null}
@@ -655,60 +726,51 @@ export function RecipeTasksBoard({ authUser, itemOptions, prefillItem, onOpenRec
           <label className="field-block"><span>Дедлайн</span><input type="date" min={todayDateInputValue()} value={form.deadlineDate} onChange={(event) => onChange({ deadlineDate: event.target.value })} /></label>
         </div>
         <label className="field-block"><span>Описание</span><textarea value={form.description} onChange={(event) => onChange({ description: event.target.value })} /></label>
+        <div className="task-editor-extra">
+          <div className="field-block task-emoji-field"><span>Эмодзи</span><TaskEmojiPicker label={`${pickerKey}-emoji`} value={form.emoji} onChange={(emoji) => onChange({ emoji })} /></div>
+          <label className="field-block"><span>Родительская задача</span><select value={form.parentId} onChange={(event) => onChange({ parentId: event.target.value })}><option value="">Корневая задача</option>{tasks.filter((task) => task.id !== editingTaskId && !isTaskDescendant(task.id, editingTaskId ?? '') && (taskDepth(task.id) < 10 || task.id === form.parentId)).map((task) => <option key={task.id} value={task.id}>{task.emoji ? `${task.emoji} ` : ''}{task.title || task.itemTitle || 'Без названия'}</option>)}</select><small>До 10 уровней вложенности</small></label>
+        </div>
+        <TaskChecklistEditor groups={form.checklistGroups} onChange={(checklistGroups) => onChange({ checklistGroups })} />
         <div className="inline-actions">
-          <button type="submit" disabled={!form.itemRaw.trim()}>{submitLabel}</button>
+          <button type="submit" disabled={isSavingTask || (!form.title.trim() && !form.itemRaw.trim()) || form.checklistGroups.some((group) => group.items.some((item) => !item.text.trim()))}>{submitLabel}</button>
           {extraActions}
         </div>
       </form>
     );
   }
 
+  function taskProgress(task: RecipeTask): number {
+    const groups = task.checklistGroups ?? [];
+    const all = groups.flatMap((group) => group.items);
+    return all.length ? Math.round((all.filter((item) => item.checked).length / all.length) * 100) : (task.status === 'done' ? 100 : 0);
+  }
+
   function renderTaskCard(task: RecipeTask) {
-    const title = task.itemTitle || task.title || (task.itemRaw ? resolveItemTitle(task.itemRaw) : 'Задача');
-    const expandedCard = Boolean(expanded[task.id]);
+    const title = task.title || task.itemTitle || (task.itemRaw ? resolveItemTitle(task.itemRaw) : 'Задача');
+    const children = taskChildren.get(task.id) ?? [];
+    const progress = taskProgress(task);
+    const checklistItems = (task.checklistGroups ?? []).flatMap((group) => group.items);
+    const checkedItems = checklistItems.filter((item) => item.checked).length;
+    const canDrag = !taskSearch.trim() && !myTasksOnly && priorityFilter === 'all';
     return (
-      <article
-        key={task.id}
-        className={`task-card priority-${task.priority} ${draggedTaskId === task.id ? 'is-dragging' : ''}`.trim()}
-        draggable
-        onDragStart={(event) => {
-          event.dataTransfer.effectAllowed = 'move';
-          beginDrag(task.id);
-        }}
-        onDragOver={allowDrop}
-        onDrop={(event) => {
-          event.preventDefault();
-          void dropTask(task.status, task.id);
-        }}
-      >
-        <button type="button" className="task-card-summary" data-item-raw={task.itemRaw || undefined} aria-expanded={expandedCard} aria-label={`task-card-${task.id}`} onClick={() => setExpanded((current) => ({ ...current, [task.id]: !current[task.id] }))}>
-          <span className="task-icon-slot">{task.itemRaw ? renderItemIcon(task.itemRaw) : null}</span>
-          <span className="task-card-main">
-            <strong>{title}</strong>
-            <span>{task.assigneeEmail || 'Без ответственного'}</span>
-          </span>
+      <article key={task.id} aria-label={`task-card-${task.id}`} className={`task-card compact-task-card ${expanded[task.id] ? 'is-expanded' : ''} priority-${task.priority} ${draggedTaskId === task.id ? 'is-dragging' : ''}`.trim()} draggable={canDrag} onClick={(event) => { if ((event.target as HTMLElement).closest('button,select,input')) return; setExpanded((current) => ({ ...current, [task.id]: !current[task.id] })); }} onDragStart={(event) => { if (!canDrag) return; event.dataTransfer.effectAllowed = 'move'; beginDrag(task.id); }} onDragEnd={() => setDraggedTaskId(null)} onDragOver={canDrag ? allowDrop : undefined} onDrop={canDrag ? (event) => { event.preventDefault(); event.stopPropagation(); void dropTask(task.status, task.id); } : undefined}>
+        <div className="task-card-summary" data-item-raw={task.itemRaw || undefined}>
+          <span className="task-icon-slot">{task.itemRaw ? renderItemIcon(task.itemRaw) : <span className="task-card-emoji">{task.emoji || '📌'}</span>}</span>
+          <div className="task-card-main"><strong title={title}>{task.itemRaw && task.emoji ? `${task.emoji} ` : ''}{title}</strong><span>{task.assigneeEmail ? task.assigneeEmail.split('@')[0] : 'Без ответственного'} · {task.deadlineDate || `${task.estimatedDays} дн.`}</span>{task.assigneeEmail ? <span className="task-assignee-full">{task.assigneeEmail}</span> : null}</div>
           <span className={`task-priority priority-${task.priority}`}>{priorityLabels[task.priority]}</span>
-          <span className={`task-deadline ${isOverdue(task) ? 'is-overdue' : ''}`}>{task.deadlineDate || `${task.estimatedDays} дн.`}</span>
-          {task.itemRaw ? renderItemTooltip?.(task.itemRaw) : null}
-        </button>
-        {expandedCard ? (
-          <div className="task-card-details">
-            <p>{task.description || 'Описание не заполнено.'}</p>
-            <div className="task-meta-grid">
-              <div><span>Поставил</span><strong>{task.createdByEmail}</strong></div>
-              <div><span>Создано</span><strong>{formatDateTime(task.createdAt)}</strong></div>
-              <div><span>Помощники</span><strong>{task.helperEmails.length ? task.helperEmails.join(', ') : '-'}</strong></div>
-              <div><span>На проверку</span><strong>{task.submittedByEmail || '-'}</strong></div>
-              <div><span>Проверил</span><strong>{task.reviewedByEmail || '-'}</strong></div>
-              <div><span>Утверждено</span><strong>{formatDateTime(task.approvedAt)}</strong></div>
-            </div>
-            <div className="inline-actions">
-              <button type="button" className="secondary-button" disabled={!task.itemRaw} onClick={() => onOpenRecipe?.(task.itemRaw)}>Открыть рецепт</button>
-              <button type="button" className="secondary-button" onClick={() => beginEditTask(task)}>Редактировать</button>
-              <button type="button" className="ghost-button danger-lite-button" onClick={() => void removeTask(task)}>Удалить</button>
-            </div>
-          </div>
-        ) : null}
+          <button type="button" className="task-card-menu-button" aria-label={`Открыть задачу ${task.id}`} onClick={() => beginEditTask(task)}>•••</button>
+        </div>
+        <div className="task-card-footer"><span className="task-progress"><i style={{ width: `${progress}%` }} /> </span><span>{checklistItems.length ? `${checkedItems}/${checklistItems.length}` : `${progress}%`}</span>{children.length ? <button type="button" className="task-child-link" onClick={() => setActiveParentId(task.id)}>{children.length} подзадач</button> : null}{isOverdue(task) ? <span className="task-overdue">Просрочено</span> : null}</div>
+        <div className="task-card-actions">
+          <select aria-label="Статус задачи" value={task.status} onChange={(event) => updateRecipeTask(task.id, { status: event.target.value as RecipeTaskStatus, expectedUpdatedAt: task.updatedAt }).then((result) => setTasks((current) => current.map((item) => item.id === result.task.id ? result.task : item))).catch((error) => setStatusText(error instanceof Error ? error.message : String(error)))}>{statuses.map((status) => <option key={status.id} value={status.id}>{status.label}</option>)}</select>
+          <button type="button" disabled={taskDepth(task.id) >= 10} onClick={() => { setCreateForm({ ...emptyForm('', '', authUser.email), parentId: task.id }); setEditorExpanded(false); setIsCreating(true); }}>＋ Подзадача</button>
+          {task.itemRaw ? <button type="button" onClick={() => onOpenRecipe?.(task.itemRaw)}>Рецепт</button> : null}
+        </div>
+        {expanded[task.id] ? <div className="task-card-expanded">
+          {task.description ? <p>{task.description}</p> : null}
+          <div className="task-expanded-meta"><span>{task.assigneeEmail || 'Без ответственного'}</span>{task.createdByEmail ? <span>Создал: <b>{task.createdByEmail}</b></span> : null}{task.helperEmails.length ? <span>Помощники: {task.helperEmails.join(', ')}</span> : null}</div>
+          <div className="task-card-actions"><button type="button" onClick={() => beginEditTask(task)}>Редактировать</button>{task.itemRaw ? <button type="button" onClick={() => onOpenRecipe?.(task.itemRaw)}>Открыть рецепт</button> : null}<button type="button" className="danger-lite-button" onClick={() => void removeTask(task)}>Удалить</button></div>
+        </div> : null}
       </article>
     );
   }
@@ -717,24 +779,26 @@ export function RecipeTasksBoard({ authUser, itemOptions, prefillItem, onOpenRec
     if (!editingTaskId || !editForm) return null;
     const task = tasks.find((item) => item.id === editingTaskId);
     if (!task) return null;
-    const title = task.itemTitle || task.title || (task.itemRaw ? resolveItemTitle(task.itemRaw) : 'Задача');
+    const title = task.title || task.itemTitle || (task.itemRaw ? resolveItemTitle(task.itemRaw) : 'Задача');
     return (
-      <div className="modal-backdrop" onMouseDown={() => {
-        setEditingTaskId(null);
-        setEditForm(null);
-      }}>
-        <div className="modal task-edit-modal" role="dialog" aria-modal="true" aria-label="Редактирование задачи" onMouseDown={(event) => event.stopPropagation()}>
+      <div className="modal-backdrop task-editor-backdrop" onMouseDown={(event) => event.stopPropagation()}>
+        <div className={`modal task-edit-modal task-editor-drawer ${editorExpanded ? 'is-expanded' : ''}`} role="dialog" aria-modal="true" aria-label="Редактирование задачи" onMouseDown={(event) => event.stopPropagation()}>
           <div className="modal-header">
             <div>
               <h2>Редактирование задачи</h2>
               <span className="modal-subtitle">{title}</span>
             </div>
-            <button type="button" className="ghost-button" onClick={() => {
-              setEditingTaskId(null);
-              setEditForm(null);
-            }}>Закрыть</button>
+            <div className="inline-actions">
+              <button type="button" className="ghost-button" onClick={() => setEditorExpanded((value) => !value)}>{editorExpanded ? 'Компактно' : 'Развернуть'}</button>
+              <button type="button" className="ghost-button" onClick={() => {
+                setEditingTaskId(null);
+                setEditForm(null);
+                setEditorExpanded(false);
+              }}>Закрыть</button>
+            </div>
           </div>
           <div className="settings-modal-body">
+            <details className="task-audit"><summary>История действий</summary><dl><dt>Создал</dt><dd>{task.createdByEmail || '—'} · {formatDateTime(task.createdAt)}</dd>{task.submittedAt ? <><dt>На проверку</dt><dd>{task.submittedByEmail || '—'} · {formatDateTime(task.submittedAt)}</dd></> : null}{task.approvedAt ? <><dt>Утверждено</dt><dd>{task.reviewedByEmail || '—'} · {formatDateTime(task.approvedAt)}</dd></> : null}</dl></details>
             {renderTaskForm(editForm, `edit-${task.id}`, updateEditForm, (event) => void submitEdit(task, event), 'Сохранить', (
               <>
                 <button type="button" className="ghost-button" onClick={() => {
@@ -762,8 +826,9 @@ export function RecipeTasksBoard({ authUser, itemOptions, prefillItem, onOpenRec
         <div className="tasks-toolbar">
           <div className="inline-actions">
             <button type="button" onClick={() => {
-              setCreateForm(formWithTaskDefaults(taskDefaultTemplate, '', '', authUser.email));
+              setCreateForm({ ...formWithTaskDefaults(taskDefaultTemplate, '', '', authUser.email), parentId: activeParentId });
               setActiveItemPickerKey(null);
+              setEditorExpanded(false);
               setIsCreating((value) => !value);
             }}>Новая задача</button>
             <button type="button" className="secondary-button" onClick={() => void refreshBoard()}>Обновить</button>
@@ -779,6 +844,13 @@ export function RecipeTasksBoard({ authUser, itemOptions, prefillItem, onOpenRec
             </select>
           </label>
         </div>
+        <div className="task-board-filters">
+          <label className="task-search-field"><span>Поиск</span><input aria-label="Поиск задач" value={taskSearch} onChange={(event) => setTaskSearch(event.target.value)} placeholder="Название, предмет или ответственный" /></label>
+          <label className="task-filter-check"><input type="checkbox" checked={myTasksOnly} onChange={(event) => setMyTasksOnly(event.target.checked)} /> Мои задачи</label>
+          <label className="task-filter-select"><span>Фильтр</span><select aria-label="Фильтр по приоритету" value={priorityFilter} onChange={(event) => setPriorityFilter(event.target.value as 'all' | RecipeTaskPriority)}><option value="all">Все приоритеты</option>{Object.entries(priorityLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
+          {activeParentId ? <button type="button" className="ghost-button" onClick={() => setActiveParentId('')}>← Все задачи</button> : null}
+        </div>
+        {activeParentId ? <div className="task-breadcrumb"><button type="button" onClick={() => setActiveParentId('')}>Задачи</button>{activeBreadcrumb.map((task, index) => <span key={task.id} className="task-breadcrumb-part"><span>›</span><button type="button" onClick={() => setActiveParentId(task.id)}>{task.emoji || '•'} {task.title || task.itemTitle || 'Без названия'}</button>{index === activeBreadcrumb.length - 1 ? <strong>·</strong> : null}</span>)}</div> : null}
         {isTaskDefaultsOpen ? (
           <div className="task-defaults-panel">
             <label className="task-default-toggle">
@@ -829,9 +901,32 @@ export function RecipeTasksBoard({ authUser, itemOptions, prefillItem, onOpenRec
             </div>
           </div>
         ) : null}
-        {isCreating ? renderTaskForm(createForm, 'create', updateCreateForm, submitCreate, 'Создать', <button type="button" className="ghost-button" onClick={() => setIsCreating(false)}>Отмена</button>) : null}
+        {isCreating ? (
+          <div className="modal-backdrop task-editor-backdrop" onMouseDown={(event) => event.stopPropagation()}>
+            <div className={`modal task-edit-modal task-editor-drawer ${editorExpanded ? 'is-expanded' : ''}`} role="dialog" aria-modal="true" aria-label="Создание задачи" onMouseDown={(event) => event.stopPropagation()}>
+              <div className="modal-header">
+                <div>
+                  <h2>Новая задача</h2>
+                  <span className="modal-subtitle">{activeParentId ? 'Подзадача' : 'Корневая задача'}</span>
+                </div>
+                <div className="inline-actions">
+                  <button type="button" className="ghost-button" onClick={() => setEditorExpanded((value) => !value)}>{editorExpanded ? 'Компактно' : 'Развернуть'}</button>
+                  <button type="button" className="ghost-button" onClick={() => { setIsCreating(false); setEditorExpanded(false); }}>Закрыть</button>
+                </div>
+              </div>
+              <div className="settings-modal-body">
+                {renderTaskForm(createForm, 'create', updateCreateForm, submitCreate, 'Создать', <button type="button" className="ghost-button" onClick={() => { setIsCreating(false); setEditorExpanded(false); }}>Отмена</button>)}
+              </div>
+            </div>
+          </div>
+        ) : null}
+        <div className="task-status-tabs" role="tablist" aria-label="Статусы задач">
+          <button type="button" className={taskStatusTab === 'all' ? 'is-active' : ''} onClick={() => setTaskStatusTab('all')}>Все <span>{visibleTasks.length}</span></button>
+          {statuses.map((status) => <button type="button" key={status.id} className={taskStatusTab === status.id ? 'is-active' : ''} onClick={() => setTaskStatusTab(status.id)}>{status.label} <span>{sortedTasksForStatus(status.id).length}</span></button>)}
+        </div>
         <div className="task-board" aria-label="recipe-tasks-board">
           {statuses.map((status) => {
+            if (taskStatusTab !== 'all' && taskStatusTab !== status.id) return null;
             const columnTasks = sortedTasksForStatus(status.id);
             return (
               <section key={status.id} className="task-column" aria-label={`task-column-${status.id}`} onDragOver={allowDrop} onDrop={(event) => {
