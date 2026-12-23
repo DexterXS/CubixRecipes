@@ -21,6 +21,7 @@ import { NeiIconItem } from '../features/nei/NeiIconItem';
 import { cubeRemoveStatement, parseItemRaw, serializeEditorRecipe } from '../features/recipe-editor/serializeEditorRecipe';
 import { normalizeRecipeIngredientRaw } from '../features/recipe-editor/recipeIngredientRaw';
 import { AuctionBuilder } from '../features/auctions/AuctionBuilder';
+import { literalBestiaryItem,exactBestiaryAtlasIcon,exactBestiaryItemName } from '../features/bestiary/authoringContext';
 import { readBestiaryRoute, removeBestiaryRoute } from '../features/bestiary/routes';
 import { EntitiesPage } from '../features/entity-catalog/EntitiesPage';
 import type { AuctionItemOption } from '../features/auctions/auctionTypes';
@@ -6266,6 +6267,18 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     );
   }
 
+  function renderBestiaryItemIcon(raw:string){
+    const item=literalBestiaryItem(raw);if(!item)return null;
+    const icon=exactBestiaryAtlasIcon(item,atlasLookup.resolve(item.raw,{surface:'preview',preferredSize:32}));
+    return icon?.style?<ItemSprite atlasStyle={icon.style} atlasClassName="best-authored-item-icon" alt="" />:null;
+  }
+  function resolveBestiaryItemName(raw:string):string|null{
+    const item=literalBestiaryItem(raw);if(!item)return null;
+    const entry=itemPanelEntryByRaw.get(item.raw)??itemPanelEntryByRaw.get(itemRawLookupIdentity(item.raw));
+    if(!entry)return null;
+    return exactBestiaryItemName(item,{...entry,raw:itemPanelRaw(entry)},uiPreferences.language);
+  }
+
   function renderCraftItemIcon(raw: string, iconUrl?: string | null, animated?: boolean, frameTime?: number, title?: string) {
     const resolved = atlasLookup.resolve(raw, { surface: 'preview', preferredSize: 32, wildcardTick: wildcardCycleTick });
     if (resolved?.style && resolved.candidate.source !== 'fallback') {
@@ -8627,7 +8640,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       return <Suspense fallback={<p role="status">{ru?'Загрузка бестиария…':'Loading bestiary…'}</p>}>
         <BestiaryPage key={JSON.stringify([activeServerId,authUser.email])} server={activeServerId} userKey={authUser.email} lang={uiPreferences.language}
           linkedDraft={bestiaryRoute?.kind==='valid'&&bestiaryRoute.draftId?{id:bestiaryRoute.draftId,edit:bestiaryRoute.edit}:undefined}
-          onLinkHandled={finishBestiaryLink}/>
+          onLinkHandled={finishBestiaryLink} renderIcon={renderBestiaryItemIcon} resolveItemName={resolveBestiaryItemName}/>
       </Suspense>;
     }
     if (workspaceTab === 'entities') return <EntitiesPage language={uiPreferences.language} />;

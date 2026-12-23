@@ -2,17 +2,21 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { BookPreview } from './BookPreview';
 
-afterEach(cleanup);
+afterEach(()=>{cleanup();vi.unstubAllGlobals();});
 
 const script = [
   'import mods.cubixbestiary.Bestiary;',
-  'Bestiary.addDimension("overworld", "Верхний мир", null, 0);',
-  'Bestiary.addBiome("overworld", "Plains", "Равнины");',
+  'Bestiary.addDimension("overworld", "Верхний мир", <minecraft:grass>, 0);',
+  'Bestiary.addDimension("nether", "Нижний мир", <minecraft:netherrack>, -1);',
+  'Bestiary.addBiome("overworld", "Plains", "Равнины", <minecraft:tallgrass:1>);',
+  'Bestiary.addBiome("nether", "Hell", "Ад", <minecraft:netherrack>);',
+  'Bestiary.addMob("nether", "Hell", "Ghast");',
   'Bestiary.addMob("overworld", "Plains", "Zombie");',
   'Bestiary.addMob("nether", "Hell", "Zombie");',
   'Bestiary.setMobName("Zombie", "Нежить");',
   'Bestiary.setMobDescription("Zombie", "Медленный мертвец");',
   'Bestiary.setMobHealth("Zombie", "20");',
+  'Bestiary.addItem(<minecraft:diamond>, "Кристалл");',
   'Bestiary.addMobDrop("Zombie", <minecraft:rotten_flesh>, "обычно");',
   'Bestiary.addMob("overworld", "Plains", "Cow");',
   'Bestiary.addChest("treasure", "Клад");',
@@ -34,8 +38,10 @@ const script = [
 ].join('\n');
 
 function selectCategory(name: RegExp) {
+  if(!screen.queryByRole('navigation',{name:'Разделы предпросмотра'}))fireEvent.click(screen.getByRole('button',{name:/⌂ Оглавление/}));
   fireEvent.click(within(screen.getByRole('navigation', { name: 'Разделы предпросмотра' })).getByRole('button', { name }));
 }
+function open(name:RegExp){fireEvent.click(screen.getByRole('button',{name}));}
 function detail() { return within(screen.getByRole('region', { name: 'Страница предпросмотра' })); }
 
 describe('read-only bestiary preview', () => {
@@ -45,14 +51,18 @@ describe('read-only bestiary preview', () => {
     expect(screen.queryByText('FakeMob')).toBeNull();
     expect(screen.getByText('Неизвестных команд: 1')).toBeTruthy();
     selectCategory(/Мобы/);
+    open(/Нежить Zombie/);
     expect(detail().getByRole('heading', { name: /Нежить/ })).toBeTruthy();
+    expect(detail().getByRole('button',{name:'Ад'})).toBeTruthy();
+    open(/^Детали$/);
     expect(detail().getByText('20')).toBeTruthy();
     expect(detail().getByText('Медленный мертвец')).toBeTruthy();
     expect(detail().getByText('<minecraft:rotten_flesh>')).toBeTruthy();
-    expect(detail().getByText('Hell')).toBeTruthy();
     expect(detail().getByText('https://static.cubixworld.net/x.png')).toBeTruthy();
     expect(document.querySelector('img')).toBeNull();
+    open(/Предыдущая страница/);
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Cow' } });
+    open(/Cow Команд/);
     expect(detail().getByRole('heading', { name: /Cow/ })).toBeTruthy();
     expect(detail().queryByText('<minecraft:rotten_flesh>')).toBeNull();
   });
@@ -60,23 +70,28 @@ describe('read-only bestiary preview', () => {
   test('visibility directives are represented as authored records, never applied to preview', () => {
     render(<BookPreview source={script} filename="x.zs" lang="ru" onEdit={() => {}} />);
     selectCategory(/Мобы/);
+    open(/Нежить Zombie/);
     expect(detail().getByRole('heading', { name: 'Нежить' })).toBeTruthy();
     selectCategory(/Видимость/);
+    open(/mob\/Zombie Команд/);
     expect(detail().getByText('Убрать запись из книги')).toBeTruthy();
-    expect(detail().getByRole('heading', { name: 'mob/Zombie' })).toBeTruthy();
+    expect(detail().getByRole('heading', { name: /mob\/Zombie/ })).toBeTruthy();
     expect(screen.getByText(/Автогенерация, скрытие и удаление в игре не выполняются/)).toBeTruthy();
   });
 
   test('shows article paragraphs and breaks in original order; differentiates tabs from groups sharing ID', () => {
     render(<BookPreview source={script} filename="x.zs" lang="ru" onEdit={() => {}} />);
     selectCategory(/Статьи/);
+    open(/Правила rules/);
     const first = detail().getByText('Первый абзац');
     const pageBreak = detail().getByText(/Разрыв страницы/);
     const second = detail().getByText('Второй абзац');
     expect(first.compareDocumentPosition(pageBreak) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(pageBreak.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     selectCategory(/Группы и вкладки/);
+    open(/Гайды tab\/guides/);
     expect(detail().getByRole('heading', { name: 'Гайды' })).toBeTruthy();
+    open(/Предыдущая страница/);
     fireEvent.click(screen.getByRole('button', {name: /Группа гайдов/}));
     expect(detail().getByRole('heading', { name: 'Группа гайдов' })).toBeTruthy();
     expect(detail().getByText('В группу')).toBeTruthy();
@@ -89,6 +104,48 @@ describe('read-only bestiary preview', () => {
     expect(screen.getByText('A blank page')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Edit book/ }));
     expect(onEdit).toHaveBeenCalledTimes(1);
-    expect(screen.getByText(/Draft commands: 0/)).toBeTruthy();
+    expect(screen.getByText('commands')).toBeTruthy();
+  });
+
+  test('world to biome to mob traverses exact authored references and icons',()=>{
+    const renderIcon=vi.fn((raw:string)=><span data-testid="actual-icon">{raw}</span>);
+    const resolveItemName=vi.fn((raw:string)=>raw==='<minecraft:diamond>'?'Алмаз':null);
+    render(<BookPreview source={script} filename="x.zs" lang="ru" onEdit={()=>{}} renderIcon={renderIcon} resolveItemName={resolveItemName}/>);
+    selectCategory(/Миры/);
+    expect(renderIcon).toHaveBeenCalledWith('<minecraft:grass>');
+    open(/Верхний мир overworld/);
+    expect(screen.getByRole('button',{name:/Равнины overworld/})).toBeTruthy();
+    expect(screen.queryByRole('button',{name:/Ад nether/})).toBeNull();
+    expect(renderIcon).toHaveBeenCalledWith('<minecraft:tallgrass:1>');
+    open(/Равнины overworld/);
+    expect(screen.getByRole('button',{name:/Cow Команд/})).toBeTruthy();
+    expect(screen.queryByRole('button',{name:/Ghast Команд/})).toBeNull();
+    open(/Нежить Zombie/);
+    expect(detail().getByRole('heading',{name:'Условия появления'})).toBeTruthy();
+    open(/^Детали$/);
+    expect(detail().getByText('20')).toBeTruthy();
+    expect(renderIcon).toHaveBeenCalledWith('<minecraft:rotten_flesh>');
+    selectCategory(/Предметы/);
+    expect(screen.getByRole('button',{name:/Алмаз/})).toBeTruthy();
+  });
+
+  test('page flip returns real slices, mobile renders one leaf',()=>{
+    const source=Array.from({length:25},(_,i)=>'Bestiary.addItem(<minecraft:item'+i+'>);').join('\n');
+    render(<BookPreview source={source} filename="many.zs" lang="ru" onEdit={()=>{}}/>);
+    expect(document.querySelectorAll('.bookp-sheet')).toHaveLength(2);
+    selectCategory(/Предметы/);
+    expect(screen.getAllByRole('button',{name:/minecraft:item/})).toHaveLength(12);
+    open(/Следующая страница/);
+    expect(screen.getByRole('button',{name:/minecraft:item12>/})).toBeTruthy();
+    expect(screen.queryByRole('button',{name:/minecraft:item0>/})).toBeNull();
+    open(/Предыдущая страница/);
+    expect(screen.getByRole('button',{name:/minecraft:item0>/})).toBeTruthy();
+    cleanup();
+    vi.stubGlobal('matchMedia',vi.fn(()=>({matches:true,addEventListener:vi.fn(),removeEventListener:vi.fn()})));
+    render(<BookPreview source={source} filename="many.zs" lang="ru" onEdit={()=>{}}/>);
+    expect(document.querySelectorAll('.bookp-sheet')).toHaveLength(1);
+    expect(document.querySelector('.bookp-spine')).toBeNull();
+    selectCategory(/Предметы/);
+    expect(screen.getAllByRole('button',{name:/minecraft:item/})).toHaveLength(6);
   });
 });

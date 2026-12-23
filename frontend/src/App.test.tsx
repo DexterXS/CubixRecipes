@@ -913,10 +913,35 @@ test('Bestiary MCP edit link opens exactly the requested private draft in the re
     expect(screen.getByRole('navigation',{name:'Разделы книги'})).toBeTruthy();
     fireEvent.click(screen.getByRole('button',{name:'📖 Просмотр'}));
     expect(await screen.findByLabelText('Просмотр бестиария')).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('navigation',{name:'Разделы предпросмотра'})).getByRole('button',{name:/Миры/}));
     expect(screen.getAllByText('Link target').length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button',{name:'✎ Редактировать'}));
     expect(screen.getByRole('navigation',{name:'Разделы книги'})).toBeTruthy();
     expect(get.mock.calls.filter(([url])=>String(url).startsWith('/api/bestiary-drafts/'))).toHaveLength(1);
+  }finally{cleanup();window.history.replaceState(null,'','/');window.sessionStorage.clear();}
+});
+
+test('Bestiary book uses exact authored NEI names and sprites without modifying the source', async()=>{
+  const id='c'.repeat(32),original=globalThis.fetch;
+  const source='import mods.cubixbestiary.Bestiary;\nBestiary.addItem(<examplemod:item>, "QA name");\nBestiary.addItem(<minecraft:planks>);\nBestiary.addItem(<minecraft:planks:9>);\n';
+  window.history.replaceState(null,'','/?workspace=bestiary&server=hitech&draft='+id);
+  const get=vi.fn(async (url:RequestInfo|URL,init?:RequestInit)=>{
+    if(String(url)==='/api/bestiary-drafts/'+id)return {ok:true,status:200,json:async()=>({id,filename:'catalog-test.zs',revision:1,source})} as Response;
+    return original(url,init);
+  });
+  vi.stubGlobal('fetch',get);
+  try{
+    render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId="hitech" />);
+    const preview=await screen.findByLabelText('Просмотр бестиария');
+    fireEvent.click(within(preview).getByRole('button',{name:/Предметы/}));
+    await waitFor(()=>expect(within(preview).getAllByText('First icon').length).toBeGreaterThan(0));
+    const exact=within(preview).getByRole('button',{name:/<minecraft:planks>/});
+    const unsupported=within(preview).getByRole('button',{name:/<minecraft:planks:9>/});
+    await waitFor(()=>expect(exact.querySelector('.best-authored-item-icon')).toBeTruthy());
+    expect(unsupported.querySelector('.best-authored-item-icon')).toBeNull();
+    const recovery=sessionStorage.getItem('cubix:bestiary:v1:'+JSON.stringify(['hitech',adminUser.email]));
+    expect(JSON.parse(recovery!).source).toBe(source);
+    expect(get.mock.calls.filter(([url,init])=>String(url).startsWith('/api/bestiary-drafts')&&init?.method!=='GET')).toHaveLength(0);
   }finally{cleanup();window.history.replaceState(null,'','/');window.sessionStorage.clear();}
 });
 

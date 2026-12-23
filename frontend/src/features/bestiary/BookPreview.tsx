@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { categories, commandByName, type Category, type Lang } from './catalog';
 import { scanBestiary, type BestiaryCall } from './script';
 import './bookPreview.css';
 
-type Props = { source: string; filename: string; lang: Lang; onEdit: () => void };
+type IconRenderer = (raw: string) => React.ReactNode;
+type NameResolver = (raw: string) => string | null;
+type Props = { source: string; filename: string; lang: Lang; onEdit: () => void; renderIcon?: IconRenderer; resolveItemName?: NameResolver };
 type Page = {
   key: string;
   id: string;
@@ -78,7 +80,25 @@ function buildBook(source: string): Book {
   return { pages, known, unknown, opaque };
 }
 
-function Record({ call, lang }: { call: BestiaryCall; lang: Lang }) {
+function iconReference(raw: string): string | null {
+  // A sprite identifies an actual item stack; quantity is not identity.
+  // Leave NBT/alternatives/opaque expressions to the exact raw record.
+  return raw.match(/^(<[A-Za-z0-9_|.-]+:[A-Za-z0-9_./-]+(?::[0-9*]+)?>)(?:\s*\*\s*\d+)?$/)?.[1] ?? null;
+}
+
+function PageIcon({raw, fallback, renderIcon, lang}: {raw?: string; fallback:string; renderIcon?:IconRenderer;lang:Lang}) {
+  const ref = raw && iconReference(raw);
+  const icon = ref ? renderIcon?.(ref) : null;
+  return <span className="bookp-item-icon" title={raw ? (icon ? raw : (lang==='ru'?'Нет иконки: ':'No sprite: ')+raw) : (lang==='ru'?'Значок раздела':'Section symbol')}>{icon || <span aria-hidden="true">{fallback}</span>}</span>;
+}
+function pageItem(page: Page): string | undefined {
+  const fields: Record<string, number> = {addDimension:2,addBiome:3,addItem:0,addChest:2,addTab:2,addGroup:3,addArticle:2,setMobIcon:1};
+  for (const call of page.records) {
+    const pos = fields[call.name];
+    if (pos !== undefined && call.args[pos]?.kind === 'item') return call.args[pos].raw;
+  }
+}
+function Record({ call, lang, renderIcon, resolveItemName }: { call: BestiaryCall; lang: Lang;renderIcon?:IconRenderer;resolveItemName?:NameResolver }) {
   const spec = commandByName.get(call.name)!;
   if (!call.editable) {
     return <article className="bookp-record bookp-opaque">
@@ -91,87 +111,252 @@ function Record({ call, lang }: { call: BestiaryCall; lang: Lang }) {
   if (call.name === 'addArticleText') return <p className="bookp-paragraph">{argument(call, 1)}</p>;
   if (call.name === 'addArticleBreak') return <div className="bookp-pagebreak"><span>◆ {lang === 'ru' ? 'Разрыв страницы' : 'Page break'}</span></div>;
   return <article className="bookp-record">
-    <div className="bookp-record-head"><span>{spec[lang]}</span><small>{lang === 'ru' ? 'стр.' : 'L'} {call.line}</small></div>
+    <div className="bookp-record-head"><span>{({setMobHealth:"♥ ",setMobAttack:"⚔ ",addMobDrop:"💎 ",setMobTime:"☀ ",setMobHeight:"↕ "} as Record<string,string>)[call.name]}{spec[lang]}</span><small>{lang === 'ru' ? 'стр.' : 'L'} {call.line}</small></div>
     {!!call.args.length && <dl className="bookp-data">
       {call.args.map((arg, index) => {
         if (arg.kind === 'null') return null;
         const field = spec.fields[index];
         const value = argument(call, index);
+        const ref=arg.kind==='item'?iconReference(arg.raw):null;
+        const itemName=ref?resolveItemName?.(ref):null;
         return <div key={index}><dt>{field ? field[lang] : (lang === 'ru' ? 'Аргумент ' : 'Argument ') + (index + 1)}</dt>
-          <dd className={arg.kind === 'item' ? 'bookp-code' : ''}>{value || (lang === 'ru' ? '(пустая строка)' : '(empty string)')}</dd></div>;
+          <dd className={arg.kind === 'item' ? 'bookp-code bookp-item-value' : ''}>{arg.kind === "item" && <PageIcon raw={arg.raw} fallback="◇" renderIcon={renderIcon} lang={lang}/>}<span>{itemName&&<strong className="bookp-catalog-name">{itemName}</strong>}{value || (lang === 'ru' ? '(пустая строка)' : '(empty string)')}</span></dd></div>;
       })}
     </dl>}
   </article>;
 }
 
-export function BookPreview({ source, filename, lang, onEdit }: Props) {
+function useSinglePage() {
+  const [single, setSingle] = useState(() => typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 720px)').matches);
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const media = window.matchMedia('(max-width: 720px)');
+    const change = () => setSingle(media.matches);
+    change();
+    media.addEventListener?.('change', change);
+    return () => media.removeEventListener?.('change', change);
+  }, []);
+  return single;
+}
+
+function Leaf({ side, children, number }: { side: 'left' | 'right' | 'single'; children: React.ReactNode; number?: number }) {
+  return <section className={'bookp-sheet bookp-' + side}>
+    <div className="bookp-sheet-ornament" aria-hidden="true">❦</div>
+    <div className="bookp-sheet-content">{children}</div>
+    {number != null && <footer className="bookp-folio" aria-hidden="true">— {number} —</footer>}
+  </section>;
+}
+
+export function BookPreview({ source, filename, lang, onEdit, renderIcon, resolveItemName }: Props) {
   const ru = lang === 'ru';
+  const single = useSinglePage();
   const book = useMemo(() => buildBook(source), [source]);
-  const first = categories.find(([cat]) => book.pages.get(cat)?.length)?.[0] ?? 'worlds';
-  const [picked, setPicked] = useState<Category | null>(null);
-  const category = picked ?? first;
+  const firstCategory = categories.find(([cat]) => book.pages.get(cat)?.length)?.[0];
+  const featured = firstCategory ? book.pages.get(firstCategory)?.[0] : undefined;
+  const totalEntries = Array.from(book.pages.values()).reduce((count, pages) => count + pages.length, 0);
+  function displayName(page:Page):string {
+    const ref=page.category==='items'?iconReference(page.id):null;
+    return (ref&&resolveItemName?.(ref))||page.name;
+  }
+  const [category, setCategory] = useState<Category | null>(null);
   const [query, setQuery] = useState('');
-  const [pageKey, setPageKey] = useState<string | null>(null);
-  const [limit, setLimit] = useState(40);
-  const [recordLimit, setRecordLimit] = useState(40);
-  const pages = book.pages.get(category) ?? [];
+  const [context, setContext] = useState<{world:string;biome?:string}|null>(null);
+  const [mobDetails,setMobDetails] = useState(false);
+  const [entryKey, setEntryKey] = useState<string | null>(null);
+  const [listPage, setListPage] = useState(0);
+  const [detailPage, setDetailPage] = useState(0);
+  const section = categories.find(([cat]) => cat === category);
+  const allPages = category ? book.pages.get(category) ?? [] : [];
+  const pages = allPages.filter(page => {
+    if (!context) return true;
+    if (category==='biomes') return page.records.some(call=>call.editable&&call.name==='addBiome'&&argument(call,0)===context.world);
+    if (category==='mobs' && context.biome!=null) return page.records.some(call=>call.editable&&call.name==='addMob'&&argument(call,0)===context.world&&argument(call,1)===context.biome);
+    return true;
+  });
+  const worldPage = context ? book.pages.get('worlds')?.find(page=>page.key===context.world) : undefined;
+  const biomePage = context?.biome!=null ? book.pages.get('biomes')?.find(page=>page.key===JSON.stringify([context.world,context.biome])) : undefined;
   const needle = query.trim().toLocaleLowerCase();
   const shown = useMemo(() => pages.filter(page => !needle ||
-    [page.name, page.id, page.description, ...page.records.flatMap(call =>
+    [displayName(page), page.name, page.id, page.description, ...page.records.flatMap(call =>
       [call.name, commandByName.get(call.name)?.[lang] ?? '', ...call.args.map(arg => arg.text ?? arg.raw)]
-    )].some(value => value.toLocaleLowerCase().includes(needle))), [pages, needle, lang]);
-  const selected = shown.find(page => page.key === pageKey) ?? shown[0] ?? null;
-  const section = categories.find(([cat]) => cat === category)!;
+    )].some(value => value.toLocaleLowerCase().includes(needle))), [pages, needle, lang, resolveItemName]);
+  const selected = pages.find(page => page.key === entryKey);
+  const spreadCapacity = single ? 6 : 12;
+  const isMob = selected?.category==='mobs';
+  const conditionNames = ['addMob','setMobTime','setMobHeight'];
+  const mobRecords = isMob ? selected!.records.filter(call => mobDetails ? !conditionNames.includes(call.name) : conditionNames.includes(call.name)) : [];
+  const selectedRecords = isMob ? mobRecords : selected?.records ?? [];
+  const recordCapacity = isMob ? 6 : single ? 4 : 8;
+  const listCount = Math.max(1, Math.ceil(shown.length / spreadCapacity));
+  const detailCount = Math.max(1, Math.ceil(selectedRecords.length / recordCapacity));
+  const listIndex = Math.min(listPage, listCount - 1);
+  const detailIndex = Math.min(detailPage, detailCount - 1);
+  const viewPages = shown.slice(listIndex * spreadCapacity, (listIndex + 1) * spreadCapacity);
+  const viewRecords = selectedRecords.slice(detailIndex * recordCapacity, (detailIndex + 1) * recordCapacity);
+
+  function resetPage() { setQuery(''); setEntryKey(null); setListPage(0); setDetailPage(0); setMobDetails(false); }
+  function openSection(next: Category) { setCategory(next); setContext(null); resetPage(); }
+  function home() { setCategory(null); setContext(null); resetPage(); }
+  function showWorld(world:string) { setCategory('biomes'); setContext({world}); resetPage(); }
+  function showBiome(world:string, biome:string) { setCategory('mobs'); setContext({world,biome}); resetPage(); }
+  function openEntry(page: Page, detailsOnly = false) {
+    if(!detailsOnly && page.category==='worlds') { const record=page.records.find(c=>c.editable&&c.name==='addDimension'); if(record){showWorld(argument(record,0));return;} }
+    if(!detailsOnly && page.category==='biomes') { const record=page.records.find(c=>c.editable&&c.name==='addBiome'); if(record){showBiome(argument(record,0),argument(record,1));return;} }
+    setCategory(page.category); setEntryKey(page.key); setDetailPage(0); setMobDetails(false);
+  }
+  function backToList() {
+    if (selected) { setEntryKey(null); setDetailPage(0); setMobDetails(false); }
+    else if (context?.biome!=null) showWorld(context.world);
+    else if (context) openSection('worlds');
+    else home();
+  }
+  function changePage(delta: number) {
+    if (!category) {
+      if (delta > 0) openSection(firstCategory ?? 'worlds');
+      return;
+    }
+    if (selected) {
+      if (delta < 0 && detailIndex === 0) backToList();
+      else setDetailPage(Math.max(0, Math.min(detailCount - 1, detailIndex + delta)));
+    } else {
+      if (delta < 0 && listIndex === 0) backToList();
+      else setListPage(Math.max(0, Math.min(listCount - 1, listIndex + delta)));
+    }
+  }
+
+  const sectionName = biomePage?.name ?? context?.biome ?? worldPage?.name ?? context?.world ?? section?.[ru ? 2 : 3] ?? (ru ? 'Оглавление' : 'Contents');
+  const cover = <div className="bookp-frontispiece">
+    <div className="bookp-badge"><span aria-hidden="true">✦</span> CUBIXWORLD <span aria-hidden="true">✦</span></div>
+    <div className="bookp-emblem" aria-hidden="true"><div>📖</div></div>
+    <h2>{ru ? 'Бестиарий' : 'Bestiary'}</h2>
+    <p className="bookp-subtitle">{ru ? 'Иллюстрированный справочник мира' : 'Illustrated world field guide'}</p>
+    <div className="bookp-rule" aria-hidden="true"><span>◆</span></div>
+    <div className="bookp-tally"><span><strong>{totalEntries}</strong>{ru ? 'записей черновика' : 'draft entries'}</span><span><strong>{book.known}</strong>{ru ? 'команд' : 'commands'}</span></div>
+    {featured ? <div className="bookp-featured"><small>{ru ? 'Первая запись' : 'First draft entry'}</small><h3>{displayName(featured)}</h3>
+      <button type="button" onClick={() => openEntry(featured)}>{ru ? 'Открыть' : 'Read'} →</button></div>
+      : <div className="bookp-featured"><h3>{ru ? 'Чистая страница' : 'A blank page'}</h3><button type="button" onClick={onEdit}>{ru ? 'Добавить записи' : 'Add entries'}</button></div>}
+  </div>;
+  const contents = <nav className="bookp-contents" aria-label={ru ? 'Разделы предпросмотра' : 'Preview sections'}>
+    <div className="bookp-overline">{ru ? 'СОДЕРЖАНИЕ' : 'TABLE OF CONTENTS'}</div>
+    <h3>{ru ? 'Главы книги' : 'Chapters'}</h3>
+    {categories.map(([id, emoji, r, e], index) => <button type="button" key={id} onClick={() => openSection(id)}>
+      <span className="bookp-chapter-no" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+      <span className="bookp-chapter-icon" aria-hidden="true">{emoji}</span>
+      <strong>{ru ? r : e}</strong><span className="bookp-dots" aria-hidden="true"/>
+      <small>{book.pages.get(id)?.length ?? 0}</small><span aria-hidden="true">›</span>
+    </button>)}
+  </nav>;
+  const listHeading = (continued = false) => <div className="bookp-chapter-heading">
+    <div className="bookp-overline">{ru ? 'ГЛАВА' : 'CHAPTER'} {section ? String(categories.indexOf(section) + 1).padStart(2, '0') : ''}</div>
+    <h3><span aria-hidden="true">{section?.[1]}</span> {sectionName}{continued && <small>{ru ? 'Продолжение' : 'Continued'}</small>}</h3>
+    {!continued && <label className="bookp-search"><span className="bookp-sr-only">{ru ? 'Поиск в этом разделе' : 'Search this section'}</span>
+      <input type="search" value={query} onChange={event => { setQuery(event.target.value); setListPage(0); }} placeholder={ru ? 'Найти запись…' : 'Find an entry…'}/>
+    </label>}
+    {!continued && <p className="bookp-index-count">{ru ? 'Записей черновика:' : 'Draft entries:'} {shown.length} / {pages.length}</p>}
+  </div>;
+  const listing = (entries: Page[], coverLeft = false) => <div className="bookp-list">
+    {entries.map((page, i) => <div key={page.key} className="bookp-list-line"><button type="button" className="bookp-list-row" onClick={() => openEntry(page)}>
+      <span className="bookp-entry-number" aria-hidden="true">{String(listIndex * spreadCapacity + i + 1 + (!single && !coverLeft ? spreadCapacity / 2 : 0)).padStart(2, '0')}</span>
+      <PageIcon raw={pageItem(page)} fallback={section?.[1]??'◇'} renderIcon={renderIcon} lang={lang}/>
+      <span className="bookp-entry-info"><strong>{displayName(page)}</strong>
+        <small>{displayName(page) !== page.id && <>{page.id} · </>}{ru ? 'Команд:' : 'Commands:'} {page.records.length}</small>
+        {!!page.description && <span className="bookp-excerpt">{page.description}</span>}
+      </span><span className="bookp-row-arrow" aria-hidden="true">›</span></button>
+      {['worlds','biomes'].includes(page.category)&&<button type="button" className="bookp-inspect" aria-label={(ru?'Сведения: ':'Details: ')+page.name} onClick={()=>openEntry(page,true)}>ⓘ</button>}</div>)}
+    {!entries.length && coverLeft && <p className="bookp-empty">{needle ? (ru ? 'Совпадений нет.' : 'No matches.') :
+      (ru ? 'В этом разделе пока нет записей.' : 'This section has no draft entries yet.')}</p>}
+  </div>;
+  const entryHeading = (continued = false) => <div className="bookp-entry-heading">
+    <div className="bookp-overline">{ru ? 'СТРАНИЦА ЧЕРНОВИКА' : 'DRAFT PAGE'} · {selected?.records.length ?? 0}</div>
+    <h3>{continued ? (ru ? 'Подробности' : 'Details') : <><span aria-hidden="true">{section?.[1]}</span> {selected?displayName(selected):''}</>}</h3>
+    {!continued && selected && displayName(selected) !== selected.id && <code>{selected.id}</code>}
+  </div>;
+  const recordList = (records: BestiaryCall[]) => <div className="bookp-records">{records.map(call => <Record key={call.start} call={call} lang={lang} renderIcon={renderIcon} resolveItemName={resolveItemName}/>)}</div>;
+  const portrait = selected && <div className="bookp-portrait-page">
+    <div className="bookp-overline">{ru?'СУЩНОСТЬ':'ENTITY'}</div>
+    <div className="bookp-portrait-frame">
+      <span className="bookp-portrait-corner" aria-hidden="true">✦</span>
+      <PageIcon raw={pageItem(selected)} fallback="🐾" renderIcon={renderIcon} lang={lang}/>
+      <span className="bookp-portrait-corner" aria-hidden="true">✦</span>
+    </div>
+    <h3>{selected.name}</h3>
+    <code>{selected.id}</code>
+    <p>{pageItem(selected)?(ru?'Значок из черновика, не 3D-модель.':'Draft item icon, not a 3D model.'):(ru?'3D-модель или портрет недоступны.':'No 3D model or portrait available.')}</p>
+  </div>;
+  const mobFacts = <div className="bookp-mob-facts">
+    {viewRecords.map(call=>{
+      if(!mobDetails&&call.editable&&call.name==='addMob'){
+        const world=argument(call,0),biome=argument(call,1);
+        const authoredWorld=book.pages.get('worlds')?.find(p=>p.key===world);
+        const authoredBiome=book.pages.get('biomes')?.find(p=>p.key===JSON.stringify([world,biome]));
+        return <article className="bookp-record" key={call.start}>
+          <div className="bookp-record-head">{ru?'🌍 Место появления':'🌍 Spawn location'}</div>
+          <div className="bookp-location"><PageIcon raw={authoredWorld&&pageItem(authoredWorld)}fallback="🌍" renderIcon={renderIcon} lang={lang}/>
+            <button type="button" onClick={()=>showWorld(world)}>{authoredWorld?.name??world}</button></div>
+          <div className="bookp-location"><PageIcon raw={authoredBiome&&pageItem(authoredBiome)}fallback="🌿" renderIcon={renderIcon} lang={lang}/>
+            <button type="button" onClick={()=>showBiome(world,biome)}>{authoredBiome?.name??biome}</button></div>
+          {!!argument(call,3)&&<code>{argument(call,3)}</code>}
+        </article>;
+      }
+      return <Record key={call.start} call={call} lang={lang} renderIcon={renderIcon} resolveItemName={resolveItemName}/>;
+    })}
+    {!viewRecords.length&&<p className="bookp-empty">{ru?'Нет записей в черновике.':'No records in this draft.'}</p>}
+  </div>;
+  const mobRight = <><div className="bookp-entry-heading"><div className="bookp-overline">{ru?'СУЩНОСТЬ':'ENTITY'} · {selected?.id}</div>
+    <h3>{mobDetails?(ru?'Детали':'Details'):(ru?'Условия появления':'Spawn conditions')}</h3></div>
+    {mobFacts}
+    <button className="bookp-mob-toggle" type="button" onClick={()=>{setMobDetails(v=>!v);setDetailPage(0);}}>{mobDetails?(ru?'Условия':'Conditions'):(ru?'Детали':'Details')}</button>
+  </>;
+  const physicalPage = selected ? detailIndex : listIndex;
+  const flipKey = [category ?? 'home', context?.world, context?.biome, entryKey ?? 'index', physicalPage, single, mobDetails].join('/');
+  let sheets: React.ReactNode;
+  if (!category) {
+    sheets = single ? <Leaf side="single" number={1}>{cover}{contents}</Leaf> : <>
+      <Leaf side="left" number={1}>{cover}</Leaf><Leaf side="right" number={2}>{contents}</Leaf>
+    </>;
+  } else if (isMob) {
+    sheets=single?<Leaf side="single" number={detailIndex+1}>{portrait}{mobRight}</Leaf>:<><Leaf side="left" number={detailIndex*2+1}>{portrait}</Leaf><Leaf side="right" number={detailIndex*2+2}>{mobRight}</Leaf></>;
+  } else if (selected) {
+    sheets = single ? <Leaf side="single" number={detailIndex + 1}>{entryHeading()}{recordList(viewRecords)}</Leaf> : <>
+      <Leaf side="left" number={detailIndex * 2 + 1}>{entryHeading()}{recordList(viewRecords.slice(0, recordCapacity / 2))}</Leaf>
+      <Leaf side="right" number={detailIndex * 2 + 2}>{entryHeading(true)}{recordList(viewRecords.slice(recordCapacity / 2))}</Leaf>
+    </>;
+  } else {
+    sheets = single ? <Leaf side="single" number={listIndex + 1}>{listHeading()}{listing(viewPages, true)}</Leaf> : <>
+      <Leaf side="left" number={listIndex * 2 + 1}>{listHeading()}{listing(viewPages.slice(0, spreadCapacity / 2), true)}</Leaf>
+      <Leaf side="right" number={listIndex * 2 + 2}>{listHeading(true)}{listing(viewPages.slice(spreadCapacity / 2))}</Leaf>
+    </>;
+  }
+
   return <section className="bookp" aria-label={ru ? 'Просмотр бестиария' : 'Bestiary preview'}>
-    <header className="bookp-cover">
-      <div className="bookp-cover-icon" aria-hidden="true">📖</div>
-      <div className="bookp-cover-text">
-        <small>CUBIXWORLD · {ru ? 'ПОЛЕВОЙ СПРАВОЧНИК' : 'FIELD GUIDE'}</small>
-        <h2>{ru ? 'Бестиарий' : 'Bestiary'}</h2>
-        <p>{filename} · {ru ? 'Команд в черновике:' : 'Draft commands:'} {book.known}</p>
-      </div>
+    <header className="bookp-titlebar">
+      <span className="bookp-title-icon" aria-hidden="true">📖</span>
+      <div className="bookp-title-file"><strong>{ru ? 'Бестиарий' : 'Bestiary'}</strong><small>{filename}</small></div>
+      <nav className="bookp-crumbs" aria-label={ru ? 'Навигация по книге' : 'Book navigation'}>
+        <button type="button" onClick={home} disabled={!category}>⌂ {ru ? 'Оглавление' : 'Contents'}</button>
+        {context&&<><span aria-hidden="true">›</span><button type="button" onClick={()=>showWorld(context.world)}>{worldPage?.name??context.world}</button></>}
+        {category && <><span aria-hidden="true">›</span><button type="button" onClick={backToList} disabled={!selected&&!context}>{context?.biome?(biomePage?.name??context.biome):section?.[ru?2:3]??sectionName}</button></>}
+      </nav>
       <button className="bookp-edit" type="button" onClick={onEdit}>✎ {ru ? 'Редактировать' : 'Edit book'}</button>
     </header>
+    <div className={'bookp-volume' + (single ? ' bookp-single-volume' : '')}>
+      <div className="bookp-cover-corner bookp-tl" aria-hidden="true"/><div className="bookp-cover-corner bookp-tr" aria-hidden="true"/>
+      <div className="bookp-cover-corner bookp-bl" aria-hidden="true"/><div className="bookp-cover-corner bookp-br" aria-hidden="true"/>
+      <div className={'bookp-spread' + (single ? ' bookp-single-spread' : '')} key={flipKey} aria-label={selected ? (ru ? 'Страница предпросмотра' : 'Preview page') : undefined} role={selected ? 'region' : undefined}>
+        {sheets}
+        {!single && <div className="bookp-spine" aria-hidden="true"/>}
+      </div>
+      <div className="bookp-flips">
+        <button type="button" onClick={() => changePage(-1)} disabled={!category} aria-label={ru ? 'Предыдущая страница' : 'Previous page'}>◀ <span>{ru ? 'Назад' : 'Back'}</span></button>
+        <span aria-live="polite">{category ? (selected ? (detailIndex + 1) + ' / ' + detailCount : (listIndex + 1) + ' / ' + listCount) : (ru ? 'Оглавление' : 'Contents')}</span>
+        <button type="button" onClick={() => changePage(1)} disabled={!!category && (selected ? detailIndex + 1 >= detailCount : listIndex + 1 >= listCount)} aria-label={ru ? 'Следующая страница' : 'Next page'}><span>{ru ? 'Далее' : 'Next'}</span> ▶</button>
+      </div>
+    </div>
     <p className="bookp-disclaimer">
       {ru ? 'Предпросмотр записей черновика, не содержимого игры. Автогенерация, скрытие и удаление в игре не выполняются.' :
         'Preview of draft records, not game contents. Automatic content, hiding and removal are not evaluated.'}
       {!!book.unknown && <span>{ru ? 'Неизвестных команд:' : 'Unknown commands:'} {book.unknown}</span>}
       {!!book.opaque && <span>{ru ? 'Записей с выражениями:' : 'Expression records:'} {book.opaque}</span>}
     </p>
-    <nav className="bookp-tabs" aria-label={ru ? 'Разделы предпросмотра' : 'Preview sections'}>
-      {categories.map(([id, emoji, r, e]) =>
-        <button type="button" key={id} aria-pressed={category === id}
-          onClick={() => { setPicked(id); setPageKey(null); setQuery(''); setLimit(40); setRecordLimit(40); }}>
-          <span aria-hidden="true">{emoji}</span> {ru ? r : e} <small>{book.pages.get(id)?.length ?? 0}</small>
-        </button>
-      )}
-    </nav>
-    <div className="bookp-spread">
-      <aside className="bookp-index">
-        <div className="bookp-overline">{ru ? 'ОГЛАВЛЕНИЕ' : 'CONTENTS'}</div>
-        <h3>{section[1]} {section[ru ? 2 : 3]}</h3>
-        <label><span className="bookp-sr-only">{ru ? 'Поиск в этом разделе' : 'Search this section'}</span><input type="search" value={query} onChange={event => { setQuery(event.target.value); setPageKey(null); setLimit(40); setRecordLimit(40); }} placeholder={ru ? 'Поиск в разделе…' : 'Search this section…'}/></label>
-        <p className="bookp-index-count">{ru ? 'Записей черновика:' : 'Draft entries:'} {shown.length} / {pages.length}</p>
-        <div className="bookp-index-list">
-          {shown.slice(0, limit).map(page => <button key={page.key} type="button" aria-pressed={selected?.key === page.key} onClick={() => { setPageKey(page.key); setRecordLimit(40); }}>
-            <strong>{page.name}</strong>
-            <small>{page.name !== page.id && <>{page.id} · </>}{ru ? 'Команд:' : 'Commands:'} {page.records.length}</small>
-            {!!page.description && <span>{page.description}</span>}
-          </button>)}
-          {!shown.length && <p className="bookp-empty">{needle ? (ru ? 'Совпадений нет.' : 'No matches.') :
-            (ru ? 'В этом разделе пока нет записей.' : 'This section has no draft entries yet.')}</p>}
-          {limit < shown.length && <button type="button" onClick={() => setLimit(limit + 40)}>{ru ? 'Показать ещё' : 'Show more'}</button>}
-        </div>
-      </aside>
-      <section className="bookp-leaf" aria-label={ru ? 'Страница предпросмотра' : 'Preview page'}>
-        {selected ? <>
-          <div className="bookp-overline">{ru ? 'СТРАНИЦА ЧЕРНОВИКА' : 'DRAFT PAGE'} · {selected.records.length}</div>
-          <div className="bookp-title"><span aria-hidden="true">{section[1]}</span><div><h3>{selected.name}</h3>{selected.name !== selected.id && <code>{selected.id}</code>}</div></div>
-          <div className="bookp-records">{selected.records.slice(0, recordLimit).map(call => <Record key={call.start} call={call} lang={lang}/>)}
-            {recordLimit < selected.records.length && <button type="button" onClick={() => setRecordLimit(v => v + 40)}>{ru ? 'Показать ещё команды' : 'Show more commands'}</button>}</div>
-          <footer className="bookp-page-number">◆ {pages.indexOf(selected) + 1} / {pages.length} ◆</footer>
-        </> : <div className="bookp-placeholder"><span aria-hidden="true">📜</span><h3>{ru ? 'Чистая страница' : 'A blank page'}</h3><p>{ru ? 'Выберите другой раздел или добавьте записи в редакторе.' : 'Select another section or add entries in the editor.'}</p><button type="button" onClick={onEdit}>{ru ? 'Добавить записи' : 'Add entries'}</button></div>}
-      </section>
-    </div>
   </section>;
 }

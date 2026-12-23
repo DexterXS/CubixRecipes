@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { RECOVERY_FLUSH_EVENT,type RecoveryReason } from '../../app/recovery';
 import { BookPreview } from './BookPreview';
 import { CatalogueView } from './CatalogueView';
@@ -29,8 +29,8 @@ function validateOpenedDraft(value:unknown,expectedId:string):void {
   if(!d||d.id!==expectedId||typeof d.filename!=='string'||!d.filename.toLowerCase().endsWith('.zs')||typeof d.revision!=='number'||!Number.isInteger(d.revision)||d.revision<1||typeof d.source!=='string')throw Error('Unexpected draft response');
 }
 type LinkedDraft={id:string;edit:boolean};
-type Props = { lang: Lang; server: string; userKey: string; linkedDraft?:LinkedDraft; onLinkHandled?:()=>void };
-export function BestiaryPage({ lang, server, userKey, linkedDraft, onLinkHandled }: Props) {
+type Props = { lang: Lang; server: string; userKey: string; linkedDraft?:LinkedDraft; onLinkHandled?:()=>void; renderIcon?:(raw:string)=>ReactNode; resolveItemName?:(raw:string)=>string|null };
+export function BestiaryPage({ lang, server, userKey, linkedDraft, onLinkHandled, renderIcon, resolveItemName }: Props) {
   const ru = lang === 'ru';
   const key = 'cubix:bestiary:v1:' + JSON.stringify([server, userKey]);
   const [w, setW] = useState<Workbook>(() => getRecovery(key));
@@ -480,7 +480,7 @@ export function BestiaryPage({ lang, server, userKey, linkedDraft, onLinkHandled
           <div className="best-row"><button type="button" className="best-primary" onClick={()=>void open(pendingLink.id,pendingLink.edit?'book':'preview')}>{ru?'Открыть файл по ссылке':'Open linked file'}</button>
           <button type="button" onClick={()=>{acknowledgeLink();say('')}}>{ru?'Оставить текущий файл':'Keep current file'}</button></div>
         </aside>}
-        {mode==='preview'&&<BookPreview source={w.source} filename={w.filename} lang={lang} onEdit={()=>changeMode('book')}/>}
+        {mode==='preview'&&<BookPreview source={w.source} filename={w.filename} lang={lang} onEdit={()=>changeMode('book')} renderIcon={renderIcon} resolveItemName={resolveItemName}/>}
         {message && (
           <div role="status" className="best-notice">
             {message}{' '}
