@@ -14,6 +14,7 @@ from app.services.recipe_design import get_design_rules, review_design
 from app.services.server_recipe_catalog import ServerRecipeCatalog
 from app.storage.server_recipe_snapshots import SnapshotStorageError
 from app.mcp.recipes import Catalogue, construct
+from app.mcp.bestiary import BESTIARY_TOOL_NAMES, call_bestiary
 
 COVERAGE = 'Only recipes indexed in CubixRecipes scripts; missing recipe is not proof of no native/mod/machine recipe.'
 INFO = {
@@ -48,6 +49,10 @@ INFO = {
 'create_draft': (models.DraftCreate,'Create a validated recipe in the website drafts; never changes .zs or game server.',False),
 'update_draft': (models.DraftUpdate,'Replace an owned draft based on its exact updatedAt; never edits active recipe.',False),
 'delete_draft': (models.DraftDelete,'Delete only the selected owned draft using its current updatedAt.',False),
+'list_bestiary_drafts': (models.Empty,'List only your private Bestiary cloud drafts for the key-bound server, with browser editor links.',True),
+'get_bestiary_draft': (models.BestiaryDraftID,'Read exact source and current revision of your owned Bestiary draft.',True),
+'create_bestiary_draft': (models.BestiaryDraftCreate,'Save a new private .zs Bestiary cloud draft, not an active game script. Exact source; entire MCP request max 512 KiB.',False),
+'update_bestiary_draft': (models.BestiaryDraftUpdate,'Replace only your owned Bestiary draft at its exact revision. Preserve untouched comments and unknown calls; never publish or execute. Entire MCP request max 512 KiB.',False),
 'export_drafts': (models.DraftExport,'Return .zs text for explicitly selected owned recipe drafts; does not publish or write any script files.',True),
 }
 
@@ -135,6 +140,8 @@ class RecipeTools:
         args = model.model_validate(raw)
         if not role_has_permission(self.user['role'],'templates:create',self.user['email']):
             raise PermissionError('Current role does not allow recipe draft access')
+        if name in BESTIARY_TOOL_NAMES:
+            return call_bestiary(self.ctx,self.user['id'],name,args)
         if name in {'sync_server_recipe_batch','finalize_server_recipe_snapshot','sync_server_recipe_details',
                     'get_server_recipe_sync_status','list_server_recipes','get_server_recipe'}:
             server=ServerRecipeCatalog(self.ctx)

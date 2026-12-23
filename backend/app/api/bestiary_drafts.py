@@ -1,15 +1,13 @@
 """Authenticated bestiary draft API: no recipe or game-script writes."""
 from __future__ import annotations
 
-import os
-from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 
 from app.auth.permissions import role_has_permission
 from app.storage.bestiary_drafts import (
-    BestiaryDraftStore, DraftConflict, DraftNotFound, DraftStoreError, DraftValidationError,
+    BestiaryDraftStore, DraftConflict, DraftNotFound, DraftStoreError, DraftValidationError, bestiary_store_for_context,
 )
 
 router = APIRouter(tags=['bestiary-drafts'])
@@ -24,14 +22,10 @@ def _store(request: Request, response: Response) -> BestiaryDraftStore:
     if not role_has_permission(user.get('role'), 'templates:create', user.get('email')):
         raise HTTPException(status_code=403, detail='Draft permission required')
     context = getattr(request.state, 'server_context', None)
-    if context is None or not getattr(context, 'admin_data_dir', None):
-        raise HTTPException(status_code=503, detail='Server context is unavailable')
-    admin_dir = Path(context.admin_data_dir).resolve()
-    if any(os.environ.get(key) for key in ('RAILWAY_PROJECT_ID', 'RAILWAY_SERVICE_ID', 'RAILWAY_ENVIRONMENT')):
-        volume = Path(os.environ.get('RAILWAY_VOLUME_MOUNT_PATH') or '/data').resolve()
-        if not volume.is_dir() or not admin_dir.is_relative_to(volume):
-            raise HTTPException(status_code=503, detail='Persistent Railway volume is not available for bestiary drafts')
-    return BestiaryDraftStore(admin_dir, user_id)
+    try:
+        return bestiary_store_for_context(context, user_id)
+    except DraftStoreError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 def _call(operation, *args):

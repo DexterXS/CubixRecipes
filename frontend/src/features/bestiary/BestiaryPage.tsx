@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BookPreview } from './BookPreview';
 import { CatalogueView } from './CatalogueView';
 import type { Lang } from './catalog';
 import {
@@ -22,12 +23,21 @@ import {
 import { scriptWarnings } from './script';
 import { validateCloudRecipeFilename } from '../recipe-save/savePresets';
 import './bestiary.css';
-type Props = { lang: Lang; server: string; userKey: string };
-export function BestiaryPage({ lang, server, userKey }: Props) {
+function validateOpenedDraft(value:unknown,expectedId:string):void {
+  const d=value as {id?:unknown;filename?:unknown;revision?:unknown;source?:unknown};
+  if(!d||d.id!==expectedId||typeof d.filename!=='string'||!d.filename.toLowerCase().endsWith('.zs')||typeof d.revision!=='number'||!Number.isInteger(d.revision)||d.revision<1||typeof d.source!=='string')throw Error('Unexpected draft response');
+}
+type LinkedDraft={id:string;edit:boolean};
+type Props = { lang: Lang; server: string; userKey: string; linkedDraft?:LinkedDraft; onLinkHandled?:()=>void };
+export function BestiaryPage({ lang, server, userKey, linkedDraft, onLinkHandled }: Props) {
   const ru = lang === 'ru';
   const key = 'cubix:bestiary:v1:' + JSON.stringify([server, userKey]);
   const [w, setW] = useState<Workbook>(() => getRecovery(key));
-  const [mode, setMode] = useState<'book' | 'raw' | 'cloud'>('book');
+  const [mode, setMode] = useState<'book' | 'raw' | 'cloud' | 'preview'>(()=>w.id&&!w.dirty?'preview':'book');
+  const [pendingLink,setPendingLink]=useState<LinkedDraft|null>(null);
+  const linkHandled=useRef(onLinkHandled);
+  linkHandled.current=onLinkHandled;
+  const acknowledgeLink=()=>{setPendingLink(null);linkHandled.current?.();};
   const [generation, bump] = useState(0);
   const [busy, working] = useState(false);
   const [message, say] = useState('');
@@ -120,12 +130,13 @@ export function BestiaryPage({ lang, server, userKey }: Props) {
     () => new TextEncoder().encode(w.source).length,
     [w.source]
   );
-  const install = (next: Workbook) => {
+  const install = (next: Workbook, target:'book'|'preview'='book') => {
+    acknowledgeLink();
     setW(next);
     setStaged(false);
     bump((x) => x + 1);
     markConflict(false);
-    setMode('book');
+    setMode(target);
   };
   const patch = (source: string) => {
     setW((v) => ({ ...v, dirty: true, source }));
@@ -246,19 +257,20 @@ export function BestiaryPage({ lang, server, userKey }: Props) {
       if (mounted.current) working(false);
     }
   }
-  async function open(id: string) {
+  async function open(id: string,target:'book'|'preview'='preview') {
     if (!canReplace()) return;
     working(true);
     try {
       const d = await openDraft(server, id);
       if (mounted.current) {
+        validateOpenedDraft(d,id);
         install({
           id: d.id,
           filename: d.filename,
           revision: d.revision,
           source: d.source,
           dirty: false
-        });
+        },target);
         say(ru ? 'Черновик открыт.' : 'Draft opened.');
       }
     } catch (e) {
@@ -267,6 +279,25 @@ export function BestiaryPage({ lang, server, userKey }: Props) {
       if (mounted.current) working(false);
     }
   }
+  // The URL is only a target. Let the authenticated, server-scoped API read it.
+  // Never replace an unsaved recovery automatically, even if it has the same ID.
+  useEffect(()=>{
+    if(!linkedDraft||!/^[a-f0-9]{32}$/.test(linkedDraft.id))return;
+    if(w.dirty||staged){setPendingLink(linkedDraft);return;}
+    const abort=new AbortController();
+    working(true);say(ru?'Открываем черновик по ссылке…':'Opening linked draft…');
+    openDraft(server,linkedDraft.id,abort.signal).then(d=>{
+      if(abort.signal.aborted)return;
+      validateOpenedDraft(d,linkedDraft.id);
+      working(false);
+      install({id:d.id,filename:d.filename,revision:d.revision,source:d.source,dirty:false},linkedDraft.edit?'book':'preview');
+      say(ru?'Черновик по ссылке открыт.':'Linked draft opened.');
+    }).catch(e=>{if(!abort.signal.aborted){setPendingLink(linkedDraft);say(errorMessage(e,ru));}})
+      .finally(()=>{if(!abort.signal.aborted)working(false)});
+    return()=>abort.abort();
+    // Only the link target triggers this load. Any further local edits are
+    // blocked while the request runs, and retry requires explicit confirmation.
+  },[linkedDraft?.id,linkedDraft?.edit,server]);
   async function importFile(f?: File) {
     if (!f || !canReplace()) return;
     if (!/\.zs$/i.test(f.name) || f.size > maxBytes) {
@@ -399,7 +430,7 @@ export function BestiaryPage({ lang, server, userKey }: Props) {
         </div>
         <div className="best-tabs">
           <div className="best-row">
-            {(['book', 'raw', 'cloud'] as const).map((m, i) => (
+            {(['preview', 'book', 'raw', 'cloud'] as const).map((m, i) => (
               <button
                 type="button"
                 aria-pressed={mode === m}
@@ -408,8 +439,8 @@ export function BestiaryPage({ lang, server, userKey }: Props) {
               >
                 {
                   (ru
-                    ? ['🪶 Редактор', '⌘ Исходник', '☁ Мои книги']
-                    : ['🪶 Editor', '⌘ Source', '☁ My books'])[i]
+                    ? ['📖 Просмотр', '🪶 Редактор', '⌘ Исходник', '☁ Мои книги']
+                    : ['📖 Preview', '🪶 Editor', '⌘ Source', '☁ My books'])[i]
                 }
               </button>
             ))}
@@ -429,6 +460,12 @@ export function BestiaryPage({ lang, server, userKey }: Props) {
             {w.revision ? ' · v' + w.revision : ''}
           </small>
         </div>
+        {pendingLink&&<aside className="best-warn" aria-label={ru?'Черновик по ссылке':'Linked draft'}>
+          <p>{w.dirty?(ru?'В открытом локальном файле есть изменения. Чтобы открыть другой файл из облака, сначала сохраните или скачайте текущий.':'Unsaved local changes. Save or download before replacing the current file.'):(ru?'Черновик по ссылке не открыт. Текущий файл не изменён.':'Linked draft not opened. Current file is unchanged.')}</p>
+          <div className="best-row"><button type="button" className="best-primary" onClick={()=>void open(pendingLink.id,pendingLink.edit?'book':'preview')}>{ru?'Открыть файл по ссылке':'Open linked file'}</button>
+          <button type="button" onClick={()=>{acknowledgeLink();say('')}}>{ru?'Оставить текущий файл':'Keep current file'}</button></div>
+        </aside>}
+        {mode==='preview'&&<BookPreview source={w.source} filename={w.filename} lang={lang} onEdit={()=>changeMode('book')}/>}
         {message && (
           <div role="status" className="best-notice">
             {message}{' '}
@@ -509,7 +546,7 @@ export function BestiaryPage({ lang, server, userKey }: Props) {
               <div className="best-shelf">
                 {drafts.map((d) => (
                   <div className="best-shelf-card" key={d.id}>
-                    <button type="button" onClick={() => void open(d.id)}>
+                    <button type="button" title={ru?'Посмотреть книгу':'View book'} onClick={() => void open(d.id,'preview')}>
                       <b>📗 {d.filename}</b>
                       <span>
                         v{d.revision} · {Math.ceil(d.size_bytes / 1024)} KiB ·{' '}
@@ -518,6 +555,7 @@ export function BestiaryPage({ lang, server, userKey }: Props) {
                         )}
                       </span>
                     </button>
+                    <button type="button" className="best-remove" aria-label={(ru?'Редактировать черновик ':'Edit draft ')+d.filename} title={ru?'Редактировать':'Edit'} onClick={()=>void open(d.id,'book')}>✏️</button>
                     <button
                       type="button"
                       className="best-remove"

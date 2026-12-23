@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiPath } from '../../config/runtime';
+import { bestiaryPath } from '../bestiary/routes';
 import './McpPanel.css';
 
 type Key = { id: string; label: string; server: string; created_at: number; expires_at: number };
@@ -66,8 +67,13 @@ export function McpPanel({serverId}: {serverId:string}) {
     }catch(error){if(mounted.current)setStatus(error instanceof Error ? error.message : 'Ошибка отзыва');}
     finally{if(mounted.current)setBusy(false);}
   }
+  let bestiaryUrl:string|null=null;try{bestiaryUrl=bestiaryPath(serverId)}catch{/* Invalid server IDs cannot produce a link. */}
   return <section className="mcp-panel" aria-label="MCP для ИИ">
     <header><h2>🤖 MCP для ИИ</h2><p>Смысловой поиск ресурсов, цены, рецепты и серверные снимки. Синхронизация без удаления облачных крафтов. Проверка и сохранение крафтов в черновики. ИИ не может менять действующие рецепты или публиковать скрипты.</p></header>
+    <div className="mcp-url"><label>📖 Мастерская бестиария</label><small>ИИ может читать и править ваши личные черновики на этом сервере. Ссылка edit_url открывает нужный файл в редакторе; view_url открывает просмотр книги. Изменения в игру не публикуются.</small>
+      <code>list_bestiary_drafts · get_bestiary_draft · create_bestiary_draft · update_bestiary_draft</code>
+      {bestiaryUrl&&<a href={bestiaryUrl} target="_blank" rel="noopener noreferrer">Открыть мастерскую ↗</a>}
+    </div>
     <div className="mcp-url"><label>Адрес Streamable HTTP</label><code>{endpoint}</code><small>Ключ привязан к вашей учётной записи и выбранному серверу: {serverId}.</small></div>
     <form className="mcp-key-form" onSubmit={e=>{e.preventDefault();void create();}}>
       <label>Название клиента<input value={label} maxLength={100} onChange={e=>setLabel(e.target.value)} required/></label>

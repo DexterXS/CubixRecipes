@@ -44,8 +44,8 @@ async function req<T>(
 }
 export const listDrafts = (server: string, signal?: AbortSignal) =>
   req<{ drafts: Meta[] }>(server, '', 'GET', undefined, signal);
-export const openDraft = (server: string, id: string) =>
-  req<Draft>(server, '/' + encodeURIComponent(id));
+export const openDraft = (server: string, id: string, signal?:AbortSignal) =>
+  req<Draft>(server, '/' + encodeURIComponent(id), 'GET', undefined, signal);
 export const deleteDraft = (server: string, id: string, revision: number) =>
   req<void>(
     server,
@@ -76,6 +76,7 @@ export function errorMessage(err: unknown, ru: boolean): string {
     return ru
       ? 'Черновик изменён в другой вкладке. Ваша копия сохранена в этой вкладке. Скачайте её или сохраните под новым именем.'
       : 'Another tab changed this draft. Your local copy is intact. Download or save a copy under another name.';
+  if(status===404)return ru?'Черновик не найден или недоступен. Текущий файл не изменён.':'Draft not found or unavailable. Current file is unchanged.';
   if (status === 401 || status === 403)
     return ru
       ? 'Не удалось подтвердить доступ. Проверьте вход и права создания черновиков.'

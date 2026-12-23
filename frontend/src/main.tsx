@@ -16,9 +16,11 @@ import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { ItemDatabasePage } from './features/item-database/ItemDatabasePage';
 import { useSpecialWorkspace } from './app/specialWorkspace';
 import { AuthUser } from './types';
+import { restoreBestiaryRouteAfterLogin, readBestiaryRoute } from './features/bestiary/routes';
 import { can } from './auth/permissions';
 
 installConsoleCapture();
+restoreBestiaryRouteAfterLogin();
 function installAtlasPageCacheWorker() {
   if (!('serviceWorker' in navigator)) return;
   const supportedProtocol = window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
@@ -60,7 +62,8 @@ function ServerGate({ authUser, onLogout }: ServerGateProps) {
   };
 
   if (!selectedServer) {
-    return <ServerSelect authUser={authUser} onSelect={handleSelectServer} />;
+    const requested=readBestiaryRoute(window.location.search);
+    return <ServerSelect authUser={authUser} onSelect={handleSelectServer} requestedServerId={requested?.kind==='valid'?requested.server:undefined} />;
   }
 
   return (

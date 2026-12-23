@@ -20,6 +20,7 @@ import { NeiIconItem } from '../features/nei/NeiIconItem';
 import { cubeRemoveStatement, parseItemRaw, serializeEditorRecipe } from '../features/recipe-editor/serializeEditorRecipe';
 import { normalizeRecipeIngredientRaw } from '../features/recipe-editor/recipeIngredientRaw';
 import { AuctionBuilder } from '../features/auctions/AuctionBuilder';
+import { readBestiaryRoute, removeBestiaryRoute } from '../features/bestiary/routes';
 import { EntitiesPage } from '../features/entity-catalog/EntitiesPage';
 import type { AuctionItemOption } from '../features/auctions/auctionTypes';
 import { AppSettingsModal } from '../features/settings/AppSettingsModal';
@@ -1587,7 +1588,10 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   const [showCraftQuantityEditors, setShowCraftQuantityEditors] = useState(loadCraftQuantityEditorsPreference);
   const iconSurfaceStyle = useIconSurfaceCssVars(uiPreferences.icon_surfaces, uiPreferences.mobile_icon_surfaces);
   const [iconSettingsProfile, setIconSettingsProfile] = useState<IconSettingsProfile>(() => initialIconSettingsProfile());
-  const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>(restoredDraft?.workspaceTab ?? 'editor');
+  const [bestiaryRoute, setBestiaryRoute] = useState(()=>readBestiaryRoute(window.location.search));
+  const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>(()=>
+    bestiaryRoute && can(authUser,'templates:create') ? 'bestiary' : restoredDraft?.workspaceTab ?? 'editor');
+  const finishBestiaryLink=()=>{removeBestiaryRoute();setBestiaryRoute(null);};
   const [itemPanelTranslations, setItemPanelTranslations] = useState<ItemPanelTranslations>({
     byKey: new Map(),
     byKeyMeta: new Map(),
@@ -4829,6 +4833,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   function changeWorkspaceTab(nextTab: WorkspaceTab) {
+    if (nextTab !== 'bestiary' && bestiaryRoute) finishBestiaryLink();
     if (nextTab !== workspaceTab) cancelMobilePlacementSession('workspace-tab-changed');
     setWorkspaceTab(nextTab);
   }
@@ -8593,7 +8598,24 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   function renderWorkspace() {
-    if (workspaceTab === 'bestiary' && canCreateTemplates && activeServerId) return <Suspense fallback={<p role="status">{uiPreferences.language==='ru'?'Загрузка бестиария…':'Loading bestiary…'}</p>}><BestiaryPage key={JSON.stringify([activeServerId,authUser.email])} server={activeServerId} userKey={authUser.email} lang={uiPreferences.language} /></Suspense>;
+    if(bestiaryRoute&&!canCreateTemplates)return <section className="panel" style={{padding:16}}>
+      <h2>{uiPreferences.language==='ru'?'📖 Ссылка на бестиарий':'📖 Bestiary link'}</h2><p role="status">{uiPreferences.language==='ru'?'Нет доступа к личным черновикам. Файл не открыт.':'Draft permission is required. No file was opened.'}</p>
+      <button type="button" onClick={()=>changeWorkspaceTab('editor')}>{uiPreferences.language==='ru'?'К крафтам':'Back to recipes'}</button>
+    </section>;
+    if (workspaceTab === 'bestiary' && canCreateTemplates && activeServerId) {
+      const ru=uiPreferences.language==='ru';
+      if (bestiaryRoute?.kind==='invalid' || (bestiaryRoute?.kind==='valid'&&bestiaryRoute.server!==activeServerId)) return <section className="panel" style={{padding:16}} aria-label="Bestiary link">
+        <h2>{ru?'📖 Ссылка на бестиарий':'📖 Bestiary link'}</h2>
+        <p role="status">{bestiaryRoute.kind==='invalid'?(ru?'Некорректная ссылка. Файл не открыт.':'Invalid link. No file was opened.'):(ru?'Этот черновик находится на другом сервере. Выберите сервер из ссылки, чтобы открыть его.':'This draft belongs to another server. Select its server to open it.')}</p>
+        <div className="best-row">{bestiaryRoute.kind==='valid'&&onResetServer&&<button type="button" className="primary-button" onClick={onResetServer}>{ru?'Выбрать сервер':'Select server'} · {bestiaryRoute.server}</button>}
+        <button type="button" onClick={finishBestiaryLink}>{ru?'Открыть мастерскую текущего сервера':'Open this server’s workshop'}</button></div>
+      </section>;
+      return <Suspense fallback={<p role="status">{ru?'Загрузка бестиария…':'Loading bestiary…'}</p>}>
+        <BestiaryPage key={JSON.stringify([activeServerId,authUser.email])} server={activeServerId} userKey={authUser.email} lang={uiPreferences.language}
+          linkedDraft={bestiaryRoute?.kind==='valid'&&bestiaryRoute.draftId?{id:bestiaryRoute.draftId,edit:bestiaryRoute.edit}:undefined}
+          onLinkHandled={finishBestiaryLink}/>
+      </Suspense>;
+    }
     if (workspaceTab === 'entities') return <EntitiesPage language={uiPreferences.language} />;
     if (workspaceTab === 'recipe') {
       return (

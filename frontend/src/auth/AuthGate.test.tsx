@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, cleanup, within } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 
 import { AuthGate } from './AuthGate';
@@ -26,6 +26,7 @@ const authenticatedResponse = {
 };
 
 beforeEach(() => {
+  cleanup();
   window.sessionStorage.clear();
   vi.clearAllMocks();
 });
@@ -67,4 +68,19 @@ test('recovers after a cold start without exposing database errors', async () =>
   } finally {
     vi.useRealTimers();
   }
+});
+
+
+test('direct Bestiary book link does not mount a cached account before fresh authentication',async()=>{
+  window.history.replaceState(null,'','/?workspace=bestiary&server=hitech&draft='+'a'.repeat(32)+'&mode=edit');
+  window.sessionStorage.setItem('cubixrecipes:auth-session-v1',JSON.stringify(authenticatedResponse));
+  let resolve!: (value:typeof authenticatedResponse)=>void;
+  vi.mocked(getCurrentUser).mockReturnValue(new Promise(res=>{resolve=res}));
+  const view=render(<AuthGate>{user=><div>workspace:{user.email}</div>}</AuthGate>);
+  try{
+    expect(within(view.container).queryByText('workspace:user@example.com')).toBeNull();
+    await act(async()=>resolve({...authenticatedResponse,user:{...authenticatedResponse.user,email:'fresh@example.com'}}));
+    expect(within(view.container).getByText('workspace:fresh@example.com')).toBeTruthy();
+    expect(within(view.container).queryByText('workspace:user@example.com')).toBeNull();
+  }finally{view.unmount();window.history.replaceState(null,'','/')}
 });

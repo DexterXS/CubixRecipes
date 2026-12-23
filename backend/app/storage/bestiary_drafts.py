@@ -34,6 +34,18 @@ class DraftConflict(ValueError):
     pass
 
 
+def bestiary_store_for_context(context: Any, user_id: int) -> BestiaryDraftStore:
+    """Shared REST/MCP persistence guard for the bound server and authenticated owner."""
+    if context is None or not getattr(context, 'admin_data_dir', None):
+        raise DraftStoreError('Server context is unavailable')
+    admin_dir = Path(context.admin_data_dir).resolve()
+    if any(os.environ.get(key) for key in ('RAILWAY_PROJECT_ID', 'RAILWAY_SERVICE_ID', 'RAILWAY_ENVIRONMENT')):
+        volume = Path(os.environ.get('RAILWAY_VOLUME_MOUNT_PATH') or '/data').resolve()
+        if not volume.is_dir() or not admin_dir.is_relative_to(volume):
+            raise DraftStoreError('Persistent Railway volume is not available for bestiary drafts')
+    return BestiaryDraftStore(admin_dir, user_id)
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 

@@ -1015,3 +1015,5 @@ Last full rebuild: 2026-06-29
 
 ### Recipe draft continuity
 - App keeps integrated draft panels mounted when editing a template or opening a server recipe copy. Template cache is scoped by account, role and server; failed list requests preserve in-memory drafts and report retryable status. Explicit local recovery entries remain on cloud refresh.
+
+- `backend/app/mcp/bestiary.py`, models/tools registry and shared `bestiary_store_for_context` expose list/get/create/update (owner+server, exact revision) without deletion or publishing. `routes.ts` validates deep links and preserves authenticated login navigation; App checks server before reading; BookPreview groups source records into read-only book sections; confirmed changes open exact draft without overwriting dirty recovery.

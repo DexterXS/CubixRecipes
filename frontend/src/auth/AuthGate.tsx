@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getCurrentUser, getGoogleLoginUrl, logoutCurrentUser } from '../services/api';
+import { rememberBestiaryRouteForLogin, readBestiaryRoute } from '../features/bestiary/routes';
 import { AuthMeResponse, AuthUser } from '../types';
 
 const AUTH_SESSION_CACHE_KEY = 'cubixrecipes:auth-session-v1';
@@ -33,9 +34,10 @@ function persistAuth(auth: AuthMeResponse): void {
 }
 
 export function AuthGate({ children }: AuthGateProps) {
-  const [auth, setAuth] = useState<AuthMeResponse | null>(() => readCachedAuth());
+  // A direct book link must use freshly validated identity, not a stale cached account.
+  const [auth, setAuth] = useState<AuthMeResponse | null>(() => readBestiaryRoute(window.location.search)?null:readCachedAuth());
   const [retry, setRetry] = useState(0);
-  const [loading, setLoading] = useState(() => readCachedAuth() === null);
+  const [loading, setLoading] = useState(() => Boolean(readBestiaryRoute(window.location.search)) || readCachedAuth() === null);
 
   async function refreshAuth() {
     setLoading((current) => current && auth === null);
@@ -115,7 +117,7 @@ export function AuthGate({ children }: AuthGateProps) {
             Вход временно недоступен. Обратитесь к администратору.
           </div>
         ) : null}
-        <button type="button" onClick={() => { window.location.href = getGoogleLoginUrl(); }}>Sign in with Google</button>
+        <button type="button" onClick={() => { rememberBestiaryRouteForLogin(); window.location.href = getGoogleLoginUrl(); }}>Sign in with Google</button>
       </section>
     </main>
   );

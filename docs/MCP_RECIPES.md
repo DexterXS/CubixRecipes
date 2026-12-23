@@ -45,3 +45,15 @@ Website scripts and observed game recipes are separate. Before suggesting a new 
 - `get_server_recipe`: `{run_id,id}` original summary and detail or null. Historical runs are retained.
 
 Initially only `minecraft:crafting` is registered. Other managers are not inferred. Script editing/drafts and recipe cost algorithms remain independent of snapshot observations.
+
+
+## 📖 Personal Bestiary workbooks
+
+All four tools use the existing key-bound account and server, exactly the same private cloud store as the website's Bestiary Workshop. They never execute `.zs`, touch live game data, or publish scripts.
+
+- `list_bestiary_drafts` `{}`: metadata/revisions and safe view/edit links.
+- `get_bestiary_draft` `{id}`: exact saved UTF-8 source and revision.
+- `create_bestiary_draft` `{filename,source}`: new private book; returns its ID and links.
+- `update_bestiary_draft` `{id,filename,source,revision}`: replace only that exact revision. Read again if a conflict occurs.
+
+Use `view_url` for the book preview or `edit_url` to open the form directly; these links contain only server and draft IDs, no API key. Authenticate in the site to open them. The viewer summarizes authored records, not automatically generated or current in-game contents. An MCP request retains the 512 KiB total JSON envelope limit; the browser draft storage supports up to 2 MiB per file. Larger manuscripts can be edited in the site and downloaded there.

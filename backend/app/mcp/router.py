@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 from app.auth.permissions import role_has_permission, normalize_email
+from app.mcp.bestiary import BESTIARY_TOOL_NAMES, bestiary_link_summary
 from app.mcp.keys import McpKeyStore, KeyStoreError
 from app.mcp.models import KeyCreate
 from app.mcp.tools import RecipeTools, descriptors
@@ -129,7 +130,7 @@ def make_mcp_router(server_manager,auth_service,access_store,admin_dir,serialize
             wanted=params.get('protocolVersion')
             result={'protocolVersion':wanted if isinstance(wanted,str) and wanted in PROTOCOLS else '2025-11-25',
                     'capabilities':{'tools':{'listChanged':False}},'serverInfo':{'name':'CubixRecipes','version':'1.0.0'},
-                    'instructions':'Script writes are draft-only. Admin snapshot sync writes observed game catalogue only, never scripts or game data. Check imported prices, registry and recipe coverage. Never infer absence of native mod recipes. Export selected drafts only; no live writes.'}
+                    'instructions':'Script writes are draft-only. Admin snapshot sync writes observed game catalogue only, never scripts or game data. Check imported prices, registry and recipe coverage. Never infer absence of native mod recipes. Export selected drafts only; no live writes. Bestiary tools save private website drafts only; never execute ZenScript or install it. MCP request limit is 512 KiB including JSON.'}
         elif method=='ping':
             result={}
         elif method=='tools/list':
@@ -144,6 +145,8 @@ def make_mcp_router(server_manager,auth_service,access_store,admin_dir,serialize
                     return error(id,-32602,'Arguments must be an object')
                 value=await run_in_threadpool(RecipeTools(context,user,serialize,station).call,name,args)
                 result={'content':[{'type':'text','text':json.dumps(value,ensure_ascii=False,allow_nan=False)}],'structuredContent':value,'isError':False}
+                if name in BESTIARY_TOOL_NAMES:
+                    result['content'].append({'type':'text','text':bestiary_link_summary(value)})
             except (ValueError,KeyError,PermissionError) as exc:
                 result={'content':[{'type':'text','text':str(exc)[:4000]}],'isError':True}
             except Exception:

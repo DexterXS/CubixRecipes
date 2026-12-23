@@ -895,6 +895,51 @@ test('renders the cleaned static workspace for admins', async () => {
   await waitFor(() => expect(global.fetch).toHaveBeenCalledWith('/api/admin/users', expect.anything()));
 });
 
+test('Bestiary MCP edit link opens exactly the requested private draft in the real workspace', async () => {
+  const id='a'.repeat(32), original=global.fetch;
+  const source='import mods.cubixbestiary.Bestiary;\nBestiary.addDimension("linked_world", "Link target");\n';
+  window.history.replaceState(null,'','/?workspace=bestiary&server=hitech&draft='+id+'&mode=edit');
+  const get=vi.fn(async (url:RequestInfo|URL,init?:RequestInit)=>{
+    if(String(url)==='/api/bestiary-drafts/'+id){
+      expect(init?.credentials).toBe('include');expect(init?.headers).toMatchObject({'X-Server-Id':'hitech'});
+      return {ok:true,status:200,json:async()=>({id,filename:'linked.zs',revision:4,source})} as Response;
+    }
+    return original(url,init);
+  });
+  vi.stubGlobal('fetch',get);
+  try{
+    render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId="hitech" />);
+    await waitFor(()=>expect((screen.getByLabelText('Имя файла') as HTMLInputElement).value).toBe('linked.zs'));
+    expect(screen.getByRole('navigation',{name:'Разделы книги'})).toBeTruthy();
+    fireEvent.click(screen.getByRole('button',{name:'📖 Просмотр'}));
+    expect(await screen.findByLabelText('Просмотр бестиария')).toBeTruthy();
+    expect(screen.getAllByText('Link target').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button',{name:'✎ Редактировать'}));
+    expect(screen.getByRole('navigation',{name:'Разделы книги'})).toBeTruthy();
+    expect(get.mock.calls.filter(([url])=>String(url).startsWith('/api/bestiary-drafts/'))).toHaveLength(1);
+  }finally{cleanup();window.history.replaceState(null,'','/');window.sessionStorage.clear();}
+});
+
+test('Bestiary link for another server, malformed draft ID or unavailable permission does not read a draft',async()=>{
+  const id='b'.repeat(32);
+  try {
+    window.history.replaceState(null,'','/?workspace=bestiary&server=mobile&draft='+id+'&mode=edit');
+    const reset=vi.fn();
+    const wrong=render(<App authUser={adminUser} activeServerId="hitech" onResetServer={reset} />);
+    expect(screen.getByText(/Этот черновик находится на другом сервере/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button',{name:/Выбрать сервер.*mobile/}));expect(reset).toHaveBeenCalledOnce();
+    wrong.unmount();
+    window.history.replaceState(null,'','/?workspace=bestiary&server=hitech&draft=..%2Fsecret');
+    const malformed=render(<App authUser={adminUser} activeServerId="hitech" />);
+    expect(screen.getByText(/Некорректная ссылка/)).toBeTruthy();
+    malformed.unmount();
+    window.history.replaceState(null,'','/?workspace=bestiary&server=hitech&draft='+id);
+    render(<App authUser={defaultUser} activeServerId="hitech" />);
+    expect(screen.getByText(/Нет доступа к личным черновикам/)).toBeTruthy();
+    expect((global.fetch as ReturnType<typeof vi.fn>).mock.calls.some(([url])=>String(url).startsWith('/api/bestiary-drafts/'))).toBe(false);
+  }finally{cleanup();window.history.replaceState(null,'','/');window.sessionStorage.clear();}
+});
+
 test('Bestiary opens separately from Entities through desktop and phone navigation', async () => {
   render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId="hitech" />);
   fireEvent.click(screen.getByTestId('workspace-tab-bestiary'));

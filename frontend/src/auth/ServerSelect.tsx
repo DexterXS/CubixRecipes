@@ -5,9 +5,10 @@ import { AuthUser } from '../types';
 interface ServerSelectProps {
   authUser: AuthUser;
   onSelect: (serverId: string) => void;
+  requestedServerId?: string;
 }
 
-export function ServerSelect({ authUser, onSelect }: ServerSelectProps) {
+export function ServerSelect({ authUser, onSelect, requestedServerId }: ServerSelectProps) {
   const [servers, setServers] = useState<ServerInfo[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -120,6 +121,7 @@ export function ServerSelect({ authUser, onSelect }: ServerSelectProps) {
         <header className="server-select-header">
           <h1>CubixRecipes</h1>
           <p>Выберите сервер для управления рецептами</p>
+          {requestedServerId&&<p role="status">Для ссылки на бестиарий нужен сервер: {servers.find(server=>server.id===requestedServerId)?.name??'не найден'}.</p>}
         </header>
 
         {error && (
@@ -134,14 +136,14 @@ export function ServerSelect({ authUser, onSelect }: ServerSelectProps) {
             <div
               key={server.id}
               className="server-card"
-              style={{ background: getGradient(idx) }}
+              style={{ background: getGradient(idx), ...(server.id===requestedServerId?{outline:'3px solid var(--accent)'}:{}) }}
               onClick={() => onSelect(server.id)}
             >
               <div className="server-card-glow"></div>
               <div className="server-card-content">
                 <h2>{server.name}</h2>
                 <div className="server-card-footer">
-                  <span>Перейти в панель &rarr;</span>
+                  <span>{server.id===requestedServerId?'📖 Сервер книги':'Перейти в панель'} &rarr;</span>
                 </div>
               </div>
 

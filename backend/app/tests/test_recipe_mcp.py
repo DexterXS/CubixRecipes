@@ -1,12 +1,15 @@
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
 from app.api.routes import serialize_recipe, _recipe_browse_station
+from app.api.bestiary_drafts import router as bestiary_rest_router
 from app.auth.service import PublicUser
 from app.items.item_catalog import ItemCatalogEntry
 from app.mcp.router import make_mcp_router
@@ -50,6 +53,7 @@ class RecipeMcpTests(unittest.TestCase):
             return await call_next(request)
         app.include_router(make_mcp_router(SimpleNamespace(get_context=self.contexts.get),SimpleNamespace(is_configured=True,get_user=self.users.get),
            SimpleNamespace(is_allowed=lambda user: True),self.root,serialize_recipe,_recipe_browse_station,[]))
+        app.include_router(bestiary_rest_router)
         self.client=TestClient(app)
         r=self.client.post('/api/mcp/keys',headers={'test-session':'7','X-Server-Id':'pc'},json={'label':'test','days':30})
         self.assertEqual(r.status_code,200,r.text)
@@ -72,6 +76,103 @@ class RecipeMcpTests(unittest.TestCase):
         result=r.json()['result']
         self.assertFalse(result.get('isError'),result)
         return result['structuredContent']
+
+    def test_bestiary_mcp_rest_lossless_shared_storage_and_links(self):
+        source = '\ufeff// A 🚀\r\nBestiary.addMob("a", "b", "Zombie");\r\n  '
+        rest_headers = {'test-session':'7','X-Server-Id':'pc'}
+        original = (self.root/'pc/scripts/native.zs').read_bytes()
+        with patch.dict(os.environ, {'FRONTEND_PUBLIC_URL':'https://cubix-recipe.example.test/'}):
+            created = self.call('create_bestiary_draft', {'filename':'Field guide.zs','source':source})
+            self.assertEqual(created['source'].encode('utf-8'), source.encode('utf-8'))
+            self.assertEqual(created['revision'], 1)
+            path = '/?workspace=bestiary&server=pc&draft=' + created['id']
+            self.assertEqual(created['view_path'], path)
+            self.assertEqual(created['edit_path'], path+'&mode=edit')
+            self.assertEqual(created['view_url'], 'https://cubix-recipe.example.test'+path)
+            self.assertEqual(created['edit_url'], 'https://cubix-recipe.example.test'+path+'&mode=edit')
+            self.assertEqual(created['server_id'],'pc')
+            rest = self.client.get('/api/bestiary-drafts/'+created['id'],headers=rest_headers).json()
+            self.assertEqual(rest['source'],source)
+            self.assertEqual(rest['revision'],1)
+            self.assertEqual(self.call('get_bestiary_draft',{'id':created['id']}),created)
+            listed=self.call('list_bestiary_drafts')['drafts']
+            self.assertEqual(len(listed),1)
+            self.assertNotIn('source',listed[0])
+            self.assertEqual(listed[0]['view_url'],created['view_url'])
+            updated=self.call('update_bestiary_draft', {
+                'id':created['id'],'filename':'Changed.zs','source':source+'\n','revision':1})
+            self.assertEqual(updated['revision'],2)
+            self.assertEqual(updated['source'],source+'\n')
+            rest=self.client.get('/api/bestiary-drafts/'+created['id'],headers=rest_headers).json()
+            self.assertEqual(rest['source'],updated['source'])
+            # REST writes are immediately visible through the same MCP key.
+            second=self.client.post('/api/bestiary-drafts',headers=rest_headers,json={
+                'filename':'From browser.zs','source':'  untouched\r\n'}).json()
+            self.assertEqual(self.call('get_bestiary_draft',{'id':second['id']})['source'],'  untouched\r\n')
+        with patch.dict(os.environ, {'FRONTEND_PUBLIC_URL':'https://user:pass@untrusted.example/path'}):
+            item=self.call('get_bestiary_draft',{'id':created['id']})
+            self.assertIsNone(item['view_url'])
+            self.assertIsNone(item['edit_url'])
+            self.assertEqual(item['view_path'],path)
+        with patch.dict(os.environ, {'FRONTEND_PUBLIC_URL':''}):
+            self.assertIsNone(self.call('get_bestiary_draft',{'id':created['id']})['view_url'])
+        self.assertEqual((self.root/'pc/scripts/native.zs').read_bytes(),original)
+
+    def test_bestiary_mcp_owner_and_server_isolation_strict_validation_and_no_delete(self):
+        source = ' // do not execute Bestiary.remove("section/mobs"); '
+        create={'filename':'Private.zs','source':source}
+        def rpc_tool(name,args,headers=None):
+            return self.rpc('tools/call',{'name':name,'arguments':args},headers=headers)
+        self.assertEqual(rpc_tool('create_bestiary_draft',create,headers={}).status_code,401)
+        created=self.call('create_bestiary_draft',create)
+        tools=self.rpc('tools/list').json()['result']['tools']
+        names={tool['name'] for tool in tools}
+        self.assertNotIn('delete_bestiary_draft',names)
+        self.assertNotIn('publish_bestiary_draft',names)
+        self.assertTrue({'list_bestiary_drafts','get_bestiary_draft','create_bestiary_draft','update_bestiary_draft'}<=names)
+        for owner,server in ((8,'pc'),(7,'mobile')):
+            token=self.client.post('/api/mcp/keys',headers={'test-session':str(owner),'X-Server-Id':server},json={'label':'scope','days':30}).json()['token']
+            headers={'Authorization':'Bearer '+token}
+            result=rpc_tool('list_bestiary_drafts',{},headers=headers).json()['result']
+            self.assertEqual(result['structuredContent']['drafts'],[])
+            for name,args in [
+                ('get_bestiary_draft',{'id':created['id']}),
+                ('update_bestiary_draft',{'id':created['id'],**create,'revision':1}),
+            ]:
+                self.assertTrue(rpc_tool(name,args,headers=headers).json()['result']['isError'])
+        self.assertEqual(rpc_tool('get_bestiary_draft',{'id':created['id']},headers={**self.headers,'X-Server-Id':'mobile'}).status_code,403)
+        for name,args in [
+            ('get_bestiary_draft',{'id':'../scripts/native.zs'}),
+            ('get_bestiary_draft',{'id':created['id'],'server_id':'mobile'}),
+            ('update_bestiary_draft',{'id':created['id'],**create,'revision':True}),
+            ('update_bestiary_draft',{'id':created['id'],**create,'revision':'1'}),
+            ('update_bestiary_draft',{'id':created['id'],**create,'revision':999}),
+            ('create_bestiary_draft',{'filename':'../private.zs','source':source}),
+            ('create_bestiary_draft',{**create,'owner':8}),
+            ('create_bestiary_draft',{'filename':'Private.zs','source':42}),
+            ('delete_bestiary_draft',{'id':created['id'],'revision':1}),
+        ]:
+            with self.subTest(name=name,args=args):
+                self.assertTrue(rpc_tool(name,args).json()['result']['isError'])
+        self.assertEqual(rpc_tool('create_bestiary_draft',{'filename':'huge.zs','source':'x'*(512*1024)}).status_code,413)
+        self.assertEqual(self.call('get_bestiary_draft',{'id':created['id']})['source'],source)
+        self.users[7]=self.user.__class__(7,self.user.email,None,None,'default',False)
+        self.assertEqual(rpc_tool('list_bestiary_drafts',{}).status_code,403)
+
+    def test_bestiary_mcp_persistent_server_guard(self):
+        # The key storage remains on the simulated volume, but the selected
+        # server's Bestiary store is outside it. Both REST/MCP must fail closed.
+        with tempfile.TemporaryDirectory() as external:
+            self.contexts['pc'].admin_data_dir=Path(external)
+            with patch.dict(os.environ, {'RAILWAY_PROJECT_ID':'testing','RAILWAY_VOLUME_MOUNT_PATH':str(self.root)}):
+                result=self.rpc('tools/call',{'name':'create_bestiary_draft','arguments':{
+                    'filename':'book.zs','source':'no write'}})
+                self.assertEqual(result.status_code,200)
+                self.assertTrue(result.json()['result']['isError'])
+                rest=self.client.post('/api/bestiary-drafts',headers={'test-session':'7','X-Server-Id':'pc'},json={
+                    'filename':'book.zs','source':'no write'})
+                self.assertEqual(rest.status_code,503)
+                self.assertFalse((Path(external)/'bestiary_drafts').exists())
 
     def test_resource_tools_are_read_only(self):
         found=self.call('search_resources',{'tag':'form:ingot','limit':10})
@@ -163,7 +264,7 @@ class RecipeMcpTests(unittest.TestCase):
         notification=self.client.post('/api/mcp',headers=self.headers,json={'jsonrpc':'2.0','method':'notifications/initialized'})
         self.assertEqual(notification.status_code,202)
         tools=self.rpc('tools/list').json()['result']['tools']
-        self.assertEqual(len(tools),32)
+        self.assertEqual(len(tools),36)
         self.assertNotIn('publish_recipe',[t['name'] for t in tools])
         self.assertEqual(self.call('get_context')['server_id'],'pc')
         self.assertEqual(self.call('list_manual_price_changes')['changes'],[])

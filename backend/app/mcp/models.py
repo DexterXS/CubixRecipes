@@ -117,3 +117,20 @@ class ServerRecipeSearch(SearchItems):
 
 class ServerRecipeDetail(ServerRecipeRun):
     id: str = Field(min_length=1,max_length=128)
+
+# Source and filename must never be whitespace-normalized by the MCP schema.
+# The shared store enforces the UTF-8 byte limit. The transport's existing
+# 512 KiB cap includes the entire JSON-RPC envelope, not just this source.
+class BestiaryArgs(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True, str_strip_whitespace=False)
+
+class BestiaryDraftID(BestiaryArgs):
+    id: str = Field(pattern=r'^[a-f0-9]{32}$', min_length=32, max_length=32)
+
+class BestiaryDraftCreate(BestiaryArgs):
+    filename: str = Field(min_length=4, max_length=180, description='Safe .zs basename; do not include a path.')
+    source: str = Field(max_length=2*1024*1024, description='Exact literal UTF-8 ZenScript text, never executed. Full MCP JSON-RPC request limited to 512 KiB.')
+
+class BestiaryDraftUpdate(BestiaryDraftCreate):
+    id: str = Field(pattern=r'^[a-f0-9]{32}$', min_length=32, max_length=32)
+    revision: int = Field(strict=True, ge=1, description='Exact current draft revision from get_bestiary_draft.')
