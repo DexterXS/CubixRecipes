@@ -80,6 +80,7 @@ class ResourceSearch(SearchItems):
 
 class ResourceAnnotation(Item):
     expected_revision: int = Field(strict=True,ge=0)
+    progression_stage: int | None = Field(default=None,strict=True,ge=1,le=7,description='Manual progression stage; null restores automatic estimate; omission preserves current stage.')
     category: str | None = Field(default=None,max_length=80)
     material: str | None = Field(default=None,max_length=80)
     form: str | None = Field(default=None,max_length=80)

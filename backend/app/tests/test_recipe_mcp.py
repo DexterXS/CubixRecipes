@@ -121,6 +121,22 @@ class RecipeMcpTests(unittest.TestCase):
         self.assertIn('rarity:common',updated['global']['vector'])
         self.assertEqual(updated['annotation']['revision'],2)
 
+    def test_manual_progression_mcp_is_used_by_filters_and_design(self):
+        raw='<minecraft:stone>'
+        base=self.call('get_resource_profile',{'raw':raw})['global']['progression']
+        updated=self.call('annotate_resource',{'raw':raw,'expected_revision':0,'progression_stage':7})
+        self.assertEqual(updated['global']['progression']['stage'],7)
+        self.assertTrue(updated['global']['progression']['manual'])
+        self.assertEqual(updated['global']['progression']['automatic_stage'],base['stage'])
+        self.assertEqual(self.call('list_recipes',{'stage':7})['total'],1)
+        self.assertEqual(self.call('get_recipe_design_rules',{'raw':raw})['target_stage'],7)
+        self.assertEqual(self.call('get_progression_stages')['manual_count'],1)
+        self.assertEqual(self.call('search_resources',{'stage':7})['items'][0]['progression']['revision'],1)
+        cleared=self.call('annotate_resource',{'raw':raw,'expected_revision':1,'progression_stage':None})
+        self.assertFalse(cleared['global']['progression']['manual'])
+        self.assertEqual(cleared['global']['progression']['stage'],base['stage'])
+        self.assertEqual(self.call('list_recipes',{'stage':7})['total'],0)
+
     def test_server_snapshot_mcp_admin_sync_and_read_only_site(self):
         from app.tests.test_server_recipe_snapshots import summary,detail
         row=summary()

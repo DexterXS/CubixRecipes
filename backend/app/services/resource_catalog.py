@@ -277,7 +277,7 @@ class ResourceCatalog:
         semantic,_=self._effective(token,data)
         return {key:info[key] for key in ('raw','name','display_ru','display_en','mod','meta','has_icon','icon_url')} | {
             'tags':semantic['tags'],'category':semantic['category'],
-            'progression':{field:self.progression['items'][token].get(field) for field in ('stage','stage_id','label','stage_band','confidence','confidence_score','reasons','limitations')}}
+            'progression':{field:self.progression['items'][token].get(field) for field in ('stage','stage_id','label','stage_band','confidence','confidence_score','reasons','limitations','manual','revision','automatic_stage','automatic_confidence','source')}}
 
     def search(self, q='', mod='', tag='', offset=0, limit=30, tags=None, domain='', family='', stage=None):
         if not 1<=limit<=100 or offset<0:
@@ -438,6 +438,6 @@ class ResourceCatalog:
         token,_=self._find(raw)
         prior=self.annotations.get(token,default_annotation())
         self.annotations[token]=self.store.save(token,payload.get('expected_revision'),{
-            field:payload.get(field,prior[field]) for field in ('tags','purpose','local_notes','rarity','color','form','category','material','roles')})
+            field:payload.get(field,prior[field]) for field in ('tags','purpose','local_notes','rarity','color','form','category','material','roles','progression_stage')})
         self._progression=None
         return self.profile(raw)

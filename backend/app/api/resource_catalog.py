@@ -46,7 +46,14 @@ def get_similar(request:Request,raw:str=Query(...,min_length=1,max_length=8192),
 
 @router.patch('/api/resource-catalog/annotation')
 def update_annotation(request:Request,payload:dict[str,Any]):
-    allowed={'raw','expected_revision','tags','purpose','local_notes','rarity','color','form','category','material','roles'}
+    allowed={'raw','expected_revision','tags','purpose','local_notes','rarity','color','form','category','material','roles','progression_stage'}
     if set(payload)-allowed or not {'raw','expected_revision','tags'}.issubset(payload):
         raise HTTPException(422,'Invalid annotation fields')
     return _invoke(lambda:_service(request,True).annotate(payload))
+
+@router.patch('/api/resource-catalog/progression')
+def update_progression(request:Request,payload:dict[str,Any]):
+    if set(payload)!={'raw','expected_revision','stage'}:
+        raise HTTPException(422,'Expected raw, expected_revision and stage')
+    return _invoke(lambda:_service(request,True).annotate({
+        'raw':payload['raw'],'expected_revision':payload['expected_revision'],'progression_stage':payload['stage']}))

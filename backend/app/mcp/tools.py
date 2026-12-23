@@ -27,7 +27,7 @@ INFO = {
 'search_resources': (models.ResourceSearch,'Search active resources by development stage (1–7; 0 unknown), lexical/source-verified tags (AND), descriptions, names or mods.',True),
 'get_progression_stages': (models.Empty,'Read seven estimated development stages, coverage and confidence counts from the active server catalogue; not verified unlock order.',True),
 'get_resource_profile': (models.Item,'Read exact resource variant, source-verified research and provenance, inferred/manual fields, indexed recipes and price status.',True),
-'annotate_resource': (models.ResourceAnnotation,'Admin: update exact resource annotations with revision protection. Omitted fields unchanged; null removes override. No game/recipe/price write. Use verified facts, not guessed rarity.',False),
+'annotate_resource': (models.ResourceAnnotation,'Admin: update exact resource annotations with revision protection. Omitted fields unchanged; null removes override. No game/recipe/price write. Use verified facts, not guessed rarity. progression_stage sets a manual 1–7 assignment or null restores auto.',False),
 'find_similar_resources': (models.ResourceSimilar,'Compare sparse weighted semantic tags or displayed icon color/ shade shares using mode visual; not proof of substitution.',True),
 'list_mods': (models.Empty,'List available mod namespaces and catalogue entry counts.',True),
 'find_uncatalogued_crafts': (models.FindUncataloguedCrafts,'Find items by optional development stage without a matching indexed output; NOT proof of no native/mod recipe.',True),
@@ -193,7 +193,7 @@ class RecipeTools:
             if resources is not None:
                 for item in items:
                     p=progression.get(resources.catalogue.resolve(item_token(item['raw'])),{})
-                    item['progression']={field:p.get(field) for field in ('stage','stage_id','label','stage_band','confidence','reasons')}
+                    item['progression']={field:p.get(field) for field in ('stage','stage_id','label','stage_band','confidence','reasons','manual','revision','automatic_stage','automatic_confidence','source')}
             return {'total':len(entries),'offset':args.offset,'items':items,'coverage':COVERAGE,'stage':args.stage}
         if name=='search_items':
             return self.catalogue.search(args.q,args.mod,args.offset,args.limit)

@@ -16,15 +16,25 @@ function stageLabel(value: ResourceProgression | undefined): string {
   return value?.label?.trim() || STAGE_LABELS[stage];
 }
 
-export function ResourceStageBadge({ progression, compact = true }: { progression?: ResourceProgression; compact?: boolean }) {
+export type StageChange = (stage: Exclude<ResourceStage, 0> | null) => void;
+export function ResourceStageBadge({ progression, compact = true, onChange, disabled = false, itemName }: { progression?: ResourceProgression; compact?: boolean; onChange?: StageChange; disabled?: boolean; itemName?: string }) {
   const stage = stageNumber(progression);
   const title = !progression ? 'Этап ещё не рассчитан' : stage ? `Этап ${stage}: ${stageLabel(progression)}` : 'Этап неизвестен';
-  return <span className="resource-stage-badge" data-stage={stage} title={title} aria-label={title}>
-    {stage ? (compact ? `Этап ${stage}` : `Этап ${stage} · ${stageLabel(progression)}`) : (compact ? 'Этап ?' : progression ? 'Этап неизвестен' : 'Этап не рассчитан')}
-  </span>;
+  const label = stage ? (compact ? `Этап ${stage}` : `Этап ${stage} · ${stageLabel(progression)}`) : (compact ? 'Этап ?' : progression ? 'Этап неизвестен' : 'Этап не рассчитан');
+  const manual = progression?.manual === true;
+  const description = `${title}${manual ? ' · задан вручную' : ' · автоматически'}`;
+  if (!onChange || !Number.isInteger(progression?.revision)) return <span className="resource-stage-badge" data-stage={stage} title={description} aria-label={description}>{label}{manual && <span aria-hidden="true"> ✎</span>}</span>;
+  return <label className="resource-stage-picker" onClick={event => event.stopPropagation()}>
+    <span className="resource-stage-badge" data-stage={stage} aria-hidden="true" title={description}>{label}{manual ? ' ✎' : ''} <span>▾</span></span>
+    <select aria-label={`Изменить этап${itemName ? `: ${itemName}` : ''}`} title={description} value={manual && stage ? String(stage) : 'auto'} disabled={disabled}
+      onChange={event => onChange(event.target.value === 'auto' ? null : Number(event.target.value) as Exclude<ResourceStage,0>)}>
+      <option value="auto">↺ Автоматически{progression?.automatic_stage ? ` (${STAGE_LABELS[progression.automatic_stage]})` : ''}</option>
+      {STAGES.filter(value => value !== 0).map(value => <option value={value} key={value}>{value}. {STAGE_LABELS[value]}</option>)}
+    </select>
+  </label>;
 }
 
-export function ResourceProgressionDetails({ progression, readOnly = false }: { progression?: ResourceProgression; readOnly?: boolean }) {
+export function ResourceProgressionDetails({ progression, readOnly = false, onChange, disabled, itemName }: { progression?: ResourceProgression; readOnly?: boolean; onChange?: StageChange; disabled?: boolean; itemName?: string }) {
   const score = progression?.confidence_score;
   const hasScore = progression?.confidence !== 'unknown' && typeof score === 'number' && Number.isFinite(score) && score >= 0 && score <= 1;
   const confidence = progression?.confidence && CONFIDENCE_LABELS[progression.confidence] || 'Нет данных';
@@ -33,8 +43,8 @@ export function ResourceProgressionDetails({ progression, readOnly = false }: { 
   return <section className="resource-progression-details" aria-label="Этап развития">
     <header><strong>📈 Этап развития</strong>{readOnly && <span className="resource-stage-readonly">Только чтение</span>}</header>
     <div className="resource-stage-information">
-      <ResourceStageBadge progression={progression} compact={false} />
-      <span className="resource-stage-confidence">Уверенность: {confidence}{hasScore ? ` · ${Math.round(score*100)}%` : ''}</span>
+      <ResourceStageBadge progression={progression} compact={false} onChange={readOnly ? undefined : onChange} disabled={disabled} itemName={itemName} />
+      <span className="resource-stage-confidence">{progression?.manual ? `Задано вручную · Автооценка: ${progression.automatic_stage ? `этап ${progression.automatic_stage}` : 'неизвестно'}` : <>Уверенность: {confidence}{hasScore ? ` · ${Math.round(score*100)}%` : ''}</>}</span>
     </div>
     <small className="resource-muted">Оценка прогрессии, а не цена, редкость или ограничение доступа.</small>
     {progression?.stage_band && progression.stage_band[0] !== progression.stage_band[1] && <small className="resource-muted">Типичный диапазон: этапы {progression.stage_band[0]}–{progression.stage_band[1]} (не гарантированная доступность).</small>}

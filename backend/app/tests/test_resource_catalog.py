@@ -83,6 +83,61 @@ class ResourceTests(unittest.TestCase):
         self.assertEqual(price_evidence['price_status'],'manual')
         self.assertEqual(price_evidence['unit_price'],7)
 
+    def test_exact_manual_progression_persist_revert_and_isolation(self):
+        from app.services.resource_progression_index import _CACHE
+        raw='<mod:storage>.withTag({x:1})'
+        base=self.profile(raw)['global']['progression']
+        self.assertFalse(base['manual'])
+        self.assertEqual(base['revision'],0)
+        self.assertEqual(base['automatic_stage'],base['stage'])
+        other=self.profile('<mod:storage>.withTag({x:2})')['global']['progression']
+        mobile=self.profile(raw,'mobile')['global']['progression']
+        before=self.client.get('/api/resource-catalog').json()['progression_counts']
+        target=7 if base['stage']!=7 else 1
+        payload={'raw':raw,'expected_revision':0,'stage':target}
+        path='/api/resource-catalog/progression'
+        self.assertEqual(permission_for_request('PATCH',path),'recipes:edit')
+        self.assertEqual(self.client.patch(path,json=payload,headers={'role':'moderator'}).status_code,403)
+        for invalid in (0,8,True,'3',3.5):
+            self.assertEqual(self.client.patch(path,json={**payload,'stage':invalid}).status_code,422)
+        self.assertEqual(self.client.patch(path,json={**payload,'raw':'<mod:missing>'}).status_code,404)
+        with patch('app.services.resource_progression_index.estimate_stage',side_effect=AssertionError('auto estimate rebuilt')):
+            response=self.client.patch(path,json=payload)
+            self.assertEqual(response.status_code,200,response.text)
+            profile=response.json()
+            assigned=profile['global']['progression']
+            self.assertEqual(profile['annotation']['progression_stage'],target)
+            self.assertTrue(assigned['manual'])
+            self.assertEqual(assigned['revision'],1)
+            self.assertEqual(assigned['stage'],target)
+            self.assertEqual(assigned['automatic_stage'],base['stage'])
+            self.assertFalse(assigned['verified'])
+            self.assertEqual(assigned['automatic']['evidence'],base['evidence'])
+            self.assertEqual(self.client.patch(path,json=payload).status_code,409)
+            page=self.client.get('/api/resource-catalog',params={'stage':target}).json()
+            row=next(i for i in page['items'] if i['raw']==raw)['progression']
+            self.assertEqual((row['stage'],row['revision'],row['automatic_stage'],row['manual']),
+                             (target,1,base['stage'],True))
+            self.assertEqual(page['progression_counts'][str(target)],before[str(target)]+1)
+            self.assertEqual(page['progression_summary']['manual_count'],1)
+            self.assertEqual(self.profile('<mod:storage>.withTag({x:2})')['global']['progression'],other)
+            self.assertEqual(self.profile(raw,'mobile')['global']['progression'],mobile)
+            # Clear memory projection; persisted auto graph can still be reused.
+            _CACHE.clear()
+            self.assertEqual(self.profile(raw)['global']['progression']['stage'],target)
+        ordinary=self.client.patch('/api/resource-catalog/annotation',json={'raw':raw,'expected_revision':1,'tags':['custom:test']})
+        self.assertEqual(ordinary.status_code,200,ordinary.text)
+        self.assertEqual(ordinary.json()['global']['progression']['stage'],target)
+        with patch('app.services.resource_progression_index.estimate_stage',side_effect=AssertionError('auto estimate rebuilt')):
+            restored=self.client.patch(path,json={'raw':raw,'expected_revision':2,'stage':None})
+        self.assertEqual(restored.status_code,200,restored.text)
+        after=restored.json()['global']['progression']
+        self.assertFalse(after['manual'])
+        self.assertEqual(after['stage'],after['automatic_stage'])
+        self.assertEqual(after['revision'],3)
+        self.assertEqual(restored.json()['annotation']['tags'],['custom:test'])
+        self.assertEqual(self.client.get('/api/resource-catalog').json()['progression_summary']['manual_count'],0)
+
     def test_list_exact_variants_price_coverage_and_no_graph(self):
         with patch('app.services.resource_catalog.derived_prices_for_context',side_effect=AssertionError('graph called')):
             result=self.client.get('/api/resource-catalog',params={'tag':'form:ingot','limit':1}).json()

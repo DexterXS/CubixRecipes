@@ -4,6 +4,9 @@ export type ResourceStage = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export type ResourceProgression = {
   stage: ResourceStage | null;
   stage_id: string;
+  manual?: boolean;
+  revision?: number;
+  automatic_stage?: ResourceStage | null;
   stage_band?: [number, number] | null;
   label?: string | null;
   confidence: 'high' | 'medium' | 'low' | 'unknown';
@@ -71,7 +74,9 @@ export type SimilarResourceItem = ResourceCatalogItem & { score: number; shared_
 export type SimilarResources = { raw: string; items: SimilarResourceItem[]; method: string; mode?: ResourceSimilarityMode };
 export type ResourceAnnotationPatch = Partial<Omit<ResourceAnnotation, 'revision' | 'tags'>> & { raw: string; expected_revision: number; tags: string[] };
 
-async function resourceRequest<T>(serverId: string, suffix: string, signal?: AbortSignal, body?: ResourceAnnotationPatch): Promise<T> {
+export type ResourceProgressionPatch = { raw: string; expected_revision: number; stage: Exclude<ResourceStage, 0> | null };
+
+async function resourceRequest<T>(serverId: string, suffix: string, signal?: AbortSignal, body?: ResourceAnnotationPatch | ResourceProgressionPatch): Promise<T> {
   const active = window.localStorage.getItem('active_server_id');
   if (active && active !== serverId) throw new Error('Сервер изменился. Откройте базу заново.');
   // Server header is pinned to this view's identity; the generic request
@@ -83,7 +88,7 @@ async function resourceRequest<T>(serverId: string, suffix: string, signal?: Abo
     headers: { 'X-Server-Id': serverId, 'Content-Type': 'application/json' },
     ...(body ? { method: 'PATCH', body: JSON.stringify(body) } : {})
   });
-  if (response.status === 409) throw new ApiConflictError('Описание изменилось. Обновите карточку и попробуйте снова.');
+  if (response.status === 409) throw new ApiConflictError(suffix === '/progression' ? 'Этап изменён другим пользователем. Данные обновлены, выберите этап заново.' : 'Описание изменилось. Обновите карточку и попробуйте снова.');
   if (!response.ok) throw new Error(await readErrorMessage(response));
   const result = await response.json() as T;
   if (signal?.aborted || window.localStorage.getItem('active_server_id') !== active) throw new Error('Сервер изменился. Откройте базу заново.');
@@ -105,4 +110,8 @@ export function readSimilarResources(serverId: string, raw: string, limit: numbe
 }
 export function updateResourceAnnotation(serverId: string, patch: ResourceAnnotationPatch, signal?: AbortSignal) {
   return resourceRequest<ResourceProfile>(serverId, '/annotation', signal, patch);
+}
+
+export function updateResourceProgression(serverId: string, patch: ResourceProgressionPatch, signal?: AbortSignal) {
+  return resourceRequest<ResourceProfile>(serverId, '/progression', signal, patch);
 }

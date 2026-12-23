@@ -17,7 +17,7 @@ class AnnotationStoreError(RuntimeError):
 
 
 def default_annotation():
-    return {'revision':0,'tags':[],'purpose':None,'local_notes':None,'rarity':None,'color':None,'form':None,'category':None,'material':None,'roles':None}
+    return {'revision':0,'tags':[],'purpose':None,'local_notes':None,'rarity':None,'color':None,'form':None,'category':None,'material':None,'roles':None,'progression_stage':None}
 
 
 def _optional_text(value, field, limit):
@@ -49,7 +49,10 @@ def validate_annotation(payload):
         roles=list(dict.fromkeys(_optional_text(role,'role',80) for role in roles))
         if any(not role or '\n' in role or '\t' in role for role in roles):
             raise ValueError('Invalid role')
-    return {'revision':revision,'tags':tags,
+    stage=payload.get('progression_stage')
+    if stage is not None and (type(stage) is not int or not 1<=stage<=7):
+        raise ValueError('progression_stage must be 1–7 or null')
+    return {'revision':revision,'tags':tags,'progression_stage':stage,
             'purpose':_optional_text(payload.get('purpose'),'purpose',1000),
             'local_notes':_optional_text(payload.get('local_notes'),'local_notes',2000),
             'rarity':_optional_text(payload.get('rarity'),'rarity',80),
@@ -84,7 +87,6 @@ class ResourceAnnotationStore:
     def save(self, raw, expected, annotation):
         if type(expected) is not int or expected<0:
             raise ValueError('expected_revision must be a non-negative integer')
-        normalized=validate_annotation({**annotation,'revision':expected+1})
         try:
             with _file_lock(self.path):
                 records=self._read()
@@ -92,6 +94,7 @@ class ResourceAnnotationStore:
                     raise AnnotationConflict('Annotation changed; reload before saving')
                 if raw not in records and len(records)>=100_000:
                     raise ValueError('Annotation limit reached')
+                normalized=validate_annotation({**records.get(raw,default_annotation()),**annotation,'revision':expected+1})
                 records[raw]=normalized
                 self.path.parent.mkdir(parents=True,exist_ok=True)
                 fd, temp=tempfile.mkstemp(prefix='.resource_annotations.',suffix='.tmp',dir=self.path.parent)

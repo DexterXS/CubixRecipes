@@ -20,6 +20,7 @@ from app.services.derived_price_cache import derived_prices_for_context, price_s
 from app.services.item_price_store import PriceStoreError
 from app.services.manual_item_prices import manual_price_identity
 from app.services.recipe_item_rules import ITEM_RAW_PATTERN
+from app.storage.resource_annotations import default_annotation
 from app.storage.server_recipe_snapshots import ServerRecipeSnapshotStore, SnapshotStorageError
 from app.services.resource_progression import estimate_stage, stages
 from app.services.progression_graph import build_progression_graph_for_context
@@ -150,7 +151,14 @@ def _persist(path, snapshot):
 def resource_progression_snapshot(catalog):
     lookup, derived, manual, revisions = _price_inputs(catalog)
     sources=_source_signature(catalog.ctx)
-    annotations=_digest(catalog.annotations)
+    # A stage-only edit does not alter automatic semantic/graph evidence. Keep
+    # the expensive persisted projection independent of manual stage/revision.
+    semantic_annotations={}
+    for token, annotation in catalog.annotations.items():
+        value={k:v for k,v in annotation.items() if k not in ('revision','progression_stage')}
+        if any(v!=default_annotation().get(k) for k,v in value.items()):
+            semantic_annotations[token]=value
+    annotations=_digest(semantic_annotations)
     # Fast in-memory cache: effective semantic and recipe projections are
     # immutable shared objects. Disk fingerprint uses their actual data.
     key=(str(catalog.ctx.admin_data_dir),id(catalog.catalogue),id(catalog.semantics),id(catalog.recipes),
@@ -159,7 +167,7 @@ def resource_progression_snapshot(catalog):
         old=_CACHE.get(key)
         if old is not None:
             _CACHE.move_to_end(key)
-            return old[0]
+            return _with_manual_overrides(old[0],catalog)
         # Avoid scanning unrelated appearance pixels in the stable disk key;
         # only progression evidence actually used by the classifier.
         fields={}
@@ -224,11 +232,67 @@ def resource_progression_snapshot(catalog):
         else:
             snapshot['persisted']=True
         # Retain identity-key objects to prevent Python id reuse on cache eviction.
+        snapshot=_prepare_automatic(snapshot)
         _CACHE[key]=(snapshot,catalog.catalogue,catalog.semantics,catalog.recipes)
         _CACHE.move_to_end(key)
         while len(_CACHE)>3:
             _CACHE.popitem(last=False)
+        return _with_manual_overrides(snapshot,catalog)
+
+
+def _prepare_automatic(snapshot):
+    """Enrich cached automatic rows once; persisted graph remains auto-only."""
+    items=snapshot['items']
+    for value in items.values():
+        value.update(manual=False,revision=0,automatic_stage=value.get('stage'),
+                     automatic_confidence=value.get('confidence'),source='automatic')
+    return {**snapshot,'manual_count':0,
+            'method':snapshot['method']+' Exact manual annotations override automatic estimates; automatic evidence is retained.'}
+
+
+def _with_manual_overrides(snapshot,catalog):
+    """Copy only affected records and adjust aggregates from the auto cache."""
+    if not catalog.annotations:
         return snapshot
+    labels={row['stage']:row for row in stages()}
+    items=snapshot['items'].copy()
+    counts=snapshot['counts'].copy()
+    confidence=Counter(snapshot['confidence_counts'])
+    by_mod=snapshot['by_mod'].copy()
+    touched_mods=set()
+    manual_count=0
+    for token,annotation in catalog.annotations.items():
+        value=items.get(token)
+        if value is None:
+            continue
+        stage=annotation.get('progression_stage')
+        result={**value,'revision':annotation.get('revision',0)}
+        if stage is not None:
+            manual_count+=1
+            label=labels[stage]
+            reason='Этап задан вручную администратором каталога.'
+            result.update(stage=stage,stage_id=label['id'],label=label['label'],
+                          label_ru=label['label_ru'],label_en=label['label_en'],
+                          manual=True,source='manual_annotation',stage_band=None,confidence='unknown',
+                          confidence_score=0,estimated=False,verified=False,
+                          reasons=[reason],evidence=[{'source':'manual_annotation','reason':reason,'stage':stage}],
+                          limitations=['Ручной выбор не доказывает условие разблокировки предмета.'],
+                          method='Manual exact-item annotation',automatic=value)
+            old_key,new_key=str(value.get('stage') or 0),str(stage)
+            counts[old_key]-=1
+            counts[new_key]+=1
+            confidence[value['confidence']]-=1
+            confidence[result['confidence']]+=1
+            mod=catalog.catalogue.items[token][1]['mod']
+            if mod not in touched_mods:
+                by_mod[mod]=by_mod[mod].copy()
+                touched_mods.add(mod)
+            by_mod[mod][old_key]-=1
+            by_mod[mod][new_key]+=1
+        items[token]=result
+    return {**snapshot,'items':items,'counts':counts,
+            'confidence_counts':{k:v for k,v in confidence.items() if v},
+            'by_mod':by_mod,'manual_count':manual_count}
 
 
 def progression_info(snapshot):

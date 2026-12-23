@@ -16,15 +16,17 @@ vi.mock('../../services/api', () => ({
   getItemIntelligenceMods: async () => ({ mods: [] }),
   catalogBootstrapPending: () => false
 }));
-const early: ResourceProgression = {stage:1,stage_id:'start',label:'Старт',confidence:'high',confidence_score:0.9,reasons:['Базовый материал'],limitations:['Не учитывает все крафты']};
-const late: ResourceProgression = {stage:5,stage_id:'late',label:'Позднее развитие',confidence:'medium',confidence_score:0.62,reasons:['Технологическая пластина'],limitations:['Рецепты не полностью индексированы']};
-const unknownStage: ResourceProgression = {stage:0,stage_id:'unknown',label:'Неизвестно',confidence:'unknown',confidence_score:null,reasons:[],limitations:[]};
+const early: ResourceProgression = {revision:0,manual:false,automatic_stage:1,stage:1,stage_id:'start',label:'Старт',confidence:'high',confidence_score:0.9,reasons:['Базовый материал'],limitations:['Не учитывает все крафты']};
+const late: ResourceProgression = {revision:0,manual:false,automatic_stage:5,stage:5,stage_id:'late',label:'Позднее развитие',confidence:'medium',confidence_score:0.62,reasons:['Технологическая пластина'],limitations:['Рецепты не полностью индексированы']};
+const unknownStage: ResourceProgression = {revision:0,manual:false,automatic_stage:0,stage:0,stage_id:'unknown',label:'Неизвестно',confidence:'unknown',confidence_score:null,reasons:[],limitations:[]};
 const base: ResourceCatalogItem = { raw: '<minecraft:stick>', name: 'Палка', display_ru: 'Палка', display_en: 'Stick', mod: 'minecraft', meta: 0, tags: ['wood'], category: 'component', has_icon: false, icon_url: null, progression:early };
 const second: ResourceCatalogItem = { ...base, raw: '<minecraft:planks>', name: 'Доски', display_ru: 'Доски', progression:unknownStage };
 const tech: ResourceCatalogItem = { ...base, raw: '<ic2addon:plate>', name: 'Техническая пластина', mod: 'ic2addon', progression:late };
 const modProfile = (id: string): ResourceModProfile => id === 'minecraft' ? {id,domain:'vanilla',family:'minecraft',relation:'base',parent_mods:[],related_mods:[],source:'curated'} : id === 'ic2addon' ? {id,domain:'technology',family:'ic2',relation:'addon',parent_mods:['IC2'],related_mods:['GregTech'],source:'curated'} : {id,domain:null,family:null,relation:'unknown',parent_mods:[],related_mods:[],source:'unknown'};
 const mobile: ResourceCatalogItem = { ...base, raw: '<mobile:item>', name: 'Мобильный предмет', mod: 'mobile', progression:undefined };
 let storedTags: string[];
+let progressionOverrides: Map<string, ResourceProgression>;
+const currentItem = (item:ResourceCatalogItem):ResourceCatalogItem => ({...item,progression:progressionOverrides.get(item.raw) ?? item.progression});
 function profileFor(item: ResourceCatalogItem, revision = 0): ResourceProfile {
   return {
     item: { ...item, registry: item.raw.slice(1,-1), ore_groups: [], mod_profile: modProfile(item.mod) },
@@ -47,7 +49,7 @@ function mockResourceCall(input: RequestInfo | URL, init?: RequestInit): Promise
     const family = request.searchParams.get('family') || '';
     const stage = request.searchParams.get('stage');
     const offset = Number(request.searchParams.get('offset')) || 0;
-    const items = (server === 'mobile' ? [mobile] : [base,second,tech]).filter(item => item.name.includes(q) && (!mod || item.mod === mod) && (!tag || storedTags.includes(tag)) && (!domain || modProfile(item.mod).domain === domain) && (!family || modProfile(item.mod).family === family) && (stage===null || (item.progression?.stage ?? 0)===Number(stage)));
+    const items = (server === 'mobile' ? [mobile] : [base,second,tech]).map(currentItem).filter(item => item.name.includes(q) && (!mod || item.mod === mod) && (!tag || storedTags.includes(tag)) && (!domain || modProfile(item.mod).domain === domain) && (!family || modProfile(item.mod).family === family) && (stage===null || (item.progression?.stage ?? 0)===Number(stage)));
     return respond({ total: q || mod || tag || domain || family || stage!==null ? items.length : 220, progression_counts:{'0':1,'1':1,'5':1}, offset, limit: 100, items,
       mods: [{ ...modProfile('minecraft'), count: 2 }, { ...modProfile('mobile'), count: 1 }, { ...modProfile('ic2addon'), count: 1 }],
       domains: [{id:'vanilla',count:2},{id:'technology',count:1}], families:[{id:'minecraft',count:2},{id:'ic2',count:1}], tags: [{ id: 'wood', count: 2 }, { id: 'tool', count: 1 }],
@@ -55,11 +57,20 @@ function mockResourceCall(input: RequestInfo | URL, init?: RequestInit): Promise
   }
   if (request.pathname.endsWith('/profile')) {
     const raw = request.searchParams.get('raw');
-    return respond(profileFor([base,second,mobile,tech].find(item => item.raw === raw)!));
+    return respond(profileFor(currentItem([base,second,mobile,tech].find(item => item.raw === raw)!)));
   }
   if (request.pathname.endsWith('/similar')) {
     const raw = request.searchParams.get('raw');
-    return respond({ raw, items: request.searchParams.get('mode') === 'visual' ? [{...tech, score:.73,shared_tags:['display_color:brown']}] : raw === base.raw ? [{ ...second, score: 0.6, shared_tags: ['wood'] }] : [], method: 'tags' });
+    return respond({ raw, items: request.searchParams.get('mode') === 'visual' ? [{...currentItem(tech), score:.73,shared_tags:['display_color:brown']}] : raw === base.raw ? [{ ...currentItem(second), score: 0.6, shared_tags: ['wood'] }] : [], method: 'tags' });
+  }
+  if (request.pathname.endsWith('/progression')) {
+    const patch=JSON.parse(String(init?.body));
+    const original=[base,second,tech].find(item=>item.raw===patch.raw)!;
+    const previous=currentItem(original).progression!;
+    if(patch.expected_revision!==previous.revision) return respond({detail:'Conflict'},409);
+    const automatic=original.progression!;
+    progressionOverrides.set(patch.raw,{...automatic,revision:previous.revision!+1,manual:patch.stage!==null,stage:patch.stage??automatic.stage,label:patch.stage===null?automatic.label:undefined});
+    return respond(profileFor(currentItem(original)));
   }
   if (request.pathname.endsWith('/annotation')) {
     const patch = JSON.parse(String(init?.body));
@@ -70,6 +81,7 @@ function mockResourceCall(input: RequestInfo | URL, init?: RequestInit): Promise
 }
 beforeEach(() => {
   storedTags = ['wood'];
+  progressionOverrides = new Map();
   window.localStorage.clear();
   vi.clearAllMocks();
   fetcher = vi.fn(mockResourceCall);
@@ -323,4 +335,75 @@ test('filters all seven progression stages and unknown through the server and di
   await screen.findByRole('heading',{name:'Палка'});
   expect(filter.value).toBe('');
   await waitFor(()=>expect(fetcher.mock.calls.filter(([url])=>String(url).includes('/resource-catalog?')).slice(-1).every(([url])=>!new URL(String(url),'https://test.example').searchParams.has('stage'))).toBe(true));
+});
+
+
+test('admin edits list stage without selecting row, changes it, then restores automatic via card',async()=>{
+  window.localStorage.setItem('active_server_id','hitech');
+  render(<ItemDatabasePage activeServerId="hitech" canEdit/>);
+  await screen.findByRole('heading',{name:'Палка'});
+  const chooseStage=()=>screen.getByRole('combobox',{name:'Изменить этап: Доски'});
+  fireEvent.click(chooseStage());
+  expect(screen.getByRole('heading',{name:'Палка'})).toBeTruthy();
+  fireEvent.change(chooseStage(),{target:{value:'4'}});
+  await waitFor(()=>expect((chooseStage() as HTMLSelectElement).value).toBe('4'));
+  expect(screen.getByRole('heading',{name:'Палка'})).toBeTruthy();
+  fireEvent.change(chooseStage(),{target:{value:'6'}});
+  await waitFor(()=>expect((chooseStage() as HTMLSelectElement).value).toBe('6'));
+  fireEvent.click(screen.getByRole('button',{name:/Доски.*minecraft:planks/}));
+  await screen.findByRole('heading',{name:'Доски'});
+  expect(screen.getByText('Задано вручную · Автооценка: неизвестно')).toBeTruthy();
+  fireEvent.change(screen.getByRole('combobox',{name:'Изменить этап: Доски (карточка)'}),{target:{value:'auto'}});
+  await waitFor(()=>expect((chooseStage() as HTMLSelectElement).value).toBe('auto'));
+  const calls=fetcher.mock.calls.filter(([url])=>String(url).endsWith('/progression')).map(([,init])=>JSON.parse(String(init.body)));
+  expect(calls).toEqual([{raw:second.raw,stage:4,expected_revision:0},{raw:second.raw,stage:6,expected_revision:1},{raw:second.raw,stage:null,expected_revision:2}]);
+});
+
+test('stage filter removes changed items; unauthorized users cannot edit',async()=>{
+  window.localStorage.setItem('active_server_id','hitech');
+  const {rerender}=render(<ItemDatabasePage activeServerId="hitech"/>);
+  await screen.findByRole('heading',{name:'Палка'});
+  expect(screen.queryByRole('combobox',{name:'Изменить этап: Доски'})).toBeNull();
+  rerender(<ItemDatabasePage activeServerId="hitech" canEdit/>);
+  fireEvent.change(screen.getByRole('combobox',{name:'Этап развития'}),{target:{value:'0'}});
+  await screen.findByRole('heading',{name:'Доски'});
+  fireEvent.change(screen.getByRole('combobox',{name:'Изменить этап: Доски'}),{target:{value:'2'}});
+  await waitFor(()=>expect(screen.queryByRole('combobox',{name:'Изменить этап: Доски'})).toBeNull());
+  expect(await screen.findByText('По этому запросу ничего не найдено.')).toBeTruthy();
+});
+
+
+test('manual stage revision conflict refreshes and never retries automatically',async()=>{
+  window.localStorage.setItem('active_server_id','hitech');
+  render(<ItemDatabasePage activeServerId="hitech" canEdit/>);
+  await screen.findByRole('heading',{name:'Палка'});
+  progressionOverrides.set(second.raw,{...unknownStage,stage:3,manual:true,revision:1});
+  fireEvent.change(screen.getByRole('combobox',{name:'Изменить этап: Доски'}),{target:{value:'4'}});
+  expect((await screen.findByRole('alert')).textContent).toContain('Этап изменён другим пользователем');
+  await waitFor(()=>expect((screen.getByRole('combobox',{name:'Изменить этап: Доски'}) as HTMLSelectElement).value).toBe('3'));
+  expect(fetcher.mock.calls.filter(([url])=>String(url).endsWith('/progression'))).toHaveLength(1);
+});
+
+test('removing the last filtered item on a page returns to the previous valid page',async()=>{
+  window.localStorage.setItem('active_server_id','hitech');
+  fetcher.mockImplementation(async(input: RequestInfo|URL, init?:RequestInit)=>{
+    const request=new URL(String(input),'https://test.example');
+    const original=await mockResourceCall(input,init);
+    if(request.pathname==='/api/resource-catalog' && request.searchParams.get('stage')==='0') {
+      const page=Number(request.searchParams.get('offset'))||0;
+      const removed=progressionOverrides.has(second.raw);
+      return respond({...await original.json(),total:removed?100:101,items:page===0?[base]:removed?[]:[currentItem(second)]});
+    }
+    return original;
+  });
+  render(<ItemDatabasePage activeServerId="hitech" canEdit/>);
+  await screen.findByRole('heading',{name:'Палка'});
+  fireEvent.change(screen.getByRole('combobox',{name:'Этап развития'}),{target:{value:'0'}});
+  await waitFor(()=>expect(screen.getByText('Найдено: 101')).toBeTruthy());
+  fireEvent.click(screen.getByRole('button',{name:'Следующая страница'}));
+  await screen.findByRole('heading',{name:'Доски'});
+  fireEvent.change(screen.getByRole('combobox',{name:'Изменить этап: Доски'}),{target:{value:'3'}});
+  await waitFor(()=>expect(screen.getByText('Найдено: 100')).toBeTruthy());
+  await screen.findByRole('heading',{name:'Палка'});
+  expect(fetcher.mock.calls.filter(([url])=>String(url).includes('/resource-catalog?')).slice(-1).every(([url])=>new URL(String(url),'https://test.example').searchParams.get('offset')==='0')).toBe(true);
 });

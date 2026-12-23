@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getAtlasV2Index, getItemPanelAtlas } from '../../services/api';
-import { listResources, readResourceProfile, readSimilarResources, type ResourceCatalogList, type ResourceModFacet, type ResourceModProfile, type ResourcePrice, type ResourceProfile, type ResourceRecipe, type SimilarResources, type ResourceSimilarityMode, type ResourceStage } from '../../services/api/resourceCatalog';
+import { listResources, readResourceProfile, readSimilarResources, updateResourceProgression, type ResourceProgression, type ResourceCatalogList, type ResourceModFacet, type ResourceModProfile, type ResourcePrice, type ResourceProfile, type ResourceRecipe, type SimilarResources, type ResourceSimilarityMode, type ResourceStage } from '../../services/api/resourceCatalog';
 import { createAtlasLookup } from '../../services/atlas/atlasLookup';
 import { ItemSprite } from '../icons/ItemSprite';
 import { ResourceAnnotationDialog } from './ResourceAnnotationDialog';
 import { ResourceColorPalette } from './ResourceColorPalette';
 import { ResourceStageBadge, ResourceProgressionDetails, STAGES, STAGE_LABELS } from './ResourceProgression';
 import { semanticLabel, semanticTag, semanticSource, modDomainLabel, modFamilyLabel, modRelationLabel } from './resourceLabels';
+import { ApiConflictError } from '../../services/api/client';
 import './ResourceCatalogPage.css';
 
 type Props = { serverId: string; canEdit?: boolean; canManagePrices?: boolean; onArchive: () => void; onOpenPrices?: () => void; onOpenRecipe?: (uid: string) => void };
@@ -90,6 +91,10 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
   const [revision, setRevision] = useState(0);
   const [profileRevision, setProfileRevision] = useState(0);
   const [editing, setEditing] = useState(false);
+  const [stageSaving, setStageSaving] = useState(false);
+  const [stageError, setStageError] = useState('');
+  const stageRequest = useRef<AbortController|null>(null);
+  useEffect(() => () => stageRequest.current?.abort(), []);
   const [coverageRefreshing, setCoverageRefreshing] = useState(false);
   const coverageRequest = useRef<AbortController|null>(null);
   const [atlas, setAtlas] = useState<Awaited<ReturnType<typeof getItemPanelAtlas>> | null>(null);
@@ -117,6 +122,10 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
       void listResources(serverId, { q: query.trim(), mod, tag, domain, family, stage: stageFilter, offset, limit: PAGE_SIZE }, controller.signal)
         .then(value => {
           if (controller.signal.aborted) return;
+          if (offset > 0 && offset >= value.total) {
+            setOffset(Math.max(0, Math.floor((value.total - 1) / PAGE_SIZE) * PAGE_SIZE));
+            return;
+          }
           setResult(value);
           // Keep the selected item only if it is still on the page. A similar-item
           // selection stays until a filter/page changes or refresh is requested.
@@ -153,7 +162,7 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
   }, [serverId, selected, profileRevision, similarMode]);
 
   const refreshCoverage = useCallback(async (manual = false) => {
-    if (loading || editing || coverageRequest.current) return;
+    if (loading || editing || stageRequest.current || coverageRequest.current) return;
     const controller = new AbortController();
     coverageRequest.current = controller;
     setCoverageRefreshing(true);
@@ -204,6 +213,26 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
     setSelected(raw); if (raw !== selected) setProfile(null);
     if (window.innerWidth <= 760) window.requestAnimationFrame(() => detailRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' as ScrollBehavior }));
   };
+  const changeStage = async (raw: string, progression: ResourceProgression | undefined, next: Exclude<ResourceStage,0> | null) => {
+    if (!canEdit || stageRequest.current || progression?.revision === undefined || !Number.isInteger(progression.revision)) return;
+    const controller = new AbortController();
+    stageRequest.current = controller;
+    coverageRequest.current?.abort(); coverageRequest.current = null;
+    setCoverageRefreshing(false); setStageSaving(true); setStageError('');
+    try {
+      const updated = await updateResourceProgression(serverId, {raw, expected_revision: progression.revision, stage:next}, controller.signal);
+      if (controller.signal.aborted) return;
+      setProfile(prev=>prev?.item.raw === raw ? updated : prev);
+      setRevision(n=>n+1); setProfileRevision(n=>n+1);
+    } catch (reason) {
+      if (!controller.signal.aborted) {
+        setStageError(errorMessage(reason));
+        if (reason instanceof ApiConflictError) { setRevision(n=>n+1); setProfileRevision(n=>n+1); }
+      }
+    } finally {
+      if (stageRequest.current === controller) {stageRequest.current=null; if (!controller.signal.aborted) setStageSaving(false);}
+    }
+  };
   const availableMods = (result?.mods ?? []).filter(facet => (!domain || (facet.domain ?? 'unknown') === domain) && (!family || (facet.family ?? 'unknown') === family));
   const groupedMods = new Map<string, ResourceModFacet[]>();
   for (const facet of availableMods) {
@@ -236,6 +265,7 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
           <button type="button" className="resource-quiet" disabled={loading||editing||coverageRefreshing} onClick={()=>void refreshCoverage(true)}>↻ Обновить сведения</button></div>
       </details>}
     </div>}
+    {stageError && <p className="resource-muted resource-error" role="alert">{stageError}</p>}
     <div className="resource-toolbar">
       <input aria-label="Поиск предметов" placeholder="🔎 Название или ID" value={query} onChange={event => filterChange(setQuery, event.target.value)} />
       <select aria-label="Направление" value={domain} onChange={event => {
@@ -278,9 +308,12 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
         <header><span>{loading ? 'Загрузка…' : result ? `Найдено: ${number(result.total)}` : ''}</span>
           {result && result.total > PAGE_SIZE && !loading && <span>{offset + 1}–{Math.min(offset + PAGE_SIZE, result.total)}</span>}</header>
         <div className="resource-list" aria-busy={loading}>
-          {!loading && result?.items.map(item => <button key={item.raw} className={`resource-row${selected === item.raw ? ' selected' : ''}`} type="button" aria-pressed={selected === item.raw} onClick={() => choose(item.raw)}>
-            {icon(item.raw)}<span className="resource-row-copy"><strong>{item.name || item.display_ru || item.display_en || item.raw}</strong><small>{item.raw}</small></span><span className="resource-row-mod">{item.mod}</span><ResourceStageBadge progression={item.progression}/>
-          </button>)}
+          {!loading && result?.items.map(item => <div key={item.raw} className={`resource-row-shell${selected===item.raw ? ' selected' : ''}`}>
+            <button className="resource-row" type="button" aria-pressed={selected === item.raw} onClick={() => choose(item.raw)}>
+              {icon(item.raw)}<span className="resource-row-copy"><strong>{item.name || item.display_ru || item.display_en || item.raw}</strong><small>{item.raw}</small></span><span className="resource-row-mod">{item.mod}</span>
+            </button>
+            <ResourceStageBadge progression={item.progression} itemName={item.name} disabled={stageSaving} onChange={canEdit ? next=>void changeStage(item.raw,item.progression,next) : undefined}/>
+          </div>)}
           {!loading && result?.items.length === 0 && <p className="resource-empty">{query || mod || tag || domain || family || stage ? 'По этому запросу ничего не найдено.' : 'На сервере нет опубликованных предметов в текущем источнике.'}</p>}
         </div>
         {result && result.total > PAGE_SIZE && <footer><button className="resource-quiet" type="button" aria-label="Предыдущая страница" disabled={loading || offset === 0} onClick={() => { setSelected(null); setOffset(n => Math.max(0, n - PAGE_SIZE)); }}>‹</button>
@@ -314,7 +347,7 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
                 {!!readyProfile.global.colors.length && <DetailField name="Цвет · сведения" value={arrayOrUnknown(readyProfile.global.colors)} source={readyProfile.global.provenance.colors}/>}
                 <DetailField name="Редкость" value={textOrUnknown(readyProfile.global.rarity)} source={readyProfile.global.provenance.rarity}/>
               </div>
-              <ResourceProgressionDetails progression={readyProfile.global.progression}/>
+              <ResourceProgressionDetails progression={readyProfile.global.progression} itemName={`${readyProfile.item.name} (карточка)`} disabled={stageSaving} onChange={canEdit ? next=>void changeStage(readyProfile.item.raw,readyProfile.global.progression,next) : undefined}/>
               {readyProfile.global.accessibility && <div className="resource-accessibility" title="Оценка только по рецептам, индексированным на сайте. Это не редкость, цена или доступность на игровом сервере.">
                 <strong>🧭 Доступность по рецептам сайта</strong><span>{accessibilityNames[readyProfile.global.accessibility.tier] || 'Неизвестно'}</span><small>Не показатель редкости.</small>
               </div>}
@@ -343,9 +376,10 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
                 <button type="button" className="resource-quiet" aria-pressed={similarMode==='visual'} onClick={()=>setSimilarMode('visual')}>🎨 По цвету</button>
               </div>
               {similarLoading ? <p className="resource-muted">Поиск похожих…</p> : similarError ? <p className="resource-muted">Не удалось загрузить похожие</p> : similar?.items.length ? <div className="resource-similar-list">
-                {similar.items.map(item => <button key={item.raw} className="resource-row" type="button" onClick={() => choose(item.raw)}>
-                  {icon(item.raw, 24)}<span className="resource-row-copy"><strong>{item.name}</strong><small>{similarMode==='visual'&&Number.isFinite(item.score)?`≈ ${Math.round(item.score*100)}% · `:''}{item.shared_tags.map(semanticTag).join(', ') || item.raw}</small></span><ResourceStageBadge progression={item.progression}/>
-                </button>)}</div> : <p className="resource-muted">{similarMode==='visual'?'Нет совпадений по доступным палитрам иконок.':'Нет смысловых совпадений. Общий мод или цвет сами по себе не подтверждают сходство.'}</p>}
+                {similar.items.map(item => <div key={item.raw} className="resource-row-shell">
+                  <button className="resource-row" type="button" onClick={() => choose(item.raw)}>{icon(item.raw, 24)}<span className="resource-row-copy"><strong>{item.name}</strong><small>{similarMode==='visual'&&Number.isFinite(item.score)?`≈ ${Math.round(item.score*100)}% · `:''}{item.shared_tags.map(semanticTag).join(', ') || item.raw}</small></span></button>
+                  <ResourceStageBadge progression={item.progression} itemName={`${item.name} (похожие)`} disabled={stageSaving} onChange={canEdit ? next=>void changeStage(item.raw,item.progression,next) : undefined}/>
+                </div>)}</div> : <p className="resource-muted">{similarMode==='visual'?'Нет совпадений по доступным палитрам иконок.':'Нет смысловых совпадений. Общий мод или цвет сами по себе не подтверждают сходство.'}</p>}
             </section>
           </div>
           {editing && canEdit && <ResourceAnnotationDialog key={readyProfile.item.raw} serverId={serverId} profile={readyProfile}
