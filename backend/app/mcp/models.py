@@ -15,6 +15,9 @@ class SearchItems(Page):
     q: str = Field(default='', max_length=160)
     mod: str = Field(default='', max_length=100)
 
+class FindUncataloguedCrafts(SearchItems):
+    stage: int | None = Field(default=None,ge=0,le=7,description="Output progression stage; absence of indexed recipe is not proof of no native recipe.")
+
 class Item(Args):
     raw: str = Field(min_length=1, max_length=8192)
 
@@ -22,6 +25,7 @@ class RecipeSearch(Page):
     raw: str = Field(min_length=1, max_length=8192)
 
 class RecipeList(Page):
+    stage: int | None = Field(default=None,ge=0,le=7,description='Output progression stage 1–7; 0 unknown; omitted all.')
     q: str = Field(default='', max_length=160)
     station: Literal['all','inventory','crafting','hypercube','avaritia','cubixcraft'] = 'all'
     mod: str = Field(default='', max_length=100)

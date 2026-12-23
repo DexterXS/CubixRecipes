@@ -30,10 +30,10 @@ INFO = {
 'annotate_resource': (models.ResourceAnnotation,'Admin: update exact resource annotations with revision protection. Omitted fields unchanged; null removes override. No game/recipe/price write. Use verified facts, not guessed rarity.',False),
 'find_similar_resources': (models.ResourceSimilar,'Compare sparse weighted semantic tags or displayed icon color/ shade shares using mode visual; not proof of substitution.',True),
 'list_mods': (models.Empty,'List available mod namespaces and catalogue entry counts.',True),
-'find_uncatalogued_crafts': (models.SearchItems,'Find items without a matching indexed output; this is NOT proof of no native/mod recipe.',True),
+'find_uncatalogued_crafts': (models.FindUncataloguedCrafts,'Find items by optional development stage without a matching indexed output; NOT proof of no native/mod recipe.',True),
 'search_items': (models.SearchItems,'Search NEI item catalogue by Russian/English name, registry name, OreDict and mod; paginate.',True),
 'get_item': (models.Item,'Find exact item registry variants / OreDictionary members. No guessed item IDs.',True),
-'list_recipes': (models.RecipeList,'Browse indexed recipes by workbench, mod and search query. Absence does not rule out native mod recipes.',True),
+'list_recipes': (models.RecipeList,'Browse indexed recipes by workbench, output progression stage, mod and search query. Absence does not rule out native mod recipes.',True),
 'find_recipes': (models.RecipeSearch,'Find indexed recipes producing the specified item (metadata-aware).',True),
 'find_usages': (models.RecipeSearch,'Find indexed recipes using an item. Complex alternative/ore matching may not be indexed.',True),
 'get_recipe': (models.RecipeID,'Read exact indexed recipe, grid and recipe type by ID.',True),
@@ -185,8 +185,16 @@ class RecipeTools:
                      and (e.canonical_key,e.meta) not in outputs
                      and (not args.mod or e.canonical_key.split(':',1)[0].casefold()==args.mod.casefold())
                      and (not query or query in f'{e.canonical_key} {e.display_ru} {e.display_en}'.casefold())]
-            return {'total':len(entries),'offset':args.offset,'items':[e.to_api() for e in entries[args.offset:args.offset+args.limit]],
-                    'coverage':COVERAGE}
+            resources=ResourceCatalog(self.ctx) if args.stage is not None else None
+            if resources is not None:
+                progression=resources.progression['items']
+                entries=[e for e in entries if (progression.get(resources.catalogue.resolve(item_token(e.raw or e.to_api()['raw'])),{}).get('stage') or 0)==args.stage]
+            items=[e.to_api() for e in entries[args.offset:args.offset+args.limit]]
+            if resources is not None:
+                for item in items:
+                    p=progression.get(resources.catalogue.resolve(item_token(item['raw'])),{})
+                    item['progression']={field:p.get(field) for field in ('stage','stage_id','label','stage_band','confidence','reasons')}
+            return {'total':len(entries),'offset':args.offset,'items':items,'coverage':COVERAGE,'stage':args.stage}
         if name=='search_items':
             return self.catalogue.search(args.q,args.mod,args.offset,args.limit)
         if name=='get_item':
@@ -217,8 +225,14 @@ class RecipeTools:
                     'currency':'куб','source':'Effective minimum price rules (import plus pending local overrides)','manual_revision':self._snapshots[1]['revision']}
         if name=='list_recipes':
             results=[]
+            resources=ResourceCatalog(self.ctx) if args.stage is not None else None
+            progression=resources.progression['items'] if resources is not None else None
             for recipe in self.ctx.storage.list_recipes():
                 item=self.summary(recipe)
+                if progression is not None:
+                    token=resources.catalogue.resolve(item_token(recipe.output.raw))
+                    if (progression.get(token,{}).get('stage') or 0)!=args.stage: continue
+                    item['progression']=progression.get(token)
                 if args.station!='all' and item['station']!=args.station and not (args.station=='crafting' and item['station']=='inventory'):
                     continue
                 if args.mod and recipe.output.modid!=args.mod.casefold():

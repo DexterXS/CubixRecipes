@@ -78,6 +78,10 @@ class ResourceTests(unittest.TestCase):
         self.assertTrue((self.root/'pc'/'resource_progression_v1.json.gz').is_file())
         profile=self.profile('<mod:iron_ingot>')
         self.assertIn('confidence',profile['global']['progression'])
+        manual=self.profile('<mod:copper_ingot>')['global']['progression']
+        price_evidence=next(x for x in manual['evidence'] if x['source']=='unit_price')
+        self.assertEqual(price_evidence['price_status'],'manual')
+        self.assertEqual(price_evidence['unit_price'],7)
 
     def test_list_exact_variants_price_coverage_and_no_graph(self):
         with patch('app.services.resource_catalog.derived_prices_for_context',side_effect=AssertionError('graph called')):

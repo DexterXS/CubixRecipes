@@ -4,6 +4,7 @@ export type ResourceStage = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export type ResourceProgression = {
   stage: ResourceStage | null;
   stage_id: string;
+  stage_band?: [number, number] | null;
   label?: string | null;
   confidence: 'high' | 'medium' | 'low' | 'unknown';
   confidence_score: number | null;

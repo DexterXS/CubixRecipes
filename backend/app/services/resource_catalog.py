@@ -277,7 +277,7 @@ class ResourceCatalog:
         semantic,_=self._effective(token,data)
         return {key:info[key] for key in ('raw','name','display_ru','display_en','mod','meta','has_icon','icon_url')} | {
             'tags':semantic['tags'],'category':semantic['category'],
-            'progression':{field:self.progression['items'][token].get(field) for field in ('stage','stage_id','label','confidence','confidence_score','reasons','limitations')}}
+            'progression':{field:self.progression['items'][token].get(field) for field in ('stage','stage_id','label','stage_band','confidence','confidence_score','reasons','limitations')}}
 
     def search(self, q='', mod='', tag='', offset=0, limit=30, tags=None, domain='', family='', stage=None):
         if not 1<=limit<=100 or offset<0:

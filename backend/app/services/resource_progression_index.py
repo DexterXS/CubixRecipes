@@ -18,12 +18,19 @@ from pathlib import Path
 from app.mcp.costs import PriceLookup
 from app.services.derived_price_cache import derived_prices_for_context, price_snapshots
 from app.services.item_price_store import PriceStoreError
+from app.services.manual_item_prices import manual_price_identity
+from app.services.recipe_item_rules import ITEM_RAW_PATTERN
 from app.storage.server_recipe_snapshots import ServerRecipeSnapshotStore, SnapshotStorageError
 from app.services.resource_progression import estimate_stage, stages
 from app.services.progression_graph import build_progression_graph_for_context
 from app.services.progression_mod_evidence import mod_progression_evidence
+from app.services.progression_variants_network import network_progression_evidence
+from app.services.progression_variants_breeding import breeding_progression_evidence
+from app.services.progression_variants_custom import custom_progression_evidence
+from app.services.progression_variants_building import building_progression_evidence
+from app.services.progression_variants_tools import tools_progression_evidence
 
-VERSION = 1
+VERSION = 2
 _MAX_SNAPSHOT = 96 * 1024 * 1024
 _LOCK = threading.RLock()
 _CACHE = OrderedDict()
@@ -44,23 +51,42 @@ def _price_inputs(catalog):
         snapshots = price_snapshots(catalog.ctx)
         derived = derived_prices_for_context(catalog.ctx, snapshots)
     except (OSError, ValueError, PriceStoreError):
-        return None, {}, {'revision': None, 'manual_revision': None, 'recipe_revision': None}
+        return None, {}, set(), {'revision': None, 'manual_revision': None, 'recipe_revision': None}
     index = {}
     for value in derived['prices']:
         token = catalog.catalogue.resolve(value['raw'])
         if token is not None:
             index[token] = value
-    return PriceLookup(snapshots[2]), index, {
+    return PriceLookup(snapshots[2]), index, {manual_price_identity(rule) for rule in snapshots[1]['prices']}, {
         'revision':snapshots[0]['revision'], 'manual_revision':snapshots[1]['revision'],
         'recipe_revision':derived.get('recipe_revision')}
 
 
-def _price_map(catalog, lookup, derived):
+def _price_map(catalog, lookup, derived, manual_identities):
+    manual_registries={identity[0].casefold() for identity in manual_identities}
+    def exact_status(token, matched):
+        parsed=ITEM_RAW_PATTERN.fullmatch(token)
+        if not parsed or parsed[1].casefold() not in manual_registries:
+            return 'installed'
+        registry=parsed[1]
+        rows=lookup.index[registry.casefold()]
+        exact=[row for row in rows if row['registryName']==registry]
+        candidates=[]
+        for row in exact or rows:
+            single=PriceLookup({'revision':0,'updated_at':None,'prices':[row]}).match(token)
+            if single.get('status')=='exact' and single.get('unit_price')==matched['unit_price']:
+                candidates.append(row)
+        if candidates:
+            highest=max(len(row['flags']) for row in candidates)
+            if any(manual_price_identity(row) in manual_identities for row in candidates if len(row['flags'])==highest):
+                return 'manual'
+        return 'installed'
+
     values = {}
     for token in catalog.catalogue.items:
         matched = lookup.match(token) if lookup else {'status':'unknown'}
         if matched['status']=='exact':
-            values[token]={'price':matched['unit_price'], 'status':'installed'}
+            values[token]={'price':matched['unit_price'], 'status':exact_status(token,matched)}
         elif matched['status']=='unknown' and matched.get('reason')=='No imported price rule' and token in derived:
             row=derived[token]
             values[token]={'price':row['price'],'status':'derived_partial' if row['incomplete'] or row.get('unpriced_options') else 'derived',
@@ -122,7 +148,7 @@ def _persist(path, snapshot):
 
 
 def resource_progression_snapshot(catalog):
-    lookup, derived, revisions = _price_inputs(catalog)
+    lookup, derived, manual, revisions = _price_inputs(catalog)
     sources=_source_signature(catalog.ctx)
     annotations=_digest(catalog.annotations)
     # Fast in-memory cache: effective semantic and recipe projections are
@@ -149,7 +175,7 @@ def resource_progression_snapshot(catalog):
         path=_snapshot_path(catalog)
         snapshot=_read_snapshot(path,fingerprint,catalog.catalogue.items)
         if snapshot is None:
-            prices=_price_map(catalog,lookup,derived)
+            prices=_price_map(catalog,lookup,derived,manual)
             roles={token:field.get('roles') or [] for token,field in fields.items()}
             graph=build_progression_graph_for_context(catalog.ctx,catalog.catalogue,roles_by_token=roles,price_by_token=prices)
             result={}
@@ -157,7 +183,9 @@ def resource_progression_snapshot(catalog):
             for token,data in catalog.catalogue.items.items():
                 semantic=fields[token];info=data[1]
                 evidence=dict(graph.get(token,{}) or {})
-                landmark=mod_progression_evidence(info,semantic)
+                landmark=(mod_progression_evidence(info,semantic) or network_progression_evidence(info,semantic)
+                          or breeding_progression_evidence(info,semantic) or custom_progression_evidence(info,semantic)
+                          or building_progression_evidence(info,semantic) or tools_progression_evidence(info,semantic))
                 if landmark is not None:
                     evidence['mod_landmark']=landmark
                 evidence_by_token[token]=evidence
@@ -190,7 +218,8 @@ def resource_progression_snapshot(catalog):
                       'graph_evidence_count':sum(bool(graph.get(token,{}).get('recipe_count')) for token in result),
                       'indexed_recipe_count':len(catalog.ctx.storage.list_recipes()),
                       'documented_recipe_item_count':sum(bool(graph.get(token,{}).get('documented_recipe_count')) for token in result),
-                      'method':'Estimated progression from exact item semantics, documented tier landmarks, prices and known recipe dependencies. Not a verified in-game unlock order.'}
+                      'sourced_band_count':sum(value.get('stage_band') is not None for value in result.values()),
+                      'method':'Estimated progression from exact item semantics, documented tier and variant-family landmarks, prices and known recipe dependencies. Typical stage bands do not establish variant access or a verified in-game unlock order.'}
             snapshot['persisted']=_persist(path,snapshot)
         else:
             snapshot['persisted']=True

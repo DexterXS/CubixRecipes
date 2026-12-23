@@ -152,7 +152,8 @@ def review_progression(catalog, spec):
             for raw in split_recipe_expression(cell):
                 stage=_resource_stage(catalog,raw)
                 options.append({'raw':raw, 'stage':(stage or {}).get('stage'),
-                                'confidence':(stage or {}).get('confidence','unknown')})
+                                'confidence':(stage or {}).get('confidence','unknown'),
+                                'stage_band':(stage or {}).get('stage_band')})
             stages_by_ingredient.append({'expression':cell,'alternatives':options})
             known=[option for option in options if option['stage'] is not None]
             if target and options and len(known)!=len(options):
@@ -161,6 +162,9 @@ def review_progression(catalog, spec):
             elif target and options and len(known)==len(options) and all(option['stage']>target for option in known):
                 warnings.append({'code':'higher_stage_ingredient','expression':cell,
                                  'message':'Все известные варианты этой ячейки оценены выше целевого этапа; проверь доступность.'})
+            elif target and options and all((option.get('stage_band') or [0,option['stage'] or 0])[-1]>target for option in options):
+                warnings.append({'code':'ingredient_stage_range_above_target','expression':cell,
+                                 'message':'Типичные диапазоны всех вариантов допускают более поздний этап; доступность до целевого этапа не установлена.'})
     if target and output and output.get('stage') and output['stage']!=target:
         warnings.append({'code':'output_stage_mismatch','message':'Оценка этапа выходного предмета отличается от целевого; проверь намеренное изменение прогрессии.'})
     return {'target_stage':target, 'output':output, 'ingredients':stages_by_ingredient,

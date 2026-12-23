@@ -92,6 +92,8 @@ class RecipeMcpTests(unittest.TestCase):
         self.assertEqual(sum(summary['counts'].values()),3)
         rows=self.call('search_resources',{'stage':2})
         self.assertTrue(all(i['progression']['stage']==2 for i in rows['items']))
+        self.assertEqual(self.call('list_recipes',{'stage':1})['total'],1)
+        self.assertEqual(self.call('find_uncatalogued_crafts',{'stage':2})['total'],2)
         self.assertEqual(len(self.call('get_recipe_design_rules',{'stage':5})['stage_guidance'])>0,True)
         checked=self.call('review_recipe_design',{**self.spec,'target_stage':5})
         self.assertEqual(checked['progression']['target_stage'],5)

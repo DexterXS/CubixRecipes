@@ -84,6 +84,20 @@ for r in ('nether_star', 'beacon'):
     _BASIC[f'<minecraft:{r}>'] = 4
 _BASIC['<minecraft:dragon_egg>'] = 5
 
+# Common exact vanilla cosmetic variants with known survival acquisition.
+# Do not apply to bedrock, spawn eggs, inaccessible blocks or wildcard metadata.
+for registry,metas,stage in [
+    ('sand',range(2),1),('dirt',range(3),1),('leaves',range(4),1),('leaves2',range(2),1),
+    ('tallgrass',range(1,3),1),('red_flower',range(9),1),('yellow_flower',range(1),1),
+    ('wool',range(16),2),('stained_glass',range(16),2),('stained_glass_pane',range(16),2),
+    ('stained_hardened_clay',range(16),2),('carpet',range(16),2),
+    ('wooden_slab',range(6),1),('stone_slab',range(8),2),('stonebrick',range(4),2),
+    ('sandstone',range(3),1),
+]:
+    for meta in metas:
+        _BASIC[f'<minecraft:{registry}{":" + str(meta) if meta else ""}>']=stage
+
+
 _ROLE_STAGE = {
     'ore_processing': 2, 'smelting': 2, 'compression': 2, 'extraction': 2,
     'wood_processing': 2, 'power_transfer': 2, 'redstone_control': 2,
@@ -262,6 +276,7 @@ def estimate_stage(semantic, info, price, graph_evidence, tier_hint=None):
     signals = []
     anchor = None
     anchor_interval = None
+    documented_band = None
 
     def add(source, st, reason, weight=0, confidence='low', **details):
         entry = {'source': source, 'stage': st, 'reason': reason,
@@ -312,7 +327,9 @@ def estimate_stage(semantic, info, price, graph_evidence, tier_hint=None):
         weight = 3 if has_source and conf == 'high' else 2 if has_source and conf == 'medium' else 1
         add(source, st, str(hint.get('reason') or 'Ориентир места предмета в цепочке мода.'),
             weight, conf if has_source and conf in ('medium', 'high') else 'low',
-            stage_min=lo, stage_max=hi, sources=list(sources)[:8] if has_source else [])
+            stage_min=lo, stage_max=hi, sources=list(sources)[:8] if has_source else [], scope=hint.get('scope'))
+        if has_source and documented_band is None:
+            documented_band=(lo,hi)
         if has_source and conf == 'high' and hi - lo <= 2:
             anchor_interval = (lo, hi) if anchor_interval is None else anchor_interval
 
@@ -478,7 +495,8 @@ def estimate_stage(semantic, info, price, graph_evidence, tier_hint=None):
     else:
         ident, en, ru = _LABELS[result - 1]
     limitations.append('Это оценка типичного развития, не проверенное условие разблокировки и не редкость предмета.')
-    return {'version': 1, 'stage': result, 'stage_id': ident, 'label': ru,
+    return {'version': 2, 'stage': result, 'stage_id': ident, 'label': ru,
+            'stage_band':list(documented_band) if documented_band and result is not None else None,
             'label_ru': ru, 'label_en': en, 'confidence': confidence,
             'confidence_score': score, 'verified': False, 'estimated': result is not None,
             'reasons': [e['reason'] for e in evidence], 'evidence': evidence,

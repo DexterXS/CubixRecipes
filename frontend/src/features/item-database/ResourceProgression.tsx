@@ -37,6 +37,7 @@ export function ResourceProgressionDetails({ progression, readOnly = false }: { 
       <span className="resource-stage-confidence">Уверенность: {confidence}{hasScore ? ` · ${Math.round(score*100)}%` : ''}</span>
     </div>
     <small className="resource-muted">Оценка прогрессии, а не цена, редкость или ограничение доступа.</small>
+    {progression?.stage_band && progression.stage_band[0] !== progression.stage_band[1] && <small className="resource-muted">Типичный диапазон: этапы {progression.stage_band[0]}–{progression.stage_band[1]} (не гарантированная доступность).</small>}
     {!!(reasons.length || limitations.length) && <details className="resource-stage-reasons">
       <summary>Почему такой этап? ({reasons.length + limitations.length})</summary>
       {!!reasons.length && <><strong>Основания</strong><ul>{reasons.map((reason,i)=><li key={`reason-${i}`}>{reason}</li>)}</ul></>}
