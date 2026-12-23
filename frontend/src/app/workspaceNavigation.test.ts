@@ -14,8 +14,8 @@ describe('buildWorkspaceNavigation', () => {
   test('returns product-oriented Russian workspace labels', () => {
     const tabs = buildWorkspaceNavigation('ru', allPermissions);
 
-    expect(tabs.map((tab) => tab.id)).toEqual(['editor', 'itemdb', 'cubixrpg', 'recipe', 'auctions', 'tasks', 'cloud', 'technical']);
-    expect(tabs.map((tab) => tab.label)).toEqual(['Крафты', 'База предметов', 'CubixRPG', 'Черновики', 'Аукционы', 'Задачи', 'Файлы', 'Техраздел']);
+    expect(tabs.map((tab) => tab.id)).toEqual(['editor', 'itemdb', 'entities', 'recipe', 'auctions', 'tasks', 'cloud', 'technical']);
+    expect(tabs.map((tab) => tab.label)).toEqual(['Крафты', 'База предметов', 'Сущности', 'Черновики', 'Аукционы', 'Задачи', 'Файлы', 'Техраздел']);
   });
 
   test('hides restricted sections without hiding the recipe editor', () => {
@@ -41,10 +41,10 @@ describe('buildWorkspaceNavigation', () => {
         description: 'Resources, traits and value'
       },
       {
-        id: 'cubixrpg',
-        label: 'CubixRPG',
+        id: 'entities',
+        label: 'Entities',
         area: 'recipes',
-        description: 'Boss compendium'
+        description: 'Dragons, bosses, mobs'
       }
     ]);
   });

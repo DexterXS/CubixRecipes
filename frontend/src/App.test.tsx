@@ -889,20 +889,24 @@ test('renders the cleaned static workspace for admins', async () => {
   await waitFor(() => expect(global.fetch).toHaveBeenCalledWith('/api/admin/users', expect.anything()));
 });
 
-test('CubixRPG is a read-only workspace navigable by a viewer from desktop and phone menu', async () => {
+test('Entities replaces CubixRPG and is read-only, navigable from desktop and phone menu', async () => {
   render(<App authUser={defaultUser} onLogout={vi.fn()} activeServerId="hitech" />);
-  fireEvent.click(screen.getByTestId('workspace-tab-cubixrpg'));
-  expect(screen.getByRole('heading', { name: 'CubixRPG' })).toBeTruthy();
-  expect(screen.getAllByRole('article')).toHaveLength(16);
+  fireEvent.click(screen.getByTestId('workspace-tab-entities'));
+  expect(screen.getByRole('heading', { name: 'Сущности' })).toBeTruthy();
+  expect(screen.getAllByRole('article')).toHaveLength(17);
+  expect(screen.queryByTestId('workspace-tab-cubixrpg')).toBeFalsy();
   expect(screen.getByText('cubixrpg.EntityLordOfScourge')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Драконы 7' }));
+  expect(screen.getByText('DraconicEvolution.EnderDragon')).toBeTruthy();
+  expect(screen.getAllByRole('article')).toHaveLength(7);
   expect(screen.queryByText('Создать рецепт')).toBeFalsy();
   fireEvent.click(screen.getByTestId('workspace-tab-editor'));
   expect(screen.getByText('Создать рецепт')).toBeTruthy();
   fireEvent.click(screen.getByLabelText('mobile-app-menu'));
   const menu = screen.getByLabelText('mobile-app-navigation');
-  fireEvent.click(within(menu).getByRole('button', { name: 'CubixRPG' }));
-  expect(await screen.findByRole('heading', { name: 'CubixRPG' })).toBeTruthy();
-  expect(screen.getAllByRole('article')).toHaveLength(16);
+  fireEvent.click(within(menu).getByRole('button', { name: 'Сущности' }));
+  expect(await screen.findByRole('heading', { name: 'Сущности' })).toBeTruthy();
+  expect(screen.getAllByRole('article')).toHaveLength(17);
 });
 
 test('technical workspace uses side navigation sections', async () => {
@@ -1926,6 +1930,25 @@ test('legacy fast-editor drafts keep output stack quantity and open the ordinary
   expect(craftOutputRaw()).toBe('<minecraft:stone>');
   expect((screen.getByLabelText('craft-output-amount') as HTMLInputElement).value).toBe('16');
   expect(screen.queryByRole('button', {name:'Крафты — быстрый режим'})).toBeFalsy();
+});
+
+test('a saved legacy CubixRPG workspace restores the new Entities tab with bosses selected', async () => {
+  render(<App authUser={adminUser} onLogout={vi.fn()} />);
+  fireEvent.change(await screen.findByLabelText('nei-search'), { target: { value: 'planks' } });
+  await waitFor(() => expect(findLocalDraftPayload()?.state?.neiSearchQuery).toBe('planks'));
+  const storageKey = Object.keys(window.localStorage).find(key=>key.startsWith('cubixrecipes:local-draft:v1:'))!;
+  const payload = JSON.parse(window.localStorage.getItem(storageKey)!);
+  payload.state.workspaceTab = 'cubixrpg';
+  const raw = JSON.stringify(payload.state);
+  let hash = 2166136261;
+  for (let n=0; n<raw.length; n++) { hash ^= raw.charCodeAt(n); hash = Math.imul(hash, 16777619); }
+  payload.craftHash = (hash >>> 0).toString(16).padStart(8, '0');
+  cleanup();
+  window.localStorage.setItem(storageKey, JSON.stringify(payload));
+  render(<App authUser={adminUser} onLogout={vi.fn()} />);
+  expect(screen.getByRole('heading', { name: 'Сущности' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Боссы 17' }).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getAllByRole('article')).toHaveLength(17);
 });
 
 test('recipe builder supports 2x2, shapeless, and strict placement controls', async () => {

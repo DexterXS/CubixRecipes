@@ -380,8 +380,10 @@ Last full rebuild: 2026-06-29
   - Exports shared `WorkspaceTab` so the page shell and navigation components do not redefine the workspace-tab contract.
 - `frontend/src/app/specialWorkspace.ts`
   - Shares URL navigation and history events for the item database and CubixCraft between desktop tabs and the mobile menu.
+- `frontend/src/features/entity-catalog/`
+  - `entityCatalog.ts` owns exact reference IDs from supplied spawner/ killer blacklists and prior Battle Pass snapshots. `EntitiesPage.tsx` provides the single Entities workspace with categories Dragons, Bosses, Mobs, Other. `EntityReferenceCard.tsx` explicitly labels sources and unknown stats; Bosses embeds the CubixRPG compendium plus the unranked Wither. The old saved `cubixrpg` / `cubix-rpg` workspace migrates to `entities`. No live registry or write operations.
 - `frontend/src/features/cubix-rpg/`
-  - `bossCatalog.ts` owns the dated, read-only compendium snapshot for 16 CubixRPG bosses (exact entity IDs from supplied config; stats, visible materials, explicitly unknown XP and partial ritual lists from user screenshots). `CubixRpgPage.tsx` renders order, filters, stats, and source/loot limitations in a regular workspace tab on both navigation surfaces; no backend/game calls or write paths in this feature.
+  - `bossCatalog.ts` owns the dated, read-only compendium snapshot for 16 CubixRPG bosses (exact entity IDs from supplied config; stats, visible materials, explicitly unknown XP and partial ritual lists from user screenshots). `CubixRpgPage.tsx` renders order, filters, stats, and source/loot limitations inside the Entities workspace Bosses category on both navigation surfaces; no backend/game calls or write paths in this feature.
   - `bossCatalog.test.ts`, `CubixRpgPage.test.tsx`, `workspaceNavigation.test.ts` and `App.test.tsx` cover source order, IDs, unknown data, filters, permissions, desktop and mobile entry.
 - `frontend/src/features/cubixcraft/cubixcraftItemPagination.ts`
   - Splits filtered catalog results into bounded pages of 240 items.

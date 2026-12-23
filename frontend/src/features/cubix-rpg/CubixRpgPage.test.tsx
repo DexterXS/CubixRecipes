@@ -1,13 +1,13 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, test } from 'vitest';
-import { CubixRpgPage } from './CubixRpgPage';
+import { EntitiesPage } from '../entity-catalog/EntitiesPage';
 
 afterEach(cleanup);
 
 test('shows the dated read-only source, filters, and complete known boss stats', () => {
-  render(<CubixRpgPage />);
+  render(<EntitiesPage />);
   expect(screen.getByText('🔒 Только просмотр')).toBeTruthy();
-  expect(screen.getAllByRole('article')).toHaveLength(16);
+  expect(screen.getAllByRole('article')).toHaveLength(17);
   fireEvent.click(screen.getByRole('button', { name: 'Высший 4' }));
   expect(screen.getAllByRole('article')).toHaveLength(4);
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'EntityLordOfScourge' } });
@@ -20,7 +20,7 @@ test('shows the dated read-only source, filters, and complete known boss stats',
   expect(within(card).getByText('cubixrpg.EntityLordOfScourge')).toBeTruthy();
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Mermaid' } });
   expect(screen.getByText('Боссы не найдены.')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Все 16' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Все 17' }));
   expect(screen.getByRole('heading', { name: 'Русалка' })).toBeTruthy();
   const ritual = screen.getByRole('article').querySelector('details')!;
   fireEvent.click(within(ritual).getByText('Ритуал призыва'));
