@@ -2,7 +2,7 @@ import { createContext, createElement, useContext, useEffect, useMemo, useState,
 
 import type { RecipeDraftTemplate } from '../../types';
 
-export type DraftCloudSelectionMode = 'primary-or-single' | 'selected';
+export type DraftCloudSelectionMode = 'all' | 'primary-or-single' | 'selected';
 
 export interface DraftCloudSelection {
   itemRaws: string[];
@@ -13,6 +13,9 @@ export interface DraftCloudSelection {
 
 export interface DraftsWorkspaceState {
   selectedItemRaws: string[];
+  multiSelectMode: boolean;
+  setMultiSelectMode: (enabled: boolean) => void;
+  selectAllItems: (raws: readonly string[]) => void;
   previewDraftTemplateId: string | null;
   primaryTemplateIds: Record<string, string>;
   selectedTemplateIds: Record<string, boolean>;
@@ -33,18 +36,20 @@ export interface DraftsWorkspaceState {
 
 export interface DraftsWorkspaceStateOptions {
   email: string;
+  preferenceScope?: string;
   selectedDraftItemRaw: string | null;
   selectedDraftTemplates: RecipeDraftTemplate[];
   sourceSelectionScope?: { itemRaws: ReadonlySet<string>; templateIds: ReadonlySet<string> };
 }
 
-function primaryStorageKey(email: string): string {
-  return `cubixrecipes:draft-primary:v1:${encodeURIComponent(email.trim().toLowerCase())}`;
+function primaryStorageKey(email: string, scope?: string): string {
+  const identity = encodeURIComponent(email.trim().toLowerCase());
+  return scope ? `cubixrecipes:draft-primary:v2:${identity}:${encodeURIComponent(scope)}` : `cubixrecipes:draft-primary:v1:${identity}`;
 }
 
-function loadPrimaryTemplateIds(email: string): Record<string, string> {
+function loadPrimaryTemplateIds(email: string, scope?: string): Record<string, string> {
   try {
-    const raw = window.localStorage.getItem(primaryStorageKey(email));
+    const raw = window.localStorage.getItem(primaryStorageKey(email, scope)) ?? window.localStorage.getItem(primaryStorageKey(email));
     const value = raw ? JSON.parse(raw) as unknown : null;
     if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
     return Object.fromEntries(
@@ -55,9 +60,9 @@ function loadPrimaryTemplateIds(email: string): Record<string, string> {
   }
 }
 
-function persistPrimaryTemplateIds(email: string, value: Record<string, string>) {
+function persistPrimaryTemplateIds(email: string, scope: string | undefined, value: Record<string, string>) {
   try {
-    window.localStorage.setItem(primaryStorageKey(email), JSON.stringify(value));
+    window.localStorage.setItem(primaryStorageKey(email, scope), JSON.stringify(value));
   } catch {
     // Primary draft selection is a best-effort local preference.
   }
@@ -65,12 +70,14 @@ function persistPrimaryTemplateIds(email: string, value: Record<string, string>)
 
 export function useDraftsWorkspaceState({
   email,
+  preferenceScope,
   selectedDraftItemRaw,
   selectedDraftTemplates, sourceSelectionScope
 }: DraftsWorkspaceStateOptions): DraftsWorkspaceState {
   const [selectedItemRaws, setSelectedItemRaws] = useState<string[]>(() => selectedDraftItemRaw ? [selectedDraftItemRaw] : []);
+  const [multiSelectMode, setMultiSelectModeState] = useState(false);
   const [previewDraftTemplateId, setPreviewDraftTemplateId] = useState<string | null>(null);
-  const [primaryTemplateIds, setPrimaryTemplateIds] = useState<Record<string, string>>(() => loadPrimaryTemplateIds(email));
+  const [primaryTemplateIds, setPrimaryTemplateIds] = useState<Record<string, string>>(() => loadPrimaryTemplateIds(email, preferenceScope));
   const [selectedTemplateIds, setSelectedTemplateIds] = useState<Record<string, boolean>>({});
   const [templatesExpanded, setTemplatesExpanded] = useState(true);
   const [cloudSelectionMode, setCloudSelectionMode] = useState<DraftCloudSelectionMode>('primary-or-single');
@@ -90,29 +97,30 @@ export function useDraftsWorkspaceState({
   const activeGridMode = activeGridSize >= 9 ? '9' : '3';
 
   useEffect(() => {
-    setPrimaryTemplateIds(loadPrimaryTemplateIds(email));
-  }, [email]);
+    setPrimaryTemplateIds(loadPrimaryTemplateIds(email, preferenceScope));
+  }, [email, preferenceScope]);
 
   useEffect(() => {
-    persistPrimaryTemplateIds(email, primaryTemplateIds);
-  }, [email, primaryTemplateIds]);
+    persistPrimaryTemplateIds(email, preferenceScope, primaryTemplateIds);
+  }, [email, preferenceScope, primaryTemplateIds]);
 
   useEffect(() => {
     setTemplatesExpanded(true);
     setPreviewDraftTemplateId(null);
-    setSelectedTemplateIds((current) => {
-      if (selectedDraftTemplates.some((draft) => current[draft.id])) return current;
-      const first = selectedDraftTemplates[0];
-      return first ? { ...current, [first.id]: true } : current;
+    setSelectedTemplateIds(current => {
+      if (selectedDraftTemplates.some(draft=>current[draft.id])) return current;
+      const first=selectedDraftTemplates[0];
+      return first ? {...current,[first.id]:true} : current;
     });
   }, [selectedDraftItemRaw, selectedDraftTemplates]);
 
   useEffect(() => {
+    if (multiSelectMode) return;
     setSelectedItemRaws((current) => {
       if (selectedDraftItemRaw && current.includes(selectedDraftItemRaw)) return current;
       return selectedDraftItemRaw ? [selectedDraftItemRaw] : [];
     });
-  }, [selectedDraftItemRaw]);
+  }, [selectedDraftItemRaw, multiSelectMode]);
 
   useEffect(() => {
     if (!previewDraftTemplateId || !selectedDraftTemplates.some((draft) => draft.id === previewDraftTemplateId)) {
@@ -134,9 +142,20 @@ export function useDraftsWorkspaceState({
     });
   },[sourceSelectionScope]);
 
+  function setMultiSelectMode(enabled: boolean) {
+    setMultiSelectModeState(enabled);
+    setSelectedItemRaws(enabled ? [] : selectedDraftItemRaw ? [selectedDraftItemRaw] : []);
+    if (enabled) setCloudSelectionMode('all');
+  }
+
+  function selectAllItems(raws: readonly string[]) {
+    setMultiSelectModeState(true);
+    setSelectedItemRaws((current) => [...new Set([...current, ...raws])]);
+  }
+
   function handleItemClick(raw: string, additive: boolean) {
     setSelectedItemRaws((current) => {
-      if (!additive) return [raw];
+      if (!additive && !multiSelectMode) return [raw];
       return current.includes(raw) ? current.filter((item) => item !== raw) : [...current, raw];
     });
   }
@@ -155,8 +174,9 @@ export function useDraftsWorkspaceState({
   }
 
   function isPrimaryTemplate(template: RecipeDraftTemplate): boolean {
+    const candidates = selectedDraftTemplates.filter(draft=>draft.outputRaw===template.outputRaw);
     const configured = primaryTemplateIds[template.outputRaw];
-    return configured && selectedDraftTemplates.some(draft=>draft.id===configured) ? configured === template.id : template.id === selectedDraftTemplates[0]?.id;
+    return configured && candidates.some(draft=>draft.id===configured) ? configured === template.id : template.id === candidates[0]?.id;
   }
 
   function toggleTemplatesExpanded() {
@@ -165,6 +185,9 @@ export function useDraftsWorkspaceState({
 
   return {
     selectedItemRaws,
+    multiSelectMode,
+    setMultiSelectMode,
+    selectAllItems,
     previewDraftTemplateId,
     primaryTemplateIds,
     selectedTemplateIds,

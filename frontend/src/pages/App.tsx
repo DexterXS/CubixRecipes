@@ -34,6 +34,7 @@ import { defaultIconSurfaceSettings, defaultMobileIconSurfaceSettings, normalize
 import { useIconSurfaceCssVars } from '../features/icon-settings/useIconViewport';
 import { ItemTextureToolsPanel, type ItemPanelModSummary } from '../features/item-catalog/ItemTextureToolsPanel';
 import { DraftsWorkspace, DraftsWorkspaceStateProvider, type DraftCloudSelection } from '../features/drafts/DraftsWorkspace';
+import { resolveDraftBatch, buildDraftBatchSource } from '../features/drafts/draftBatch';
 import { DRAFT_ORIGINS, countDraftOrigins, draftOrigin, draftOriginCounts, draftOriginLabel, draftMatchesOrigin, type DraftOrigin, type DraftOriginFilter, type DraftOriginCounts } from '../features/drafts/draftOrigins';
 import { ModReplacementPanel } from '../features/diagnostics/ModReplacementPanel';
 import { RecipeTasksBoard, type RecipeTaskItemOption, type RecipeTaskPrefillItem } from '../features/tasks/RecipeTasksBoard';
@@ -6135,28 +6136,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       return;
     }
 
-    const selectedTemplateIds = new Set(selection.selectedTemplateIds);
-    const templatesById = new Map(recipeDraftTemplates.map((template) => [template.id, template]));
-    const pickedTemplates = new Map<string, RecipeDraftTemplate>();
-
-    selection.itemRaws.forEach((raw) => {
-      const candidates = getRecipeDraftTemplatesForRaw(raw).filter(template=>draftMatchesOrigin(template,draftOriginFilter));
-      if (selection.mode === 'selected') {
-        candidates
-          .filter((template) => selectedTemplateIds.has(template.id))
-          .forEach((template) => pickedTemplates.set(template.id, template));
-        return;
-      }
-
-      const configuredPrimaryId = selection.primaryTemplateIds[raw];
-      const primary = configuredPrimaryId ? templatesById.get(configuredPrimaryId) : undefined;
-      const chosen = primary && candidates.some((template) => template.id === primary.id)
-        ? primary
-        : candidates[0];
-      if (chosen) pickedTemplates.set(chosen.id, chosen);
-    });
-
-    const templates = [...pickedTemplates.values()].filter((template) => template.sourceText.trim());
+    const templates = resolveDraftBatch(draftSourceTemplates, selection);
     if (!templates.length) {
       setStatus('Нет рецептов для выгрузки.');
       return;
@@ -6164,6 +6144,18 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     setDraftBatchCloudTemplates(templates);
     setDraftBatchCloudNameDraft('drafts_export.zs');
     setDraftBatchCloudError('');
+  }
+
+  function handleDraftBatchDownload(selection: DraftCloudSelection) {
+    const templates = resolveDraftBatch(draftSourceTemplates, selection);
+    const text = buildDraftBatchSource(templates);
+    if (!text) {
+      setStatus('Нет выбранных рецептов для скачивания.');
+      return;
+    }
+    // Binary MIME prevents Android from appending ".txt" to a .zs filename.
+    downloadBlobFile('drafts_export.zs', new Blob([text + '\n'], { type: 'application/octet-stream' }));
+    setStatus(`Скачано рецептов: ${templates.length} → drafts_export.zs`);
   }
 
   function closeDraftBatchCloudModal() {
@@ -6180,10 +6172,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       return;
     }
 
-    const sourceText = draftBatchCloudTemplates
-      .map((template) => template.sourceText.trim())
-      .filter(Boolean)
-      .join('\n\n');
+    const sourceText = buildDraftBatchSource(draftBatchCloudTemplates);
     if (!sourceText) {
       setDraftBatchCloudError('У выбранных шаблонов нет исходного текста рецепта.');
       return;
@@ -8648,6 +8637,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       return (
         <DraftsWorkspace
           email={authUser.email}
+          preferenceScope={activeServerId ?? "none"}
           selectedDraftItemRaw={selectedDraftItemRaw}
           draftItemEntries={draftItemEntries}
           groupedDraftItems={groupedDraftItems}
@@ -8658,6 +8648,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           draftOriginCounts={allDraftOriginCounts}
           onChangeDraftOrigin={setDraftOriginFilter}
           draftSourceSelectionScope={draftSourceSelectionScope}
+          draftSourceTemplates={draftSourceTemplates}
           collapsedDraftGroups={collapsedDraftGroups}
           draftItemPage={draftItemPage}
           draftItemPageCount={draftItemPageCount}
@@ -8686,6 +8677,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           onOpenDraft={openRecipeDraftTemplate}
           onOpenDraftContextMenu={(draftId, x, y) => setDraftTemplateContextMenu({ draftId, x, y })}
           onExportDrafts={handleDraftBatchExport}
+          onDownloadDrafts={handleDraftBatchDownload}
           onItemHover={updateHoveredItemRaw}
         />
       );
@@ -8720,6 +8712,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     const integratedDraftsEnabled = canCreateTemplates || canEditRecipes;
     const integratedDraftProps = {
       email: authUser.email,
+      preferenceScope: activeServerId ?? "none",
       selectedDraftItemRaw,
       draftItemEntries,
       groupedDraftItems,
@@ -8730,6 +8723,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       draftOriginCounts: allDraftOriginCounts,
       onChangeDraftOrigin: setDraftOriginFilter,
       draftSourceSelectionScope,
+      draftSourceTemplates,
       draftPreferencesStatus,
       draftSyncError,
       onRetryDraftSync: () => setDraftSyncAttempt(attempt=>attempt+1),
@@ -8758,6 +8752,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       onOpenDraft: openRecipeDraftTemplate,
       onOpenDraftContextMenu: (draftId: string, x: number, y: number) => setDraftTemplateContextMenu({ draftId, x, y }),
       onExportDrafts: handleDraftBatchExport,
+      onDownloadDrafts: handleDraftBatchDownload,
       onItemHover: updateHoveredItemRaw
     };
     const craftsWorkspace = (
@@ -8781,7 +8776,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       />
     );
     return integratedDraftsEnabled ? (
-      <DraftsWorkspaceStateProvider email={authUser.email} selectedDraftItemRaw={selectedDraftItemRaw} selectedDraftTemplates={selectedDraftTemplates} sourceSelectionScope={draftSourceSelectionScope}>
+      <DraftsWorkspaceStateProvider key={`${authUser.email}:${activeServerId ?? "none"}`} email={authUser.email} preferenceScope={activeServerId ?? "none"} selectedDraftItemRaw={selectedDraftItemRaw} selectedDraftTemplates={selectedDraftTemplates} sourceSelectionScope={draftSourceSelectionScope}>
         {craftsWorkspace}
       </DraftsWorkspaceStateProvider>
     ) : craftsWorkspace;

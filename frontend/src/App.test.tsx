@@ -2211,6 +2211,19 @@ test('draft workspace supports primary recipes and multi-selection for batch exp
   const stickItem = await screen.findByLabelText('draft-item-<minecraft:stick>');
   fireEvent.click(stickItem, { ctrlKey: true });
   expect(screen.getByLabelText('draft-selected-count').textContent).toContain('Выбрано: 2');
+  const localDownload = URL.createObjectURL as unknown as ReturnType<typeof vi.fn>;
+  const downloadCount = localDownload.mock.calls.length;
+  fireEvent.click(screen.getByLabelText('draft-batch-download'));
+  expect(localDownload.mock.calls.length).toBe(downloadCount+1);
+  const localBlob = localDownload.mock.lastCall?.[0] as Blob;
+  expect(localBlob.type).toBe('application/octet-stream');
+  const localSource = await new Promise<string>((resolve,reject)=>{
+    const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(reader.error);reader.readAsText(localBlob);
+  });
+  expect(localSource).toContain('recipes.addShaped(<minecraft:planks>, [[<minecraft:stick>]]);');
+  expect(localSource).toContain('recipes.addShaped(<minecraft:stick>, [[<minecraft:planks>]]);');
+  expect(localSource).not.toContain('recipes.addShaped(<minecraft:planks>, [[<minecraft:stone>]]);');
+  expect((global.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.some(([url])=>url==='/api/admin/zs-cloud/files/upload')).toBe(false);
   fireEvent.click(screen.getByRole('button', { name: 'Добавить рецепты в облако' }));
   const dialog = await screen.findByRole('dialog', { name: 'draft-batch-cloud-save' });
   fireEvent.change(within(dialog).getByLabelText('draft-batch-cloud-filename'), { target: { value: 'draft_batch.zs' } });

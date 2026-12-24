@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import type { RecipeDraftTemplate } from '../../types';
 import { IconSurfaceSettingsProvider } from '../icon-settings/IconSurfaceSettingsContext';
-import { DraftsWorkspace, type DraftsWorkspaceProps } from './DraftsWorkspace';
+import { MobileCraftsWorkspace } from '../recipe-editor/mobile/MobileCraftsWorkspace';
+import { DraftsWorkspace, DraftsWorkspaceStateProvider, type DraftsWorkspaceProps } from './DraftsWorkspace';
 
 afterEach(() => {
   cleanup();
@@ -169,4 +171,101 @@ test('shows the saved HyperCube as a read-only rotatable 3D preview on desktop',
   fireEvent.drop(cell,{dataTransfer:{getData:()=>'<minecraft:dirt>'}});
   fireEvent.click(screen.getByRole('button',{name:'edit-selected-draft-template'}));
   expect(open.mock.calls[0][1][0][0].raw).toBe('<minecraft:stone> * 2');
+});
+
+test('touch multi-select keeps the item sheet open and routes only selected items to the separate actions', () => {
+  const onSelectDraftItem = vi.fn();
+  const onExportDrafts = vi.fn();
+  const onDownloadDrafts = vi.fn();
+  renderWorkspace(baseProps({ selectedDraftItemRaw:null, onSelectDraftItem, onExportDrafts, onDownloadDrafts }));
+
+  fireEvent.click(screen.getByLabelText('draft-multiselect-toggle'));
+  fireEvent.click(screen.getByLabelText('draft-item-<minecraft:stone>'));
+  fireEvent.click(screen.getByLabelText('draft-item-<minecraft:dirt>'));
+  expect(onSelectDraftItem).not.toHaveBeenCalled();
+  expect(screen.getByLabelText('draft-selected-count').textContent).toContain('Выбрано: 2');
+  expect(screen.getByLabelText('draft-item-<minecraft:stone>').getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(screen.getByLabelText('draft-item-<minecraft:stone>'));
+  expect(screen.getByLabelText('draft-selected-count').textContent).toContain('Выбрано: 1');
+  fireEvent.click(screen.getByLabelText('draft-batch-download'));
+  expect(onDownloadDrafts).toHaveBeenLastCalledWith(expect.objectContaining({ itemRaws:['<minecraft:dirt>'],mode:'all' }));
+  expect(onExportDrafts).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByLabelText('Добавить рецепты в облако'));
+  expect(onExportDrafts).toHaveBeenLastCalledWith(expect.objectContaining({itemRaws:['<minecraft:dirt>'],mode:'all'}));
+  fireEvent.click(screen.getByLabelText('draft-select-all-filtered'));
+  expect(screen.getByLabelText('draft-selected-count').textContent).toContain('Выбрано: 2');
+  fireEvent.click(screen.getByLabelText('clear-draft-selection'));
+  expect(screen.getByLabelText('draft-selected-count').textContent).toContain('Выбрано: 0');
+  expect((screen.getByLabelText('draft-batch-download') as HTMLButtonElement).disabled).toBe(true);
+});
+
+test('desktop modifier click adds items, preserves original normal click on exit',()=>{
+  const onSelectDraftItem=vi.fn();
+  renderWorkspace(baseProps({onSelectDraftItem}));
+  fireEvent.click(screen.getByLabelText('draft-item-<minecraft:dirt>'),{ctrlKey:true});
+  expect(screen.getByLabelText('draft-selected-count').textContent).toContain('Выбрано: 2');
+  expect(onSelectDraftItem).toHaveBeenLastCalledWith('<minecraft:dirt>');
+  fireEvent.click(screen.getByLabelText('draft-item-<minecraft:stone>'));
+  expect(onSelectDraftItem).toHaveBeenLastCalledWith('<minecraft:stone>');
+});
+
+test('applying the starred saved recipe does not apply the editable preview and cloud/download target the starred ID',()=>{
+  const onOpenDraft=vi.fn(), onExportDrafts=vi.fn(), onDownloadDrafts=vi.fn();
+  const first=draft('first'),favorite=draft('favorite');favorite.name='Favorite';
+  renderWorkspace(baseProps({selectedDraftTemplates:[first,favorite],onOpenDraft,onExportDrafts,onDownloadDrafts}));
+  fireEvent.click(screen.getByLabelText('draft-template-primary-favorite'));
+  fireEvent.click(screen.getByLabelText('apply-primary-draft'));
+  expect(onOpenDraft).toHaveBeenCalledWith(favorite);
+  const detail=screen.getByLabelText('draft-detail-export-actions');
+  const save=Array.from(detail.querySelectorAll('button')).find(b=>b.textContent?.includes('облако'))!;
+  fireEvent.click(save);
+  expect(onExportDrafts).toHaveBeenLastCalledWith(expect.objectContaining({selectedTemplateIds:['favorite'],itemRaws:['<minecraft:stone>'],mode:'selected'}));
+  const download=Array.from(detail.querySelectorAll('button')).find(b=>b.textContent?.includes('Скачать'))!;
+  fireEvent.click(download);
+  expect(onDownloadDrafts).toHaveBeenLastCalledWith(expect.objectContaining({selectedTemplateIds:['favorite']}));
+});
+
+test('local export remains available with no cloud-file permission',()=>{
+  renderWorkspace(baseProps({selectedDraftItemRaw:null,canManageCloudFiles:false,onDownloadDrafts:vi.fn()}));
+  fireEvent.click(screen.getByLabelText('draft-multiselect-toggle'));
+  fireEvent.click(screen.getByLabelText('draft-item-<minecraft:stone>'));
+  expect((screen.getByLabelText('Добавить рецепты в облако') as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByLabelText('draft-batch-download') as HTMLButtonElement).disabled).toBe(false);
+});
+
+
+test('real mobile bottom sheet supports bulk selection, local export and opening a saved favorite',()=>{
+  const downloaded=vi.fn(),applied=vi.fn();
+  const first=draft('mobile-first'), second=draft('mobile-star');
+  function Phone(){
+    const [raw,setRaw]=useState<string|null>(null);
+    const props=baseProps({selectedDraftItemRaw:raw, selectedDraftTemplates:raw===first.outputRaw?[first,second]:[],
+      draftSourceTemplates:[first,second],onSelectDraftItem:setRaw,onDownloadDrafts:downloaded,onOpenDraft:applied});
+    return <IconSurfaceSettingsProvider desktopSettings={null} mobileSettings={null} canEdit={false} onLiveChange={vi.fn()} onSave={async()=>undefined}>
+      <DraftsWorkspaceStateProvider email="mobile-test@example.invalid" selectedDraftItemRaw={raw} selectedDraftTemplates={props.selectedDraftTemplates}>
+        <MobileCraftsWorkspace mode="editor" recipeBuilder={<div>Editor</div>} recipeFiles={<div/>} neiPanel={<div/>}
+          draftItemsPanel={<DraftsWorkspace {...props} region="items"/>} draftTemplatesPanel={<DraftsWorkspace {...props} region="recipes"/>}
+          selectedDraftItemRaw={raw} onClearDraftSelection={()=>setRaw(null)} heldItemRaw={null} mobilePanelBehavior="auto" placementScopeKey="draft-phone-test"/>
+      </DraftsWorkspaceStateProvider>
+    </IconSurfaceSettingsProvider>;
+  }
+  render(<Phone/>);
+  fireEvent.click(screen.getByRole('button',{name:'Черновики'}));
+  const items=document.querySelector('[data-drafts-view="items"]')!;
+  const recipes=document.querySelector('[data-drafts-view="templates"]')!;
+  expect(items.hasAttribute('hidden')).toBe(false);
+  fireEvent.click(screen.getByLabelText('draft-multiselect-toggle'));
+  fireEvent.click(screen.getByLabelText('draft-item-<minecraft:stone>'));
+  expect(items.hasAttribute('hidden')).toBe(false);
+  expect(recipes.hasAttribute('hidden')).toBe(true);
+  expect(screen.getByLabelText('draft-selected-count').textContent).toContain('рецептов: 2');
+  fireEvent.click(screen.getByLabelText('draft-batch-download'));
+  expect(downloaded).toHaveBeenLastCalledWith(expect.objectContaining({itemRaws:['<minecraft:stone>'],mode:'all'}));
+  fireEvent.click(screen.getByLabelText('draft-multiselect-toggle'));
+  fireEvent.click(screen.getByLabelText('draft-item-<minecraft:stone>'));
+  expect(items.hasAttribute('hidden')).toBe(true);
+  expect(recipes.hasAttribute('hidden')).toBe(false);
+  fireEvent.click(screen.getByLabelText('draft-template-primary-mobile-star'));
+  fireEvent.click(screen.getByLabelText('apply-primary-draft'));
+  expect(applied).toHaveBeenLastCalledWith(second);
 });

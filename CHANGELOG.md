@@ -1,4 +1,10 @@
 ## 2026-12-24 — Bestiary download extension
+
+## 2026-12-24 — Draft bulk selection and favorite actions
+- Added explicit checkbox-style multi-selection on phones, Ctrl/⌘ selection on desktop, select every filtered result across pages, count and clear actions.
+- Separated download of the selected .zs recipes from the existing cloud append modal; scoped exact-output selection to current source/server, with all/primary/explicit modes.
+- Added one-tap apply of the saved ★ primary recipe and direct download/cloud actions in the selected-item recipe panel. Existing local primary preferences are migrated per server.
+
 - Download .zs scripts as generic binary attachments so mobile download managers do not infer a .txt suffix from text/plain; preserve the exact filename and UTF-8 bytes.
 
 ## 2026-12-24 — MCP cold-start recovery
