@@ -464,6 +464,8 @@ describe('Bestiary workshop integration', () => {
       click(/Скачать .zs/);
       expect(blob).toHaveBeenCalledOnce();
       expect(download).toBe('Мой бестиарий.zs');
+      // Android can append .txt to downloads advertised as text/plain.
+      expect(blob.mock.calls[0][0].type).toBe('application/octet-stream');
       vi.runAllTimers();
       vi.useRealTimers();
       const saved = await readBlob(blob.mock.calls[0][0]);

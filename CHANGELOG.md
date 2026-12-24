@@ -1,3 +1,6 @@
+## 2026-12-24 — Bestiary download extension
+- Download .zs scripts as generic binary attachments so mobile download managers do not infer a .txt suffix from text/plain; preserve the exact filename and UTF-8 bytes.
+
 ## 2026-12-24 — MCP cold-start recovery
 - MCP bearer authentication reuses the bounded AuthService database reconnect after valid-key verification, waiting out the existing startup retry cooldown once so the first valid request can recover. Retains fail-closed account and server checks.
 

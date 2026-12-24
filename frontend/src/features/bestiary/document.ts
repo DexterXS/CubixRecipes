@@ -43,7 +43,8 @@ export function decodeScript(bytes: ArrayBuffer): string {
 export function saveDownload(filename: string, source: string) {
   const url = URL.createObjectURL(
     new Blob([new TextEncoder().encode(source)], {
-      type: 'text/plain;charset=utf-8'
+      // A script is a file attachment, not a generic .txt document on Android.
+      type: 'application/octet-stream'
     })
   );
   const a = document.createElement('a');
