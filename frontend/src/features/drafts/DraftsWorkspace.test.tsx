@@ -269,3 +269,19 @@ test('real mobile bottom sheet supports bulk selection, local export and opening
   fireEvent.click(screen.getByLabelText('apply-primary-draft'));
   expect(applied).toHaveBeenLastCalledWith(second);
 });
+
+
+test('draft filter disclosure is collapsed initially, one-page navigation is omitted, empty export bar is flagged',()=>{
+  renderWorkspace(baseProps({selectedDraftItemRaw:null,onDownloadDrafts:vi.fn()}));
+  const toggle=screen.getByRole('button',{name:'Фильтры и сортировка черновиков'});
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.queryByLabelText('draft-item-pagination')).toBeNull();
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(screen.getByLabelText('draft-multiselect-toggle'));
+  expect(screen.getByLabelText('draft-cloud-selection-bar').getAttribute('data-selection-empty')).toBe('true');
+  fireEvent.click(screen.getByLabelText('draft-item-<minecraft:stone>'));
+  expect(screen.getByLabelText('draft-cloud-selection-bar').getAttribute('data-selection-empty')).toBe('false');
+});

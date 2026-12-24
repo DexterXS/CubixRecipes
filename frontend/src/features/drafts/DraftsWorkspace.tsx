@@ -180,6 +180,7 @@ export function DraftsWorkspaceItemsPanel({
       mode
     };
   }
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const searchRaws = new Set(draftItemEntries.map(entry=>entry.raw));
   const selectedOutsideSearch = selectedItemRaws.filter(raw=>!searchRaws.has(raw)).length;
   const recipeCount = draftSourceTemplates ? resolveDraftBatch(draftSourceTemplates,batchSelection(cloudSelectionMode)).length : null;
@@ -188,8 +189,8 @@ export function DraftsWorkspaceItemsPanel({
   return (
     <div className="workspace-panel-shell panel-draft-items">
       <Panel title={draftItemsTitle} subtitle="Только предметы с сохранёнными шаблонами" className="draft-items-panel">
-        <div className="draft-filter-grid">
-          <input aria-label="draft-item-search" type="search" value={draftItemSearchQuery} onChange={(event) => onChangeDraftSearch(event.target.value)} placeholder="Поиск шаблона, mod:item или ID" />
+        <div className="draft-filter-grid" data-filters-open={mobileFiltersOpen}>
+          <input aria-label="draft-item-search" type="search" value={draftItemSearchQuery} onChange={(event) => onChangeDraftSearch(event.target.value)} placeholder="Поиск, mod:item или ID" />
           <select aria-label="draft-item-sort" value={draftItemSortMode} onChange={(event) => onChangeDraftSort(event.target.value)}>
             <option value="date-desc">Сначала новые</option>
             <option value="date-asc">Сначала старые</option>
@@ -206,11 +207,14 @@ export function DraftsWorkspaceItemsPanel({
             <option value="grid-size">По типу сетки</option>
           </select>
           <IconSurfaceSettingsTrigger surfaceId="draftItems" title="Настройки отображения черновиков" size="compact" />
-          <div className="nei-pager draft-item-pager" aria-label="draft-item-pagination">
+          <button type="button" className="ghost-button draft-mobile-filter-toggle" aria-label="Фильтры и сортировка черновиков" aria-expanded={mobileFiltersOpen} onClick={()=>setMobileFiltersOpen(open=>!open)} title="Фильтры и сортировка">
+            <span aria-hidden="true">Фильтры</span>
+          </button>
+          {draftItemPageCount>1 && <div className="nei-pager draft-item-pager" aria-label="draft-item-pagination">
             <button type="button" className="ghost-button icon-button" aria-label="draft-items-prev-page" disabled={draftItemPage <= 0} onClick={() => onChangeDraftPage(-1)}>‹</button>
             <strong>{draftItemPage + 1}/{draftItemPageCount}</strong>
             <button type="button" className="ghost-button icon-button" aria-label="draft-items-next-page" disabled={draftItemPage >= draftItemPageCount - 1} onClick={() => onChangeDraftPage(1)}>›</button>
-          </div>
+          </div>}
         </div>
         {onChangeDraftOrigin&&<div className="draft-origin-filter" role="group" aria-label="Источник черновиков">
           {(['all',...DRAFT_ORIGINS] as DraftOriginFilter[]).map(origin=>{
@@ -221,12 +225,12 @@ export function DraftsWorkspaceItemsPanel({
           })}
         </div>}
         <div className="draft-bulk-toolbar" aria-label="draft-bulk-toolbar">
-          <button type="button" className={multiSelectMode ? 'secondary-button is-bulk-active' : 'ghost-button'} aria-pressed={multiSelectMode} aria-label="draft-multiselect-toggle" onClick={()=>setMultiSelectMode(!multiSelectMode)}>
-            {multiSelectMode ? '✓ Выбор включён' : '☑ Выбрать несколько'}
+          <button type="button" className={multiSelectMode ? 'secondary-button is-bulk-active' : 'ghost-button'} aria-pressed={multiSelectMode} aria-label="draft-multiselect-toggle" onClick={()=>{setMultiSelectMode(!multiSelectMode); if(!multiSelectMode)setMobileFiltersOpen(false);}}>
+            <span className="draft-bulk-desktop-label">{multiSelectMode ? '✓ Выбор включён' : '☑ Выбрать несколько'}</span><span className="draft-bulk-mobile-label" aria-live="polite">{multiSelectMode ? `✓ Выбор: ${selectedItemRaws.length}` : '☑ Выбрать'}</span>
           </button>
           {multiSelectMode && <>
-            <button type="button" className="ghost-button" aria-label="draft-select-all-filtered" disabled={!draftItemEntries.length} onClick={()=>selectAllItems(draftItemEntries.map(entry=>entry.raw))}>Все найденные ({draftItemEntries.length})</button>
-            <button type="button" className="ghost-button" aria-label="clear-draft-selection-toolbar" disabled={!selectedItemRaws.length} onClick={clearItemSelection}>Сброс</button>
+            <button type="button" className="ghost-button" aria-label="draft-select-all-filtered" disabled={!draftItemEntries.length} onClick={()=>selectAllItems(draftItemEntries.map(entry=>entry.raw))}><span className="draft-bulk-desktop-label">Все найденные ({draftItemEntries.length})</span><span className="draft-bulk-mobile-label">Все ({draftItemEntries.length})</span></button>
+            <button type="button" className="ghost-button" aria-label="clear-draft-selection-toolbar" disabled={!selectedItemRaws.length} onClick={clearItemSelection}><span className="draft-bulk-desktop-label">Сброс</span><span className="draft-bulk-mobile-label" aria-hidden="true">×</span></button>
           </>}
         </div>
         {draftSyncError ? <div className="inline-status inline-status-warning draft-preferences-status" role="status">{draftSyncError} {onRetryDraftSync && <button type="button" className="ghost-button" onClick={onRetryDraftSync}>Повторить загрузку</button>}</div> : null}
@@ -303,17 +307,17 @@ export function DraftsWorkspaceItemsPanel({
           </div>
         </IconSurfaceSettingsHost>
         {(selectedItemRaws.length > 0 || multiSelectMode) ? (
-          <div className="draft-selection-bar" aria-label="draft-cloud-selection-bar">
+          <div className="draft-selection-bar" data-selection-empty={!selectedItemRaws.length} aria-label="draft-cloud-selection-bar">
             <strong aria-live="polite" aria-label="draft-selected-count">Выбрано: {selectedItemRaws.length}{recipeCount!==null ? ` · рецептов: ${recipeCount}` : ''}</strong>
             <span>{multiSelectMode ? 'Нажимай для отметки' : 'Ctrl+клик — мультивыбор'}{selectedOutsideSearch ? ` · вне поиска: ${selectedOutsideSearch}` : ''}{draftOriginFilter!=='all'?` · Только ${draftOriginLabel[draftOriginFilter]}`:''}</span>
-            <select aria-label="draft-cloud-selection-mode" value={cloudSelectionMode} onChange={(event) => setCloudSelectionMode(event.target.value as DraftCloudSelectionMode)}>
-              <option value="all">Все рецепты выбранных предметов</option>
-              <option value="primary-or-single">★ Главный (или первый)</option>
-              <option value="selected">Только отмеченные рецепты</option>
+            <select aria-label="draft-cloud-selection-mode" title="Выберите: все рецепты, главный ★ (или первый), либо отмеченные" value={cloudSelectionMode} onChange={(event) => setCloudSelectionMode(event.target.value as DraftCloudSelectionMode)}>
+              <option value="all">Все{cloudSelectionMode==='all' && recipeCount!==null ? ` (${recipeCount})` : ' рецепты'}</option>
+              <option value="primary-or-single">★ Главный{cloudSelectionMode==='primary-or-single' && recipeCount!==null ? ` (${recipeCount})` : ''}</option>
+              <option value="selected">Отмеченные{cloudSelectionMode==='selected' && recipeCount!==null ? ` (${recipeCount})` : ''}</option>
             </select>
             <div className="draft-batch-actions">
-              {onDownloadDrafts && <button type="button" className="secondary-button" aria-label="draft-batch-download" disabled={!canExportSelection} onClick={() => onDownloadDrafts(batchSelection(cloudSelectionMode))}>⬇ Скачать .zs</button>}
-              <button type="button" aria-label="Добавить рецепты в облако" disabled={!canManageCloudFiles || !canExportSelection} onClick={() => onExportDrafts(batchSelection(cloudSelectionMode))}>☁ Сохранить в облако</button>
+              {onDownloadDrafts && <button type="button" className="secondary-button" aria-label="draft-batch-download" disabled={!canExportSelection} onClick={() => onDownloadDrafts(batchSelection(cloudSelectionMode))}><span className="draft-bulk-desktop-label">⬇ Скачать .zs</span><span className="draft-bulk-mobile-label">⬇ .zs</span></button>}
+              <button type="button" aria-label="Добавить рецепты в облако" disabled={!canManageCloudFiles || !canExportSelection} onClick={() => onExportDrafts(batchSelection(cloudSelectionMode))}><span className="draft-bulk-desktop-label">☁ Сохранить в облако</span><span className="draft-bulk-mobile-label">☁ Облако</span></button>
             </div>
             <button type="button" className="ghost-button icon-button" aria-label="clear-draft-selection" onClick={clearItemSelection}>×</button>
           </div>
@@ -449,8 +453,8 @@ export function DraftsWorkspaceRecipesPanel({
                     <div className="draft-grid-mode" aria-label="draft-grid-mode">
                       <span aria-label="draft-grid-mode-current">{isCubePreview ? 'Гиперкуб · 3D' : `${activeGridMode}×${activeGridMode}`}</span>
                     </div>
-                    <button type="button" className="secondary-button draft-apply-primary" aria-label="apply-primary-draft" disabled={!primaryDraft} title={primaryDraft ? primaryDraft.name : "Главный рецепт не выбран"} onClick={()=>primaryDraft && onOpenDraft(primaryDraft)}>★ Применить главный</button>
-                    <button type="button" className="secondary-button draft-template-edit" aria-label="edit-selected-draft-template" onClick={() => openDraftFromPreview(activeDraftPreview)}>Редактировать рецепт</button>
+                    <button type="button" className="secondary-button draft-apply-primary" aria-label="apply-primary-draft" disabled={!primaryDraft} title={primaryDraft ? primaryDraft.name : "Главный рецепт не выбран"} onClick={()=>primaryDraft && onOpenDraft(primaryDraft)}><span className="draft-bulk-desktop-label">★ Применить главный</span><span className="draft-bulk-mobile-label">★ Применить</span></button>
+                    <button type="button" className="secondary-button draft-template-edit" aria-label="edit-selected-draft-template" onClick={() => openDraftFromPreview(activeDraftPreview)}><span className="draft-bulk-desktop-label">Редактировать рецепт</span><span className="draft-bulk-mobile-label">Изменить</span></button>
                     <IconSurfaceSettingsTrigger surfaceId={previewSurface} title="Настройки отображения превью" size="compact" />
                   </div>
                 </div>

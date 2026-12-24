@@ -196,3 +196,18 @@ test('opening a draft returns to crafting without removing the draft drawer or s
   expect(isSheetOpen('drafts')).toBe(true);
   expect(screen.getByText('Selected template')).toBeTruthy();
 });
+
+
+test('drafts use a full-height first opening after the mobile layout update and respect manual size choices',()=>{
+  window.sessionStorage.removeItem('cubixrecipes:mobile-sheet-size:v2:drafts');
+  window.sessionStorage.setItem('cubixrecipes:mobile-sheet-size:v1:drafts','medium');
+  const first=renderWorkspace();
+  fireEvent.click(screen.getByRole('button',{name:'Черновики'}));
+  expect(document.querySelector('[data-sheet-id="drafts"]')?.getAttribute('data-size')).toBe('expanded');
+  first.unmount();
+  window.sessionStorage.setItem('cubixrecipes:mobile-sheet-size:v2:drafts','compact');
+  renderWorkspace();
+  fireEvent.click(screen.getByRole('button',{name:'Черновики'}));
+  expect(document.querySelector('[data-sheet-id="drafts"]')?.getAttribute('data-size')).toBe('compact');
+  window.sessionStorage.removeItem('cubixrecipes:mobile-sheet-size:v2:drafts');
+});

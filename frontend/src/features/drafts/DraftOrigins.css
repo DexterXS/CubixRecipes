@@ -57,3 +57,5 @@
   .draft-selection-bar .draft-batch-actions {grid-template-columns:auto auto;}
 }
 .draft-bulk-toolbar,.mobile-crafts-drafts-view .draft-selection-bar {flex:0 0 auto;}
+
+.draft-mobile-filter-toggle,.draft-bulk-mobile-label {display:none;}

@@ -37,7 +37,7 @@ const SIZE_LABELS_EN: Record<MobileCraftsSheetSize, string> = {
 const DEFAULT_SHEET_SIZES: Record<Exclude<MobileCraftsTab, 'craft'>, MobileCraftsSheetSize> = {
   nei: 'compact',
   favorites: 'compact',
-  drafts: 'medium',
+  drafts: 'expanded',
   more: 'medium'
 };
 
@@ -47,12 +47,18 @@ function nextSize(size: MobileCraftsSheetSize): MobileCraftsSheetSize {
   return 'compact';
 }
 
+function sheetStorageKey(id: string) {
+  // The new draft-specific layout starts fully open once; subsequent manual
+  // size choices remain persisted independently of other bottom sheets.
+  return `cubixrecipes:mobile-sheet-size:${id==='drafts'?'v2':'v1'}:${id}`;
+}
+
 function loadSheetSize(id: string): MobileCraftsSheetSize {
   const fallback = id in DEFAULT_SHEET_SIZES
     ? DEFAULT_SHEET_SIZES[id as Exclude<MobileCraftsTab, 'craft'>]
     : 'medium';
   try {
-    const value = window.sessionStorage.getItem(`cubixrecipes:mobile-sheet-size:v1:${id}`);
+    const value = window.sessionStorage.getItem(sheetStorageKey(id));
     return value === 'compact' || value === 'medium' || value === 'expanded' ? value : fallback;
   } catch {
     return fallback;
@@ -61,7 +67,7 @@ function loadSheetSize(id: string): MobileCraftsSheetSize {
 
 function saveSheetSize(id: string, size: MobileCraftsSheetSize) {
   try {
-    window.sessionStorage.setItem(`cubixrecipes:mobile-sheet-size:v1:${id}`, size);
+    window.sessionStorage.setItem(sheetStorageKey(id), size);
   } catch {
     // A session preference is best effort only.
   }

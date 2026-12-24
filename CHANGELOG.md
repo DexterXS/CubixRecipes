@@ -1,5 +1,10 @@
 ## 2026-12-24 — Bestiary download extension
 
+## 2026-12-24 — Compact mobile draft browser
+- Draft sheet opens expanded by default for the new layout, while subsequent manually chosen sizes remain saved.
+- Mobile search and filters share one row; sorting/grouping/icon settings are disclosed on demand, one-page pagination is omitted, and the empty selection footer is hidden. Selected export uses a single compact row while the recipe grid retains scrolling space, even with expanded filters at a short detent. Desktop workflow and exports are unchanged.
+
+
 ## 2026-12-24 — Draft bulk selection and favorite actions
 - Added explicit checkbox-style multi-selection on phones, Ctrl/⌘ selection on desktop, select every filtered result across pages, count and clear actions.
 - Separated download of the selected .zs recipes from the existing cloud append modal; scoped exact-output selection to current source/server, with all/primary/explicit modes.
