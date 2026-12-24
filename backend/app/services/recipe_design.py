@@ -4,6 +4,7 @@ from app.services.derived_recipe_prices import item_token
 from app.services.recipe_design_geometry import design_templates, review_geometry
 from app.services.recipe_design_economy import economy_rules, review_economy
 from app.services.recipe_generation_policy import generation_rules, review_generation_policy
+from app.services.recipe_face_color_review import face_color_guidance, review_face_colors
 
 
 def semantic_for(catalog, raw):
@@ -111,6 +112,7 @@ def get_design_rules(catalog, station=None, raw=None, kind=None, stage=None):
                    'output_semantic_known': semantic is not None,
                    'economy': economy_rules(),
                    'generation': generation_rules(semantic, kind or inferred),
+                   'face_colors': face_color_guidance(catalog, raw, semantic, kind or inferred),
                    'policy': 'draft_only'})
     return result
 
@@ -200,5 +202,5 @@ def review_design(catalog, spec, cost, prices, storage=None, derived=None):
                                           [o.model_dump() for o in getattr(spec,'functional_openings',())])
     return {'advisory': True, 'output_raw': spec.output_raw,
             'output_kind': kind, 'unknown_semantic_ingredients': unknown,
-            'geometry': geometry, 'generation': generation, 'economy': economy, 'progression': review_progression(catalog,spec),
+            'geometry': geometry, 'generation': generation, 'face_colors': review_face_colors(catalog, spec, semantic, kind), 'economy': economy, 'progression': review_progression(catalog,spec),
             'policy': 'draft_only'}

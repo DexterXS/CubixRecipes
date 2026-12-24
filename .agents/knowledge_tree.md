@@ -994,6 +994,7 @@ Last full rebuild: 2026-06-29
 - Draft sidebar layout: `frontend/src/styles.css` uses panel-width container queries for search, grouping, pagination and batch export; the mobile sheet retains the same explicit rows.
 
 - Bundled resource palette fallback: `backend/scripts/build_bundled_icon_palettes.py` deterministically measures `frontend/public/itempanel-atlas.{json,png}` into a bounded compressed backend asset; backend-only Railway uses the same displayed fallback art when the live primary atlas has no entries.
+- Visible-face sprite evidence: `resource_icon_faces.py` fits a bounded isometric alpha silhouette and samples interiors of the estimated top and two screen-facing planes. `resource_icon_semantics.py` records only reliable measured candidates; `resource_icon_enrichment.py` cache v5 recomputes asynchronously and `build_bundled_icon_palettes.py` compact schema 2 persists summaries without image bytes. `recipe_face_color_review.py` maps exact or same-meta displayed variants to advisory HyperCube top/side overlap in MCP rules/review, preserves unknown back/bottom and unmapped physical orientation; does not change saves, quantities, costs or progression.
 
 - `frontend/src/features/diagnostics/modIconCoverage.ts` compares current catalog namespaces with generated ZIP atlas entries, showing missing mods and unique item/meta counts without conflating bundled fallback art or missing catalog/loading state.
 

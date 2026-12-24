@@ -24,6 +24,13 @@ class RecipeMcpTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory()
         self.root=Path(self.temp.name)
+        # MCP tests use a deterministic icon snapshot; asynchronous atlas
+        # construction is covered independently in test_resource_icon_enrichment.
+        # Avoid creating checkpoints after TemporaryDirectory teardown.
+        icon_snapshot=patch('app.services.resource_catalog.ResourceCatalog._icon_snapshot',
+                            return_value=({}, {'status':'complete'}))
+        icon_snapshot.start()
+        self.addCleanup(icon_snapshot.stop)
         self.parser=RecipeParser()
         self.user=PublicUser(7,'tester@example.com','Tester',None,'admin',False)
         self.other=PublicUser(8,'other@example.com','Other',None,'moderator',False)
@@ -358,6 +365,37 @@ class RecipeMcpTests(unittest.TestCase):
         self.assertEqual(len(list((self.root/'pc/scripts').glob('*.zs'))),1)
         self.call('delete_draft',{'id':upd['id'],'expected_updated_at':upd['updatedAt']})
         self.assertEqual(self.call('list_drafts')['total'],0)
+
+    def test_design_mcp_face_palettes_and_mismatch_preserve_economy_and_hidden_unknown(self):
+        from app.services.resource_icon_semantics import summarize_pixels
+        from app.services.resource_icon_faces import VISIBLE_PLANES
+        def swatch(rgb):
+            return summarize_pixels(4,4,[bytes((*rgb,255))*4]*4)
+        purple=swatch((195,40,230))
+        cyan=swatch((20,218,230))
+        gold=swatch((220,165,25))
+        panel={**purple,'source':'nei_icon_fallback','icon_binding':'legacy_display_fallback',
+               'display_registry':'example:solar','display_meta':0,
+               'visible_planes':{'confidence':'approximate_medium','silhouette_fit':.97,'sample_step':1,
+                   'faces':{name:{'palette':p['palette'],'other_share':0.,'pixel_samples':100}
+                            for name,p in zip(VISIBLE_PLANES,(purple,gold,gold))}}}
+        service=self.contexts['pc'].item_catalog_service
+        service.entries=[*service.entries,ItemCatalogEntry('example:solar','example:solar',1815,0,False,'Solar Panel',raw='<example:solar>')]
+        observations={'<example:solar>':panel,'<minecraft:iron_ingot>':cyan,'<minecraft:gold_ingot>':gold}
+        with patch('app.services.resource_catalog.ResourceCatalog._icon_snapshot',return_value=(observations,{'status':'complete'})):
+            rules=self.call('get_recipe_design_rules',{'raw':'<example:solar>','station':'hypercube'})
+            self.assertTrue(rules['face_colors']['usable_for_review'])
+            self.assertEqual(rules['face_colors']['binding'],'same_meta_display_fallback')
+            spec={**self.spec,'output_raw':'<example:solar>','output_amount':1,
+                  'matrix':[['<minecraft:gold_ingot>']*3 for _ in range(18)]}
+            for r in range(12,15):spec['matrix'][r]=['<minecraft:iron_ingot>']*3
+            review=self.call('review_recipe_design',spec)
+            self.assertEqual(review['face_colors']['face_reviews']['top']['low_overlap_cells'],9)
+            self.assertEqual(review['face_colors']['face_reviews']['bottom']['status'],'unobserved')
+            self.assertEqual(review['face_colors']['face_reviews']['back']['compared_cells'],0)
+            self.assertTrue(review['generation']['passes_generation_constraints'])
+            self.assertIn('unit_cost',review['economy'])
+            self.assertEqual(self.call('list_drafts')['total'],0)
 
     def test_recipe_design_station_fit_uses_exact_legacy_catalogue_hint(self):
         service=self.contexts['pc'].item_catalog_service

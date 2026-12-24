@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 
 from app.services.resource_icon_enrichment import _decode_page, _observe_rect
+from app.services.resource_icon_faces import pack_face_observation
 
 ROOT = Path(__file__).resolve().parents[2]
 manifest_path = ROOT/'frontend/public/itempanel-atlas.json'
@@ -56,11 +57,11 @@ def main():
                 index=len(palettes); rect_indexes[rect]=index
                 palette=[[p['color'],p['shade'],p['hex'],round(p['share']*1000)] for p in result['palette']]
                 palettes.append([palette, round(result['other_share']*1000), result['silhouette'],
-                                 result['aspect_ratio'],result['sample_step']])
+                                 result['aspect_ratio'],result['sample_step'],pack_face_observation(result.get('visible_planes'))])
         index=rect_indexes[rect]
         if index is not None:
             entries[raw]=[entry['item_key'],entry.get('meta'),index]
-    value={'schema':1,'revision':'bundled-'+hashlib.sha256(manifest_bytes+png_bytes).hexdigest(),
+    value={'schema':2,'revision':'bundled-'+hashlib.sha256(manifest_bytes+png_bytes).hexdigest(),
            'manifest_sha256':hashlib.sha256(manifest_bytes).hexdigest(),'png_sha256':hashlib.sha256(png_bytes).hexdigest(),
            'entries':entries,'palettes':palettes}
     payload=json.dumps(value,separators=(',',':'),ensure_ascii=False).encode('utf-8')

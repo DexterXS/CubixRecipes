@@ -22,7 +22,7 @@ from app.items.item_catalog import build_item_raw
 from app.services.resource_icon_semantics import read_icon_semantics, summarize_pixels
 from app.services.resource_icon_sources import _candidate_key, _legacy_service, _legacy_marker, _rect, _index_candidates, _legacy_candidates, DisplayCandidates, _primary_atlas_candidates, _bundled_atlas_marker
 
-_VERSION = 4
+_VERSION = 5
 _MAX_COMPRESSED = 16 * 1024 * 1024
 _MAX_PIXELS = 24 * 1024 * 1024
 _MAX_ENTRIES = 100_000
@@ -183,6 +183,8 @@ def _observe_rect(page, rect):
     result = summarize_pixels((w+step-1)//step, (h+step-1)//step, rows)
     if result:
         result = {**result, 'sample_step': step}
+        if 'visible_planes' in result:
+            result['visible_planes']['sample_step'] *= step
     return result
 
 

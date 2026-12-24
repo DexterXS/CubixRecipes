@@ -11,6 +11,7 @@ from app.indexer.itempanel_icon_catalog import GOOD_ICON
 from app.atlas.registry import AtlasRegistry
 from app.services.recipe_item_rules import ITEM_RAW_PATTERN
 from app.services.derived_recipe_prices import item_token, fold_registry
+from app.services.resource_icon_faces import unpack_face_observation
 
 _GOOD = {'good', GOOD_ICON}
 _BAD = {'question', 'empty', 'invalid', 'missing_texture_icon', 'transparent_icon',
@@ -291,13 +292,19 @@ def _bundled_candidates(diagnostics):
             raise ValueError('bundled palette index exceeds bounds')
         data=json.loads(payload)
         entries,palettes,revision=data['entries'],data['palettes'],data['revision']
-        if data['schema']!=1 or not isinstance(entries,dict) or len(entries)>_MAX_ENTRIES or not isinstance(palettes,list) or len(palettes)>_MAX_ENTRIES:
+        if data['schema'] not in (1,2) or not isinstance(entries,dict) or len(entries)>_MAX_ENTRIES or not isinstance(palettes,list) or len(palettes)>_MAX_ENTRIES:
             raise ValueError('unsupported bundled palette index')
         observed=[]
-        for palette,other,silhouette,aspect,step in palettes:
-            observed.append({'palette':[{'color':color,'shade':shade,'hex':rgb,'share':share/1000}
+        for row in palettes:
+            palette,other,silhouette,aspect,step=row[:5]
+            if len(row)!=(6 if data['schema']==2 else 5):raise ValueError('invalid palette row')
+            observation={'palette':[{'color':color,'shade':shade,'hex':rgb,'share':share/1000}
                                          for color,shade,rgb,share in palette],
-                             'other_share':other/1000,'silhouette':silhouette,'aspect_ratio':aspect,'sample_step':step})
+                             'other_share':other/1000,'silhouette':silhouette,'aspect_ratio':aspect,'sample_step':step}
+            if data['schema']==2:
+                faces=unpack_face_observation(row[5])
+                if faces:observation['visible_planes']=faces
+            observed.append(observation)
         fallback={}
         for raw,(registry,meta,index) in entries.items():
             if type(index) is not int or not 0<=index<len(observed):raise ValueError('invalid palette index')

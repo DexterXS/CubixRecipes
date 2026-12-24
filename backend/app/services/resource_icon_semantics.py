@@ -9,6 +9,7 @@ from collections import OrderedDict
 from pathlib import Path
 
 from app.indexer.itempanel_icon_catalog import GOOD_ICON
+from app.services.resource_icon_faces import observe_visible_planes
 
 _MAX_BYTES = 512 * 1024
 _MAX_SIDE = 256
@@ -85,7 +86,7 @@ def color_family(r: int, g: int, b: int) -> str:
     return _family_and_shade(r,g,b)[0]
 
 
-def summarize_pixels(width: int, height: int, rows: list[bytes]) -> dict | None:
+def summarize_pixels(width: int, height: int, rows: list[bytes], *, visible_planes=True) -> dict | None:
     bins: dict[tuple[str,str], list[float]] = {}
     total = 0.0
     min_x, min_y, max_x, max_y = width, height, -1, -1
@@ -114,7 +115,12 @@ def summarize_pixels(width: int, height: int, rows: list[bytes]) -> dict | None:
         palette.append({'color':name,'shade':shade,'hex':'#'+''.join(f'{v:02x}' for v in rgb),'share':round(share,3)})
     w,h=max_x-min_x+1,max_y-min_y+1
     silhouette='wide' if w/h>1.35 else 'tall' if h/w>1.35 else 'balanced'
-    return {'palette':palette,'other_share':round(remaining,3),'silhouette':silhouette,'aspect_ratio':round(w/h,2),'source':'nei_icon_exact','scope':'2D icon pixels; not physical item geometry or material'}
+    result = {'palette':palette,'other_share':round(remaining,3),'silhouette':silhouette,'aspect_ratio':round(w/h,2),'source':'nei_icon_exact','scope':'2D icon pixels; not physical item geometry or material'}
+    if visible_planes:
+        faces=observe_visible_planes(width,height,rows,lambda a,b,c:summarize_pixels(a,b,c,visible_planes=False))
+        if faces:
+            result['visible_planes']=faces
+    return result
 
 
 def read_icon_semantics(context, entry) -> dict | None:

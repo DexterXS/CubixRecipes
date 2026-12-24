@@ -232,6 +232,12 @@ class ResourceIconEnrichmentTests(unittest.TestCase):
         self.assertEqual(solar['icon_binding'],'bundled_display_fallback')
         self.assertEqual(solar['source'],'nei_icon_fallback')
         self.assertEqual(solar['palette'][0],{'color':'blue','shade':'dark_blue','hex':'#3d4757','share':.595})
+        self.assertEqual(solar['visible_planes']['confidence'],'approximate_medium')
+        self.assertEqual(set(solar['visible_planes']['faces']),{'top','view_left','view_right'})
+        self.assertEqual(solar['visible_planes']['faces']['top']['palette'][0]['shade'],'dark_blue')
+        self.assertNotEqual(solar['visible_planes']['faces']['top']['palette'],
+                            solar['visible_planes']['faces']['view_left']['palette'])
+
         self.assertEqual(rig['palette'][0],{'color':'gray','shade':'dark_gray','hex':'#4b4c4b','share':.551})
         self.assertEqual(status['diagnostics']['bundled_atlas_fallback_mappings'],11690)
         self.read_page.assert_not_called()

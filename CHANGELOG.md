@@ -1,3 +1,7 @@
+## 2026-12-24 — HyperCube visible face color guidance
+- Measure approximate top and two screen-facing palettes from suitable isometric NEI sprite pixels; bounded asynchronous index cache v5 and bundled asset schema 2. Never infer invisible back/bottom or exact game side orientation; weak geometry and unmatched variants remain unknown/tentative.
+- MCP recipe design rules/review expose per-plane palettes and advisory per-cell hue/shade overlap, keeping unknown alternatives, functional roles, progression and price independent. Prefer color-compatible materials among otherwise valid resources.
+
 ## 2026-12-24 — Intentional dense HyperCube generation
 - New generated MCP drafts default to a 54-cell shell and require at least 50 occupied cells with explicit functional openings (centres or justified side-edge vents). Exact manual/imported layouts, ordinary edits, validation and export remain unchanged.
 - Generation rules and review recommend station by catalogue shape evidence (legacy NEI IDs are heuristic), expose occupancy and opening diagnostics, and favor shaped/Avaritia for flat and portable items. Keep quantity, role, economy and progression checks rather than filler.
