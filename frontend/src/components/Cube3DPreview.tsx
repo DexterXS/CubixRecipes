@@ -23,7 +23,13 @@ export function closestCubeFace(rotation: Rotation): number {
   return scores.indexOf(Math.max(...scores));
 }
 const filledCount = (matrix: { raw: string | null }[][]) => matrix.reduce((sum, row) => sum + row.filter(cell => Boolean(cell?.raw?.trim() && cell.raw.trim() !== 'null')).length, 0);
-const interactiveControl = (target: EventTarget | null) => target instanceof Element && Boolean(target.closest('button,input,select,textarea,[role="dialog"]'));
+// The mobile workspace itself is a dialog. Only controls/popovers inside
+// this scene should opt out of rotation; ancestor dialogs must not disable it.
+function interactiveControl(target: EventTarget | null, scene: HTMLElement): boolean {
+  if (!(target instanceof Element) || !scene.contains(target)) return true;
+  const control = target.closest('button,input,select,textarea,[role="dialog"]');
+  return control !== null && scene.contains(control);
+}
 
 /** Actual recipe grids are placed on the six CSS faces. Rotation touches only
  * the compositor transform; React and item resolution are off the pointer path. */
@@ -69,7 +75,7 @@ export function Cube3DPreview({ faces, matrices, activeFace, onSelectFace, rende
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
     if (pointer.current) return;
     suppressClick.current = false;
-    if (interactiveControl(event.target) || (event.button !== 0 && event.pointerType !== 'touch')) return;
+    if (interactiveControl(event.target, event.currentTarget) || (event.button !== 0 && event.pointerType !== 'touch')) return;
     pointer.current = { id: event.pointerId, x: event.clientX, y: event.clientY, start: { ...rotation.current }, moved: false };
     // Touch starts with implicit capture on the actual item/cell. Moving that
     // capture to the scene can emit a bubbling lostpointercapture from the cell
@@ -125,7 +131,7 @@ export function Cube3DPreview({ faces, matrices, activeFace, onSelectFace, rende
     window.addEventListener('blur', blur);
   }
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (interactiveControl(event.target)) return;
+    if (interactiveControl(event.target, event.currentTarget)) return;
     if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home'].includes(event.key)) {
       event.preventDefault();
       if (event.key === 'Home') rotation.current = { ...FACE_ROTATIONS[0] };

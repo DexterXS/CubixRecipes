@@ -78,3 +78,42 @@ test('mobile prioritizes the interactive cube before secondary recipe parameters
   fireEvent.click(getByRole('button',{name:'Показать все грани'}));
   expect(container.querySelector('.cube-face-grid')).toBeTruthy();
 });
+
+test('draft cube inside the mobile dialog rotates from real ingredient and blank cells', () => {
+  const matrix=matrices().flat();
+  const click=vi.fn(), change=vi.fn();
+  const {container,getByRole}=render(<section role="dialog" aria-label="Черновики">
+    <CubeGrid matrix={matrix} mobile compactPreview cubeParameter={0} onParameter={vi.fn()} cubeRotatable={true}
+      onRotatable={vi.fn()} displayMode="icons" animationsEnabled={false} editorMode="view" onCellClick={click}
+      onCellChange={change} onCellContextMenu={vi.fn()} resolveCellTitle={raw=>raw}/>
+  </section>);
+  const scene=getByRole('group',{name:'Поворот 3D-куба'});
+  const object=container.querySelector<HTMLElement>('.cube-3d-object')!;
+  const front=container.querySelector('.cube-3d-face-front')!;
+  const ingredient=front.querySelector('.grid-cell.is-filled')!;
+  const empty=front.querySelector('.grid-cell.is-empty')!;
+  pointer(ingredient,'pointerdown',10,10);pointer(window,'pointermove',110,10);pointer(window,'pointerup',110,10);
+  expect(Number.parseFloat(object.style.getPropertyValue('--cube-rotation-y'))).toBeCloseTo(91);
+  expect(container.querySelector('.cube-3d-current')?.textContent).toContain('Лево');
+  fireEvent.click(ingredient,{detail:1});
+  expect(click).not.toHaveBeenCalled();expect(change).not.toHaveBeenCalled();
+  pointer(empty,'pointerdown',100,100);pointer(window,'pointermove',70,150);pointer(window,'pointerup',70,150);
+  expect(Number.parseFloat(object.style.getPropertyValue('--cube-rotation-y'))).toBeCloseTo(56.5);
+  fireEvent.keyDown(scene,{key:'Home'});
+  expect(object.style.getPropertyValue('--cube-rotation-y')).toBe('-24deg');
+});
+
+test('controls nested inside the rotation surface do not start a drag or intercept arrow keys', () => {
+  const select=vi.fn(), tap=vi.fn();
+  const {container,getByRole}=render(<section role="dialog"><Cube3DPreview faces={CUBE_FACES} matrices={matrices()} activeFace={0}
+    onSelectFace={select} renderFaceGrid={i=><div><button onClick={tap}>Control {i}</button><div role="dialog"><span>Popover {i}</span></div></div>}/></section>);
+  const obj=container.querySelector<HTMLElement>('.cube-3d-object')!;
+  const control=getByRole('button',{name:'Control 0'});
+  pointer(control,'pointerdown',10,10);pointer(window,'pointermove',160,10);pointer(window,'pointerup',160,10);
+  fireEvent.keyDown(control,{key:'ArrowRight'});fireEvent.click(control);
+  expect(tap).toHaveBeenCalledOnce();
+  expect(obj.style.getPropertyValue('--cube-rotation-y')).toBe('-24deg');
+  const popover=container.querySelector('.cube-3d-face-front [role="dialog"] span')!;
+  pointer(popover,'pointerdown',10,10);pointer(window,'pointermove',160,10);pointer(window,'pointerup',160,10);
+  expect(obj.style.getPropertyValue('--cube-rotation-y')).toBe('-24deg');
+});
