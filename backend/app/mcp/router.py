@@ -80,7 +80,7 @@ def make_mcp_router(server_manager,auth_service,access_store,admin_dir,serialize
             # A sleeping database may not have been ready at application startup.
             # Reuse AuthService's bounded, lock-protected retry after validating
             # the bearer key. Requests without a valid key cannot trigger a retry.
-            auth_service.ensure_connected()
+            auth_service.ensure_connected(wait_for_retry=True)
             if not auth_service.is_configured:
                 raise HTTPException(503,'Authentication unavailable')
             user=auth_service.get_user(saved['user_id'])

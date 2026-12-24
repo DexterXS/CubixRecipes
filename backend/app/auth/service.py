@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import os
 from threading import Lock
-from time import monotonic
+from time import monotonic, sleep
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Callable
@@ -60,12 +60,19 @@ class AuthService:
         else:
             self.ensure_connected()
 
-    def ensure_connected(self) -> None:
-        # Called from the synchronous account check, never on the event loop.
+    def ensure_connected(self, *, wait_for_retry: bool = False) -> None:
+        # Called from synchronous workers, never on the event loop.
         if self._session_factory is not None or self.configuration_error:
             return
+        if wait_for_retry:
+            # A valid MCP request can arrive just after the startup attempt
+            # failed. Wait out that existing cooldown once, outside the lock,
+            # instead of requiring a second request to recover.
+            delay = min(5.0, max(0.0, self._retry_after - monotonic()))
+            if delay:
+                sleep(delay)
         with self._connection_lock:
-            if self._session_factory is not None or monotonic() < self._retry_after:
+            if self._session_factory is not None or self.configuration_error or monotonic() < self._retry_after:
                 return
             try:
                 self._session_factory = build_session_factory(self.database_url)

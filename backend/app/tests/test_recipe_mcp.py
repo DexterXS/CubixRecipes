@@ -89,16 +89,32 @@ class RecipeMcpTests(unittest.TestCase):
             self.auth_service._retry_after=0
             self.auth_service.ensure_connected()
             self.assertEqual(connect.call_count,1)
-            self.assertEqual(self.rpc('initialize').status_code,503)
-            self.assertEqual(connect.call_count,1)
-            clock.return_value=15
-            self.assertEqual(self.rpc('initialize',headers={}).status_code,401)
-            self.assertEqual(self.rpc('initialize',headers={'Authorization':'Bearer invalid'}).status_code,401)
-            self.assertEqual(connect.call_count,1)
-            self.assertEqual(self.rpc('initialize').status_code,200)
-            self.assertEqual(connect.call_count,2)
+            def wait(seconds):
+                self.assertEqual(seconds,5)
+                clock.return_value=15
+            with patch('app.auth.service.sleep',side_effect=wait) as sleeper:
+                self.assertEqual(self.rpc('initialize',headers={}).status_code,401)
+                self.assertEqual(self.rpc('initialize',headers={'Authorization':'Bearer invalid'}).status_code,401)
+                self.assertEqual(connect.call_count,1)
+                sleeper.assert_not_called()
+                self.assertEqual(self.rpc('initialize').status_code,200)
+                sleeper.assert_called_once_with(5)
+                self.assertEqual(connect.call_count,2)
             self.assertEqual(self.call('get_context')['server_id'],'pc')
             self.assertEqual(connect.call_count,2)
+
+    def test_mcp_still_returns_503_if_database_remains_unavailable(self):
+        with patch('app.auth.service.monotonic',return_value=10) as clock, patch(
+            'app.auth.service.build_session_factory',side_effect=ConnectionError('private-host')
+        ) as connect:
+            self.auth_service._session_factory=None
+            self.auth_service._retry_after=0
+            self.auth_service.ensure_connected()
+            with patch('app.auth.service.sleep',side_effect=lambda seconds: setattr(clock,'return_value',15)):
+                response=self.rpc('initialize')
+            self.assertEqual(response.status_code,503)
+            self.assertEqual(connect.call_count,2)
+            self.assertNotIn('private-host',response.text)
 
     def test_mcp_invalid_configuration_remains_closed(self):
         self.auth_service.configuration_error='missing secret'

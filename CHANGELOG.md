@@ -1,5 +1,5 @@
 ## 2026-12-24 — MCP cold-start recovery
-- MCP bearer authentication reuses the bounded AuthService database reconnect after valid-key verification, retaining fail-closed account and server checks.
+- MCP bearer authentication reuses the bounded AuthService database reconnect after valid-key verification, waiting out the existing startup retry cooldown once so the first valid request can recover. Retains fail-closed account and server checks.
 
 ## 2026-12-24 — First-party browser authentication
 - Serve /api through the production frontend proxy, preserving the original site origin. Use a short-lived, browser-bound, single-use OAuth handoff to retain the existing Google callback.
