@@ -34,6 +34,8 @@ const defaultUser: AuthUser = {
 
 let mockRecipeDraftTemplates: any[] = [];
 let mockRecipeDraftListStatus=200;
+let mockDraftExportRemovals=0;
+let mockDraftExportFailure=false;
 let mockServerRecipesEnabled=false;
 let mockServerRecipeSupported=true;
 let mockServerAlsoCloud=false;
@@ -179,6 +181,8 @@ beforeEach(() => {
   window.localStorage.clear();
   mockRecipeDraftTemplates = [];
   mockRecipeDraftListStatus=200;
+  mockDraftExportRemovals=0;
+  mockDraftExportFailure=false;
   mockServerRecipesEnabled=false;mockServerRecipeSupported=true;mockServerAlsoCloud=false;mockRectangularRecipe=null;
   mockSavePresets = { revision: 0, presets: [], defaultId: null };
   mockRecipeTasks = [];
@@ -711,6 +715,23 @@ beforeEach(() => {
         ok: true,
         headers: new Headers({ 'content-type': 'application/json' }),
         json: async () => ({ templates: mockRecipeDraftTemplates })
+      }) as Promise<Response>;
+    }
+    if (url === '/api/recipe-drafts/templates/export' && init?.method === 'POST') {
+      const body=JSON.parse(String(init.body));
+      const requested=body.drafts.map((ref:any)=>mockRecipeDraftTemplates.find(t=>t.id===ref.id && t.updatedAt===ref.expected_updated_at));
+      if (mockDraftExportFailure || requested.some((t:any)=>!t)) return Promise.resolve({
+        ok:false,status:409,headers:new Headers({'content-type':'application/json'}),json:async()=>({detail:'Список альтернатив устарел'})
+      }) as Promise<Response>;
+      const prefix=mockDraftExportRemovals ? 'recipes.removeShaped(<minecraft:planks>, [[<minecraft:stone>]]);\n\n' : '';
+      return Promise.resolve({ok:true,headers:new Headers({'content-type':'application/json'}),
+        json:async()=>({filename:'CubixRecipes_drafts.zs',sourceText:prefix+requested.map((d:any)=>d.sourceText).join('\n\n')+'\n',count:requested.length,removal_count:mockDraftExportRemovals,published:false})
+      }) as Promise<Response>;
+    }
+    if (url.endsWith('/alternatives') && (!init?.method || init.method==='GET')) {
+      const draft=mockRecipeDraftTemplates.find(t=>t.id===decodeURIComponent(url.split('/').slice(-2)[0]??''));
+      return Promise.resolve({ok:!!draft,status:draft?200:404,headers:new Headers({'content-type':'application/json'}),
+        json:async()=>({draft_id:draft?.id,updated_at:draft?.updatedAt,output_raw:draft?.outputRaw,rows:[],excluded_ids:[],stale_ids:[],coverage:'partial',notes:[],sources:[],complete:false,legacy_removal:false,can_edit:true})
       }) as Promise<Response>;
     }
     if (url === '/api/recipe-drafts/templates' && init?.method === 'POST') {
@@ -2214,7 +2235,7 @@ test('draft workspace supports primary recipes and multi-selection for batch exp
   const localDownload = URL.createObjectURL as unknown as ReturnType<typeof vi.fn>;
   const downloadCount = localDownload.mock.calls.length;
   fireEvent.click(screen.getByLabelText('draft-batch-download'));
-  expect(localDownload.mock.calls.length).toBe(downloadCount+1);
+  await waitFor(()=>expect(localDownload.mock.calls.length).toBe(downloadCount+1));
   const localBlob = localDownload.mock.lastCall?.[0] as Blob;
   expect(localBlob.type).toBe('application/octet-stream');
   const localSource = await new Promise<string>((resolve,reject)=>{
@@ -2224,23 +2245,26 @@ test('draft workspace supports primary recipes and multi-selection for batch exp
   expect(localSource).toContain('recipes.addShaped(<minecraft:stick>, [[<minecraft:planks>]]);');
   expect(localSource).not.toContain('recipes.addShaped(<minecraft:planks>, [[<minecraft:stone>]]);');
   expect((global.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.some(([url])=>url==='/api/admin/zs-cloud/files/upload')).toBe(false);
+  mockDraftExportRemovals=1;
   fireEvent.click(screen.getByRole('button', { name: 'Добавить рецепты в облако' }));
   const dialog = await screen.findByRole('dialog', { name: 'draft-batch-cloud-save' });
+  expect(within(dialog).getByText(/Подтверждённых сервером команд удаления: 1/)).toBeTruthy();
   fireEvent.change(within(dialog).getByLabelText('draft-batch-cloud-filename'), { target: { value: 'draft_batch.zs' } });
   const upload = within(dialog).getByRole('button', { name: 'Добавить в облако' }) as HTMLButtonElement;
   fireEvent.click(upload);
   expect(upload.disabled).toBe(true);
   fireEvent.submit(upload.form!);
-  expect((globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.filter(
+  await waitFor(()=>expect((globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.filter(
     ([url]) => url === '/api/admin/zs-cloud/files/upload'
-  )).toHaveLength(1);
+  )).toHaveLength(1));
 
   await waitFor(() => {
     const uploadCall = (global.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.find(([url]) => url === '/api/admin/zs-cloud/files/upload');
     expect(uploadCall).toBeTruthy();
     const body = JSON.parse(String(uploadCall?.[1]?.body ?? '{}'));
     expect(body.filename).toBe('draft_batch.zs');
-    expect(body.mode).toBe('append');
+    expect(body.mode).toBe('fail');
+    expect(body.text.startsWith('recipes.removeShaped(')).toBe(true);
     expect(body.text).toContain('recipes.addShaped(<minecraft:planks>, [[<minecraft:stick>]]);');
     expect(body.text).toContain('recipes.addShaped(<minecraft:stick>, [[<minecraft:planks>]]);');
     expect(body.text).not.toContain('recipes.addShaped(<minecraft:planks>, [[<minecraft:stone>]]);');
@@ -2522,7 +2546,9 @@ test('draft source groups separate same output and MCP filter scopes preview, se
   await waitFor(()=>{
     const call=(global.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.find(([url])=>url==='/api/admin/zs-cloud/files/upload');
     expect(call).toBeTruthy();
-    const text=JSON.parse(String(call?.[1]?.body??'{}')).text;
+    const body=JSON.parse(String(call?.[1]?.body??'{}'));
+    expect(body.mode).toBe('append');
+    const text=body.text;
     expect(text).toContain(mcp);
     expect(text).not.toContain(manual);
     expect(text).not.toContain(legacy);

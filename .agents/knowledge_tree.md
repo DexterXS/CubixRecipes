@@ -31,7 +31,7 @@ Last full rebuild: 2026-06-29
   - `.cubixrecipes_admin/servers/{server_id}/itempanel_icons/`: per-server itempanel icon source.
   - `.cubixrecipes_admin/servers/{server_id}/itempanel_atlas_cache/`: generated itempanel atlas PNG/manifest cache for the server source snapshot.
   - `.cubixrecipes_admin/shared_images.db`: shared WAL SQLite image store used by the fast crafts NEI prototype; image bytes are deduplicated globally while source mappings remain server-scoped.
-  - `.cubixrecipes_admin/servers/{server_id}/recipe_draft_templates.json`: shared/admin recipe draft templates.
+  - `.cubixrecipes_admin/servers/{server_id}/recipe_draft_templates.json`: shared/admin recipe draft templates; optional per-template `alternativeExclusions`, owner-only CAS revision, no modification to stored sourceText.
   - `.cubixrecipes_admin/servers/{server_id}/recipe_draft_preferences.json`: per-user draft sort/group preferences (including origin) keyed by normalized email.
   - `.cubixrecipes_admin/servers/{server_id}/recipe_save_presets/{user_id}.json`: account/server-scoped pinned cloud save destinations, default preset and CAS revision; never edits .zs files.
   - `.cubixrecipes_admin/servers/{server_id}/server_recipe_snapshots.sqlite3`: append-only observed game recipe snapshots, atomic source-current pointer; separately stored summaries/details and historical runs, no `.zs` mutation.
@@ -197,6 +197,7 @@ Last full rebuild: 2026-06-29
   - JSON-backed per-server Auctions planner state for frontend day folders and lots.
   - Class: `AuctionPlannerStore`.
   - Persists under the backend data-root (`/data/.cubixrecipes_admin/servers/{server_id}/auction_planner.json` on Railway/data-volume setups), bounds nested folder/lot/item lists plus the persistent lot database, dynamic command-generation profile modes, editable command templates, player target, status filters, per-command enabled flags, and per-mode generation order (`grouped` or `perLot`), and keeps the full local planner state across page reloads and deploys.
+- `backend/app/services/draft_alternatives.py`: exact registry/meta alternative discovery from indexed scripts and current native snapshot, safe documented station-specific removal IDs; duplicate matrix provenance, disabled opaque/unsupported observations, owner/CAS persisted exclusions and shared export assembly (removals once before additions), reject stale/conflicting choices or unsafe legacy mixing. `backend/app/storage/recipe_drafts.py` owns transactional choices. Browser paths GET/PATCH `/api/recipe-drafts/templates/{draft_id}/alternatives`, POST `/api/recipe-drafts/templates/export`; MCP `get_draft_alternatives`, `update_draft_alternatives`, `export_drafts`.
 - `backend/app/mcp/` — authenticated Streamable HTTP for AI crafting.
   - `router.py`: /api/mcp bearer transport, /api/mcp/keys session-authenticated issue/list/revoke; account role, whitelist and server binding checked every call.
   - `keys.py`: hashed, expiring keys stored in persistent global admin data. No key material in frontend logging.
@@ -790,6 +791,7 @@ Last full rebuild: 2026-06-29
 - `saveCustomItem` -> `POST /api/items/custom`
 - `deleteCustomItem` -> `DELETE /api/items/custom/{item_id}`
 - `listRecipeDraftTemplates` -> `GET /api/recipe-drafts/templates`
+- Draft alternatives GET/PATCH by template ID (owner-only mutation, revision), POST `/api/recipe-drafts/templates/export` with exact selected template revisions; shared backend source generation for download and cloud.
 - `saveRecipeDraftTemplate` -> `POST /api/recipe-drafts/templates`
 - `deleteRecipeDraftTemplate` -> `DELETE /api/recipe-drafts/templates/{draft_id}`
 - `getItemPanelAtlas` -> `GET /api/itempanel/atlas`, fallback `/itempanel-atlas.json`
@@ -1038,6 +1040,8 @@ Last full rebuild: 2026-06-29
 
 - Production first-party frontend auth: `frontend/Caddyfile`/Railpack proxy same-origin /api to the fixed configured backend; runtime.ts chooses relative API in production and auth.ts explicitly requests return_front. `backend/app/auth/frontend_session.py` exchanges the existing Google backend callback for a 120s single-use ticket, bound to signed state in a frontend HttpOnly cookie; persistent auth_frontend_login table enforces atomic use/redeploy survival. routes.py keeps older callback/trial, no Google redirect changes, and rewrites only proxied session cookies Secure/Lax with origin checks. Existing auth secret/DB/account/whitelist authority retained.
 
-- Draft bulk selection: `frontend/src/features/drafts/useDraftsWorkspaceState.ts` separates touch selection from preview navigation, preserves Ctrl/⌘ click, and scopes primary preferences per account/server. `draftBatch.ts` resolves exact output IDs in the current origin scope and assembles the same text for local .zs export and existing cloud append; `DraftsWorkspace.tsx` provides selection/count, download, cloud, and apply-saved-primary actions in both layouts.
+- Draft bulk selection: `frontend/src/features/drafts/useDraftsWorkspaceState.ts` separates touch selection from preview navigation, preserves Ctrl/⌘ click, and scopes primary preferences per account/server. `draftBatch.ts` resolves exact output IDs in the current origin scope; only all-local recovery uses locally assembled script text. `DraftsWorkspace.tsx` provides selection/count, download, cloud, and apply-saved-primary actions in both layouts.
+
+- Draft alternative selection UI: `frontend/src/features/drafts/DraftAlternativesPanel.tsx` loads alternatives only for the active synchronized draft, displays a collapsed count and server-provided station/provenance, disables unsupported rows, and immediately saves explicit exclusions with server CAS. `DraftAlternativePreview.tsx` opens read-only exact source members and static icon grids (including six HyperCube faces), without wiring editor mutation selectors. `frontend/src/services/api/draftAlternatives.ts` owns the listing/patch/export contracts; `draftExport.ts` requires authoritative backend text and revisions for remote batches, blocks mixed recovery/remote batches, and prevents append when the backend requires a new file. `DraftBatchCloudDialog.tsx` previews exact script text lazily, warns about removals, and App revalidates the confirmed plan before upload. No direct in-game mutation.
 
 - The mobile draft browser collapses sort/group/icon filters, omits one-page pagination and empty export controls, keeps bulk actions compact, and opens as a full-height page. The list owns scrolling by default; short viewport uses panel scrolling to avoid hiding items.

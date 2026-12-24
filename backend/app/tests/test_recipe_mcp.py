@@ -323,7 +323,7 @@ class RecipeMcpTests(unittest.TestCase):
         notification=self.client.post('/api/mcp',headers=self.headers,json={'jsonrpc':'2.0','method':'notifications/initialized'})
         self.assertEqual(notification.status_code,202)
         tools=self.rpc('tools/list').json()['result']['tools']
-        self.assertEqual(len(tools),36)
+        self.assertEqual(len(tools),38)
         self.assertNotIn('publish_recipe',[t['name'] for t in tools])
         self.assertEqual(self.call('get_context')['server_id'],'pc')
         self.assertEqual(self.call('list_manual_price_changes')['changes'],[])
@@ -365,6 +365,21 @@ class RecipeMcpTests(unittest.TestCase):
         self.assertEqual(len(list((self.root/'pc/scripts').glob('*.zs'))),1)
         self.call('delete_draft',{'id':upd['id'],'expected_updated_at':upd['updatedAt']})
         self.assertEqual(self.call('list_drafts')['total'],0)
+
+    def test_draft_alternatives_mcp_same_authoritative_export_and_revision(self):
+        original=(self.root/'pc/scripts/native.zs').read_text()
+        saved=self.call('create_draft',{'name':'Removal test','recipe':self.spec,'generation_mode':'preserve'})['draft']
+        result=self.call('get_draft_alternatives',{'id':saved['id']})
+        self.assertEqual(result['excluded_ids'],[]);row=result['rows'][0]
+        self.assertTrue(row['removable']);self.assertEqual(row['scope'],'exact_matrix')
+        updated=self.call('update_draft_alternatives',{'id':saved['id'],'expected_updated_at':saved['updatedAt'],'excluded_ids':[row['id']]})['template']
+        self.assertEqual(updated['sourceText'],saved['sourceText'])
+        denied=self.rpc('tools/call',{'name':'export_drafts','arguments':{'ids':[saved['id']]}}).json()['result']
+        self.assertTrue(denied['isError'])
+        out=self.call('export_drafts',{'ids':[saved['id']],'expected_updated_at':{saved['id']:updated['updatedAt']}})
+        self.assertEqual(out['removal_count'],1);self.assertTrue(out['sourceText'].startswith('recipes.removeShaped(<minecraft:stone:0>, [[<minecraft:iron_ingot:0>]]);'))
+        self.assertIn('CubeWorkbench.addRecipe',out['sourceText'])
+        self.assertEqual((self.root/'pc/scripts/native.zs').read_text(),original)
 
     def test_design_mcp_face_palettes_and_mismatch_preserve_economy_and_hidden_unknown(self):
         from app.services.resource_icon_semantics import summarize_pixels

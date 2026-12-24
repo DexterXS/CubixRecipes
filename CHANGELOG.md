@@ -1,3 +1,8 @@
+## 2026-12-24 — Alternative recipes in draft export
+- Per-template keep/remove selection defaults to keep. Exact indexed/current native alternatives show station, provenance, coverage, and disabled unsupported cases. Persist only validated removal IDs under owner revision; old source text stays intact.
+- Shared web/MCP export emits deduplicated documented removal calls for old station before additions, rejects stale or conflicting selections and unsafe manual-removal mixing. New-file-only cloud export with removal selection avoids removing previously appended additions.
+- Draft detail now has a collapsed alternative list with default-checked keep controls, exact removal previews, an inline «Просмотреть» button for read-only old visual matrices and separately inspectable group members, explicit unsupported reasons, and automatic revision-aware persistence. The cloud confirmation revalidates the exact export plan and previews it; local-only recovery stays separate and mixed batches fail closed.
+
 ## 2026-12-24 — Full-screen mobile craft navigation
 - Craft, NEI, Favorites, Drafts and More now occupy one full-height page between the app header and persistent bottom navigation. No overlapping editor, resizing, grab handle, close button or tap-to-close.
 - Keep mounted recipe/cube, filters, draft detail and local scroll offsets; automatic ingredient selection opens Craft, and releasing the held ingredient returns to the originating catalogue unless the user has navigated elsewhere.

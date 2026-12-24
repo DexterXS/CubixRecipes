@@ -235,6 +235,8 @@ export interface RecipeDraftTemplate {
   id: string;
   /** Explicitly unsynced local recovery record; never sent as a backend ID. */
   localOnly?: boolean;
+  /** Server-verified old alternative exclusions, never inferred locally. */
+  alternativeExclusions?: string[];
   /** Persisted server attribution; absent legacy data stays unknown. */
   origin?: 'mcp' | 'manual' | 'unknown';
   outputRaw: string;

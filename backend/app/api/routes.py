@@ -53,7 +53,7 @@ class PathProxy:
 
 from app.api.first_party_app import (configured_trial_origins, is_trial_state,
     make_first_party_app_router, make_trial_state_payload, trial_state_is_fresh)
-from app.api.schemas import AccessControlRequest, AuctionPlannerRequest, BatchSearchRequest, CloudFileRequest, CreateFileRequest, CreateRecipeRequest, CustomItemRequest, DebugLogEventRequest, IndexScanRequest, IngredientSearchRequest, ItemCaseAliasManualRequest, ModReplacementRequest, NeiFavoritesRequest, ParseRequest, ProjectSettingsRequest, RecipeDraftPreferencesRequest, RecipeDraftTemplateRequest, RecipeTaskBoardRequest, RecipeTaskOrderRequest, RecipeTaskPatchRequest, RecipeTaskRequest, RenameCloudFileRequest, ResolveRequest, RoleUpdateRequest, SaveAsRequest, SearchRequest, UiPreferencesRequest, UpdateRecipeRequest, UploadCloudFileRequest
+from app.api.schemas import AccessControlRequest, AuctionPlannerRequest, BatchSearchRequest, CloudFileRequest, CreateFileRequest, CreateRecipeRequest, CustomItemRequest, DebugLogEventRequest, IndexScanRequest, IngredientSearchRequest, ItemCaseAliasManualRequest, ModReplacementRequest, NeiFavoritesRequest, ParseRequest, ProjectSettingsRequest, RecipeDraftPreferencesRequest, RecipeDraftTemplateRequest, DraftAlternativeChoicesRequest, DraftBatchExportRequest, RecipeTaskBoardRequest, RecipeTaskOrderRequest, RecipeTaskPatchRequest, RecipeTaskRequest, RenameCloudFileRequest, ResolveRequest, RoleUpdateRequest, SaveAsRequest, SearchRequest, UiPreferencesRequest, UpdateRecipeRequest, UploadCloudFileRequest
 from app.auth.access_control import AccessControlStore
 from app.auth.permissions import permission_for_request, role_has_permission
 from app.auth.service import AuthService
@@ -1802,6 +1802,49 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         log_service.log('BACKEND', 'INFO', 'RECIPES', 'Recipe draft template saved', {'draft_id': template['id'], 'output_raw': template['outputRaw'], 'created_by': user['email']})
         return {'ok': True, 'template': template}
+
+    def _visible_drafts(user):
+        can_view_all=role_has_permission(user.get('role'),'templates:edit',user.get('email'))
+        return {r['id']:r for r in recipe_draft_store.list_for_user(user['email'],can_view_all,strict=True)}
+
+    @router.get('/recipe-drafts/templates/{draft_id}/alternatives')
+    def get_draft_alternatives(draft_id: str,request: Request):
+        from app.services.draft_alternatives import alternatives
+        from app.auth.permissions import normalize_email
+        user=request.state.auth_user
+        try:
+            draft=_visible_drafts(user)[draft_id]
+            return {**alternatives(_current_context(),draft),'can_edit':normalize_email(draft['createdByEmail'])==normalize_email(user['email'])}
+        except KeyError as exc:raise HTTPException(404,'Draft template not found') from exc
+        except ValueError as exc:raise HTTPException(409,str(exc)) from exc
+
+    @router.patch('/recipe-drafts/templates/{draft_id}/alternatives')
+    def patch_draft_alternatives(draft_id: str,request: Request,payload: DraftAlternativeChoicesRequest):
+        from app.services.draft_alternatives import alternatives,validate_choices
+        user=request.state.auth_user;context=_current_context()
+        try:
+            if draft_id not in _visible_drafts(user):raise KeyError('Draft template not found')
+            draft=recipe_draft_store.set_alternative_exclusions(draft_id,user['email'],payload.expected_updated_at,
+                payload.excluded_ids,lambda d,ids:validate_choices(context,d,ids))
+            return {'template':draft,'alternatives':{**alternatives(context,draft),'can_edit':True}}
+        except KeyError as exc:raise HTTPException(404,'Draft template not found') from exc
+        except PermissionError as exc:raise HTTPException(403,str(exc)) from exc
+        except ValueError as exc:raise HTTPException(409,str(exc)) from exc
+
+    @router.post('/recipe-drafts/templates/export')
+    def export_draft_templates(request: Request,payload: DraftBatchExportRequest):
+        from app.services.draft_alternatives import export_drafts
+        try:
+            visible=_visible_drafts(request.state.auth_user)
+            drafts=[]
+            for ref in payload.drafts:
+                draft=visible[ref.id]
+                if draft['updatedAt']!=ref.expected_updated_at:
+                    raise ValueError('Шаблон изменился. Обновите список черновиков перед экспортом.')
+                drafts.append(draft)
+            return export_drafts(_current_context(),drafts)
+        except KeyError as exc:raise HTTPException(404,'Draft template not found') from exc
+        except ValueError as exc:raise HTTPException(409,str(exc)) from exc
 
     @router.delete('/recipe-drafts/templates/{draft_id}')
     def delete_recipe_draft_template(draft_id: str, request: Request):

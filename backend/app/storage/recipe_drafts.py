@@ -105,9 +105,27 @@ class RecipeDraftTemplateStore:
                 raise ValueError('Draft changed; reread it before editing')
             if validate_owned is not None:
                 validate_owned([_public(r) for r in templates if normalize_email(r['createdByEmail'])==normalize_email(email)])
+            if target.get('outputRaw') != payload['outputRaw']:
+                target.pop('alternativeExclusions',None)
             target.update({k: payload[k] for k in ('name','outputRaw','recipe','sourceText')})
             target['updatedAt'] = max(expected_updated_at + 1, int(datetime.now(timezone.utc).timestamp()*1000))
             self._write_templates(templates)
+            return _public(target)
+
+    def set_alternative_exclusions(self, draft_id, email, expected_updated_at, ids, validate):
+        with self._guard():
+            templates=self._read_templates(strict=True)
+            target=next((r for r in templates if r['id']==draft_id),None)
+            if target is None:raise KeyError('Draft template not found')
+            if normalize_email(target['createdByEmail'])!=normalize_email(email):
+                raise PermissionError('Cannot change another user draft template')
+            if target.get('updatedAt')!=expected_updated_at:
+                raise ValueError('Draft changed; reread it before editing')
+            validate(_public(target),ids)
+            if (target.get('alternativeExclusions') or [])!=ids:
+                target['alternativeExclusions']=list(ids)
+                target['updatedAt']=max(expected_updated_at+1,int(datetime.now(timezone.utc).timestamp()*1000))
+                self._write_templates(templates)
             return _public(target)
 
     def delete_owned(self, draft_id, email, expected_updated_at):

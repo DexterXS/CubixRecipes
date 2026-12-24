@@ -77,8 +77,13 @@ class DraftUpdate(DraftCreate):
 class DraftDelete(RecipeID):
     expected_updated_at: int = Field(ge=0)
 
+class DraftAlternativesUpdate(RecipeID):
+    expected_updated_at: int = Field(ge=0)
+    excluded_ids: list[str] = Field(max_length=100)
+
 class DraftExport(Args):
     ids: list[str] = Field(min_length=1, max_length=30)
+    expected_updated_at: dict[str,int] | None = Field(default=None,max_length=30,description='Current draft revisions; required when any selected draft has automatic removal choices.')
 
 class KeyCreate(Args):
     label: str = Field(min_length=1, max_length=100)

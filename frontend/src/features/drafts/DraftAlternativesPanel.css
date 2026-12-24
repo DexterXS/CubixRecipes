@@ -1,0 +1,55 @@
+.draft-alternatives,.draft-alternatives-empty {
+  width:100%; min-width:0; margin:4px 0; padding:6px 8px; border:1px solid var(--border);
+  border-radius:8px; background:var(--field-bg); color:var(--text); font-size:12px;
+}
+.draft-alternatives > summary {
+  display:flex; flex-wrap:wrap; align-items:center; gap:5px; cursor:pointer; min-height:36px;
+  list-style:none; user-select:none;
+}
+.draft-alternatives > summary::-webkit-details-marker {display:none}
+.draft-alternatives > summary::before {content:'▸';color:var(--accent)}
+.draft-alternatives[open] > summary::before {content:'▾'}
+.draft-alternatives > summary > span {color:var(--muted);margin-left:auto;font-size:11px}
+.draft-alternatives-body {display:grid;gap:7px;min-width:0}
+.draft-alternatives-body p,.draft-alternatives-body h4 {margin:0;font-size:12px;line-height:1.4}
+.draft-alternatives-body p {color:var(--muted)}
+.draft-alternatives-list,.draft-alternative-sources {display:grid;gap:5px;margin:0;padding:0;list-style:none}
+.draft-alternative-row {
+  display:grid;gap:4px;padding:6px;border:1px solid var(--border);border-radius:7px;min-width:0;
+  background:var(--panel);
+}
+.draft-alternative-row[data-remove=true] {border-color:#e87942}
+.draft-alternative-row[data-availability=opaque] {border-style:dashed}
+.draft-alternative-choice {display:grid;grid-template-columns:22px minmax(0,1fr);align-items:start;gap:6px;min-height:44px}
+.draft-alternative-choice input {width:18px;height:18px;margin:3px 1px}
+.draft-alternative-choice span {display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.draft-alternative-choice small,.draft-alternative-sources,.draft-alternative-reason {color:var(--muted);overflow-wrap:anywhere;font-size:11px}
+.draft-alternative-command {padding:5px;background:var(--field-bg);border-radius:5px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;min-width:0}
+.draft-alternative-actions {display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.draft-alternative-actions button {min-height:36px;font-size:12px;padding:6px 8px}
+.draft-export-confirmation {display:grid;gap:6px;min-width:0}
+.draft-export-confirmation pre {max-height:180px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;margin:6px 0}
+
+
+.draft-alt-preview {display:grid;gap:6px;min-width:0}
+.draft-alt-preview-toggle {justify-self:start;min-height:36px;font-size:12px;padding:5px 10px}
+.draft-alt-preview-body,.draft-alt-matrix-view {display:grid;gap:6px;min-width:0;padding:5px;border:1px solid var(--border);border-radius:6px;background:var(--field-bg)}
+.draft-alt-member {display:grid;gap:6px;min-width:0}
+.draft-alt-member-heading {display:flex;flex-wrap:wrap;gap:5px;align-items:center;justify-content:space-between;font-size:11px;overflow-wrap:anywhere}
+.draft-alt-member-heading button {min-height:36px;font-size:11px;padding:4px 7px}
+.draft-alt-grid-scroll {min-width:0;max-width:100%;overflow-x:auto;overscroll-behavior:contain}
+.draft-alt-grid {display:grid;grid-template-columns:repeat(var(--draft-alt-columns),36px);gap:2px;width:max-content;padding:3px;border-radius:4px;background:#d7d7d7}
+.draft-alt-cell,.draft-alt-icon {
+  display:grid;place-items:center;min-width:0;width:36px;height:36px;
+  border:1px solid #474747;border-top-color:#eee;border-left-color:#eee;background:#8f8f8f;
+  border-radius:1px;overflow:hidden;
+}
+.draft-alt-cell>.draft-alt-icon {width:32px;height:32px;background:transparent;border:0}
+.draft-alt-icon img {max-width:32px;max-height:32px;object-fit:contain;image-rendering:pixelated}
+.draft-alt-result {display:grid;grid-template-columns:36px minmax(0,1fr);align-items:center;gap:6px;min-width:0}
+.draft-alt-result>span:last-child {display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+.draft-alt-result code,.draft-alt-ingredient-list code {white-space:pre-wrap;overflow-wrap:anywhere;font-size:10px}
+.draft-alt-faces {display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:7px;min-width:0}
+.draft-alt-faces>div {display:grid;gap:2px;min-width:0}
+.draft-alt-ingredient-list ul {padding-left:15px;margin:4px 0;overflow-wrap:anywhere}
+.draft-alt-no-preview {margin:0;color:var(--muted)}

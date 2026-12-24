@@ -92,6 +92,20 @@ class RecipeDraftTemplateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=255)
 
 
+class DraftAlternativeChoicesRequest(BaseModel):
+    expected_updated_at: int = Field(ge=0)
+    excluded_ids: list[str] = Field(max_length=100)
+
+
+class DraftExportReference(BaseModel):
+    id: str = Field(min_length=1,max_length=200)
+    expected_updated_at: int = Field(ge=0)
+
+
+class DraftBatchExportRequest(BaseModel):
+    drafts: list[DraftExportReference] = Field(min_length=1,max_length=200)
+
+
 class RecipeDraftPreferencesRequest(BaseModel):
     sortMode: Literal['date-desc', 'date-asc', 'drafts-desc', 'drafts-asc', 'name']
     groupMode: Literal['none', 'mod', 'author', 'date', 'grid-size', 'origin']

@@ -62,6 +62,39 @@ class RecipeDraftOriginTests(unittest.TestCase):
         self.assertEqual(self.client.get('/api/recipe-drafts/preferences',headers={'X-Server-Id':'hitech'}).json()['groupMode'],'none')
         self.assertEqual(self.client.get('/api/recipe-drafts/templates',headers={'X-Server-Id':'hitech'}).json()['templates'],[])
 
+    def test_alternative_rest_revision_owner_default_keep_export(self):
+        from app.parsers.recipe_parser import RecipeParser
+        from app.storage.zs_storage import ZsStorage
+        parser=RecipeParser()
+        original=parser.parse('recipes.addShaped(<minecraft:stone>, [[<minecraft:iron_ingot>]]);').recipe
+        valid={**self.payload,'sourceText':'recipes.addShaped(<minecraft:stone>, [[<minecraft:gold_ingot>]]);'}
+        created=self.post(valid).json()['template'];draft_id=created['id']
+        url=f'/api/recipe-drafts/templates/{draft_id}/alternatives';headers={'X-Server-Id':'hitech'}
+        export_url='/api/recipe-drafts/templates/export'
+        with patch.object(ZsStorage,'search_by_output',return_value=[original]):
+            report=self.client.get(url,headers=headers).json();self.assertTrue(report['can_edit']);self.assertEqual(report['excluded_ids'],[])
+            row=report['rows'][0];self.assertTrue(row['removable'])
+            changed=self.client.patch(url,headers=headers,json={'expected_updated_at':created['updatedAt'],'excluded_ids':[row['id']]})
+            self.assertEqual(changed.status_code,200,changed.text)
+            updated=changed.json()['template'];self.assertGreater(updated['updatedAt'],created['updatedAt'])
+            self.assertEqual(updated['sourceText'],created['sourceText'])
+            self.assertEqual(self.client.patch(url,headers=headers,json={'expected_updated_at':created['updatedAt'],'excluded_ids':[]}).status_code,409)
+            self.assertEqual(self.client.post(export_url,headers=headers,json={'drafts':[{'id':draft_id,'expected_updated_at':created['updatedAt']}]}).status_code,409)
+            payload={'drafts':[{'id':draft_id,'expected_updated_at':updated['updatedAt']}]}
+            exported=self.client.post(export_url,headers=headers,json=payload)
+            self.assertEqual(exported.status_code,200,exported.text)
+            result=exported.json();self.assertEqual(result['removal_count'],1)
+            self.assertTrue(result['sourceText'].startswith('recipes.removeShaped(<minecraft:stone:0>, [[<minecraft:iron_ingot:0>]]);'))
+            self.assertEqual(self.client.get(url,headers={'X-Server-Id':'mobile'}).status_code,404)
+            self.user_id=2
+            self.assertEqual(self.client.get(url,headers=headers).status_code,404)
+            self.assertEqual(self.client.patch(url,headers=headers,json={'expected_updated_at':updated['updatedAt'],'excluded_ids':[]}).status_code,404)
+            self.assertEqual(self.client.post(export_url,headers=headers,json=payload).status_code,404)
+            self.user_id=1
+            cleared=self.client.patch(url,headers=headers,json={'expected_updated_at':updated['updatedAt'],'excluded_ids':[]})
+            self.assertEqual(cleared.status_code,200,cleared.text)
+            self.assertEqual(cleared.json()['template']['alternativeExclusions'],[])
+
     def test_old_update_preserves_unknown_and_cross_origin_dedup(self):
         store=RecipeDraftTemplateStore(self.store_path)
         manual=store.create_for_user(self.payload,'one@example.com',origin='manual')

@@ -8,6 +8,7 @@ import { DRAFT_ORIGINS,draftOrigin,draftOriginLabel,type DraftOrigin,type DraftO
 import './DraftOrigins.css';
 import './DraftCubePreview.css';
 import { resolveDraftBatch } from './draftBatch';
+import { DraftAlternativesPanel } from './DraftAlternativesPanel';
 import { cloneDraftPreviewMatrix, updateDraftPreviewCell, type DraftPreviewMatrix } from './draftPreview';
 import {
   DraftsWorkspaceStateProvider,
@@ -63,6 +64,9 @@ export interface DraftsWorkspaceProps {
   draftSourceSelectionScope?: {itemRaws: ReadonlySet<string>;templateIds: ReadonlySet<string>};
   draftPreferencesStatus?: string;
   draftSyncError?: string;
+  alternativeScope?: string;
+  onDraftAlternativeUpdated?: (draft: RecipeDraftTemplate, scope: string) => void;
+  onDraftAlternativePending?: (id: string, scope: string, pending: boolean) => void;
   onRetryDraftSync?: () => void;
   collapsedDraftGroups: Record<string, boolean>;
   draftItemPage: number;
@@ -348,7 +352,8 @@ export function DraftsWorkspaceRecipesPanel({
   draftTemplatePage,
   draftTemplatePageCount,
   onChangeDraftTemplatePage,
-  draftTemplatesTitle
+  draftTemplatesTitle,
+  alternativeScope, onDraftAlternativeUpdated, onDraftAlternativePending, onRetryDraftSync
 }: DraftsWorkspaceRenderProps) {
   const {
     activeDraftPreview,
@@ -468,6 +473,11 @@ export function DraftsWorkspaceRecipesPanel({
                   {onDownloadDrafts && <button type="button" className="secondary-button" onClick={()=>onDownloadDrafts(exactSelection(explicitlyMarked))}>⬇ Скачать отмеченные</button>}
                   <button type="button" disabled={!canManageCloudFiles} onClick={()=>onExportDrafts(exactSelection(explicitlyMarked))}>☁ Отмеченные в облако</button>
                 </div>}
+                {alternativeScope && onDraftAlternativeUpdated && <DraftAlternativesPanel
+                  key={`${alternativeScope}:${activeDraftPreview.id}`}
+                  draft={activeDraftPreview} scope={alternativeScope}
+                  renderIcon={raw=>renderCraftItemIcon(raw,undefined,false,1,resolveCellTitle(raw))} resolveTitle={resolveCellTitle}
+                  onUpdated={onDraftAlternativeUpdated} onPending={onDraftAlternativePending} onReload={onRetryDraftSync}/>}
                 <IconSurfaceSettingsHost surfaceId={previewSurface} title="Настроить превью черновика" placement="bottom-right" trigger="none">
                   <div className={`draft-preview-grid${isCubePreview ? ' draft-preview-hypercube' : ''}`}>
                     <WorkbenchGrid key={isCubePreview ? activeDraftPreview.id : undefined} cubePreview={isCubePreview} rotatable={activeDraftPreview.recipe.cube_rotatable} parameter={isCubePreview ? activeDraftPreview.recipe.cube_parameter ?? 0 : previewParameter} changeParameter={setPreviewParameter} matrix={isCubePreview ? activeDraftPreview.recipe.matrix : previewMatrix ?? activeDraftPreview.recipe.matrix} atlas={itemPanelAtlas} atlasImageUrl={draftPreviewAtlasUrl} displayMode={isCubePreview ? "icons" : displayMode} animationsEnabled={animationsEnabled} editorMode={isCubePreview ? "view" : "edit"} tooltipsDisabled={!isCubePreview} extremeGroupGap={3} heldItemRaw={isCubePreview ? null : heldItemRaw} resolveCellTitle={resolveCellTitle} resolveIconStyle={resolveRecipeGridIconStyle} onItemHover={onItemHover} onCellClick={(row, col) => { if (heldItemRaw) updatePreviewCell(row, col, heldItemRaw); }} onCellContextMenu={(row, col) => updatePreviewCell(row, col, '')} onCellChange={updatePreviewCell} onCellDrop={(row, col, value) => updatePreviewCell(row, col, value)} />

@@ -6,6 +6,7 @@ from app.auth.permissions import role_has_permission
 from app.services.derived_price_cache import derived_prices_for_context, price_snapshots
 from app.services.derived_recipe_prices import item_token
 from app.services.recipe_service import RecipeService
+from app.services.draft_alternatives import alternatives,validate_choices,export_drafts
 from app.domain.models import MetaMode
 from app.mcp import models
 from app.mcp.costs import PriceLookup
@@ -56,7 +57,9 @@ INFO = {
 'get_bestiary_draft': (models.BestiaryDraftID,'Read exact source and current revision of your owned Bestiary draft.',True),
 'create_bestiary_draft': (models.BestiaryDraftCreate,'Save a new private .zs Bestiary cloud draft, not an active game script. Exact source; entire MCP request max 512 KiB.',False),
 'update_bestiary_draft': (models.BestiaryDraftUpdate,'Replace only your owned Bestiary draft at its exact revision. Preserve untouched comments and unknown calls; never publish or execute. Entire MCP request max 512 KiB.',False),
-'export_drafts': (models.DraftExport,'Return .zs text for explicitly selected owned recipe drafts; does not publish or write any script files.',True),
+'get_draft_alternatives': (models.RecipeID,'Read exact-output existing recipe alternatives and saved keep/remove choices of an owned draft; unsupported sources and incomplete coverage are explicit.',True),
+'update_draft_alternatives': (models.DraftAlternativesUpdate,'Persist only explicitly excluded removal IDs for an owned draft at its current revision. IDs must come from get_draft_alternatives. Does not publish or edit game scripts.',False),
+'export_drafts': (models.DraftExport,'Return .zs text for explicitly selected owned recipe drafts with requested removals once before additions. Supply expected_updated_at revisions when any removals are selected. Does not publish or write files.',True),
 }
 
 
@@ -317,18 +320,25 @@ class RecipeTools:
         if name=='delete_draft':
             self.ctx.recipe_draft_store.delete_owned(args.id,self.user['email'],args.expected_updated_at)
             return {'deleted':args.id,'published':False}
+        if name=='get_draft_alternatives':
+            return {**alternatives(self.ctx,self.draft(args.id)),'can_edit':True}
+        if name=='update_draft_alternatives':
+            draft=self.ctx.recipe_draft_store.set_alternative_exclusions(args.id,self.user['email'],args.expected_updated_at,
+                args.excluded_ids,lambda d,ids:validate_choices(self.ctx,d,ids))
+            return {'template':draft,'alternatives':{**alternatives(self.ctx,draft),'can_edit':True},'published':False}
         if name=='export_drafts':
-            if len(set(args.ids))!=len(args.ids):
-                raise ValueError('Duplicate draft IDs')
-            scripts=[]
+            if len(set(args.ids))!=len(args.ids):raise ValueError('Duplicate draft IDs')
+            owned={d['id']:d for d in self.owned_drafts()}
+            drafts=[]
             for id in args.ids:
-                d=self.draft(id)
-                r=d['recipe']
-                spec=models.RecipeSpec(recipe_type=r['recipe_type'],output_raw=self.ctx.parser._strip_quantity_from_item(r['output']['raw']),
-                    output_amount=r['output_amount'],matrix=[[cell.get('raw') for cell in row] for row in r['matrix']],
-                    cube_parameter=r.get('cube_parameter',0),cube_rotatable=r.get('cube_rotatable',False),
-                    recipe_group=r.get('recipe_group') or 'common',preferred=r.get('preferred',False),binding_mode=r.get('binding_mode','soft'))
-                recipe,script=construct(self.ctx,spec,self.catalogue)
-                scripts.append('// Draft '+id+'\n'+script)
-            return {'filename':'CubixRecipes_drafts.zs','sourceText':'\n\n'.join(scripts)+'\n','count':len(scripts),'published':False}
+                if id not in owned:raise KeyError('Owned draft not found')
+                draft=owned[id]
+                if args.expected_updated_at is not None and args.expected_updated_at.get(id)!=draft['updatedAt']:
+                    raise ValueError('Draft changed; reread it before exporting')
+                if draft.get('alternativeExclusions') and args.expected_updated_at is None:
+                    raise ValueError('Current draft revisions required to export automatic removals')
+                drafts.append(draft)
+            if args.expected_updated_at is not None and set(args.expected_updated_at)!=set(args.ids):
+                raise ValueError('Expected revisions must match selected draft IDs')
+            return export_drafts(self.ctx,drafts,comments=True)
         raise ValueError('Unknown tool')

@@ -266,6 +266,11 @@ class ZsStorage:
             current = path.read_text(encoding='utf-8')
             separator = '\n' if current and text and not current.endswith(('\n', '\r')) else ''
             path.write_text(current + separator + text, encoding='utf-8')
+        elif mode == 'fail':
+            # Atomic exclusive creation: removal-aware exports must never
+            # overwrite a file created concurrently after the existence check.
+            with path.open('x',encoding='utf-8') as handle:
+                handle.write(text)
         else:
             path.write_text(text, encoding='utf-8')
         self._rescan_file(path)

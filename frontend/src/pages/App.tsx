@@ -34,7 +34,10 @@ import { defaultIconSurfaceSettings, defaultMobileIconSurfaceSettings, normalize
 import { useIconSurfaceCssVars } from '../features/icon-settings/useIconViewport';
 import { ItemTextureToolsPanel, type ItemPanelModSummary } from '../features/item-catalog/ItemTextureToolsPanel';
 import { DraftsWorkspace, DraftsWorkspaceStateProvider, type DraftCloudSelection } from '../features/drafts/DraftsWorkspace';
-import { resolveDraftBatch, buildDraftBatchSource } from '../features/drafts/draftBatch';
+import { resolveDraftBatch } from '../features/drafts/draftBatch';
+import { planDraftExport, cloudDraftExportMode, sameDraftExportPlan } from '../features/drafts/draftExport';
+import { DraftBatchCloudDialog } from '../features/drafts/DraftBatchCloudDialog';
+import type { DraftExportPlan } from '../services/api/draftAlternatives';
 import { DRAFT_ORIGINS, countDraftOrigins, draftOrigin, draftOriginCounts, draftOriginLabel, draftMatchesOrigin, type DraftOrigin, type DraftOriginFilter, type DraftOriginCounts } from '../features/drafts/draftOrigins';
 import { ModReplacementPanel } from '../features/diagnostics/ModReplacementPanel';
 import { RecipeTasksBoard, type RecipeTaskItemOption, type RecipeTaskPrefillItem } from '../features/tasks/RecipeTasksBoard';
@@ -1640,6 +1643,12 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   const [draftItemPage, setDraftItemPage] = useState(0);
   const [draftTemplateContextMenu, setDraftTemplateContextMenu] = useState<DraftTemplateContextMenuState | null>(null);
   const [draftBatchCloudTemplates, setDraftBatchCloudTemplates] = useState<RecipeDraftTemplate[] | null>(null);
+  const [draftBatchCloudPlan, setDraftBatchCloudPlan] = useState<DraftExportPlan | null>(null);
+  const [draftBatchCloudScope, setDraftBatchCloudScope] = useState('');
+  const draftAlternativeScope = `${authUser.email}:${activeServerId ?? 'none'}`;
+  const draftAlternativeScopeRef = useRef(draftAlternativeScope);
+  draftAlternativeScopeRef.current = draftAlternativeScope;
+  const draftAlternativePending = useRef(new Set<string>());
   const [draftBatchCloudNameDraft, setDraftBatchCloudNameDraft] = useState('drafts_export.zs');
   const draftUploadLock = useRef(false);
   const [draftUploading, setDraftUploading] = useState(false);
@@ -6116,72 +6125,112 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     }
   }
 
-  function handleDraftBatchExport(selection: DraftCloudSelection) {
+  function handleDraftAlternativeUpdated(template: RecipeDraftTemplate, scope: string) {
+    if (scope !== draftAlternativeScopeRef.current) return;
+    draftMutationRef.current += 1;
+    setRecipeDraftTemplates(current => current.map(item => item.id === template.id && item.updatedAt <= template.updatedAt ? template : item));
+  }
+
+  function handleDraftAlternativePending(id: string, scope: string, pending: boolean) {
+    const key = `${scope}:${id}`;
+    if (pending) draftAlternativePending.current.add(key);
+    else draftAlternativePending.current.delete(key);
+  }
+
+  function hasPendingDraftAlternatives(templates: RecipeDraftTemplate[]) {
+    return templates.some(draft => draftAlternativePending.current.has(`${draftAlternativeScope}:${draft.id}`));
+  }
+
+  async function handleDraftBatchExport(selection: DraftCloudSelection) {
     if (!canManageCloudFiles) {
       setStatus('Нет прав для добавления рецептов в облако.');
       return;
     }
-    if (!selection.itemRaws.length) {
-      setStatus('Выберите хотя бы один предмет.');
-      return;
-    }
-
     const templates = resolveDraftBatch(draftSourceTemplates, selection);
     if (!templates.length) {
       setStatus('Нет рецептов для выгрузки.');
       return;
     }
-    setDraftBatchCloudTemplates(templates);
-    setDraftBatchCloudNameDraft('drafts_export.zs');
-    setDraftBatchCloudError('');
-  }
-
-  function handleDraftBatchDownload(selection: DraftCloudSelection) {
-    const templates = resolveDraftBatch(draftSourceTemplates, selection);
-    const text = buildDraftBatchSource(templates);
-    if (!text) {
-      setStatus('Нет выбранных рецептов для скачивания.');
+    if (hasPendingDraftAlternatives(templates)) {
+      setStatus('Дождитесь сохранения отметок альтернативных крафтов.');
       return;
     }
-    // Binary MIME prevents Android from appending ".txt" to a .zs filename.
-    downloadBlobFile('drafts_export.zs', new Blob([text + '\n'], { type: 'application/octet-stream' }));
-    setStatus(`Скачано рецептов: ${templates.length} → drafts_export.zs`);
+    if (draftUploadLock.current) return;
+    draftUploadLock.current = true;
+    const scope = draftAlternativeScope;
+    setStatus('Проверяем план выгрузки…');
+    try {
+      const plan = await planDraftExport(templates);
+      if (scope !== draftAlternativeScopeRef.current) return;
+      setDraftBatchCloudTemplates(templates);
+      setDraftBatchCloudPlan(plan);
+      setDraftBatchCloudScope(scope);
+      setDraftBatchCloudNameDraft(plan.filename);
+      setDraftBatchCloudError('');
+    } catch (error) {
+      if (scope === draftAlternativeScopeRef.current) setStatus(error instanceof Error ? error.message : String(error));
+    } finally { draftUploadLock.current = false; }
+  }
+
+  async function handleDraftBatchDownload(selection: DraftCloudSelection) {
+    const templates = resolveDraftBatch(draftSourceTemplates, selection);
+    if (hasPendingDraftAlternatives(templates)) {
+      setStatus('Дождитесь сохранения отметок альтернативных крафтов.');
+      return;
+    }
+    if (draftUploadLock.current) return;
+    draftUploadLock.current = true;
+    const scope = draftAlternativeScope;
+    try {
+      const plan = await planDraftExport(templates);
+      if (scope !== draftAlternativeScopeRef.current) return;
+      // Binary MIME prevents Android adding .txt. Remote text is authoritative.
+      downloadBlobFile(plan.filename, new Blob([plan.sourceText], { type: 'application/octet-stream' }));
+      setStatus(`Скачано рецептов: ${plan.count} · команд удаления: ${plan.removal_count}`);
+    } catch (error) {
+      if (scope === draftAlternativeScopeRef.current) setStatus(error instanceof Error ? error.message : String(error));
+    } finally { draftUploadLock.current = false; }
   }
 
   function closeDraftBatchCloudModal() {
     if (draftUploadLock.current) return;
     setDraftBatchCloudTemplates(null);
+    setDraftBatchCloudPlan(null);
     setDraftBatchCloudError('');
   }
 
   async function submitDraftBatchCloud() {
-    if (draftUploadLock.current || !draftBatchCloudTemplates?.length) return;
+    if (draftUploadLock.current || !draftBatchCloudTemplates?.length || !draftBatchCloudPlan ||
+        draftBatchCloudScope !== draftAlternativeScope || hasPendingDraftAlternatives(draftBatchCloudTemplates)) return;
     const validation = validateCloudRecipeFilename(draftBatchCloudNameDraft);
     if (validation.error || !validation.filename) {
       setDraftBatchCloudError(validation.error ?? 'Введите корректное имя .zs файла.');
       return;
     }
-
-    const sourceText = buildDraftBatchSource(draftBatchCloudTemplates);
-    if (!sourceText) {
-      setDraftBatchCloudError('У выбранных шаблонов нет исходного текста рецепта.');
-      return;
-    }
-
+    const scope = draftAlternativeScope;
     draftUploadLock.current = true;
     setDraftUploading(true);
-    setStatus(`Добавляем рецепты в ${validation.filename}...`);
+    setStatus(`Проверяем и сохраняем рецепты в ${validation.filename}…`);
     try {
-      const payload = await uploadZsCloudFile(validation.filename, sourceText, 'append');
+      // Revalidate the exact revision and script after the user's confirmation.
+      const currentPlan = await planDraftExport(draftBatchCloudTemplates);
+      if (scope !== draftAlternativeScopeRef.current) return;
+      if (!sameDraftExportPlan(draftBatchCloudPlan, currentPlan)) {
+        setDraftBatchCloudError('План изменился. Закройте окно и повторно проверьте выгрузку.');
+        return;
+      }
+      const payload = await uploadZsCloudFile(validation.filename, currentPlan.sourceText, cloudDraftExportMode(currentPlan));
+      if (scope !== draftAlternativeScopeRef.current) return;
       setCloudFiles(payload.files);
-      const uploadedCount = draftBatchCloudTemplates.length;
       setDraftBatchCloudTemplates(null);
+      setDraftBatchCloudPlan(null);
       setDraftBatchCloudError('');
-      setStatus(`В облако добавлено рецептов: ${uploadedCount} → ${validation.filename}`);
+      setStatus(`В облако сохранено рецептов: ${currentPlan.count} → ${validation.filename}`);
       void refreshCloudFiles();
     } catch (error) {
+      if (scope !== draftAlternativeScopeRef.current) return;
       setDraftBatchCloudError(error instanceof Error ? error.message : String(error));
-      setStatus('Не удалось добавить рецепты в облако.');
+      setStatus('Не удалось сохранить рецепты в облако.');
     } finally {
       draftUploadLock.current = false;
       setDraftUploading(false);
@@ -7967,58 +8016,13 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   function renderDraftBatchCloudModal() {
-    if (!draftBatchCloudTemplates?.length) return null;
+    if (!draftBatchCloudTemplates?.length || !draftBatchCloudPlan || draftBatchCloudScope !== draftAlternativeScope) return null;
     const validation = validateCloudRecipeFilename(draftBatchCloudNameDraft);
-    const visibleError = draftBatchCloudError || validation.error;
-    const previewNames = draftBatchCloudTemplates.slice(0, 3).map((template) => template.name).join(', ');
-    const extraCount = Math.max(0, draftBatchCloudTemplates.length - 3);
-    return (
-      <div className="modal-backdrop" role="presentation" onClick={closeDraftBatchCloudModal}>
-        <form
-          className="modal cloud-save-modal draft-batch-cloud-modal"
-          role="dialog"
-          aria-modal="true"
-          aria-label="draft-batch-cloud-save"
-          onClick={(event) => event.stopPropagation()}
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submitDraftBatchCloud();
-          }}
-        >
-          <div className="modal-header">
-            <div>
-              <h2>Добавить рецепты в облако</h2>
-              <span className="modal-subtitle">Выбрано рецептов: {draftBatchCloudTemplates.length}. Добавление выполняется в конец .zs файла.</span>
-            </div>
-            <button type="button" className="ghost-button" disabled={draftUploading} onClick={closeDraftBatchCloudModal}>Закрыть</button>
-          </div>
-          <div className="settings-modal-body">
-            <label className="field-block">
-              <span>Имя .zs файла</span>
-              <input
-                aria-label="draft-batch-cloud-filename"
-                autoFocus
-                disabled={draftUploading} value={draftBatchCloudNameDraft}
-                onChange={(event) => {
-                  setDraftBatchCloudNameDraft(event.target.value);
-                  setDraftBatchCloudError('');
-                }}
-                placeholder="drafts_export.zs"
-              />
-            </label>
-            <div className="cloud-save-preview">
-              <span>Рецепты</span>
-              <strong>{previewNames}{extraCount ? ` и ещё ${extraCount}` : ''}</strong>
-            </div>
-            {visibleError ? <div className="inline-hint inline-hint-warning">{visibleError}</div> : null}
-            <div className="inline-actions cloud-save-actions">
-              <button type="button" className="ghost-button" disabled={draftUploading} onClick={closeDraftBatchCloudModal}>Отмена</button>
-              <button type="submit" disabled={draftUploading || Boolean(validation.error)}>{draftUploading ? 'Добавляем…' : 'Добавить в облако'}</button>
-            </div>
-          </div>
-        </form>
-      </div>
-    );
+    return <DraftBatchCloudDialog templates={draftBatchCloudTemplates} plan={draftBatchCloudPlan}
+      filename={draftBatchCloudNameDraft} busy={draftUploading} invalidFilename={Boolean(validation.error)}
+      error={draftBatchCloudError || validation.error} onClose={closeDraftBatchCloudModal}
+      onFilenameChange={value=>{setDraftBatchCloudNameDraft(value);setDraftBatchCloudError('')}}
+      onSubmit={()=>void submitDraftBatchCloud()}/>;
   }
 
   function renderDraftCatalogIcon(raw: string) {
@@ -8666,6 +8670,9 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           onToggleDraftGroup={(key) => setCollapsedDraftGroups((current) => ({ ...current, [key]: !current[key] }))}
           onOpenDraft={openRecipeDraftTemplate}
           onOpenDraftContextMenu={(draftId, x, y) => setDraftTemplateContextMenu({ draftId, x, y })}
+          alternativeScope={draftAlternativeScope}
+          onDraftAlternativeUpdated={handleDraftAlternativeUpdated}
+          onDraftAlternativePending={handleDraftAlternativePending}
           onExportDrafts={handleDraftBatchExport}
           onDownloadDrafts={handleDraftBatchDownload}
           onItemHover={updateHoveredItemRaw}
@@ -8741,6 +8748,9 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       onToggleDraftGroup: (key: string) => setCollapsedDraftGroups((current) => ({ ...current, [key]: !current[key] })),
       onOpenDraft: openRecipeDraftTemplate,
       onOpenDraftContextMenu: (draftId: string, x: number, y: number) => setDraftTemplateContextMenu({ draftId, x, y }),
+      alternativeScope: draftAlternativeScope,
+      onDraftAlternativeUpdated: handleDraftAlternativeUpdated,
+      onDraftAlternativePending: handleDraftAlternativePending,
       onExportDrafts: handleDraftBatchExport,
       onDownloadDrafts: handleDraftBatchDownload,
       onItemHover: updateHoveredItemRaw
