@@ -53,6 +53,7 @@ export function MobileCraftsNavigation({ activeTab, onSelect, showFavorites, sho
           type="button"
           className={`mobile-crafts-navigation-item ${activeTab === item.id ? 'is-active' : ''}`.trim()}
           data-mobile-crafts-tab={item.id}
+          aria-controls={`mobile-crafts-page-${item.id}`}
           aria-current={activeTab === item.id ? 'page' : undefined}
           aria-label={item.label}
           hint={hints[item.id]}

@@ -16,7 +16,7 @@ import { useNeiModFilter } from '../../nei/useNeiModFilter';
 import type { NeiModEntryLike } from '../../nei/neiModUtils';
 import { normalizeSpriteSourceRect, spriteStyle } from '../../../services/atlas/spriteGeometry';
 import { MobileCraftsWorkspace } from './MobileCraftsWorkspace';
-import type { MobilePanelBehavior, MobilePlacementEventType, MobilePlacementSignal } from './useMobileItemPlacement';
+import type { MobilePlacementEventType, MobilePlacementSignal } from './useMobileItemPlacement';
 import type { NeiFavoritesProfile, RecipeDraftTemplate, UiPreferences } from '../../../types';
 import { AppSettingsModal } from '../../settings/AppSettingsModal';
 import './MobileCraftsWorkspace.css';
@@ -30,7 +30,6 @@ type HarnessWindow = Window & {
   __cubixIntegrationSelectFavorite?: (raw?: string) => void;
   __cubixIntegrationPlaceAt?: (index: number) => void;
   __cubixIntegrationRelease?: () => void;
-  __cubixIntegrationSetBehavior?: (behavior: MobilePanelBehavior) => void;
   __cubixIntegrationReadPlacement?: () => unknown;
 };
 
@@ -315,7 +314,6 @@ export function MobileIntegrationHarness() {
   const [heldItemRaw, setHeldItemRaw] = useState<string | null>(null);
   const heldItemRef = useRef<string | null>(null);
   const [placedItems, setPlacedItems] = useState<Array<string | null>>(() => Array.from({ length: 81 }, () => null));
-  const [mobilePanelBehavior, setMobilePanelBehavior] = useState<MobilePanelBehavior>('auto');
   const [placementSignals, setPlacementSignals] = useState<MobilePlacementSignal[]>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const placementRevisionRef = useRef(0);
@@ -387,15 +385,11 @@ export function MobileIntegrationHarness() {
     target.__cubixIntegrationSelectFavorite = (raw = '<minecraft:favourite_sample>') => pick(raw, 'favorites');
     target.__cubixIntegrationPlaceAt = place;
     target.__cubixIntegrationRelease = release;
-    target.__cubixIntegrationSetBehavior = (behavior) => {
-      setMobilePanelBehavior(behavior);
-      emit('CANCEL_SESSION', undefined, null);
-    };
     target.__cubixIntegrationReadPlacement = () => ({
       heldItemRaw,
       placedCount: placedItems.filter(Boolean).length,
       placedItems,
-      activeSheet: document.querySelector<HTMLElement>('.mobile-crafts-sheet[data-open="true"]')?.dataset.sheetId ?? 'craft'
+      activePage: document.querySelector<HTMLElement>('[data-crafts-page]:not([hidden])')?.dataset.craftsPage ?? 'craft'
     });
     return () => {
       delete target.__cubixIntegrationDiagnose;
@@ -404,7 +398,6 @@ export function MobileIntegrationHarness() {
       delete target.__cubixIntegrationSelectFavorite;
       delete target.__cubixIntegrationPlaceAt;
       delete target.__cubixIntegrationRelease;
-      delete target.__cubixIntegrationSetBehavior;
       delete target.__cubixIntegrationReadPlacement;
     };
   }, [heldItemRaw, placedItems]);
@@ -429,7 +422,7 @@ export function MobileIntegrationHarness() {
           <MobileCraftsWorkspace
             mode="editor"
             recipeBuilder={<HarnessRecipeBuilder heldItemRaw={heldItemRaw} placedItems={placedItems} onPlace={place} onRelease={release} />}
-            recipeFiles={<div className="harness-real-files"><button type="button" aria-label="harness-open-settings" onClick={() => setSettingsOpen(true)}>Настройки поведения панели</button></div>}
+            recipeFiles={<div className="harness-real-files"><button type="button" aria-label="harness-open-settings" onClick={() => setSettingsOpen(true)}>Настройки</button></div>}
             neiPanel={<HarnessNeiPanel atlasUrl={atlasUrl} onPick={(raw) => pick(raw, 'nei')} />}
             favoritesPanel={<HarnessFavoritesPanel atlasUrl={atlasUrl} onPick={(raw) => pick(raw, 'favorites')} />}
             draftItemsPanel={<DraftsWorkspace {...draftProps} />}
@@ -437,7 +430,6 @@ export function MobileIntegrationHarness() {
             selectedDraftItemRaw={selectedDraftItemRaw}
             onClearDraftSelection={() => setSelectedDraftItemRaw(null)}
             heldItemRaw={heldItemRaw}
-            mobilePanelBehavior={mobilePanelBehavior}
             mobilePlacementSignals={placementSignals}
             onReleaseHeldItem={release}
             placementScopeKey="integration-scope"
@@ -458,7 +450,6 @@ export function MobileIntegrationHarness() {
           debugLevelLabels={{}}
           neiFavorites={harnessFavorites}
           neiHiddenPatternsDraft=""
-          mobilePanelBehavior={mobilePanelBehavior}
           onClose={() => setSettingsOpen(false)}
           onUiScaleChange={() => undefined}
           onNeiPageSizeChange={() => undefined}
@@ -469,10 +460,6 @@ export function MobileIntegrationHarness() {
           onDebugLevelChange={() => undefined}
           onFavoriteHotkeyChange={() => undefined}
           onHiddenPatternsChange={() => undefined}
-          onMobilePanelBehaviorChange={(behavior) => {
-            setMobilePanelBehavior(behavior);
-            emit('CANCEL_SESSION');
-          }}
         />
       </main>
     </IconSurfaceSettingsProvider>

@@ -72,14 +72,14 @@ async function readHarnessPlacement(page) {
 }
 
 async function openHarnessItemPanel(page, tab) {
-  const open = await page.locator(`.mobile-crafts-sheet[data-sheet-id="${tab}"][data-open="true"]`).count();
+  const open = await page.locator(`[data-crafts-page="${tab}"]:not([hidden])`).count();
   if (!open) await page.locator(`[data-mobile-crafts-tab="${tab}"]`).click();
   await page.waitForTimeout(120);
 }
 
 async function runPlacementCycle(page, outputDir, width, height, dpr) {
   await openHarnessItemPanel(page, 'nei');
-  const sheet = page.locator('.mobile-crafts-sheet[data-sheet-id="nei"][data-open="true"]');
+  const sheet = page.locator('[data-crafts-page="nei"]:not([hidden])');
   let items = sheet.locator('.nei-item');
   if (await items.count() === 0) {
     await sheet.locator('.nei-mod-toggle').first().click();
@@ -105,14 +105,14 @@ async function runPlacementCycle(page, outputDir, width, height, dpr) {
   await page.locator('.harness-recipe-background').click({ position: { x: 4, y: 4 } });
   await page.waitForTimeout(240);
   const afterRelease = await readHarnessPlacement(page);
-  const scrollAfter = await page.locator('.mobile-crafts-sheet[data-sheet-id="nei"] .nei-list').evaluate((element) => element.scrollTop);
+  const scrollAfter = await page.locator('[data-crafts-page="nei"] .nei-list').evaluate((element) => element.scrollTop);
   await page.screenshot({ path: path.join(outputDir, `nei-returned-${width}x${height}-dpr${String(dpr).replace('.', '_')}.png`) });
   return { selectedRaw, scrollBefore, scrollAfter, afterPick, afterPlacement, afterRelease };
 }
 
 async function runFavoritesCycle(page, outputDir, width, height, dpr) {
   await openHarnessItemPanel(page, 'favorites');
-  const favorite = page.locator('.mobile-crafts-sheet[data-sheet-id="favorites"][data-open="true"] .favorite-item').first();
+  const favorite = page.locator('[data-crafts-page="favorites"]:not([hidden]) .favorite-item').first();
   await favorite.click();
   await page.waitForTimeout(240);
   const afterPick = await readHarnessPlacement(page);
@@ -140,7 +140,7 @@ async function runRapidPlacementCycles(page) {
 
 async function runPenHoverProbe(page) {
   await openHarnessItemPanel(page, 'nei');
-  const sheet = page.locator('.mobile-crafts-sheet[data-sheet-id="nei"][data-open="true"]');
+  const sheet = page.locator('[data-crafts-page="nei"]:not([hidden])');
   if (await sheet.locator('.nei-item').count() === 0) {
     const toggles = sheet.locator('.nei-mod-toggle');
     if (await toggles.count()) await toggles.first().click();
@@ -166,9 +166,9 @@ async function runSettingsProbe(page, outputDir, width, height, dpr) {
   await page.getByRole('button', { name: 'harness-open-settings' }).click();
   await page.waitForTimeout(100);
   await page.screenshot({ path: path.join(outputDir, `panel-behavior-settings-${width}x${height}-dpr${String(dpr).replace('.', '_')}.png`) });
-  const selected = await page.locator('input[name="mobile-panel-behavior"]:checked').getAttribute('value');
+  const obsoleteSettings = await page.locator('input[name="mobile-panel-behavior"]').count();
   await page.getByRole('button', { name: 'Закрыть', exact: true }).click();
-  return { selected };
+  return { obsoleteSettings };
 }
 
 async function runFilterMatrix(page) {
@@ -233,93 +233,42 @@ async function runEscapingIconProbe(page) {
   });
 }
 
-async function installDragProbe(page) {
-  await page.evaluate(() => {
-    const sheet = document.querySelector('.mobile-crafts-sheet[data-open="true"]');
-    const handle = document.querySelector('.mobile-crafts-sheet[data-open="true"] .mobile-crafts-sheet-handle-area');
-    if (!sheet || !handle) return;
-    const stats = {
-      pointerMoves: 0,
-      rafScheduled: 0,
-      rafCallbacks: 0,
-      layoutReads: 0,
-      styleMutations: 0,
-      startY: null,
-      startHeight: null,
-      minHeight: null,
-      maxHeight: null,
-      expectedHeight: null,
-      trackingErrors: [],
-      dragging: false
-    };
-    const originalRaf = window.requestAnimationFrame.bind(window);
-    const originalRect = Element.prototype.getBoundingClientRect;
-    window.requestAnimationFrame = (callback) => {
-      if (stats.dragging) stats.rafScheduled += 1;
-      return originalRaf((timestamp) => {
-        callback(timestamp);
-        if (stats.dragging) {
-          stats.rafCallbacks += 1;
-          const rect = originalRect.call(sheet);
-          if (stats.expectedHeight !== null) stats.trackingErrors.push(Math.abs(rect.height - stats.expectedHeight));
-        }
-      });
-    };
-    Element.prototype.getBoundingClientRect = function getBoundingClientRectWithProbe() {
-      if (stats.dragging && (this === sheet || this === sheet.parentElement)) stats.layoutReads += 1;
-      return originalRect.call(this);
-    };
-    handle.addEventListener('pointerdown', (event) => {
-      const rect = originalRect.call(sheet);
-      const workspaceHeight = sheet.parentElement ? originalRect.call(sheet.parentElement).height : window.innerHeight;
-      stats.dragging = true;
-      stats.startY = event.clientY;
-      stats.startHeight = rect.height;
-      stats.minHeight = Math.min(220, workspaceHeight);
-      stats.maxHeight = Math.max(stats.minHeight, workspaceHeight * .96);
-      stats.expectedHeight = rect.height;
-    }, true);
-    handle.addEventListener('pointermove', (event) => {
-      if (stats.startY === null || stats.startHeight === null) return;
-      stats.pointerMoves += 1;
-      const rawHeight = stats.startHeight + stats.startY - event.clientY;
-      stats.expectedHeight = Math.max(stats.minHeight ?? 0, Math.min(stats.maxHeight ?? rawHeight, rawHeight));
-    }, true);
-    const finish = () => { stats.dragging = false; };
-    handle.addEventListener('pointerup', finish, true);
-    handle.addEventListener('pointercancel', finish, true);
-    new MutationObserver((mutations) => {
-      if (stats.dragging) stats.styleMutations += mutations.length;
-    }).observe(sheet, { attributes: true, attributeFilter: ['style', 'class'] });
-    window.__cubixDragProbe = stats;
-  });
-}
-
-async function readDragProbe(page) {
-  return page.evaluate(() => {
-    const stats = window.__cubixDragProbe;
-    if (!stats) return null;
-    const errors = [...stats.trackingErrors].sort((a, b) => a - b);
-    const percentile = (fraction) => errors.length ? errors[Math.min(errors.length - 1, Math.floor((errors.length - 1) * fraction))] : 0;
-    return {
-      pointerMoves: stats.pointerMoves,
-      rafScheduled: stats.rafScheduled,
-      rafCallbacks: stats.rafCallbacks,
-      layoutReadsObserved: stats.layoutReads,
-      styleMutations: stats.styleMutations,
-      trackingErrorMedianPx: Number(percentile(.5).toFixed(3)),
-      trackingErrorP95Px: Number(percentile(.95).toFixed(3)),
-      trackingErrorMaxPx: Number((errors.at(-1) ?? 0).toFixed(3))
-    };
-  });
+async function verifyPrimaryPages(page) {
+  const pages = [];
+  for (const id of ['craft', 'nei', 'favorites', 'drafts', 'more']) {
+    const button = page.locator(`[data-mobile-crafts-tab="${id}"]`);
+    await button.click();
+    await button.click(); // same-tab click must never close a page
+    pages.push(await page.evaluate(() => {
+      const workspace = document.querySelector('.mobile-crafts-workspace');
+      const nav = workspace?.querySelector('.mobile-crafts-navigation');
+      const active = [...workspace.querySelectorAll('[data-crafts-page]:not([hidden])')];
+      const rect = active[0]?.getBoundingClientRect();
+      const bounds = workspace.getBoundingClientRect();
+      const navRect = nav.getBoundingClientRect();
+      return {
+        id: active[0]?.dataset.craftsPage,
+        activeCount: active.length,
+        occupiesRow: Boolean(rect && Math.abs(rect.top - bounds.top) <= 1 &&
+          Math.abs(rect.bottom - navRect.top) <= 1 && Math.abs(rect.width - bounds.width) <= 1),
+        craftHidden: workspace.querySelector('[data-crafts-page="craft"]').getBoundingClientRect().height === 0,
+        modalOrResizeControl: Boolean(active[0]?.querySelector('[role="separator"]')) ||
+          active[0]?.getAttribute('role') === 'dialog'
+      };
+    }));
+  }
+  await page.locator('[data-mobile-crafts-tab="nei"]').click();
+  return pages;
 }
 
 async function readDraftEnd(page) {
   return page.evaluate(() => {
-    const list = document.querySelector('.mobile-crafts-sheet[data-sheet-id="drafts"] .draft-item-list');
+    const list = document.querySelector('[data-crafts-page="drafts"] .draft-item-list');
     const nav = document.querySelector('.mobile-crafts-navigation');
     if (!list) return { available: false };
-    list.scrollTop = list.scrollHeight;
+    const parent = list.closest('.panel-body');
+    const owner = parent && parent.scrollHeight > parent.clientHeight + 1 ? parent : list;
+    owner.scrollTop = owner.scrollHeight;
     const buttons = Array.from(document.querySelectorAll('.draft-item-button')).filter((item) => {
       const style = getComputedStyle(item);
       const rect = item.getBoundingClientRect();
@@ -330,11 +279,10 @@ async function readDraftEnd(page) {
     const navRect = nav?.getBoundingClientRect();
     return {
       available: true,
-      size: document.querySelector('.mobile-crafts-sheet[data-sheet-id="drafts"]')?.getAttribute('data-size') ?? null,
-      scrollTop: list.scrollTop,
-      clientHeight: list.clientHeight,
-      scrollHeight: list.scrollHeight,
-      reachesEnd: Math.abs(list.scrollHeight - list.clientHeight - list.scrollTop) <= 1,
+      scrollTop: owner.scrollTop,
+      clientHeight: owner.clientHeight,
+      scrollHeight: owner.scrollHeight,
+      reachesEnd: Math.abs(owner.scrollHeight - owner.clientHeight - owner.scrollTop) <= 1,
       lastRaw: last?.getAttribute('data-item-raw') ?? null,
       lastRect: rect ? { top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height } : null,
       navRect: navRect ? { top: navRect.top, bottom: navRect.bottom } : null,
@@ -345,10 +293,11 @@ async function readDraftEnd(page) {
 
 async function runTouchDraftScroll(page) {
   const point = await page.evaluate(() => {
-    const list = document.querySelector('.mobile-crafts-sheet[data-sheet-id="drafts"] .draft-item-list');
+    const list = document.querySelector('[data-crafts-page="drafts"] .draft-item-list');
     const item = list?.querySelector('.draft-item-button');
     if (!list || !item) return null;
     list.scrollTop = 0;
+    if (list.closest('.panel-body')) list.closest('.panel-body').scrollTop = 0;
     const rect = item.getBoundingClientRect();
     return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
   });
@@ -362,7 +311,7 @@ async function runTouchDraftScroll(page) {
   await page.waitForTimeout(100);
   return page.evaluate(() => ({
     available: true,
-    scrollTop: document.querySelector('.mobile-crafts-sheet[data-sheet-id="drafts"] .draft-item-list')?.scrollTop ?? 0,
+    scrollTop: Math.max(document.querySelector('[data-crafts-page="drafts"] .draft-item-list')?.scrollTop ?? 0, document.querySelector('[data-crafts-page="drafts"] .draft-items-panel .panel-body')?.scrollTop ?? 0),
     selectedItem: document.querySelector('.draft-item-button[aria-pressed="true"]')?.getAttribute('data-item-raw') ?? null
   }));
 }
@@ -412,56 +361,12 @@ async function runCase(width, height, dpr) {
   }
   const escapingProbe = await runEscapingIconProbe(page);
 
-  await installDragProbe(page);
-  const dragMetrics = await page.evaluate(() => {
-    const sheet = document.querySelector('.mobile-crafts-sheet[data-open="true"]');
-    const handle = document.querySelector('.mobile-crafts-sheet[data-open="true"] .mobile-crafts-sheet-handle-area');
-    if (!sheet || !handle) return { available: false };
-    const rect = handle.getBoundingClientRect();
-    return {
-      available: true,
-      handleRect: { top: rect.top, bottom: rect.bottom, height: rect.height },
-      before: sheet.getBoundingClientRect().height,
-      transitionBefore: getComputedStyle(sheet).transitionDuration
-    };
-  });
-  if (dragMetrics.available) {
-    const handle = page.locator('.mobile-crafts-sheet[data-open="true"] .mobile-crafts-sheet-handle-area');
-    const box = await handle.boundingBox();
-    if (box) {
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-      await page.mouse.down();
-      await page.waitForTimeout(20);
-      dragMetrics.during = await page.evaluate(() => {
-        const sheet = document.querySelector('.mobile-crafts-sheet[data-open="true"]');
-        return sheet ? { phase: sheet.getAttribute('data-drag-phase'), transition: getComputedStyle(sheet).transitionDuration, height: sheet.getBoundingClientRect().height } : null;
-      });
-      await page.mouse.move(box.x + box.width / 2, Math.max(4, box.y - 110), { steps: 8 });
-      dragMetrics.afterMove = await page.evaluate(() => {
-        const sheet = document.querySelector('.mobile-crafts-sheet[data-open="true"]');
-        return sheet ? { phase: sheet.getAttribute('data-drag-phase'), height: sheet.getBoundingClientRect().height } : null;
-      });
-      await page.mouse.up();
-      await page.waitForTimeout(260);
-      dragMetrics.afterRelease = await page.evaluate(() => {
-        const sheet = document.querySelector('.mobile-crafts-sheet[data-open="true"]');
-        return sheet ? { phase: sheet.getAttribute('data-drag-phase'), height: sheet.getBoundingClientRect().height, size: sheet.getAttribute('data-size') } : null;
-      });
-    }
-  }
-  dragMetrics.performance = await readDragProbe(page);
+  const primaryPages = await verifyPrimaryPages(page);
 
   await page.getByRole('button', { name: 'Черновики' }).click();
   await page.waitForTimeout(120);
   const touchDraftScroll = await runTouchDraftScroll(page);
   const draftMetrics = await readDraftEnd(page);
-  const draftSizeMetrics = [draftMetrics];
-  const draftResize = page.locator('.mobile-crafts-sheet[data-sheet-id="drafts"] .mobile-crafts-sheet-actions > button:nth-of-type(2)');
-  for (let index = 0; index < 2; index += 1) {
-    await draftResize.click();
-    await page.waitForTimeout(260);
-    draftSizeMetrics.push(await readDraftEnd(page));
-  }
   const lastDraft = page.locator('.draft-item-button[data-item-raw="<minecraft:draft_299>"]');
   await lastDraft.scrollIntoViewIfNeeded();
   await lastDraft.click();
@@ -475,7 +380,7 @@ async function runCase(width, height, dpr) {
   await page.waitForTimeout(100);
   const draftReturnMetrics = await page.evaluate(() => ({
     itemsVisible: !document.querySelector('[data-drafts-view="items"]')?.hasAttribute('hidden'),
-    scrollTop: document.querySelector('.mobile-crafts-sheet[data-sheet-id="drafts"] .draft-item-list')?.scrollTop ?? 0
+    scrollTop: document.querySelector('[data-crafts-page="drafts"] .draft-item-list')?.scrollTop ?? 0
   }));
   await page.screenshot({ path: path.join(outputDir, `drafts-end-${width}x${height}-dpr${String(dpr).replace('.', '_')}.png`) });
   const draftsReport = await report(page);
@@ -499,9 +404,8 @@ async function runCase(width, height, dpr) {
     },
     filterStates,
     escapingProbe,
-    dragMetrics,
+    primaryPages,
     draftMetrics,
-    draftSizeMetrics,
     touchDraftScroll,
     templateMetrics,
     draftReturnMetrics,
@@ -550,20 +454,22 @@ const failures = results.flatMap((result) => {
   if (!result.touchDraftScroll.available || result.touchDraftScroll.scrollTop <= 0 || result.touchDraftScroll.selectedItem) errors.push('touch swipe on draft icon did not scroll cleanly');
   if (Object.values(result.filterStates).some((state) => state.offContainerSprites || state.duplicateCenters || state.overlappingSprites)) errors.push('filter state produced an escaped or overlapping mod sprite');
   if (!result.templateMetrics.templatesVisible || !result.templateMetrics.itemsHidden || !result.draftReturnMetrics.itemsVisible) errors.push('draft item/template level switch failed');
-  if (result.draftSizeMetrics.some((metrics) => !metrics.reachesEnd || !metrics.lastAboveNavigation)) errors.push('draft list failed at one of the compact/medium/expanded detents');
+  if (result.primaryPages.length !== 5 || result.primaryPages.some((metrics, index) =>
+    metrics.id !== ['craft', 'nei', 'favorites', 'drafts', 'more'][index] || !metrics.occupiesRow ||
+    metrics.activeCount !== 1 || metrics.craftHidden !== (metrics.id !== 'craft') || metrics.modalOrResizeControl
+  )) errors.push('a primary destination is not an exclusive full-height page');
   if (result.draftReport.draftOffContainerSprites || result.draftReport.draftCenterErrorMax.x > .5 || result.draftReport.draftCenterErrorMax.y > .5) errors.push('draft sprite is not centered inside its own tile');
-  if (result.dragMetrics.during?.transition !== '0s') errors.push('sheet transition remained enabled during drag');
-  if (result.placementCycle.afterPick.activeSheet !== 'craft' || !result.placementCycle.afterPick.heldItemRaw) errors.push('NEI selection did not enter the held-item craft state');
+  if (result.placementCycle.afterPick.activePage !== 'craft' || !result.placementCycle.afterPick.heldItemRaw) errors.push('NEI selection did not enter the held-item craft state');
   if (result.placementCycle.afterPlacement.placedCount < 10 || !result.placementCycle.afterPlacement.heldItemRaw) errors.push('held NEI item was not retained across ten placements');
-  if (result.placementCycle.afterRelease.activeSheet !== 'nei' || result.placementCycle.afterRelease.heldItemRaw) errors.push('NEI did not return after explicit background release');
+  if (result.placementCycle.afterRelease.activePage !== 'nei' || result.placementCycle.afterRelease.heldItemRaw) errors.push('NEI did not return after explicit background release');
   if (Math.abs(result.placementCycle.scrollAfter - result.placementCycle.scrollBefore) > 2) errors.push('NEI scroll position was not restored after automatic return');
-  if (result.favoritesCycle.afterPick.activeSheet !== 'craft' || !result.favoritesCycle.afterPick.heldItemRaw) errors.push('favorite selection did not enter the held-item craft state');
+  if (result.favoritesCycle.afterPick.activePage !== 'craft' || !result.favoritesCycle.afterPick.heldItemRaw) errors.push('favorite selection did not enter the held-item craft state');
   if (result.favoritesCycle.afterPlacement.placedCount < 20 || !result.favoritesCycle.afterPlacement.heldItemRaw) errors.push('held favorite item was not retained across ten placements');
-  if (result.favoritesCycle.afterRelease.activeSheet !== 'favorites' || result.favoritesCycle.afterRelease.heldItemRaw) errors.push('favorites did not return after explicit background release');
+  if (result.favoritesCycle.afterRelease.activePage !== 'favorites' || result.favoritesCycle.afterRelease.heldItemRaw) errors.push('favorites did not return after explicit background release');
   if (result.favoritesCycle.category !== 'default') errors.push('favorite category state was not preserved');
-  if (result.rapidCycles.heldItemRaw || result.rapidCycles.activeSheet !== 'nei') errors.push('rapid placement cycles left stale held state or wrong panel');
+  if (result.rapidCycles.heldItemRaw || result.rapidCycles.activePage !== 'nei') errors.push('rapid placement cycles left stale held state or wrong panel');
   if (!result.penProbe.shown || !result.penProbe.hiddenAfterContact) errors.push('pen hover tooltip probe failed');
-  if (result.settingsProbe.selected !== 'auto') errors.push('mobile panel behavior default is not auto');
+  if (result.settingsProbe.obsoleteSettings) errors.push('obsolete mobile panel behavior settings remain');
   if (result.consoleErrors.length || result.pageErrors.length) errors.push('browser console/page errors');
   return errors.map((message) => ({ viewport: result.viewport, dpr: result.dpr, message }));
 });

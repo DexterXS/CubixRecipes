@@ -40,7 +40,6 @@ function buildProps(overrides: Partial<Props> = {}): Props {
       tabs: [{ id: 'default', name: 'Основное', items: [] }]
     },
     neiHiddenPatternsDraft: '',
-    mobilePanelBehavior: 'auto',
     onClose: vi.fn(),
     onUiScaleChange: vi.fn(),
     onNeiPageSizeChange: vi.fn(),
@@ -51,7 +50,6 @@ function buildProps(overrides: Partial<Props> = {}): Props {
     onDebugLevelChange: vi.fn(),
     onFavoriteHotkeyChange: vi.fn(),
     onHiddenPatternsChange: vi.fn(),
-    onMobilePanelBehaviorChange: vi.fn(),
     ...overrides
   };
 }
@@ -92,6 +90,12 @@ describe('AppSettingsModal', () => {
 
     fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
     expect(document.activeElement).toBe(last);
+  });
+
+  it('does not expose obsolete panel resize or pin modes', () => {
+    render(<AppSettingsModal {...buildProps()} />);
+    expect(screen.queryByText('После выбора предмета')).toBeNull();
+    expect(screen.queryByLabelText('mobile-panel-behavior-persistent')).toBeNull();
   });
 
   it('changes the icon settings visibility toggle', () => {

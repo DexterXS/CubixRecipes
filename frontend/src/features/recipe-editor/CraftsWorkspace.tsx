@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { MobileCraftsWorkspace } from './mobile/MobileCraftsWorkspace';
 import { useMobileViewport } from './mobile/useMobileViewport';
-import type { MobilePanelBehavior, MobilePlacementSignal } from './mobile/useMobileItemPlacement';
+import type { MobilePlacementSignal } from './mobile/useMobileItemPlacement';
 
 interface CraftsWorkspaceProps {
   mode?: 'editor' | 'fastEditor';
@@ -14,7 +14,6 @@ interface CraftsWorkspaceProps {
   selectedDraftItemRaw?: string | null;
   onClearDraftSelection?: () => void;
   heldItemRaw?: string | null;
-  mobilePanelBehavior?: MobilePanelBehavior;
   mobilePlacementSignal?: MobilePlacementSignal | null;
   mobilePlacementSignals?: readonly MobilePlacementSignal[];
   onReleaseHeldItem?: (reason: 'background') => void;
@@ -38,7 +37,6 @@ export function CraftsWorkspace({
   selectedDraftItemRaw,
   onClearDraftSelection,
   heldItemRaw,
-  mobilePanelBehavior,
   mobilePlacementSignal,
   mobilePlacementSignals,
   onReleaseHeldItem,
@@ -62,7 +60,6 @@ export function CraftsWorkspace({
         selectedDraftItemRaw={selectedDraftItemRaw}
         onClearDraftSelection={onClearDraftSelection}
         heldItemRaw={heldItemRaw}
-        mobilePanelBehavior={mobilePanelBehavior}
         mobilePlacementSignal={mobilePlacementSignal}
         mobilePlacementSignals={mobilePlacementSignals}
         onReleaseHeldItem={onReleaseHeldItem}

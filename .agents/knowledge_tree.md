@@ -59,7 +59,7 @@ Last full rebuild: 2026-06-29
 - `scripts/atlas-pixel-audit.py`
   - Uses Pillow to validate the checked-in itempanel atlas dimensions and every source rectangle, calculate alpha bounds/visible centers, and detect synthetic neighboring-cell leakage.
 - `scripts/mobile-integration-check.mjs`
-  - Runs the real production-component mobile harness with Chromium, exercises the mod-filter matrix, per-row sprite ownership, temporary hide/restore probes, sheet drag metrics, touch scrolling, draft detents, template navigation, and safe diagnostics at representative phone DPRs.
+  - Runs the real production-component mobile harness with Chromium, exercises the mod-filter matrix, per-row sprite ownership, temporary hide/restore probes, exclusive full-page geometry, touch scrolling, template navigation, and safe diagnostics at representative phone DPRs.
 
 ## Local Governance Skills
 - `.agents/skills/file-size-guard/SKILL.md`: workflow for checking file-size risk and splitting by ownership instead of arbitrary chunks.
@@ -491,18 +491,18 @@ Last full rebuild: 2026-06-29
   - Owns the fixed desktop five-zone composition: NEI favorites, editor/files, compact NEI, all drafts, and editable previews for recipes of the selected draft.
   - Renders three independent desktop columns (favorites plus drafts, editor plus files, NEI plus selected-draft recipes) so side-panel heights do not share a CSS grid row.
   - The desktop composition styling lives in `frontend/src/styles.css`: side regions use content-sized auto rows and capped fit-content columns, while the center uses content-sized editor/files rows to avoid artificial bottom whitespace.
-  - Selects exactly one desktop or mobile composition through `useMobileViewport`; forwards the existing rendered panels, held-item state, placement signal, behavior preference, and scoped release callback without duplicating recipe-editor business logic.
+  - Selects exactly one desktop or mobile composition through `useMobileViewport`; forwards the existing rendered panels, held-item state, placement signal and scoped release callback without duplicating recipe-editor business logic.
 - `frontend/src/features/recipe-editor/mobile/`
-  - `MobileCraftsWorkspace.tsx` keeps the recipe builder mounted as the primary viewport, keeps auxiliary panels mounted in mutually exclusive bottom sheets, and locks page scrolling only for the lifetime of the mobile editor.
-  - `MobileCraftsSheet.tsx` provides compact/medium/expanded detents, session-persisted sizes, pointer-capture handle dragging with idle/dragging/settling phases, rAF height updates, velocity-aware snapping, close gestures, opaque sheet content, and expanded-sheet focus containment. Mobile headers no longer expose a permanent pin control.
+  - `MobileCraftsWorkspace.tsx` keeps recipe builder and auxiliary panels mounted in mutually exclusive full-height pages under the app header and above persistent bottom navigation, and locks page scrolling only for the lifetime of the mobile editor.
+  - `MobileCraftsPage.tsx` owns ordinary non-modal auxiliary pages; no size storage, drag/resize gestures, close controls or panel preference. Hidden pages are not painted or focusable. `useMobilePageScroll.ts` memorizes actual scroll offsets and restores them on tab/draft-detail navigation. The same active tab does not close itself; `useMobileItemPlacement.ts` opens Craft on catalogue picks and returns on explicit release, unless navigation/loads cancel the session.
   - `MobileCraftsNavigation.tsx` provides the permission-aware Craft/NEI/Favorites/Drafts/More bottom navigation with recognizable emoji symbols, localized labels, and touch/keyboard/hover hints from `MobileHintButton.tsx`.
-  - `MobileCraftsWorkspace.tsx` owns safe background release hit-testing for the selected item. It ignores grid cells, controls, forms, sheets, navigation, scroll/drag/multitouch and pointer cancellation; explicit release signals are delegated to `useMobileItemPlacement`.
-  - `MobileCraftsWorkspace.css` makes the draft list the sole constrained scroll owner, separates item/template levels, keeps compact drafts usable on short viewports, places settings in search/filter toolbars, and gives compact NEI a two-row header with an in-header mod filter. `styles.css` keeps the draft tile and its icon layer on the same `--icon-draft-items-cell` with explicit one-column/one-row tracks, preventing implicit-grid center drift.
+  - `MobileCraftsWorkspace.tsx` owns safe background release hit-testing for the selected item. It ignores grid cells, controls, forms, auxiliary pages, navigation, scroll/drag/multitouch and pointer cancellation; explicit release signals are delegated to `useMobileItemPlacement`.
+  - `MobileCraftsWorkspace.css` makes the draft list the sole constrained scroll owner, separates item/template levels, keeps drafts usable on short viewports, places settings in search/filter toolbars, and gives NEI a two-row header with an in-header mod filter. `styles.css` keeps the draft tile and its icon layer on the same `--icon-draft-items-cell` with explicit one-column/one-row tracks, preventing implicit-grid center drift.
   - `MobileIntegrationHarness.tsx` and `public/mobile-integration-harness.html` mount the real mobile workspace, NEI groups/filter, ItemSprite, IconSurfaceSettingsHost, tooltip layer, settings modal, and a real 9x9 grid with local fixtures for placement, cancellation, tooltip, and visual integration tests.
   - `MobileHintButton.tsx` distinguishes touch long press, mouse/pen hover, and keyboard focus; `MobileHintButton.test.tsx` covers ordinary touch, long press, pen hover and keyboard-accessible hints.
   - `useMobileViewport.ts` tracks the coarse/phone viewport and `visualViewport` height for browser chrome, keyboard, and orientation changes.
-  - `MobileCraftsWorkspace.tsx` dispatches a surface-change event that closes incompatible local menus/inspection state; the editor stacking context is isolated below the active sheet layer.
-  - `MobileCraftsWorkspace.test.tsx` covers auto/persistent/single selection behavior, explicit release, safe background hit-testing, and drag/scroll protection.
+  - `MobileCraftsWorkspace.tsx` dispatches a surface-change event that closes incompatible local menus/inspection state; hidden recipe and nonselected panes are excluded from normal layout.
+  - `MobileCraftsWorkspace.test.tsx` covers automatic selection behavior, explicit release, exclusive navigation, preserved contents, safe background hit-testing, and drag/scroll protection.
 - `frontend/src/features/recipe-editor/MobileRecipeWorkspace.tsx`
   - Retained as the legacy tab-switching shell for compatibility tests; the active `CraftsWorkspace` mobile path now uses `features/recipe-editor/mobile/`.
 - `frontend/src/features/recipe-editor/MobileRecipeWorkspace.test.tsx`
@@ -521,7 +521,7 @@ Last full rebuild: 2026-06-29
 ### Icon Lab Feature
 - `frontend/src/features/icon-lab/IconScaleLab.tsx`
   - Technical-panel lab for comparing small-cell icon sizing and centering variants against the current real item icon.
-  - `Автоматическая диагностика` collects safe DOM geometry/computed-style/stacking/intersection data for all mounted icon surfaces and active mobile workspace data (NEI row ownership, sprite centers, scroll owner, sheet phase, overlays, DPR and visualViewport), and offers JSON download, clipboard copy, and on-screen report paths suitable for a real Samsung/Knox device.
+  - `Автоматическая диагностика` collects safe DOM geometry/computed-style/stacking/intersection data for all mounted icon surfaces and active mobile workspace data (NEI row ownership, sprite centers, scroll owner, active page geometry, overlays, DPR and visualViewport), and offers JSON download, clipboard copy, and on-screen report paths suitable for a real Samsung/Knox device.
 - `frontend/src/features/icon-lab/IconScaleLab.css`
   - Scoped presentation for the icon lab preview grid, diagnostic boundaries/center crosshairs, technical metadata, and report actions.
 - `frontend/src/features/icon-lab/mobileWorkspaceDiagnostics.ts`
@@ -739,7 +739,7 @@ Last full rebuild: 2026-06-29
 - `frontend/src/styles/mobile-shell.css`
   - Phone app drawer presentation layer for global navigation, server switching, settings, logout, and contextual editor tools.
 - `frontend/src/features/recipe-editor/mobile/MobileCraftsWorkspace.css`
-  - Scoped one-screen editor layout, compact recipe toolbar, local craft-grid scrolling, bottom-sheet layers, NEI/favorites/draft overflow behavior, and mobile icon-surface toolbar placement.
+  - Scoped one-screen editor layout, compact recipe toolbar, local craft-grid scrolling, exclusive full-height page layout, NEI/favorites/draft overflow behavior, and mobile icon-surface toolbar placement.
 
 ### Frontend Tests
 - `frontend/src/App.test.tsx`: large application workflow coverage.
@@ -748,7 +748,7 @@ Last full rebuild: 2026-06-29
 - `frontend/src/features/nei-favorites/NeiFavoritesPanel.tsx`: covered through App favorite-tab and hidden-settings tests.
 - `frontend/src/features/mobile-shell/MobileAppMenu.test.tsx`: mobile app drawer behavior.
 - `frontend/src/features/recipe-editor/MobileRecipeWorkspace.test.tsx`: mobile recipe workspace shell behavior.
-- `frontend/src/features/recipe-editor/mobile/MobileCraftsWorkspace.test.tsx`: mobile crafts workspace sheets, navigation state, selection close semantics, drag preservation, and pinning.
+- `frontend/src/features/recipe-editor/mobile/MobileCraftsWorkspace.test.tsx`: mobile full-height pages, navigation state, same-tab idempotency, automatic selection/release, scroll restoration and legacy preference isolation. `MobileCraftsViewport.test.tsx` checks ten phone/tablet/desktop routing and viewport cases.
 - `frontend/src/features/icons/ItemSprite.test.tsx`: shared atlas/static/fallback renderer branches.
 - `frontend/src/services/atlas/spriteGeometry.test.ts`: normalized source-rectangle, aspect-ratio, bounds, alpha, and DPR geometry invariants.
 - `frontend/src/features/recipe-editor/recipeMatrix.test.ts`: recipe matrix helper behavior.
@@ -941,7 +941,7 @@ Last full rebuild: 2026-06-29
 - `pages/App.tsx` -> shared components, tasks feature, runtime config, i18n, API client, debug log, auth permissions, types.
 - `pages/App.tsx` -> `features/recipe-editor/recipeMatrix` for recipe matrix source-shaping helpers.
 - `features/recipe-editor/CraftsWorkspace.tsx` -> `features/recipe-editor/mobile/MobileCraftsWorkspace.tsx` and `useMobileViewport.ts` only for the mobile branch; the desktop column tree remains local to `CraftsWorkspace`.
-- `features/recipe-editor/mobile/MobileCraftsWorkspace.tsx` -> `MobileCraftsNavigation.tsx`, `MobileCraftsSheet.tsx`, and the existing rendered App panels; it does not own recipe, NEI, favorites, or draft business logic.
+- `features/recipe-editor/mobile/MobileCraftsWorkspace.tsx` -> `MobileCraftsNavigation.tsx`, `MobileCraftsPage.tsx`, `useMobilePageScroll.ts`, and the existing rendered App panels; it does not own recipe, NEI, favorites, or draft business logic.
 - `pages/App.tsx` -> `services/itemAssetCache.ts` for persistent server/user-scoped itempanel atlas snapshots and `services/bootstrapCache.ts` for early NEI favorites/catalog restoration.
 - `pages/App.tsx` -> `services/modIconAssetCache.ts` for persistent server/user-scoped mod-atlas manifest loading; `main.tsx` registers `public/atlas-cache-sw.js` for lazy page caching.
 - `main.tsx` -> `styles.css`, `styles/nei.css`, `styles/mobile.css`, `styles/mobile-craft-icons.css`, `styles/mobile-shell.css`.
@@ -994,7 +994,7 @@ Last full rebuild: 2026-06-29
 - `frontend/src/features/tasks/RecipeTasksBoard.css` contains the responsive task-board/editor styling. The editor uses a drawer presentation, full width on mobile, and keeps card actions inside the expanded details view to avoid bloated cards.
 - `frontend/src/types/index.ts` defines `RecipeTaskChecklistItem` and `RecipeTaskChecklistGroup`; `frontend/src/services/api/tasks.ts` carries `emoji`, `parentId`, `checklistGroups`, and optional `expectedUpdatedAt` for stale-edit protection. Backend validation remains authoritative for cycle/depth/missing-parent checks.
 
-- Draft sidebar layout: `frontend/src/styles.css` uses panel-width container queries for search, grouping, pagination and batch export; the mobile sheet retains the same explicit rows.
+- Draft sidebar layout: `frontend/src/styles.css` uses panel-width container queries for search, grouping, pagination and batch export; the mobile page retains the same explicit rows.
 
 - Bundled resource palette fallback: `backend/scripts/build_bundled_icon_palettes.py` deterministically measures `frontend/public/itempanel-atlas.{json,png}` into a bounded compressed backend asset; backend-only Railway uses the same displayed fallback art when the live primary atlas has no entries.
 - Visible-face sprite evidence: `resource_icon_faces.py` fits a bounded isometric alpha silhouette and samples interiors of the estimated top and two screen-facing planes. `resource_icon_semantics.py` records only reliable measured candidates; `resource_icon_enrichment.py` cache v6 recomputes asynchronously and `build_bundled_icon_palettes.py` compact schema 3 persists summaries without image bytes. `recipe_face_color_review.py` maps exact or same-meta displayed variants to advisory HyperCube top/side overlap in MCP rules/review, preserves unknown back/bottom and unmapped physical orientation; strong chromatic upper/lower region fallback only for independently known cubic output, never claimed as actual planes; does not change saves, quantities, costs or progression.
@@ -1040,4 +1040,4 @@ Last full rebuild: 2026-06-29
 
 - Draft bulk selection: `frontend/src/features/drafts/useDraftsWorkspaceState.ts` separates touch selection from preview navigation, preserves Ctrl/⌘ click, and scopes primary preferences per account/server. `draftBatch.ts` resolves exact output IDs in the current origin scope and assembles the same text for local .zs export and existing cloud append; `DraftsWorkspace.tsx` provides selection/count, download, cloud, and apply-saved-primary actions in both layouts.
 
-- The mobile draft browser collapses sort/group/icon filters, omits one-page pagination and empty export controls, keeps bulk actions compact, and opens expanded once with a draft-specific persisted size. The list owns scrolling by default; compact expanded filters and short viewport use panel scrolling to avoid hiding items.
+- The mobile draft browser collapses sort/group/icon filters, omits one-page pagination and empty export controls, keeps bulk actions compact, and opens as a full-height page. The list owns scrolling by default; short viewport uses panel scrolling to avoid hiding items.

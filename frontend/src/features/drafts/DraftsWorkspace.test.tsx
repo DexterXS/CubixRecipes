@@ -234,7 +234,7 @@ test('local export remains available with no cloud-file permission',()=>{
 });
 
 
-test('real mobile bottom sheet supports bulk selection, local export and opening a saved favorite',()=>{
+test('real mobile tab supports bulk selection, local export and opening a saved favorite',()=>{
   const downloaded=vi.fn(),applied=vi.fn();
   const first=draft('mobile-first'), second=draft('mobile-star');
   function Phone(){
@@ -245,7 +245,7 @@ test('real mobile bottom sheet supports bulk selection, local export and opening
       <DraftsWorkspaceStateProvider email="mobile-test@example.invalid" selectedDraftItemRaw={raw} selectedDraftTemplates={props.selectedDraftTemplates}>
         <MobileCraftsWorkspace mode="editor" recipeBuilder={<div>Editor</div>} recipeFiles={<div/>} neiPanel={<div/>}
           draftItemsPanel={<DraftsWorkspace {...props} region="items"/>} draftTemplatesPanel={<DraftsWorkspace {...props} region="recipes"/>}
-          selectedDraftItemRaw={raw} onClearDraftSelection={()=>setRaw(null)} heldItemRaw={null} mobilePanelBehavior="auto" placementScopeKey="draft-phone-test"/>
+          selectedDraftItemRaw={raw} onClearDraftSelection={()=>setRaw(null)} heldItemRaw={null} placementScopeKey="draft-phone-test"/>
       </DraftsWorkspaceStateProvider>
     </IconSurfaceSettingsProvider>;
   }

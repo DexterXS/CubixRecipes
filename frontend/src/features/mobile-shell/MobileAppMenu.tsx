@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 import { setSpecialWorkspace, useSpecialWorkspace } from '../../app/specialWorkspace';
 
 export interface MobileAppMenuTab {
@@ -21,7 +21,6 @@ interface MobileAppMenuProps {
   onLanguageChange: (language: 'ru' | 'en') => void;
   onOpenSettings: () => void;
   onLogout: () => Promise<void>;
-  editorTools?: ReactNode;
 }
 
 export function MobileAppMenu({
@@ -38,8 +37,7 @@ export function MobileAppMenu({
   canOpenSettings,
   onLanguageChange,
   onOpenSettings,
-  onLogout,
-  editorTools
+  onLogout
 }: MobileAppMenuProps) {
   const [open, setOpen] = useState(false);
   const specialWorkspace = useSpecialWorkspace();
@@ -121,13 +119,6 @@ export function MobileAppMenu({
               ) : null}
             </div>
           </section>
-
-          {editorTools ? (
-            <section className="mobile-menu-section mobile-menu-editor-tools">
-              <span className="mobile-menu-section-title">Редактор</span>
-              {editorTools}
-            </section>
-          ) : null}
 
           <section className="mobile-menu-section">
             <span className="mobile-menu-section-title">Система</span>

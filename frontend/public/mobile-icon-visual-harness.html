@@ -45,7 +45,7 @@
     .harness-nei-grid .nei-icon { width: 44px; height: 44px; border: 1px solid #334155; background: #1e293b; }
     .harness-real-slot { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 6px; border: 1px dashed #38bdf8; color: #bae6fd; }
     .harness-sheet { display: grid; gap: 7px; padding: 8px; }
-    .harness-stage .mobile-crafts-sheet { height: 100%; }
+    .harness-stage .mobile-crafts-workspace { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
     .harness-sheet-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 42px; padding: 4px 7px; border-bottom: 1px solid var(--border); }
     .harness-sheet-content { display: grid; gap: 8px; overflow: auto; padding: 4px; }
     .harness-nav { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 4px; padding: 4px; }
@@ -110,7 +110,7 @@
     function buildStage() {
       stage.innerHTML = `
         <div class="mobile-crafts-workspace">
-          <div class="mobile-crafts-editor" aria-hidden="true">
+          <div class="mobile-crafts-page mobile-crafts-editor" data-crafts-page="craft">
             <div class="harness-editor-toolbar">
               <button type="button" data-control="grid">9</button>
               <button type="button" class="harness-actions" data-control="actions">Действия</button>
@@ -128,15 +128,6 @@
                 <div class="harness-nei-grid icon-settings-surface" style="grid-column:1/-1;--icon-surface-atlas-render-position:relative;--icon-surface-atlas-render-left:auto;--icon-surface-atlas-render-top:auto;--icon-surface-atlas-render-width:32px;--icon-surface-atlas-render-height:32px;--icon-surface-atlas-render-transform:scale(.875)">${rects.map((rect) => `<div class="nei-icon">${sprite(rect, 32, 'nei-atlas-icon')}</div>`).join('')}</div>
                 <div class="harness-real-slot" style="grid-column:1/-1"><strong>Real itempanel atlas</strong><span id="real-atlas-samples">loading metadata…</span></div>
               </div>
-            </div>
-          </div>
-          <div class="mobile-crafts-sheet-stack">
-            <div class="mobile-crafts-sheet-layer is-active">
-              <section class="mobile-crafts-sheet" data-open="true">
-                <div class="mobile-crafts-sheet-handle-area"><span class="mobile-crafts-sheet-handle"></span></div>
-                <header class="mobile-crafts-sheet-header"><strong>NEI каталог</strong><div><button type="button">×</button></div></header>
-                <div class="mobile-crafts-sheet-content harness-sheet"><div class="harness-sheet-header"><input aria-label="nei-search" placeholder="Поиск предмета"><button type="button">⚙</button></div><div class="harness-sheet-content">${rects.map((rect) => `<div class="nei-icon">${sprite(rect, 32, 'nei-atlas-icon')}</div>`).join('')}</div></div>
-              </section>
             </div>
           </div>
           <nav class="mobile-crafts-navigation harness-nav"><button type="button">Крафт</button><button type="button">NEI</button><button type="button">Избранное</button><button type="button">Черновики</button></nav>

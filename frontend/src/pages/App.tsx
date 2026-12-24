@@ -41,7 +41,7 @@ import { RecipeTasksBoard, type RecipeTaskItemOption, type RecipeTaskPrefillItem
 import { applyTaskTextTemplate, loadTaskDefaultTemplate, taskTemplateDateInputValue, taskTemplateEmails } from '../features/tasks/taskDefaults';
 import { CraftsWorkspace } from '../features/recipe-editor/CraftsWorkspace';
 import { RecipeCatalog } from '../features/recipe-editor/RecipeCatalog';
-import { loadMobilePanelBehavior, saveMobilePanelBehavior, type MobileItemSource, type MobilePanelBehavior, type MobilePlacementEventType, type MobilePlacementSignal } from '../features/recipe-editor/mobile/useMobileItemPlacement';
+import { type MobileItemSource, type MobilePlacementEventType, type MobilePlacementSignal } from '../features/recipe-editor/mobile/useMobileItemPlacement';
 import { MobileHintButton } from '../features/recipe-editor/mobile/MobileHintButton';
 import { UnifiedCubixVariants } from '../features/cubixcraft/UnifiedCubixVariants';
 import {readServerRecipeEditorPreview,type ServerRecipeEditorPreview,type ServerRecipeListItem} from '../services/api/serverRecipes';
@@ -1615,14 +1615,10 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   const [atlasV2Index, setAtlasV2Index] = useState<AtlasV2Index | null>(null);
   const [modIconManifest, setModIconManifest] = useState<ModIconAtlasManifest | null>(null);
   const [heldItemRaw, setHeldItemRaw] = useState<string | null>(null);
-  const [mobilePanelBehavior, setMobilePanelBehavior] = useState<MobilePanelBehavior>(() => loadMobilePanelBehavior(authUser.email, activeServerId));
   const [mobilePlacementSignals, setMobilePlacementSignals] = useState<MobilePlacementSignal[]>([]);
   const mobilePlacementRevisionRef = useRef(0);
   const [hoveredItemRaw, setHoveredItemRaw] = useState<string | null>(null);
 
-  useEffect(() => {
-    setMobilePanelBehavior(loadMobilePanelBehavior(authUser.email, activeServerId));
-  }, [activeServerId, authUser.email]);
   const [uploadedDrafts, setUploadedDrafts] = useState<UploadedDraft[]>(restoredDraft?.uploadedDrafts ?? []);
   const [selectedDraftId, setSelectedDraftId] = useState<string | null>(restoredDraft?.selectedDraftId ?? null);
   const [selectedUploadedDraftIds, setSelectedUploadedDraftIds] = useState<Record<string, boolean>>({});
@@ -4825,12 +4821,6 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       return;
     }
     pickHeldItem(raw, 'other');
-  }
-
-  function updateMobilePanelBehavior(nextBehavior: MobilePanelBehavior) {
-    saveMobilePanelBehavior(authUser.email, activeServerId, nextBehavior);
-    setMobilePanelBehavior(nextBehavior);
-    cancelMobilePlacementSession('panel-behavior-changed');
   }
 
   function openLayoutSettings() {
@@ -8768,7 +8758,6 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         selectedDraftItemRaw={selectedDraftItemRaw}
         onClearDraftSelection={() => setSelectedDraftItemRaw(null)}
         heldItemRaw={heldItemRaw}
-        mobilePanelBehavior={mobilePanelBehavior}
         mobilePlacementSignals={mobilePlacementSignals}
         onReleaseHeldItem={() => releaseHeldItem('background')}
         placementScopeKey={`${authUser.email}:${activeServerId ?? 'none'}:editor`}
@@ -8981,7 +8970,6 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           onLanguageChange={(language) => patchUiPreferences({ language })}
           onOpenSettings={openLayoutSettings}
           onLogout={onLogout}
-          editorTools={workspaceTab === 'editor' ? renderRecipeFilesPanel() : undefined}
         />
         <strong className="mobile-crafts-brand">CubixRecipes</strong>
         {activeServerName ? (
@@ -9058,7 +9046,6 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         debugLevelLabels={debugLevelLabels}
         neiFavorites={neiFavorites}
         neiHiddenPatternsDraft={neiHiddenPatternsDraft}
-        mobilePanelBehavior={mobilePanelBehavior}
         onClose={() => setIsLayoutSettingsOpen(false)}
         onUiScaleChange={(uiScale) => patchUiPreferences({ ui_scale: uiScale })}
         onNeiPageSizeChange={(pageSize) => patchUiPreferences({ nei_page_size: clamp(Math.floor(pageSize || 32), 16, 512) })}
@@ -9069,7 +9056,6 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         onDebugLevelChange={(level, enabled) => toggleDebugLevel(level as HotkeyDebugLevel, enabled)}
         onFavoriteHotkeyChange={updateFavoriteHotkey}
         onHiddenPatternsChange={updateNeiHiddenPatterns}
-        onMobilePanelBehaviorChange={updateMobilePanelBehavior}
       />
 
       {isCraftEditorOpen ? (

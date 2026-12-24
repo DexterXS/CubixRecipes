@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 
 import { collectMobileWorkspaceDiagnostics } from '../../icon-lab/mobileWorkspaceDiagnostics';
 import { MobileCraftsNavigation, type MobileCraftsTab } from './MobileCraftsNavigation';
-import { MobileCraftsSheet, getInitialMobileCraftsSheetSize, type MobileCraftsSheetSize } from './MobileCraftsSheet';
-import { useMobileItemPlacement, type MobilePanelBehavior, type MobilePlacementSignal } from './useMobileItemPlacement';
+import { MobileCraftsPage } from './MobileCraftsPage';
+import { useMobileItemPlacement, type MobilePlacementSignal } from './useMobileItemPlacement';
 import { useMobileViewport } from './useMobileViewport';
+import { useMobilePageScroll } from './useMobilePageScroll';
 import './MobileCraftsWorkspace.css';
 
 interface MobileCraftsWorkspaceProps {
@@ -18,7 +19,6 @@ interface MobileCraftsWorkspaceProps {
   selectedDraftItemRaw?: string | null;
   onClearDraftSelection?: () => void;
   heldItemRaw?: string | null;
-  mobilePanelBehavior?: MobilePanelBehavior;
   mobilePlacementSignal?: MobilePlacementSignal | null;
   mobilePlacementSignals?: readonly MobilePlacementSignal[];
   onReleaseHeldItem?: (reason: 'background') => void;
@@ -27,21 +27,21 @@ interface MobileCraftsWorkspaceProps {
   editorFocusRevision?: number;
 }
 
-type SheetTab = Exclude<MobileCraftsTab, 'craft'>;
+type AuxiliaryTab = Exclude<MobileCraftsTab, 'craft'>;
 const MOBILE_CRAFTS_HEADER_HEIGHT = 52;
 
 type MobileDiagnosticsWindow = Window & {
   __cubixLastMobileWorkspaceDiagnostics?: Record<string, unknown> | null;
 };
 
-const SHEET_TITLES_RU: Record<SheetTab, string> = {
+const PAGE_TITLES_RU: Record<AuxiliaryTab, string> = {
   nei: 'NEI',
   favorites: 'Избранное',
   drafts: 'Черновики',
   more: 'Дополнительные действия'
 };
 
-const SHEET_TITLES_EN: Record<SheetTab, string> = {
+const PAGE_TITLES_EN: Record<AuxiliaryTab, string> = {
   nei: 'NEI',
   favorites: 'Favorites',
   drafts: 'Drafts',
@@ -59,7 +59,6 @@ export function MobileCraftsWorkspace({
   selectedDraftItemRaw = null,
   onClearDraftSelection,
   heldItemRaw,
-  mobilePanelBehavior = 'auto',
   mobilePlacementSignal = null,
   mobilePlacementSignals,
   onReleaseHeldItem,
@@ -69,34 +68,20 @@ export function MobileCraftsWorkspace({
 }: MobileCraftsWorkspaceProps) {
   const { height } = useMobileViewport();
   const [activeTab, setActiveTab] = useState<MobileCraftsTab>('craft');
-  const [sheetSizes, setSheetSizes] = useState<Record<SheetTab, MobileCraftsSheetSize>>(() => ({
-    nei: getInitialMobileCraftsSheetSize('nei'),
-    favorites: getInitialMobileCraftsSheetSize('favorites'),
-    drafts: getInitialMobileCraftsSheetSize('drafts'),
-    more: getInitialMobileCraftsSheetSize('more')
-  }));
   const previousActiveTabRef = useRef<MobileCraftsTab>(activeTab);
   const releasePointerRef = useRef<{ pointerId: number; x: number; y: number; moved: boolean } | null>(null);
   const activePointerIdsRef = useRef<Set<number>>(new Set());
   const showFavorites = favoritesPanel !== null && favoritesPanel !== undefined;
   const showDrafts = Boolean(draftItemsPanel || draftTemplatesPanel);
   const showDraftTemplates = Boolean(selectedDraftItemRaw && draftTemplatesPanel);
-  const sheetTitles = english ? SHEET_TITLES_EN : SHEET_TITLES_RU;
-  const expandedSheetOpen = activeTab !== 'craft' && sheetSizes[activeTab] === 'expanded';
-
-  const setSheetSize = useCallback((tab: SheetTab, size: MobileCraftsSheetSize) => {
-    setSheetSizes((current) => current[tab] === size ? current : { ...current, [tab]: size });
-  }, []);
-
+  const rememberScroll = useMobilePageScroll(activeTab, showDraftTemplates);
+  const pageTitles = english ? PAGE_TITLES_EN : PAGE_TITLES_RU;
   const { cancelSession } = useMobileItemPlacement({
-    behavior: mobilePanelBehavior,
     signal: mobilePlacementSignal,
     signals: mobilePlacementSignals,
     scopeKey: placementScopeKey,
     activeTab,
-    sheetSizes,
-    setActiveTab,
-    setSheetSize
+    setActiveTab
   });
 
   useEffect(() => {
@@ -126,7 +111,7 @@ export function MobileCraftsWorkspace({
         };
       }
     };
-  }, [activeTab, activeTab === 'craft' ? null : sheetSizes[activeTab]]);
+  }, [activeTab]);
   const viewportStyle = useMemo<CSSProperties>(() => (
     height
       ? {
@@ -171,18 +156,18 @@ export function MobileCraftsWorkspace({
       });
       window.dispatchEvent(new Event('cubixrecipes:mobile-surface-change'));
     }
-    if (activeTab === 'craft' && previous !== 'craft') {
-      window.requestAnimationFrame(() => {
-        document.querySelector<HTMLButtonElement>('[data-mobile-crafts-tab="craft"]')?.focus({ preventScroll: true });
-      });
+    // Focus stays in the navigation across deliberate and automatic changes.
+    // Avoid stealing focus from a real modal opened by the selected action.
+    if (activeTab !== previous && !document.querySelector('[aria-modal="true"]')) {
+      document.querySelector<HTMLButtonElement>(`[data-mobile-crafts-tab="${activeTab}"]`)?.focus({ preventScroll: true });
     }
   }, [activeTab]);
 
-  const sheetContent: Record<SheetTab, ReactNode> = {
-    nei: <div className="mobile-crafts-sheet-panel mobile-crafts-sheet-panel-nei">{neiPanel}</div>,
-    favorites: <div className="mobile-crafts-sheet-panel mobile-crafts-sheet-panel-favorites">{favoritesPanel}</div>,
+  const pageContent: Record<AuxiliaryTab, ReactNode> = {
+    nei: <div className="mobile-crafts-page-panel mobile-crafts-page-panel-nei">{neiPanel}</div>,
+    favorites: <div className="mobile-crafts-page-panel mobile-crafts-page-panel-favorites">{favoritesPanel}</div>,
     drafts: (
-      <div className="mobile-crafts-sheet-panel mobile-crafts-sheet-panel-drafts">
+      <div className="mobile-crafts-page-panel mobile-crafts-page-panel-drafts">
         <div className="mobile-crafts-drafts-view" data-drafts-view="items" hidden={showDraftTemplates} aria-hidden={showDraftTemplates}>
           {draftItemsPanel}
         </div>
@@ -194,10 +179,10 @@ export function MobileCraftsWorkspace({
         </div>
       </div>
     ),
-    more: <div className="mobile-crafts-sheet-panel mobile-crafts-sheet-panel-more">{recipeFiles}</div>
+    more: <div className="mobile-crafts-page-panel mobile-crafts-page-panel-more">{recipeFiles}</div>
   };
 
-  const availableSheets: SheetTab[] = [
+  const availablePages: AuxiliaryTab[] = [
     'nei',
     ...(showFavorites ? ['favorites' as const] : []),
     ...(showDrafts ? ['drafts' as const] : []),
@@ -205,15 +190,8 @@ export function MobileCraftsWorkspace({
   ];
 
   function selectTab(tab: MobileCraftsTab) {
+    if (activeTab === tab) return;
     cancelSession();
-    if (tab === 'craft') {
-      setActiveTab('craft');
-      return;
-    }
-    if (activeTab === tab) {
-      setActiveTab('craft');
-      return;
-    }
     setActiveTab(tab);
   }
 
@@ -224,7 +202,7 @@ export function MobileCraftsWorkspace({
     let editorReached = false;
     const unsafeSelector = [
       '.grid-wrap', '.grid-cell', '.cell-visual', '.cell-icon-slot', '.cell-raw-input', '.cell-preview',
-      '.craft-output-slot', '.mobile-crafts-sheet', '.mobile-crafts-navigation', '.touch-held-item-bar',
+      '.craft-output-slot', '.mobile-crafts-page-aux', '.mobile-crafts-navigation', '.touch-held-item-bar',
       'button', 'a', 'input', 'select', 'textarea', 'summary', '[role="button"]', '[role="menuitem"]',
       '[data-craft-control]', '[data-close-on-select]', '[data-tooltip]', '[role="tooltip"]',
       '.nei-context-menu', '.mobile-item-inspection', '.draft-template-context-menu', '.cloud-file-context-menu'
@@ -286,11 +264,14 @@ export function MobileCraftsWorkspace({
   }
 
   return (
-    <section className={`mobile-crafts-workspace mobile-crafts-workspace-${mode}`} style={viewportStyle}>
+    <section className={`mobile-crafts-workspace mobile-crafts-workspace-${mode}`} style={viewportStyle} onScrollCapture={rememberScroll}>
       <div
-        className="mobile-crafts-editor"
-        aria-label="Редактор рецепта"
-        aria-hidden={expandedSheetOpen}
+        className="mobile-crafts-page mobile-crafts-editor"
+        id="mobile-crafts-page-craft"
+        data-crafts-page="craft"
+        role="region"
+        aria-label={english ? 'Recipe editor' : 'Редактор рецепта'}
+        hidden={activeTab !== 'craft'}
         onPointerDownCapture={handleEditorPointerDown}
         onPointerMoveCapture={handleEditorPointerMove}
         onPointerUpCapture={handleEditorPointerUp}
@@ -300,29 +281,11 @@ export function MobileCraftsWorkspace({
         {recipeBuilder}
       </div>
 
-      <div className="mobile-crafts-sheet-stack" aria-live="polite">
-        {availableSheets.map((tab) => {
-          const open = activeTab === tab;
-          return (
-            <div key={tab} className={`mobile-crafts-sheet-layer ${open ? 'is-active' : ''}`.trim()} aria-hidden={!open}>
-              <MobileCraftsSheet
-                id={tab}
-                open={open}
-                title={sheetTitles[tab]}
-                size={sheetSizes[tab]}
-                onSizeChange={(size) => setSheetSize(tab, size)}
-                onClose={() => {
-                  cancelSession();
-                  setActiveTab('craft');
-                }}
-                english={english}
-              >
-                {sheetContent[tab]}
-              </MobileCraftsSheet>
-            </div>
-          );
-        })}
-      </div>
+      {availablePages.map((tab) => (
+        <MobileCraftsPage key={tab} id={tab} active={activeTab === tab} title={pageTitles[tab]}>
+          {pageContent[tab]}
+        </MobileCraftsPage>
+      ))}
 
       <MobileCraftsNavigation
         activeTab={activeTab}

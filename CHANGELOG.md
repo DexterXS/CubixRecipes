@@ -1,3 +1,9 @@
+## 2026-12-24 — Full-screen mobile craft navigation
+- Craft, NEI, Favorites, Drafts and More now occupy one full-height page between the app header and persistent bottom navigation. No overlapping editor, resizing, grab handle, close button or tap-to-close.
+- Keep mounted recipe/cube, filters, draft detail and local scroll offsets; automatic ingredient selection opens Craft, and releasing the held ingredient returns to the originating catalogue unless the user has navigated elsewhere.
+- Remove old mobile panel size/pin/automatic mode preferences from UI and runtime; ignore stored legacy preferences. More is the sole mobile destination for editor file actions. Real edit/confirmation and settings dialogs remain modal; desktop workspace unchanged.
+- Replace sheet drag/detent checks with exclusive-page geometry, responsive routing and scroll restoration tests.
+
 ## 2026-12-24 — Main-site session recovery
 - Normal production login recovers a valid whitelisted legacy backend cookie via one bounded first-party navigation and browser-bound one-use ticket, without Google interaction when possible. A missing/denied cookie falls back to Google; explicit account selection bypasses recovery. Keep existing main domain, stable signed cookie and secure explicit logout. Remove obsolete trial suggestion.
 - New first-party sessions use host-only Secure HttpOnly random tokens with hash persisted in auth DB, independent of OAuth signing-key changes; 14-day sliding expiry and immediate revocable logout. Valid legacy signed frontend sessions automatically upgrade. Distinguish invalid/expired/missing cookie and identity, transient DB errors never clear cookies. OAuth v2 independent browser binding is not recorded in navigation URLs. Start/callback retry cold auth database; AuthGate tolerates older worker responses after an established durable session.

@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { MobileCraftsWorkspace } from './MobileCraftsWorkspace';
-import type { MobilePanelBehavior, MobilePlacementSignal } from './useMobileItemPlacement';
+import type { MobilePlacementSignal } from './useMobileItemPlacement';
 
 afterEach(() => {
   cleanup();
@@ -11,7 +11,6 @@ afterEach(() => {
 
 function renderWorkspace(options: {
   heldItemRaw?: string | null;
-  behavior?: MobilePanelBehavior;
   signal?: MobilePlacementSignal | null;
   onReleaseHeldItem?: (reason: 'background') => void;
 } = {}) {
@@ -30,7 +29,6 @@ function renderWorkspace(options: {
       draftItemsPanel={<div data-testid="draft-items-panel">draft items</div>}
       draftTemplatesPanel={<div data-testid="draft-templates-panel">draft templates</div>}
       heldItemRaw={options.heldItemRaw ?? null}
-      mobilePanelBehavior={options.behavior ?? 'auto'}
       mobilePlacementSignal={options.signal ?? null}
       onReleaseHeldItem={options.onReleaseHeldItem}
       placementScopeKey="test-scope"
@@ -42,20 +40,28 @@ function openNei() {
   fireEvent.click(screen.getByRole('button', { name: 'NEI' }));
 }
 
-function isSheetOpen(id: string) {
-  return document.querySelector(`[data-sheet-id="${id}"][data-open="true"]`) !== null;
+function isTabOpen(id: string) {
+  return document.querySelector(`[data-crafts-page="${id}"]:not([hidden])`) !== null;
 }
 
-test('opens one bottom sheet at a time and returns to the editor on a repeated tap', () => {
+test('primary destinations are normal non-modal pages, and repeated taps do not leave a page', () => {
   renderWorkspace();
-
-  expect(screen.getByTestId('recipe-editor')).toBeTruthy();
-  expect(isSheetOpen('nei')).toBe(false);
-
-  openNei();
-  expect(isSheetOpen('nei')).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name: 'NEI' }));
-  expect(isSheetOpen('nei')).toBe(false);
+  expect(isTabOpen('craft')).toBe(true);
+  for (const [tab, name] of [['nei', 'NEI'], ['favorites', 'Избранное'], ['drafts', 'Черновики'], ['more', 'Ещё']]) {
+    const button = screen.getByRole('button', { name });
+    fireEvent.click(button);
+    expect(isTabOpen(tab)).toBe(true);
+    expect(isTabOpen('craft')).toBe(false);
+    expect(document.querySelectorAll('[data-crafts-page]:not([hidden])')).toHaveLength(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('separator')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Закрыть панель|Развернуть панель|Уменьшить панель/ })).toBeNull();
+    fireEvent.click(button);
+    expect(isTabOpen(tab)).toBe(true);
+    expect(button.getAttribute('aria-current')).toBe('page');
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Крафт' }));
+  expect(isTabOpen('craft')).toBe(true);
 });
 
 test('auto mode hides NEI on selection and returns it only after explicit release', () => {
@@ -70,12 +76,11 @@ test('auto mode hides NEI on selection and returns it only after explicit releas
       neiPanel={<div data-testid="nei-panel">nei</div>}
       favoritesPanel={<div data-testid="favorites-panel">favorites</div>}
       heldItemRaw="<minecraft:stone>"
-      mobilePanelBehavior="auto"
       placementScopeKey="test-scope"
       mobilePlacementSignal={{ id: 1, type: 'PICK_FROM_NEI', source: 'nei', raw: '<minecraft:stone>', scopeKey: 'test-scope' }}
     />
   );
-  expect(isSheetOpen('nei')).toBe(false);
+  expect(isTabOpen('nei')).toBe(false);
 
   view.rerender(
     <MobileCraftsWorkspace
@@ -85,61 +90,30 @@ test('auto mode hides NEI on selection and returns it only after explicit releas
       neiPanel={<div data-testid="nei-panel">nei</div>}
       favoritesPanel={<div data-testid="favorites-panel">favorites</div>}
       heldItemRaw={null}
-      mobilePanelBehavior="auto"
       placementScopeKey="test-scope"
       mobilePlacementSignal={{ id: 2, type: 'RELEASE_ON_BACKGROUND', scopeKey: 'test-scope' }}
     />
   );
-  expect(isSheetOpen('nei')).toBe(true);
+  expect(isTabOpen('nei')).toBe(true);
   expect(screen.getByTestId('nei-panel')).toBeTruthy();
 });
 
-test('persistent mode keeps the catalog open and single mode does not return it', () => {
-  const persistent = renderWorkspace({ behavior: 'persistent' });
+test('manual tab navigation cancels pending automatic return without clearing the held item', () => {
+  const view = (signal: MobilePlacementSignal | null) => <MobileCraftsWorkspace
+    mode="editor"
+    recipeBuilder={<div>Editor</div>}
+    recipeFiles={<div>Files</div>}
+    neiPanel={<div>NEI panel</div>}
+    heldItemRaw={signal?.type === 'PICK_FROM_NEI' ? '<minecraft:stone>' : null}
+    mobilePlacementSignal={signal}
+    placementScopeKey="test-scope"/>;
+  const rendered = render(view(null));
   openNei();
-  persistent.rerender(
-    <MobileCraftsWorkspace
-      mode="editor"
-      recipeBuilder={<div data-testid="recipe-editor">recipe</div>}
-      recipeFiles={<div>files</div>}
-      neiPanel={<div data-testid="nei-panel">nei</div>}
-      heldItemRaw="<minecraft:stone>"
-      mobilePanelBehavior="persistent"
-      placementScopeKey="test-scope"
-      mobilePlacementSignal={{ id: 1, type: 'PICK_FROM_NEI', raw: '<minecraft:stone>', scopeKey: 'test-scope' }}
-    />
-  );
-  expect(isSheetOpen('nei')).toBe(true);
-  persistent.unmount();
-
-  const single = renderWorkspace({ behavior: 'single' });
-  openNei();
-  single.rerender(
-    <MobileCraftsWorkspace
-      mode="editor"
-      recipeBuilder={<div data-testid="recipe-editor">recipe</div>}
-      recipeFiles={<div>files</div>}
-      neiPanel={<div data-testid="nei-panel">nei</div>}
-      heldItemRaw="<minecraft:stone>"
-      mobilePanelBehavior="single"
-      placementScopeKey="test-scope"
-      mobilePlacementSignal={{ id: 1, type: 'PICK_FROM_NEI', raw: '<minecraft:stone>', scopeKey: 'test-scope' }}
-    />
-  );
-  expect(isSheetOpen('nei')).toBe(false);
-  single.rerender(
-    <MobileCraftsWorkspace
-      mode="editor"
-      recipeBuilder={<div data-testid="recipe-editor">recipe</div>}
-      recipeFiles={<div>files</div>}
-      neiPanel={<div data-testid="nei-panel">nei</div>}
-      heldItemRaw={null}
-      mobilePanelBehavior="single"
-      placementScopeKey="test-scope"
-      mobilePlacementSignal={{ id: 2, type: 'RELEASE_BY_BUTTON', scopeKey: 'test-scope' }}
-    />
-  );
-  expect(isSheetOpen('nei')).toBe(false);
+  rendered.rerender(view({ id: 1, type: 'PICK_FROM_NEI', raw: '<minecraft:stone>', scopeKey: 'test-scope' }));
+  expect(isTabOpen('craft')).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Ещё' }));
+  rendered.rerender(view({ id: 2, type: 'RELEASE_BY_BUTTON', scopeKey: 'test-scope' }));
+  expect(isTabOpen('more')).toBe(true);
 });
 
 test('processes buffered pick and release signals in order during a rapid cycle', () => {
@@ -154,7 +128,6 @@ test('processes buffered pick and release signals in order during a rapid cycle'
       neiPanel={<div data-testid="nei-panel">nei</div>}
       favoritesPanel={<div data-testid="favorites-panel">favorites</div>}
       heldItemRaw={null}
-      mobilePanelBehavior="auto"
       placementScopeKey="test-scope"
       mobilePlacementSignals={[
         { id: 1, type: 'PICK_FROM_NEI', source: 'nei', raw: '<minecraft:stone>', scopeKey: 'test-scope' },
@@ -163,7 +136,7 @@ test('processes buffered pick and release signals in order during a rapid cycle'
     />
   );
 
-  expect(isSheetOpen('nei')).toBe(true);
+  expect(isTabOpen('nei')).toBe(true);
 });
 
 test('releases only on a safe editor background tap, never from the grid', () => {
@@ -181,33 +154,54 @@ test('releases only on a safe editor background tap, never from the grid', () =>
   expect(onReleaseHeldItem).not.toHaveBeenCalled();
 });
 
-test('opening a draft returns to crafting without removing the draft drawer or selection', () => {
+test('opening a draft returns to crafting without removing the draft tab or selection', () => {
   const view=(revision:number)=><MobileCraftsWorkspace mode="editor" recipeBuilder={<div>Editor</div>}
     recipeFiles={<div>Files</div>} neiPanel={<div>NEI panel</div>} draftItemsPanel={<div>Drafts list</div>}
     draftTemplatesPanel={<div>Selected template</div>} selectedDraftItemRaw="<minecraft:stone>"
     editorFocusRevision={revision} />;
   const screenView = render(view(0));
-  const drawer = screen.getByRole('button',{name:'Черновики'});
-  fireEvent.click(drawer);
-  expect(isSheetOpen('drafts')).toBe(true);
+  const draftTab = screen.getByRole('button',{name:'Черновики'});
+  fireEvent.click(draftTab);
+  expect(isTabOpen('drafts')).toBe(true);
   screenView.rerender(view(1));
-  expect(isSheetOpen('drafts')).toBe(false);
+  expect(isTabOpen('drafts')).toBe(false);
   fireEvent.click(screen.getByRole('button',{name:'Черновики'}));
-  expect(isSheetOpen('drafts')).toBe(true);
+  expect(isTabOpen('drafts')).toBe(true);
   expect(screen.getByText('Selected template')).toBeTruthy();
 });
 
 
-test('drafts use a full-height first opening after the mobile layout update and respect manual size choices',()=>{
-  window.sessionStorage.removeItem('cubixrecipes:mobile-sheet-size:v2:drafts');
-  window.sessionStorage.setItem('cubixrecipes:mobile-sheet-size:v1:drafts','medium');
-  const first=renderWorkspace();
-  fireEvent.click(screen.getByRole('button',{name:'Черновики'}));
-  expect(document.querySelector('[data-sheet-id="drafts"]')?.getAttribute('data-size')).toBe('expanded');
-  first.unmount();
+test('old sheet size preferences cannot interrupt page navigation or remount page state',()=>{
   window.sessionStorage.setItem('cubixrecipes:mobile-sheet-size:v2:drafts','compact');
+  window.localStorage.setItem('cubixrecipes:mobile-item-panel-behavior:v1:anonymous:none','persistent');
   renderWorkspace();
+  const draft = screen.getByTestId('draft-items-panel');
+  const recipe = screen.getByTestId('recipe-editor');
   fireEvent.click(screen.getByRole('button',{name:'Черновики'}));
-  expect(document.querySelector('[data-sheet-id="drafts"]')?.getAttribute('data-size')).toBe('compact');
-  window.sessionStorage.removeItem('cubixrecipes:mobile-sheet-size:v2:drafts');
+  expect(isTabOpen('drafts')).toBe(true);
+  expect(recipe.closest('[data-crafts-page]')?.hasAttribute('hidden')).toBe(true);
+  fireEvent.click(screen.getByRole('button',{name:'Крафт'}));
+  expect(isTabOpen('craft')).toBe(true);
+  fireEvent.click(screen.getByRole('button',{name:'Черновики'}));
+  expect(screen.getByTestId('draft-items-panel')).toBe(draft);
+  expect(screen.getByTestId('recipe-editor')).toBe(recipe);
+  expect(draft.closest('[data-crafts-page]')?.getAttribute('data-size')).toBeNull();
+  window.localStorage.clear();
+});
+
+
+test('restores a previously scrolled pane after a browser clears its hidden offset', () => {
+  renderWorkspace();
+  openNei();
+  const catalog = screen.getByTestId('nei-panel');
+  catalog.scrollTop = 137;
+  catalog.scrollLeft = 11;
+  fireEvent.scroll(catalog);
+  fireEvent.click(screen.getByRole('button', { name: 'Крафт' }));
+  catalog.scrollTop = 0;
+  catalog.scrollLeft = 0;
+  fireEvent.scroll(catalog); // a hidden element must not overwrite remembered offsets
+  openNei();
+  expect(catalog.scrollTop).toBe(137);
+  expect(catalog.scrollLeft).toBe(11);
 });

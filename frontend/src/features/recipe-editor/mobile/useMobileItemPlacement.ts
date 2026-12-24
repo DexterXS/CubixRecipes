@@ -1,11 +1,8 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 
 import type { MobileCraftsTab } from './MobileCraftsNavigation';
-import type { MobileCraftsSheetSize } from './MobileCraftsSheet';
 
 export type MobileItemSource = 'nei' | 'favorites' | 'craft' | 'other';
-
-export type MobilePanelBehavior = 'auto' | 'persistent' | 'single';
 
 export type MobilePlacementEventType =
   | 'PICK_FROM_NEI'
@@ -34,7 +31,6 @@ export interface MobilePlacementSignal {
 export interface MobilePlacementSession {
   source: 'nei' | 'favorites';
   selectedRaw: string;
-  previousSheetSize: MobileCraftsSheetSize;
   previousTab: Exclude<MobileCraftsTab, 'craft'>;
   scopeKey: string;
   revision: number;
@@ -46,8 +42,8 @@ interface MobilePlacementState {
 }
 
 type MobilePlacementAction =
-  | { type: 'PICK'; session: MobilePlacementSession; behavior: MobilePanelBehavior }
-  | { type: 'RELEASE'; behavior: MobilePanelBehavior }
+  | { type: 'PICK'; session: MobilePlacementSession }
+  | { type: 'RELEASE' }
   | { type: 'CANCEL' }
   | { type: 'CONSUME_RETURN' };
 
@@ -56,11 +52,9 @@ const EMPTY_STATE: MobilePlacementState = { session: null, pendingReturn: null }
 function placementReducer(state: MobilePlacementState, action: MobilePlacementAction): MobilePlacementState {
   switch (action.type) {
     case 'PICK':
-      return action.behavior === 'auto'
-        ? { session: action.session, pendingReturn: null }
-        : EMPTY_STATE;
+      return { session: action.session, pendingReturn: null };
     case 'RELEASE':
-      return action.behavior === 'auto' && state.session
+      return state.session
         ? { session: state.session, pendingReturn: state.session }
         : EMPTY_STATE;
     case 'CONSUME_RETURN':
@@ -72,53 +66,20 @@ function placementReducer(state: MobilePlacementState, action: MobilePlacementAc
   }
 }
 
-const MOBILE_PANEL_BEHAVIOR_STORAGE_PREFIX = 'cubixrecipes:mobile-item-panel-behavior:v1';
-
-export function mobilePanelBehaviorStorageKey(userEmail: string | null | undefined, serverId: string | null | undefined): string {
-  const user = encodeURIComponent(userEmail?.trim().toLowerCase() || 'anonymous');
-  const server = encodeURIComponent(serverId || 'none');
-  return `${MOBILE_PANEL_BEHAVIOR_STORAGE_PREFIX}:${user}:${server}`;
-}
-
-export function loadMobilePanelBehavior(userEmail: string | null | undefined, serverId: string | null | undefined): MobilePanelBehavior {
-  if (typeof window === 'undefined') return 'auto';
-  try {
-    const value = window.localStorage.getItem(mobilePanelBehaviorStorageKey(userEmail, serverId));
-    return value === 'auto' || value === 'persistent' || value === 'single' ? value : 'auto';
-  } catch {
-    return 'auto';
-  }
-}
-
-export function saveMobilePanelBehavior(userEmail: string | null | undefined, serverId: string | null | undefined, behavior: MobilePanelBehavior): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(mobilePanelBehaviorStorageKey(userEmail, serverId), behavior);
-  } catch {
-    // User preferences are best effort when storage is unavailable or restricted.
-  }
-}
-
 interface UseMobileItemPlacementOptions {
-  behavior: MobilePanelBehavior;
   signal?: MobilePlacementSignal | null;
   signals?: readonly MobilePlacementSignal[];
   scopeKey: string;
   activeTab: MobileCraftsTab;
-  sheetSizes: Record<Exclude<MobileCraftsTab, 'craft'>, MobileCraftsSheetSize>;
   setActiveTab: (tab: MobileCraftsTab) => void;
-  setSheetSize: (tab: Exclude<MobileCraftsTab, 'craft'>, size: MobileCraftsSheetSize) => void;
 }
 
 export function useMobileItemPlacement({
-  behavior,
   signal,
   signals,
   scopeKey,
   activeTab,
-  sheetSizes,
-  setActiveTab,
-  setSheetSize
+  setActiveTab
 }: UseMobileItemPlacementOptions) {
   const [state, dispatch] = useReducer(placementReducer, EMPTY_STATE);
   const initialSignalIdRef = useRef<number | null>(null);
@@ -141,12 +102,6 @@ export function useMobileItemPlacement({
   }, [cancelSession, scopeKey]);
 
   useEffect(() => {
-    // A preference change is an explicit mode transition. It must not leave a
-    // return request from the previous mode waiting in the reducer.
-    cancelSession();
-  }, [behavior, cancelSession]);
-
-  useEffect(() => {
     const eventStream = signals ?? (signal ? [signal] : []);
     const pendingSignals = eventStream
       .filter((nextSignal) => nextSignal.id > lastSignalIdRef.current)
@@ -167,21 +122,18 @@ export function useMobileItemPlacement({
         const session: MobilePlacementSession = {
           source,
           selectedRaw: nextSignal.raw,
-          previousSheetSize: sheetSizes[previousTab],
           previousTab,
           scopeKey,
           revision: nextSignal.id
         };
-        dispatch({ type: 'PICK', session, behavior });
+        dispatch({ type: 'PICK', session });
         handledReturnRevisionRef.current = null;
-        if (behavior === 'auto' || behavior === 'single') {
-          setActiveTab('craft');
-        }
+        setActiveTab('craft');
         continue;
       }
 
       if (nextSignal.type === 'RELEASE_ON_BACKGROUND' || nextSignal.type === 'RELEASE_BY_BUTTON') {
-        dispatch({ type: 'RELEASE', behavior });
+        dispatch({ type: 'RELEASE' });
         continue;
       }
 
@@ -198,14 +150,13 @@ export function useMobileItemPlacement({
         cancelSession();
       }
     }
-  }, [behavior, cancelSession, scopeKey, setActiveTab, sheetSizes, signal, signals]);
+  }, [cancelSession, scopeKey, setActiveTab, signal, signals]);
 
   useEffect(() => {
     const pending = state.pendingReturn;
     if (!pending) return;
     if (
       pending.scopeKey !== scopeKey
-      || behavior !== 'auto'
       || (activeTab !== 'craft' && activeTab !== pending.previousTab)
     ) {
       cancelSession();
@@ -213,10 +164,9 @@ export function useMobileItemPlacement({
     }
     if (handledReturnRevisionRef.current === pending.revision) return;
     handledReturnRevisionRef.current = pending.revision;
-    setSheetSize(pending.previousTab, pending.previousSheetSize);
     setActiveTab(pending.previousTab);
     dispatch({ type: 'CONSUME_RETURN' });
-  }, [activeTab, behavior, cancelSession, scopeKey, setActiveTab, setSheetSize, state.pendingReturn]);
+  }, [activeTab, cancelSession, scopeKey, setActiveTab, state.pendingReturn]);
 
   useEffect(() => () => {
     dispatch({ type: 'CANCEL' });

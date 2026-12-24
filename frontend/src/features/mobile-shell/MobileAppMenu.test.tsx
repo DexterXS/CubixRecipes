@@ -32,7 +32,6 @@ test('mobile app menu opens navigation and system actions', () => {
       onLanguageChange={vi.fn()}
       onOpenSettings={onOpenSettings}
       onLogout={vi.fn()}
-      editorTools={<section>Файлы рецептов</section>}
     />
   );
 
@@ -44,7 +43,7 @@ test('mobile app menu opens navigation and system actions', () => {
   expect(menuButton.getAttribute('aria-expanded')).toBe('true');
   expect(screen.getByText('CubixRecipes')).toBeTruthy();
   expect(screen.getByText('Сменить сервер')).toBeTruthy();
-  expect(screen.getByText('Файлы рецептов')).toBeTruthy();
+  expect(screen.queryByText('Файлы рецептов')).toBeNull();
 
   fireEvent.click(screen.getByText('Облако'));
   expect(onSelectTab).toHaveBeenCalledWith('cloud');

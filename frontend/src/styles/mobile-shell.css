@@ -122,10 +122,6 @@
     border-color: color-mix(in srgb, #ef4444 38%, var(--border));
   }
 
-  .mobile-menu-editor-tools .panel-recipe-files {
-    display: flex;
-  }
-
   .desktop-recipe-files {
     display: none;
   }

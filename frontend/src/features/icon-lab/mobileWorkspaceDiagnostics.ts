@@ -210,11 +210,11 @@ function spriteRecord(element: HTMLElement, symbolRect: DOMRect, row: HTMLElemen
   };
 }
 
-function visibleGlobalOverlays(sheet: HTMLElement | null, workspace: HTMLElement | null) {
+function visibleGlobalOverlays(page: HTMLElement | null, workspace: HTMLElement | null) {
   const selectors = '.held-item-cursor,.item-tooltip-layer,.nei-tooltip,.item-tooltip,.mobile-item-inspection,[role="dialog"],[data-portal]';
   return Array.from(document.querySelectorAll<HTMLElement>(selectors)).filter((element) => {
     if (!isVisible(element)) return false;
-    if (sheet?.contains(element) || workspace?.contains(element)) return false;
+    if (page?.contains(element) || workspace?.contains(element)) return false;
     return true;
   }).slice(0, 100).map((element) => ({
     element: elementLabel(element),
@@ -232,7 +232,7 @@ export function collectMobileWorkspaceDiagnostics() {
     const last = diagnosticsWindow.__cubixLastMobileWorkspaceDiagnostics;
     return last ? { ...last, live: false, source: 'last-mounted-mobile-workspace' } : null;
   }
-  const sheet = document.querySelector<HTMLElement>('.mobile-crafts-sheet[data-open="true"]');
+  const page = workspace.querySelector<HTMLElement>('[data-crafts-page]:not([hidden])');
   const nav = document.querySelector<HTMLElement>('.mobile-crafts-navigation');
   const rows = Array.from(document.querySelectorAll<HTMLElement>('.nei-mod-row')).filter(isVisible);
   const modRows = rows.map((row) => {
@@ -317,7 +317,7 @@ export function collectMobileWorkspaceDiagnostics() {
     y: Math.max(max.y, entry.centerErrorY)
   }), { x: 0, y: 0 });
   const scrollCandidates = Array.from(document.querySelectorAll<HTMLElement>(
-    '.mobile-crafts-sheet,.mobile-crafts-sheet-content,.mobile-crafts-sheet-panel-drafts,.workspace-panel-shell,.panel,.panel-body,.icon-settings-surface,.draft-item-list,.draft-template-list,.nei-list'
+    '.mobile-crafts-page,.mobile-crafts-page-content,.mobile-crafts-page-panel-drafts,.workspace-panel-shell,.panel,.panel-body,.icon-settings-surface,.draft-item-list,.draft-template-list,.nei-list'
   )).filter((element, index, list) => list.indexOf(element) === index && isVisible(element));
   const activeTab = document.querySelector<HTMLElement>('[data-mobile-crafts-tab].is-active')?.dataset.mobileCraftsTab ?? null;
   const interactive = Array.from(document.querySelectorAll<HTMLElement>('button,summary,input,select,[role="button"]')).filter((element) => interactiveVisible(element) && window.getComputedStyle(element).pointerEvents !== 'none');
@@ -326,16 +326,16 @@ export function collectMobileWorkspaceDiagnostics() {
     .map((second) => ({ first, second, firstRect: clippedRect(first), secondRect: clippedRect(second) }))
     .filter((entry): entry is { first: HTMLElement; second: HTMLElement; firstRect: DOMRect; secondRect: DOMRect } => Boolean(entry.firstRect && entry.secondRect && intersects(entry.firstRect, entry.secondRect)))
     .map((entry) => ({ first: elementLabel(entry.first), second: elementLabel(entry.second), firstRect: rectSnapshot(entry.firstRect), secondRect: rectSnapshot(entry.secondRect) }))).slice(0, 200);
-  const centerPoint = sheet ? sheet.getBoundingClientRect() : workspace?.getBoundingClientRect();
+  const centerPoint = page ? page.getBoundingClientRect() : workspace?.getBoundingClientRect();
   const elementsAtCenter = centerPoint && typeof document.elementsFromPoint === 'function'
     ? document.elementsFromPoint(centerPoint.left + centerPoint.width / 2, centerPoint.top + centerPoint.height / 2).slice(0, 12).map(elementLabel)
     : [];
 
   const result = {
     activeTab,
-    sheetSize: sheet?.dataset.size ?? null,
-    sheetHeight: sheet ? Number(sheet.getBoundingClientRect().height.toFixed(3)) : null,
-    sheetPhase: sheet?.dataset.dragPhase ?? null,
+    pageHeight: page ? Number(page.getBoundingClientRect().height.toFixed(3)) : null,
+    navigationHeight: nav ? Number(nav.getBoundingClientRect().height.toFixed(3)) : null,
+    activePage: page?.dataset.craftsPage ?? null,
     workspaceHeight: workspace ? Number(workspace.getBoundingClientRect().height.toFixed(3)) : null,
     scrollOwner: scrollCandidates.find((element) => element.classList.contains('draft-item-list') && element.scrollHeight > element.clientHeight + 1)?.className
       ?? scrollCandidates.find((element) => element.scrollHeight > element.clientHeight + 1)?.className
@@ -358,8 +358,8 @@ export function collectMobileWorkspaceDiagnostics() {
     draftSprites: visibleDraftSprites,
     draftOffContainerSprites: visibleDraftSprites.filter((entry) => !entry.withinSymbol),
     draftCenterErrorMax,
-    floatingPreview: visibleGlobalOverlays(sheet, workspace).some((overlay) => overlay.element?.includes('held-item-cursor')),
-    activePortals: visibleGlobalOverlays(sheet, workspace),
+    floatingPreview: visibleGlobalOverlays(page, workspace).some((overlay) => overlay.element?.includes('held-item-cursor')),
+    activePortals: visibleGlobalOverlays(page, workspace),
     interactiveOverlaps,
     elementsAtCenter,
     pointerType: (window as Window & { __cubixLastPointerType?: string }).__cubixLastPointerType ?? null,
