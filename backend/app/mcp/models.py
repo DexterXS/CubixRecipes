@@ -61,6 +61,7 @@ class RecipeDesignReview(RecipeSpec):
     generation_mode: Literal['generated','preserve'] = Field(default='generated',description='Generated layout policy or exact existing/manual layout review.')
     functional_openings: list[FunctionalOpening] = Field(default_factory=list,max_length=4,description='Generated HyperCube only: explicit purposeful empty face centres or justified side-edge vents.')
     target_stage: int | None = Field(default=None,ge=1,le=7,description='Desired development stage, if specified.')
+    existing_draft_id: str | None = Field(default=None,min_length=1,max_length=200,description='Owned previous draft being replaced; exclude only that draft from read-only dependency review.')
 
 class DraftCreate(Args):
     name: str = Field(min_length=1, max_length=255)

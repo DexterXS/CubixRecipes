@@ -181,7 +181,8 @@ def recipe_index(context,catalogue):
     # fingerprint guards against in-place mutations with a stable uid.
     digest=hashlib.sha256()
     for recipe in recipes:
-        digest.update(repr((recipe.recipe_uid, recipe.recipe_type, recipe.output.raw,
+        digest.update(repr((recipe.recipe_uid, recipe.recipe_type, recipe.output.raw, recipe.output.quantity,
+                            tuple(getattr(recipe,'diagnostics',()) or ()),
                             tuple(tuple(cell.raw for cell in row) for row in recipe.matrix))).encode())
     key=(str(context.admin_data_dir),id(catalogue),digest.hexdigest())
     with _LOCK:

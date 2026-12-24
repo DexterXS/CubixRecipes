@@ -71,6 +71,11 @@ def generation_rules(semantic=None, kind=None):
     """Fresh, serializable contract exposed by get_recipe_design_rules."""
     return {
         'mode': 'generated',
+        'dependencies': {
+            'policy': 'Never generate a recipe with a confirmed direct or indirect dependency path back to its own exact output.',
+            'scope': 'Selected-server indexed recipes, current observed game details, and only account-owned drafts; opaque inputs and unobserved recipes remain uncertain.',
+            'alternatives': 'Distinguish mandatory and optional observed paths; remove a cyclic option or use an independent ingredient. Existing reversible/decompression recipes are not invalidated.',
+        },
         'station_suitability': station_fit(semantic, kind),
         'hypercube': {
             'capacity': CAPACITY, 'default_occupied': CAPACITY,

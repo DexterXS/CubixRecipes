@@ -58,7 +58,7 @@ class RecipeDraftTemplateStore:
         ]
         return [_public(item) for item in sorted(visible, key=lambda item: int(item.get('updatedAt', 0) or 0), reverse=True)]
 
-    def create_for_user(self, payload: dict[str, Any], email: str, deduplicate: bool = False, *, origin: str = 'manual') -> dict[str, Any]:
+    def create_for_user(self, payload: dict[str, Any], email: str, deduplicate: bool = False, *, origin: str = 'manual', validate_owned=None) -> dict[str, Any]:
         # Only trusted server entrypoints provide this keyword. In particular,
         # ignore the caller's payload origin and never reclassify old drafts.
         if origin not in _DRAFT_ORIGINS:
@@ -75,6 +75,12 @@ class RecipeDraftTemplateStore:
         }
         with self._guard():
             templates = self._read_templates(strict=True)
+            if validate_owned is not None:
+                # The generated-draft graph check and write must share the
+                # same cross-process lock; concurrent creates cannot both
+                # validate against the same obsolete draft set. Never pass
+                # records belonging to another account to the checker.
+                validate_owned([_public(r) for r in templates if normalize_email(r['createdByEmail'])==normalized_email])
             if deduplicate:
                 existing = next((r for r in templates if normalize_email(r['createdByEmail']) == normalized_email
                     and r.get('name') == template['name'] and r['sourceText'] == source_text and _origin(r) == origin), None)
@@ -88,7 +94,7 @@ class RecipeDraftTemplateStore:
             self._write_templates(templates)
         return template
 
-    def update_owned(self, draft_id, payload, email, expected_updated_at):
+    def update_owned(self, draft_id, payload, email, expected_updated_at, *, validate_owned=None):
         with self._guard():
             templates = self._read_templates(strict=True)
             target = next((r for r in templates if r['id'] == draft_id and
@@ -97,6 +103,8 @@ class RecipeDraftTemplateStore:
                 raise KeyError('Owned draft not found')
             if target.get('updatedAt') != expected_updated_at:
                 raise ValueError('Draft changed; reread it before editing')
+            if validate_owned is not None:
+                validate_owned([_public(r) for r in templates if normalize_email(r['createdByEmail'])==normalize_email(email)])
             target.update({k: payload[k] for k in ('name','outputRaw','recipe','sourceText')})
             target['updatedAt'] = max(expected_updated_at + 1, int(datetime.now(timezone.utc).timestamp()*1000))
             self._write_templates(templates)

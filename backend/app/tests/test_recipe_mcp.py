@@ -443,6 +443,86 @@ class RecipeMcpTests(unittest.TestCase):
         self.assertEqual(self.call('list_drafts')['total'],2)
         self.assertIn('CubeWorkbench',self.call('export_drafts',{'ids':[draft['id']]})['sourceText'])
 
+    def test_dependency_generation_rejects_indexed_and_fresh_owned_draft_cycles(self):
+        def spec(output,ingredient):
+            return {'recipe_type':'ct_shaped','output_raw':output,'output_amount':1,'matrix':[[ingredient]]}
+        iron='<minecraft:iron_ingot>';stone='<minecraft:stone>';gold='<minecraft:gold_ingot>'
+        def create(name,recipe,**extra):
+            return self.rpc('tools/call',{'name':'create_draft','arguments':{
+                'name':name,'recipe':recipe,**extra}}).json()['result']
+        direct=spec(iron,iron)
+        review=self.call('review_recipe_design',direct)
+        self.assertEqual(review['dependencies']['cycles'][0]['items'],[iron,iron])
+        self.assertFalse(review['generation']['passes_generation_constraints'])
+        self.assertTrue(create('direct',direct)['isError'])
+        circular=spec(iron,stone)
+        review=self.call('review_recipe_design',circular)
+        self.assertEqual(review['dependencies']['cycles'][0]['items'],[iron,stone,iron])
+        self.assertTrue(create('indexed cycle',circular)['isError'])
+        self.assertEqual(self.call('list_drafts')['total'],0)
+        first=self.call('create_draft',{'name':'Owned path','recipe':spec(gold,stone)})['draft']
+        indirect=spec(iron,gold)
+        review=self.call('review_recipe_design',indirect)
+        self.assertEqual(review['dependencies']['cycles'][0]['items'],[iron,gold,stone,iron])
+        self.assertTrue(create('across draft',indirect)['isError'])
+        # Changing an existing draft's output replaces rather than adds its
+        # old dependency edge. Preview excludes the exact owned record only.
+        preview=self.call('review_recipe_design',{**indirect,'existing_draft_id':first['id']})
+        self.assertEqual(preview['dependencies']['status'],'no_confirmed_cycle')
+        updated=self.call('update_draft',{'id':first['id'],'expected_updated_at':first['updatedAt'],
+            'name':'Regenerated','recipe':indirect,'generation_mode':'generated'})['draft']
+        self.assertEqual(updated['outputRaw'],iron)
+        self.assertTrue(create('reverse',spec(gold,iron))['isError'])
+        # Exact preserved manual/reversible recipe is legal and never changes
+        # an active script; generated mode is the only enforced boundary.
+        manual=create('explicit manual',circular,generation_mode='preserve')
+        self.assertFalse(manual.get('isError'),manual)
+        self.assertEqual(self.call('list_drafts')['total'],2)
+        self.assertEqual((self.root/'pc/scripts/native.zs').read_text(),
+                         'recipes.addShaped(<minecraft:stone>, [[<minecraft:iron_ingot>]]);\n')
+
+    def test_dependency_cache_updates_for_new_snapshot_detail_and_script_revision(self):
+        iron='<minecraft:iron_ingot>';stone='<minecraft:stone>';gold='<minecraft:gold_ingot>'
+        request={'recipe_type':'ct_shaped','output_raw':iron,'matrix':[[gold]]}
+        empty=self.call('review_recipe_design',request)['dependencies']
+        self.assertEqual(empty['status'],'no_confirmed_cycle')
+        stack={'delegate':'minecraft:gold_ingot','damage':0,'count':1}
+        summary={'id':'gold-route','source':'minecraft:crafting','type':'crafting','layout':'shaped',
+                 'handlerClass':'RawHandler','station':'minecraft:crafting_table','result':stack,
+                 'outputs':[{'stack':stack,'chance':1.0}],'detailsAvailable':True}
+        self.call('sync_server_recipe_batch',{'run_id':'dep-current','source':'minecraft:crafting',
+            'observed_at':'2026-12-24T00:00:00Z','expected_total':1,'offset':0,'recipes':[summary]})
+        self.call('finalize_server_recipe_snapshot',{'run_id':'dep-current'})
+        pending=self.call('review_recipe_design',request)['dependencies']
+        self.assertEqual(pending['status'],'no_confirmed_cycle')
+        self.assertEqual(pending['coverage']['server_summary_only_outputs'],1)
+        detail={**summary,'width':1,'height':1,'ingredients':[{'consumed':True,
+            'alternatives':[{'delegate':'minecraft:iron_ingot','damage':0,'count':1}]}]}
+        self.call('sync_server_recipe_details',{'run_id':'dep-current','recipes':[detail]})
+        fresh=self.call('review_recipe_design',request)['dependencies']
+        self.assertEqual(fresh['cycles'][0]['items'],[iron,gold,iron])
+        self.assertEqual(fresh['cycles'][0]['edges'][1]['source'],'server_details')
+        self.assertEqual(fresh['cycles'][0]['edges'][1]['recipe_id'],'gold-route')
+        # Script revision invalidation without a server snapshot change.
+        gold_from_stone={'recipe_type':'ct_shaped','output_raw':gold,'matrix':[[stone]]}
+        self.assertEqual(self.call('review_recipe_design',gold_from_stone)['dependencies']['status'],'no_confirmed_cycle')
+        path=self.root/'pc/scripts/native.zs'
+        path.write_text(path.read_text()+'recipes.addShaped(<minecraft:stone>, [[<minecraft:gold_ingot>]]);\n')
+        self.contexts['pc'].storage.scan()
+        fresh=self.call('review_recipe_design',gold_from_stone)['dependencies']
+        self.assertEqual(fresh['cycles'][0]['items'],[gold,stone,gold])
+        self.assertEqual(fresh['cycles'][0]['edges'][1]['source'],'indexed_scripts')
+
+    def test_dependency_graph_checks_normalized_energy_wildcard(self):
+        raw='<minecraft:iron_ingot>'
+        # Export normalization strips mutable charge and emits wildcard; the
+        # exact output is therefore a supported self option in the actual grid.
+        spec={'recipe_type':'ct_shaped','output_raw':raw,
+              'matrix':[[raw+'.withTag({charge:100})']]}
+        result=self.call('review_recipe_design',spec)
+        self.assertEqual(result['dependencies']['cycles'][0]['items'],[raw,raw])
+        self.assertFalse(result['generation']['passes_generation_constraints'])
+
     def test_validation_rejects_bad_items_and_no_notification_side_effect(self):
         bad={**self.spec,'output_raw':'<minecraft:not_real>'}
         for spec in (bad,{**self.spec,'matrix':[[None]]},{**self.spec,'output_raw':'<minecraft:stone>; print("bad")'}):

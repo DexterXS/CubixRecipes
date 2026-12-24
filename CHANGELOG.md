@@ -1,3 +1,7 @@
+## 2026-12-24 — Circular generated recipe guard
+- Reject confirmed direct/indirect result dependencies in new generated MCP drafts across exact script/current server detail/owned draft variants. Read-only review shows source recipe paths, documented mandatory/optional alternatives and incomplete coverage. Existing/legacy preserve recipes are untouched.
+- Cache observed graph by revision and validate fresh account-owned draft overlay atomically with store writes, excluding only the replaced owned draft. Check actual normalized export grid, not a stale raw input string.
+
 ## 2026-12-24 — Irregular solar icon color fallback
 - If strict isometric plane fit is unsuitable, measure separate alpha-eroded upper/lower interior regions only with sufficient area and substantial hue contrast. Use this explicitly approximate region guidance for independently known cubic output; unknown/flat output and unseen sides remain unknown. Async icon index cache v6, bundled schema 3.
 
