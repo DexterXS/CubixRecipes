@@ -30,12 +30,16 @@ function validateOpenedDraft(value:unknown,expectedId:string):void {
   if(!d||d.id!==expectedId||typeof d.filename!=='string'||!d.filename.toLowerCase().endsWith('.zs')||typeof d.revision!=='number'||!Number.isInteger(d.revision)||d.revision<1||typeof d.source!=='string')throw Error('Unexpected draft response');
 }
 type LinkedDraft={id:string;edit:boolean};
-type Props = { lang: Lang; server: string; userKey: string; linkedDraft?:LinkedDraft; onLinkHandled?:()=>void; renderIcon?:(raw:string)=>ReactNode; resolveItemName?:(raw:string)=>string|null };
-export function BestiaryPage({ lang, server, userKey, linkedDraft, onLinkHandled, renderIcon, resolveItemName }: Props) {
+type Props = { singleBook?:boolean; lang: Lang; server: string; userKey: string; linkedDraft?:LinkedDraft; onLinkHandled?:()=>void; renderIcon?:(raw:string)=>ReactNode; resolveItemName?:(raw:string)=>string|null };
+export function BestiaryPage({ lang, server, singleBook=server==='hitech', userKey, linkedDraft, onLinkHandled, renderIcon, resolveItemName }: Props) {
   const ru = lang === 'ru';
   const key = 'cubix:bestiary:v1:' + JSON.stringify([server, userKey]);
   const [w, setW] = useState<Workbook>(() => getRecovery(key));
-  const [mode, setMode] = useState<'book' | 'raw' | 'cloud' | 'preview'>(()=>w.id&&!w.dirty?'preview':'book');
+  const [mode, setMode] = useState<'book' | 'raw' | 'cloud' | 'preview'>(()=>singleBook||w.id&&!w.dirty?'preview':'book');
+  const [canonical, setCanonical] = useState<Meta|null>(null);
+  const [canonicalReady,setCanonicalReady]=useState(false);
+  const [canonicalError,setCanonicalError]=useState('');
+  const latest=useRef(w); latest.current=w;
   const [pendingLink,setPendingLink]=useState<LinkedDraft|null>(null);
   const linkHandled=useRef(onLinkHandled);
   linkHandled.current=onLinkHandled;
@@ -48,6 +52,7 @@ export function BestiaryPage({ lang, server, userKey, linkedDraft, onLinkHandled
   const [loadError, setLoadError] = useState('');
   const [reload, refresh] = useState(0);
   const [staged, setStaged] = useState(false);
+  const uiRef=useRef({staged,mode,busy});uiRef.current={staged,mode,busy};
   const file = useRef<HTMLInputElement>(null);
   const [recoveryFailed, markRecovery] = useState(false);
   const [conflict, markConflict] = useState(false);
@@ -117,7 +122,7 @@ export function BestiaryPage({ lang, server, userKey, linkedDraft, onLinkHandled
     return () => document.removeEventListener('click', guard, true);
   }, [allow]);
   useEffect(() => {
-    if (mode !== 'cloud') return;
+    if (singleBook || mode !== 'cloud') return;
     const abort = new AbortController();
     setLoading(true);
     setLoadError('');
@@ -132,7 +137,49 @@ export function BestiaryPage({ lang, server, userKey, linkedDraft, onLinkHandled
         if (!abort.signal.aborted) setLoading(false);
       });
     return () => abort.abort();
-  }, [server, mode, reload, ru]);
+  }, [server, mode, reload, ru, singleBook]);
+  useEffect(()=>{
+    if(!singleBook)return;
+    const abort=new AbortController();
+    let refreshing=false;
+    const refreshCanonical=async(initial=false)=>{
+      if(refreshing||abort.signal.aborted||(!initial&&(latest.current.dirty||uiRef.current.staged||uiRef.current.busy||uiRef.current.mode!=='preview')))return;
+      refreshing=true;
+      if(initial)working(true);
+      try{
+        const result=await listDrafts(server,abort.signal);
+        const matches=result.drafts.filter(d=>d.filename.toLowerCase()==='cubixbestiary.zs');
+        if(matches.length>1)throw Error(ru?'Найдено несколько основных книг. Сохранение отключено до устранения конфликта.':'Multiple canonical books found. Resolve the conflict before saving.');
+        const meta=matches[0]??null;
+        if(abort.signal.aborted)return;
+        setCanonical(meta);
+        if(meta&&!latest.current.dirty&&!uiRef.current.staged&&(latest.current.id!==meta.id||latest.current.revision!==meta.revision)){
+          const d=await openDraft(server,meta.id,abort.signal);
+          if(abort.signal.aborted||latest.current.dirty||uiRef.current.staged||(!initial&&uiRef.current.busy))return;
+          validateOpenedDraft(d,meta.id);
+          if(latest.current.id===d.id&&latest.current.revision>d.revision)return;
+          setCanonical(d);
+          setW({id:d.id,filename:d.filename,revision:d.revision,source:d.source,dirty:false});
+          bump(x=>x+1);markConflict(false);
+        }
+        if(!meta&&!latest.current.dirty&&!uiRef.current.staged)setW(newWorkbook());
+        if(abort.signal.aborted)return;
+        setCanonicalReady(true);setCanonicalError('');
+        if(initial&&linkedDraft){
+          if(meta?.id===linkedDraft.id&&linkedDraft.edit&&!latest.current.dirty)setMode('book');
+          linkHandled.current?.();
+        }
+      }catch(e){
+        if(!abort.signal.aborted){setCanonicalReady(false);setCanonicalError(e instanceof CloudError||e instanceof TypeError?errorMessage(e,ru):e instanceof Error?e.message:String(e));}
+      }finally{refreshing=false;if(initial&&!abort.signal.aborted)working(false);}
+    };
+    void refreshCanonical(true);
+    const focus=()=>{if(document.visibilityState!=='hidden')void refreshCanonical();};
+    const timer=window.setInterval(focus,60000);
+    window.addEventListener('focus',focus);document.addEventListener('visibilitychange',focus);
+    return()=>{abort.abort();window.clearInterval(timer);window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',focus);};
+  // Explicit refresh and remount fetch the cloud; routine refresh never overwrites edits.
+  },[singleBook,server,reload,ru]);
   const canReplace = () =>
     allow() &&
     (!w.dirty ||
@@ -191,9 +238,11 @@ export function BestiaryPage({ lang, server, userKey, linkedDraft, onLinkHandled
       );
       return;
     }
+    if(singleBook&&(!canonicalReady||canonicalError||copy||w.id!==(canonical?.id??null))){say(ru?'Откройте актуальную общую книгу перед сохранением. Несохранённые данные можно скачать.':'Open the current canonical book before saving. Download unsaved data first.');return;}
     working(true);
     try {
-      const name = validFile();
+      const name = singleBook?'cubixbestiary.zs':validFile();
+      if(singleBook)validFile();
       const d = await saveDraft(
         server,
         name,
@@ -210,10 +259,11 @@ export function BestiaryPage({ lang, server, userKey, linkedDraft, onLinkHandled
         dirty: false
       });
       markConflict(false);
-      refresh((v) => v + 1);
+      if(singleBook){setCanonical(d);setCanonicalReady(true);}
+      else refresh((v) => v + 1);
       say(
         (ru
-          ? 'Сохранено в личное облако · версия '
+          ? (singleBook?'Сохранено в общую книгу HiTech · версия ':'Сохранено в личное облако · версия ')
           : 'Saved in your cloud · revision ') + d.revision
       );
     } catch (e) {
@@ -281,6 +331,7 @@ export function BestiaryPage({ lang, server, userKey, linkedDraft, onLinkHandled
       const d = await openDraft(server, id);
       if (mounted.current) {
         validateOpenedDraft(d,id);
+        if(singleBook){setCanonical(d);setCanonicalReady(true);setCanonicalError('');}
         install({
           id: d.id,
           filename: d.filename,
@@ -299,7 +350,7 @@ export function BestiaryPage({ lang, server, userKey, linkedDraft, onLinkHandled
   // The URL is only a target. Let the authenticated, server-scoped API read it.
   // Never replace an unsaved recovery automatically, even if it has the same ID.
   useEffect(()=>{
-    if(!linkedDraft||!/^[a-f0-9]{32}$/.test(linkedDraft.id))return;
+    if(singleBook||!linkedDraft||!/^[a-f0-9]{32}$/.test(linkedDraft.id))return;
     if(w.dirty||staged){setPendingLink(linkedDraft);return;}
     const abort=new AbortController();
     working(true);say(ru?'Открываем черновик по ссылке…':'Opening linked draft…');
@@ -314,9 +365,11 @@ export function BestiaryPage({ lang, server, userKey, linkedDraft, onLinkHandled
     return()=>abort.abort();
     // Only the link target triggers this load. Any further local edits are
     // blocked while the request runs, and retry requires explicit confirmation.
-  },[linkedDraft?.id,linkedDraft?.edit,server]);
+  },[linkedDraft?.id,linkedDraft?.edit,server,singleBook]);
   async function importFile(f?: File) {
     if (!f || !canReplace()) return;
+    if(singleBook&&!canonicalReady){say(ru?'Сначала откройте общую книгу из облака.':'Open the canonical cloud book first.');return;}
+    if(singleBook&&canonical&&!window.confirm(ru?'Импорт заменит содержимое единой книги после сохранения. Продолжить?':'Import will replace the canonical book when saved. Continue?'))return;
     if (!/\.zs$/i.test(f.name) || f.size > maxBytes) {
       say(
         ru
@@ -330,15 +383,15 @@ export function BestiaryPage({ lang, server, userKey, linkedDraft, onLinkHandled
       const source = decodeScript(await f.arrayBuffer());
       if (mounted.current) {
         install({
-          id: null,
-          filename: f.name,
-          revision: 0,
+          id: singleBook?canonical?.id??null:null,
+          filename: singleBook?'cubixbestiary.zs':f.name,
+          revision: singleBook?canonical?.revision??0:0,
           source,
           dirty: true
         });
         say(
           ru
-            ? 'Файл открыт локально. Для копии в облаке нажмите «Сохранить».'
+            ? (singleBook?'Файл импортирован. Сохранение обновит единую книгу HiTech.':'Файл открыт локально. Для копии в облаке нажмите «Сохранить».')
             : 'Opened locally. Select Save to keep a cloud copy.'
         );
       }
@@ -386,12 +439,12 @@ export function BestiaryPage({ lang, server, userKey, linkedDraft, onLinkHandled
           </h1>
           <p>
             {ru
-              ? 'Соберите свою книгу: от первого биома до последней главы.'
+              ? (singleBook?'Единая облачная книга HiTech. Просмотр, редактор и экспорт используют один файл.':'Соберите свою книгу: от первого биома до последней главы.')
               : 'Build your field guide, from the first biome to the final chapter.'}
           </p>
         </div>
         <span className="best-badge">
-          ✎ {ru ? 'Черновик' : 'Draft'} · {server}
+          {singleBook?'☁':'✎'} {singleBook?(ru?'Общая книга':'Canonical book'):(ru ? 'Черновик' : 'Draft')} · {server}
         </span>
       </header>
       <fieldset className="best-body" disabled={busy}>
@@ -401,13 +454,14 @@ export function BestiaryPage({ lang, server, userKey, linkedDraft, onLinkHandled
             <input
               aria-label={ru ? 'Имя файла' : 'Filename'}
               value={w.filename}
+              readOnly={singleBook}
               onChange={(e) =>
                 setW({ ...w, filename: e.target.value, dirty: true })
               }
             />
           </label>
           <div className="best-row">
-            <button
+            {!singleBook&&<button
               type="button"
               onClick={() => {
                 if (canReplace()) {
@@ -417,8 +471,8 @@ export function BestiaryPage({ lang, server, userKey, linkedDraft, onLinkHandled
               }}
             >
               ＋ {ru ? 'С нуля' : 'New'}
-            </button>
-            <button type="button" onClick={() => file.current?.click()}>
+            </button>}
+            <button type="button" disabled={singleBook&&!canonicalReady} onClick={() => file.current?.click()}>
               📂 {ru ? 'Открыть .zs' : 'Import .zs'}
             </button>
             <input
@@ -436,10 +490,11 @@ export function BestiaryPage({ lang, server, userKey, linkedDraft, onLinkHandled
             <button
               type="button"
               className="best-primary"
-              onClick={() => void save()}
+              disabled={singleBook&&(!canonicalReady||!!canonicalError)} onClick={() => void save()}
             >
               ☁ {ru ? 'Сохранить' : 'Save'}
             </button>
+            {singleBook&&<button type="button" onClick={()=>{if(canonical&&w.dirty){void open(canonical.id,'preview');return;}if(!canReplace())return;setMode('preview');refresh(x=>x+1);}}>↻ {ru?'Обновить из облака':'Refresh cloud'}</button>}
             <button type="button" onClick={download}>
               ↓ {ru ? 'Скачать .zs' : 'Download .zs'}
             </button>
@@ -447,7 +502,7 @@ export function BestiaryPage({ lang, server, userKey, linkedDraft, onLinkHandled
         </div>
         <div className="best-tabs">
           <div className="best-row">
-            {(['preview', 'book', 'raw', 'cloud'] as const).map((m, i) => (
+            {((singleBook?['preview','book','raw']:['preview','book','raw','cloud']) as (typeof mode)[]).map((m, i) => (
               <button
                 type="button"
                 aria-pressed={mode === m}
@@ -477,7 +532,7 @@ export function BestiaryPage({ lang, server, userKey, linkedDraft, onLinkHandled
             {w.revision ? ' · v' + w.revision : ''}
           </small>
         </div>
-        {(resourcePlan.articles.length>0||resourcePlan.linkIds.length>0) && <aside className="best-notice" aria-label={ru?'Импорт ресурсов':'Resource import'}>
+        {(!singleBook||canonicalReady)&&(resourcePlan.articles.length>0||resourcePlan.linkIds.length>0) && <aside className="best-notice" aria-label={ru?'Импорт ресурсов':'Resource import'}>
           <strong>⛏ {ru?'Ресурсы для игровой книги':'Resources for the in-game book'} · {resourcePlan.articles.length}</strong>
           <p>{ru?'Внешние сведения не входят в книгу, пока не импортированы. После добавления они сразу доступны в редакторе, просмотре и экспорте.':'External references are not book content until imported. Once added, they appear in the editor, preview and export.'}</p>
           <button type="button" className="best-primary" onClick={()=>{if(!allow())return;try{
@@ -491,11 +546,14 @@ export function BestiaryPage({ lang, server, userKey, linkedDraft, onLinkHandled
           <div className="best-row"><button type="button" className="best-primary" onClick={()=>void open(pendingLink.id,pendingLink.edit?'book':'preview')}>{ru?'Открыть файл по ссылке':'Open linked file'}</button>
           <button type="button" onClick={()=>{acknowledgeLink();say('')}}>{ru?'Оставить текущий файл':'Keep current file'}</button></div>
         </aside>}
-        {mode==='preview'&&<BookPreview source={w.source} filename={w.filename} lang={lang} onEdit={()=>changeMode('book')} renderIcon={renderIcon} resolveItemName={resolveItemName}/>}
+        {singleBook&&canonicalError&&<p role="alert" className="best-warn">{canonicalError}</p>}
+        {singleBook&&!canonicalReady&&!canonicalError&&<p role="status">{ru?'Загружаем общую книгу HiTech…':'Loading the canonical HiTech book…'}</p>}
+        {singleBook&&canonicalReady&&!canonical&&!w.dirty&&<p className="best-notice">{ru?'Облачная книга ещё не создана. Импортируйте .zs и сохраните.':'No canonical book yet. Import .zs and save.'}</p>}
+        {mode==='preview'&&(!singleBook||canonicalReady&&(canonical||w.dirty)||w.id!==null)&&<BookPreview source={w.source} filename={w.filename} lang={lang} onEdit={()=>changeMode('book')} renderIcon={renderIcon} resolveItemName={resolveItemName}/>}
         {message && (
           <div role="status" className="best-notice">
             {message}{' '}
-            {conflict && (
+            {conflict && !singleBook && (
               <button type="button" onClick={() => void save(true)}>
                 {ru ? 'Сохранить отдельную копию' : 'Save separate copy'}
               </button>
@@ -516,7 +574,7 @@ export function BestiaryPage({ lang, server, userKey, linkedDraft, onLinkHandled
               : warnings[0]}
           </p>
         )}
-        {mode === 'book' && (
+        {mode === 'book' && (!singleBook||canonicalReady||w.dirty) && (
           <CatalogueView
             key={generation}
             source={w.source}
@@ -546,7 +604,7 @@ export function BestiaryPage({ lang, server, userKey, linkedDraft, onLinkHandled
             />
           </section>
         )}
-        {mode === 'cloud' && (
+        {!singleBook&&mode === 'cloud' && (
           <section className="best-box best-cloud">
             <div className="best-titleline">
               <div>

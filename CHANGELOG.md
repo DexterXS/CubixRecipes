@@ -1,3 +1,7 @@
+## 2026-12-24 — Canonical HiTech bestiary
+- Open the latest cloud book in preview, hide personal shelf, preserve local edits and exact revision.
+- Surface verified biome spawn articles under Biomes without invented world bindings.
+
 # Changelog
 
 ## [Unreleased]

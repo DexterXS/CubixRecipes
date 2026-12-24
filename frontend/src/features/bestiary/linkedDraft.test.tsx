@@ -21,7 +21,7 @@ function recover(dirty:boolean, id:string|null=other) {
 function RouteHarness() {
   const [route,setRoute]=useState(()=>readBestiaryRoute(window.location.search));
   const target=route?.kind==='valid'&&route.draftId?{id:route.draftId,edit:route.edit}:undefined;
-  return <BestiaryPage lang="ru" server="hitech" userKey="viewer" linkedDraft={target} onLinkHandled={()=>{onHandled();removeBestiaryRoute();setRoute(null)}}/>;
+  return <BestiaryPage singleBook={false} lang="ru" server="hitech" userKey="viewer" linkedDraft={target} onLinkHandled={()=>{onHandled();removeBestiaryRoute();setRoute(null)}}/>;
 }
 function enter(edit=false) {
   window.history.replaceState({},'',bestiaryPath('hitech',linked,edit));

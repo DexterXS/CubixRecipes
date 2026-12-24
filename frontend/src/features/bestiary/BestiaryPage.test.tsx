@@ -27,7 +27,7 @@ const sample = [
 ].join('\r\n');
 
 const page = (server = 'hitech', userKey = 'owner') => (
-  <BestiaryPage lang="ru" server={server} userKey={userKey} />
+  <BestiaryPage singleBook={false} lang="ru" server={server} userKey={userKey} />
 );
 const key = (server = 'hitech', user = 'owner') =>
   'cubix:bestiary:v1:' + JSON.stringify([server, user]);
@@ -528,4 +528,40 @@ describe('Bestiary workshop integration', () => {
     expect(screen.queryByText(/Угольная руда —/)).toBeNull();
   });
 
+});
+
+describe('one canonical HiTech book',()=>{
+  beforeEach(()=>{sessionStorage.clear();vi.spyOn(window,'confirm').mockReturnValue(true);});
+  afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();});
+  const canonicalId='b'.repeat(32);
+  test('opens the latest cloud source on mount and defaults to preview without personal shelf', async()=>{
+    const old=draft(canonicalId,'cubixbestiary.zs',seed,7);
+    const fresh=draft(canonicalId,'cubixbestiary.zs',sample,9);
+    sessionStorage.setItem(key(),JSON.stringify({...old,dirty:false}));
+    const mock=vi.fn(async(url:RequestInfo|URL)=>String(url).endsWith('/bestiary-drafts')?response({drafts:[fresh,draft('a'.repeat(32),'archive.zs',seed)]}):response(fresh));
+    vi.stubGlobal('fetch',mock);
+    render(<BestiaryPage lang="ru" server="hitech" userKey="owner"/>);
+    await waitFor(()=>expect(workbook()).toMatchObject({id:canonicalId,revision:9,source:sample,dirty:false}));
+    expect(screen.queryByRole('button',{name:/Мои книги/})).toBeNull();
+    expect(screen.queryByRole('button',{name:/С нуля/})).toBeNull();
+    expect(screen.getByRole('button',{name:/📖 Просмотр/}).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('heading',{name:'Тестовый остров'})).toBeTruthy();
+    expect(mock).toHaveBeenCalledWith('/api/bestiary-drafts/'+canonicalId,expect.objectContaining({method:'GET'}));
+  });
+  test('keeps unsaved recovery and uses same revision when importing/saving',async()=>{
+    const fresh=draft(canonicalId,'cubixbestiary.zs',sample,9);
+    const local=sample+'// unsaved';
+    sessionStorage.setItem(key(),JSON.stringify({...fresh,source:local,dirty:true}));
+    const mock=vi.fn(async(url:RequestInfo|URL,init?:RequestInit)=>{
+      if(init?.method==='PUT'){expect(JSON.parse(String(init.body))).toEqual({filename:'cubixbestiary.zs',source:local,revision:9});return response(draft(canonicalId,'cubixbestiary.zs',local,10));}
+      return response({drafts:[fresh]});
+    });
+    vi.stubGlobal('fetch',mock);
+    render(<BestiaryPage lang="ru" server="hitech" userKey="owner"/>);
+    await waitFor(()=>expect((screen.getByRole('button',{name:/☁ Сохранить/}) as HTMLButtonElement).disabled).toBe(false));
+    expect(workbook().source).toBe(local);
+    click(/^☁ Сохранить$/);
+    await waitFor(()=>expect(workbook()).toMatchObject({id:canonicalId,revision:10,source:local,dirty:false}));
+    expect(mock.mock.calls.filter(([,init])=>init?.method==='POST')).toHaveLength(0);
+  });
 });

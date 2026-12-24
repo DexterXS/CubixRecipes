@@ -895,22 +895,23 @@ test('renders the cleaned static workspace for admins', async () => {
   await waitFor(() => expect(global.fetch).toHaveBeenCalledWith('/api/admin/users', expect.anything()));
 });
 
-test('Bestiary MCP edit link opens exactly the requested private draft in the real workspace', async () => {
+test('Bestiary MCP edit link opens the canonical HiTech book in the real workspace', async () => {
   const id='a'.repeat(32), original=globalThis.fetch;
   const source='import mods.cubixbestiary.Bestiary;\nBestiary.addDimension("linked_world", "Link target");\n';
   window.history.replaceState(null,'','/?workspace=bestiary&server=hitech&draft='+id+'&mode=edit');
   const get=vi.fn(async (url:RequestInfo|URL,init?:RequestInit)=>{
+    if(String(url)==='/api/bestiary-drafts')return {ok:true,status:200,json:async()=>({drafts:[{id,filename:'cubixbestiary.zs',revision:4}]})} as Response;
     if(String(url)==='/api/bestiary-drafts/'+id){
       expect(init?.credentials).toBe('include');expect(init?.headers).toMatchObject({'X-Server-Id':'hitech'});
-      return {ok:true,status:200,json:async()=>({id,filename:'linked.zs',revision:4,source})} as Response;
+      return {ok:true,status:200,json:async()=>({id,filename:'cubixbestiary.zs',revision:4,source})} as Response;
     }
     return original(url,init);
   });
   vi.stubGlobal('fetch',get);
   try{
     render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId="hitech" />);
-    await waitFor(()=>expect((screen.getByLabelText('Имя файла') as HTMLInputElement).value).toBe('linked.zs'));
-    expect(screen.getByRole('navigation',{name:'Разделы книги'})).toBeTruthy();
+    await waitFor(()=>expect((screen.getByLabelText('Имя файла') as HTMLInputElement).value).toBe('cubixbestiary.zs'));
+    expect(await screen.findByRole('navigation',{name:'Разделы книги'})).toBeTruthy();
     fireEvent.click(screen.getByRole('button',{name:'📖 Просмотр'}));
     expect(await screen.findByLabelText('Просмотр бестиария')).toBeTruthy();
     fireEvent.click(within(screen.getByRole('navigation',{name:'Разделы предпросмотра'})).getByRole('button',{name:/Миры/}));
@@ -926,7 +927,8 @@ test('Bestiary book uses exact authored NEI names and sprites without modifying 
   const source='import mods.cubixbestiary.Bestiary;\nBestiary.addItem(<examplemod:item>, "QA name");\nBestiary.addItem(<minecraft:planks>);\nBestiary.addItem(<minecraft:planks:9>);\n';
   window.history.replaceState(null,'','/?workspace=bestiary&server=hitech&draft='+id);
   const get=vi.fn(async (url:RequestInfo|URL,init?:RequestInit)=>{
-    if(String(url)==='/api/bestiary-drafts/'+id)return {ok:true,status:200,json:async()=>({id,filename:'catalog-test.zs',revision:1,source})} as Response;
+    if(String(url)==='/api/bestiary-drafts')return {ok:true,status:200,json:async()=>({drafts:[{id,filename:'cubixbestiary.zs',revision:1}]})} as Response;
+    if(String(url)==='/api/bestiary-drafts/'+id)return {ok:true,status:200,json:async()=>({id,filename:'cubixbestiary.zs',revision:1,source})} as Response;
     return original(url,init);
   });
   vi.stubGlobal('fetch',get);
@@ -966,9 +968,18 @@ test('Bestiary link for another server, malformed draft ID or unavailable permis
 });
 
 test('Bestiary opens separately from Entities through desktop and phone navigation', async () => {
+  const id='d'.repeat(32),original=globalThis.fetch;
+  const source='import mods.cubixbestiary.Bestiary;';
+  vi.stubGlobal('fetch',vi.fn(async (url:RequestInfo|URL,init?:RequestInit)=>{
+    if(String(url)==='/api/bestiary-drafts')return {ok:true,status:200,json:async()=>({drafts:[{id,filename:'cubixbestiary.zs',revision:1}]})} as Response;
+    if(String(url)==='/api/bestiary-drafts/'+id)return {ok:true,status:200,json:async()=>({id,filename:'cubixbestiary.zs',revision:1,source})} as Response;
+    return original(url,init);
+  }));
   render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId="hitech" />);
   fireEvent.click(screen.getByTestId('workspace-tab-bestiary'));
   expect(await screen.findByRole('heading', { name: 'Мастерская бестиария' })).toBeTruthy();
+  expect(await screen.findByLabelText('Просмотр бестиария')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'✎ Редактировать'}));
   fireEvent.click(screen.getByRole('button', {name:/Статьи.*0/}));
   expect(screen.getByRole('heading', {name:'Создать статью'})).toBeTruthy();
   fireEvent.click(screen.getByTestId('workspace-tab-entities'));

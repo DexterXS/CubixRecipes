@@ -17,6 +17,7 @@ type Page = {
   records: BestiaryCall[];
   references?: BestiaryCall[];
   authoredName?: boolean;
+  spawnRegistry?: boolean;
   location?: { world: string; biome?: string };
 };
 type Book = {
@@ -291,7 +292,10 @@ export function BookPreview({ source, filename, lang, onEdit, renderIcon, resolv
   };
   const guideWorlds=(book.pages.get('worlds')??[]).filter(page=>worldGuide(page));
   const section = categories.find(([cat]) => cat === category);
-  const allPages = category ? book.pages.get(category) ?? [] : [];
+  const spawnArticles=(book.pages.get('articles')??[]).filter(page=>/^cubix_biome_spawn_\d+$/.test(page.key)&&page.records.some(c=>c.name==='addArticle'&&c.editable));
+  // These are actual articles in the same source, not invented world-biome bindings.
+  const biomeRegistryPages=spawnArticles.map(page=>({...page,category:'biomes' as const,spawnRegistry:true}));
+  const allPages = category==='biomes'&&!context ? [...biomeRegistryPages,...(book.pages.get('biomes')??[])] : category ? book.pages.get(category) ?? [] : [];
   const pages = allPages.filter(page => {
     if (!context) return true;
     if (category==='biomes') return page.location?.world===context.world;
@@ -309,7 +313,7 @@ export function BookPreview({ source, filename, lang, onEdit, renderIcon, resolv
   const selected = pages.find(page => page.key === entryKey);
   const spreadCapacity = single ? 6 : 12;
   const isMob = selected?.category==='mobs';
-  const gameArticle=selected?.category==='articles'&&gameView;
+  const gameArticle=(selected?.category==='articles'||selected?.spawnRegistry)&&gameView;
   const gameLeaves=gameArticle?gameArticlePages(selected!.records):[];
   const conditionNames = ['addMob','setMobTime','setMobHeight'];
   const mobRecords = isMob ? selected!.records.filter(call => mobDetails ? !conditionNames.includes(call.name) : conditionNames.includes(call.name)) : [];
@@ -377,7 +381,7 @@ export function BookPreview({ source, filename, lang, onEdit, renderIcon, resolv
       <span className="bookp-chapter-no" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
       <span className="bookp-chapter-icon" aria-hidden="true">{emoji}</span>
       <strong>{ru ? r : e}</strong><span className="bookp-dots" aria-hidden="true"/>
-      <small>{book.pages.get(id)?.length ?? 0}{id==='worlds'&&guideWorlds.length>0&&<span> · ⛏ {guideWorlds.length}</span>}</small><span aria-hidden="true">›</span>
+      <small>{book.pages.get(id)?.length ?? 0}{id==='biomes'&&spawnArticles.length>0&&<span> · {spawnArticles.length} {ru?'спавн':'spawn'}</span>}{id==='worlds'&&guideWorlds.length>0&&<span> · ⛏ {guideWorlds.length}</span>}</small><span aria-hidden="true">›</span>
     </button>)}
   </nav>;
   const listHeading = (continued = false) => <div className="bookp-chapter-heading">
@@ -397,7 +401,7 @@ export function BookPreview({ source, filename, lang, onEdit, renderIcon, resolv
       <span className="bookp-entry-number" aria-hidden="true">{String(listIndex * spreadCapacity + i + 1 + (!single && !coverLeft ? spreadCapacity / 2 : 0)).padStart(2, '0')}</span>
       <PageIcon raw={pageItem(page)} fallback={section?.[1]??'◇'} renderIcon={renderIcon} lang={lang}/>
       <span className="bookp-entry-info"><strong>{displayName(page)}</strong>
-        <small>{displayName(page) !== page.id && <>{page.id} · </>}{page.references ? referenceLabel : <>{ru ? 'Команд:' : 'Commands:'} {page.records.length}</>}{catalogEntity(page)&&<> · {catalogLabel(page)}</>}{worldGuide(page)&&<> · ⛏ {ru?'Ресурсы':'Resources'}</>}</small>
+        <small>{displayName(page) !== page.id && <>{page.id} · </>}{page.references ? referenceLabel : <>{ru ? 'Команд:' : 'Commands:'} {page.records.length}</>}{page.spawnRegistry&&<> · {ru?'Реестр спавна · мир не подтверждён':'Spawn registry · world unverified'}</>}{catalogEntity(page)&&<> · {catalogLabel(page)}</>}{worldGuide(page)&&<> · ⛏ {ru?'Ресурсы':'Resources'}</>}</small>
         {!!page.description && <span className="bookp-excerpt">{page.description}</span>}
       </span><span className="bookp-row-arrow" aria-hidden="true">›</span></button>
       {worldGuide(page)&&<button type="button" className="bookp-inspect" aria-label={(ru?'Ресурсы мира: ':'World resources: ')+page.name} onClick={()=>showWorldResources(page)}>⛏</button>}{['worlds','biomes'].includes(page.category)&&<button type="button" className="bookp-inspect" aria-label={(ru?'Сведения: ':'Details: ')+page.name} onClick={()=>openEntry(page,true)}>ⓘ</button>}</div>)}
@@ -492,7 +496,7 @@ export function BookPreview({ source, filename, lang, onEdit, renderIcon, resolv
       </nav>
       <button className="bookp-edit" type="button" onClick={onEdit}>✎ {ru ? 'Редактировать' : 'Edit book'}</button>
     </header>
-    {selected?.category==='articles'&&<div className="bookp-article-mode"><button type="button" aria-pressed={gameView} onClick={()=>{setGameView(true);setDetailPage(0);}}>{ru?'🎮 Вид в игре':'🎮 In-game view'}</button><button type="button" aria-pressed={!gameView} onClick={()=>{setGameView(false);setDetailPage(0);}}>{ru?'📚 Удобный просмотр':'📚 Reading view'}</button><small>{gameView?(ru?'Текст и формат мода; перенос строк приблизительный.':'Mod text and formatting; wrapping is approximate.'):(ru?'Удобное оформление сайта.':'Website reading layout.')}</small></div>}
+    {(selected?.category==='articles'||selected?.spawnRegistry)&&<div className="bookp-article-mode"><button type="button" aria-pressed={gameView} onClick={()=>{setGameView(true);setDetailPage(0);}}>{ru?'🎮 Вид в игре':'🎮 In-game view'}</button><button type="button" aria-pressed={!gameView} onClick={()=>{setGameView(false);setDetailPage(0);}}>{ru?'📚 Удобный просмотр':'📚 Reading view'}</button><small>{gameView?(ru?'Текст и формат мода; перенос строк приблизительный.':'Mod text and formatting; wrapping is approximate.'):(ru?'Удобное оформление сайта.':'Website reading layout.')}</small></div>}
     <div className={'bookp-volume' + (single ? ' bookp-single-volume' : '')}>
       <div className="bookp-cover-corner bookp-tl" aria-hidden="true"/><div className="bookp-cover-corner bookp-tr" aria-hidden="true"/>
       <div className="bookp-cover-corner bookp-bl" aria-hidden="true"/><div className="bookp-cover-corner bookp-br" aria-hidden="true"/>

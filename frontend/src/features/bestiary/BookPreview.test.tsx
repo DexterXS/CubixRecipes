@@ -272,3 +272,12 @@ describe('read-only bestiary preview', () => {
   });
 
 });
+
+test('verified spawn articles appear directly in the biome chapter without inventing world bindings',()=>{
+  const source=script+'\nBestiary.addArticle("cubix_biome_spawn_1", "Равнины (ID 1)");\nBestiary.addArticleText("cubix_biome_spawn_1", "Зомби: вес 100; группа 1–4");\n';
+  render(<BookPreview source={source} filename="cubixbestiary.zs" lang="ru" onEdit={()=>{}}/>);
+  selectCategory(/Биомы.*1 спавн/);
+  open(/Равнины \(ID 1\).*Реестр спавна/);
+  expect(detail().getByText('Зомби: вес 100; группа 1–4')).toBeTruthy();
+  expect(detail().getByRole('heading',{name:'Равнины (ID 1)'})).toBeTruthy();
+});
