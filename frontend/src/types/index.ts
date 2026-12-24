@@ -202,6 +202,7 @@ export interface AuthMeResponse {
   authenticated: boolean;
   auth_configured: boolean;
   auth_retryable?: boolean;
+  session_status?: 'active' | 'legacy_active' | 'missing_cookie' | 'invalid_legacy_session' | 'invalid_session' | 'expired_session' | 'missing_identity';
   root_admin_email: string;
   configuration_error?: string | null;
   access_allowed?: boolean;

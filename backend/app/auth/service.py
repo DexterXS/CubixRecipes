@@ -142,6 +142,19 @@ class AuthService:
         from app.auth.frontend_session import consume
         return consume(self._require_session_factory(), state, ticket)
 
+    def issue_browser_session(self, user_id: int, previous: str | None = None) -> str:
+        from app.auth.browser_session import issue
+        return issue(self._require_session_factory(), user_id, previous)
+
+    def get_browser_user(self, token: str, *, renew: bool = False):
+        from app.auth.browser_session import lookup
+        user, reason, renewed = lookup(self._require_session_factory(), token, renew=renew)
+        return (self._to_public_user(user) if user is not None else None), reason, renewed
+
+    def revoke_browser_session(self, token: str) -> None:
+        from app.auth.browser_session import revoke
+        revoke(self._require_session_factory(), token)
+
     def get_user(self, user_id: int) -> PublicUser | None:
         session_factory = self._require_session_factory()
         with session_factory() as session:

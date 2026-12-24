@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getCurrentUser, getGoogleLoginUrl, logoutCurrentUser } from '../services/api';
 import { AUTH_RECHECK_EVENT } from '../services/api/client';
-import { rememberBestiaryRouteForLogin, readBestiaryRoute, bestiaryPath } from '../features/bestiary/routes';
-import { firstPartyAppLink } from '../config/runtime';
+import { rememberBestiaryRouteForLogin } from '../features/bestiary/routes';
+import { usesFrontendProxy } from '../config/runtime';
 import { flushLocalRecovery } from '../app/recovery';
 import { AuthMeResponse, AuthUser } from '../types';
 
@@ -27,6 +27,7 @@ export function AuthGate({children}:AuthGateProps) {
   const [auth,setAuth]=useState<AuthMeResponse|null>(null);
   const authRef=useRef(auth);
   const knownSession=useRef(Boolean(readCachedAuth()));
+  const knownDurableSession=useRef(readCachedAuth()?.session_status==='active');
   const [loading,setLoading]=useState(auth===null);
   const [retry,setRetry]=useState(0);
   const [recovery,setRecovery]=useState<'connection'|'session'|null>(null);
@@ -44,6 +45,7 @@ export function AuthGate({children}:AuthGateProps) {
       previous.is_root_admin!==next.user.is_root_admin))flushLocalRecovery('auth-session');
     authRef.current=next;
     knownSession.current=Boolean(next.authenticated&&next.user);
+    knownDurableSession.current=knownSession.current&&next.session_status==='active';
     signedOut.current=!knownSession.current;
     setAuth(next);
     persistAuth(next);
@@ -64,8 +66,14 @@ export function AuthGate({children}:AuthGateProps) {
         }
         // Confirm a surprising loss of a previously working session once. A
         // second definitive denial is real, not something a cached user can override.
-        if((!next.authenticated||!next.user)&&knownSession.current&&!denialProbe.current){
-          denialProbe.current=1;setRecovery('session');setRetry(n=>n+1);return;
+        const denied=!next.authenticated||!next.user;
+        // During a rolling deploy an older worker may not recognize the new
+        // opaque cookie or know how to report its status. Retry only when a
+        // durable session was verified previously and the response has the
+        // old schema. New definitive revoked/expired/missing results still win.
+        const limit=knownDurableSession.current&&!next.session_status?5:1;
+        if(denied&&knownSession.current&&denialProbe.current<limit){
+          denialProbe.current++;setRecovery('session');setRetry(n=>n+1);return;
         }
         denialProbe.current=0;setRetry(0);setRecovery(null);publish(next);
       }catch{
@@ -96,7 +104,7 @@ export function AuthGate({children}:AuthGateProps) {
   },[refreshAuth]);
   useEffect(()=>{
     if(!retry)return;
-    const delay=recovery==='session'?1500:Math.min(30000,retry*5000);
+    const delay=recovery==='session'?(denialProbe.current>1?Math.min(10000,1500*2**(denialProbe.current-1)):1500):Math.min(30000,retry*5000);
     const timer=window.setTimeout(()=>{if(document.visibilityState!=='hidden')void refreshAuth();},delay);
     const visible=()=>{if(document.visibilityState!=='hidden')void refreshAuth();};
     document.addEventListener('visibilitychange',visible);
@@ -127,10 +135,8 @@ export function AuthGate({children}:AuthGateProps) {
     </div>}</>;
   }
   const signIn=(choose=false)=>{rememberBestiaryRouteForLogin();window.location.href=getGoogleLoginUrl(choose);};
-  const trialLink=firstPartyAppLink();
-  const bookRoute=readBestiaryRoute(window.location.search);
-  const trialQuery=bookRoute?.kind==='valid' ? bestiaryPath(bookRoute.server, bookRoute.draftId, bookRoute.edit).split('?')[1] : '';
-  return <main className="auth-shell"><section className="auth-panel"><div><strong>CubixRecipes</strong><p>Для доступа к облаку нужна действующая сессия Google.</p></div><button type="button" onClick={()=>signIn()}>Войти с Google</button><button type="button" className="ghost-button" onClick={()=>signIn(true)}>Выбрать другой аккаунт</button>
-    {trialLink && <div><p>Если браузер сбрасывает вход между обновлениями, попробуйте приложение на домене сервера. Облачные черновики сохраняются; несохранённые локальные данные остаются на прежнем сайте.</p><a className="ghost-button" href={trialLink+(trialQuery?'?'+trialQuery:'')} target="_blank" rel="noopener noreferrer">Открыть стабильную сессию ↗</a></div>}
+  const sessionMessage=auth?.session_status==='expired_session'?'Срок предыдущей сессии истёк.':auth?.session_status==='invalid_legacy_session'?'Предыдущая cookie больше не подтверждается сервером.':auth?.session_status==='invalid_session'?'Предыдущая сессия завершена или недействительна.':auth?.session_status==='missing_identity'?'Аккаунт предыдущей сессии больше не доступен.':null;
+  return <main className="auth-shell"><section className="auth-panel"><div><strong>CubixRecipes</strong><p>Для доступа к облаку нужна действующая сессия Google.</p>{sessionMessage&&<p>{sessionMessage}</p>}</div><button type="button" onClick={()=>signIn()}>Войти с Google</button><button type="button" className="ghost-button" onClick={()=>signIn(true)}>Выбрать другой аккаунт</button>
+    {usesFrontendProxy() && <p>Обычный вход сначала проверит, сохранилась ли ваша прежняя сессия. Если она ещё действительна, повторный вход в Google не потребуется.</p>}
   </section></main>;
 }

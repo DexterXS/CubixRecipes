@@ -1,3 +1,7 @@
+## 2026-12-24 — Main-site session recovery
+- Normal production login recovers a valid whitelisted legacy backend cookie via one bounded first-party navigation and browser-bound one-use ticket, without Google interaction when possible. A missing/denied cookie falls back to Google; explicit account selection bypasses recovery. Keep existing main domain, stable signed cookie and secure explicit logout. Remove obsolete trial suggestion.
+- New first-party sessions use host-only Secure HttpOnly random tokens with hash persisted in auth DB, independent of OAuth signing-key changes; 14-day sliding expiry and immediate revocable logout. Valid legacy signed frontend sessions automatically upgrade. Distinguish invalid/expired/missing cookie and identity, transient DB errors never clear cookies. OAuth v2 independent browser binding is not recorded in navigation URLs. Start/callback retry cold auth database; AuthGate tolerates older worker responses after an established durable session.
+
 ## 2026-12-24 — Circular generated recipe guard
 - Reject confirmed direct/indirect result dependencies in new generated MCP drafts across exact script/current server detail/owned draft variants. Read-only review shows source recipe paths, documented mandatory/optional alternatives and incomplete coverage. Existing/legacy preserve recipes are untouched.
 - Cache observed graph by revision and validate fresh account-owned draft overlay atomically with store writes, excluding only the replaced owned draft. Check actual normalized export grid, not a stale raw input string.

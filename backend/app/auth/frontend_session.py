@@ -7,13 +7,16 @@ consumption atomic across processes and normal deployments.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import re
 import secrets
 from time import time
 
 from app.auth.database import FrontendLoginRecord
 
-PREFIX = 'front-v1:'
+LEGACY_PREFIX = 'front-v1:'
+PREFIX = 'front-v2:'
+RECOVERY_PREFIX = 'front-recover-v2:'
 COOKIE = 'cubix_front_oauth'
 STATE_TTL = 600
 TICKET_TTL = 120
@@ -21,21 +24,51 @@ COOKIE_PATH = '/api/auth'
 PROXY_HEADER = 'x-cubix-frontend-origin'
 
 
-def new_state_payload() -> str:
-    return f'{PREFIX}{int(time())}:{secrets.token_urlsafe(32)}'
+def new_state_payload(*, recovery: bool = False) -> tuple[str, str]:
+    prefix = RECOVERY_PREFIX if recovery else PREFIX
+    binding = secrets.token_urlsafe(32)
+    payload = f'{prefix}{int(time())}:{secrets.token_urlsafe(32)}:{digest(binding)}'
+    return payload, binding
 
 
 def is_front_state(state: str | None) -> bool:
-    return bool(state and state.startswith(PREFIX))
+    return bool(state and state.startswith((LEGACY_PREFIX, PREFIX, RECOVERY_PREFIX)))
+
+
+def is_recovery_state(state: str | None) -> bool:
+    return bool(state and state.startswith(RECOVERY_PREFIX))
 
 
 def fresh_state(signed: str | None) -> bool:
     try:
-        payload = signed.rsplit('.', 1)[0]
-        prefix, issued, nonce = payload.split(':')
-        return prefix == PREFIX[:-1] and 0 <= int(time())-int(issued) <= STATE_TTL and bool(re.fullmatch(r'[A-Za-z0-9_-]{43}', nonce))
+        fields = signed.rsplit('.', 1)[0].split(':')
+        prefix, issued, nonce = fields[:3]
+        if not (0 <= int(time())-int(issued) <= STATE_TTL and re.fullmatch(r'[A-Za-z0-9_-]{43}', nonce)):
+            return False
+        if prefix == LEGACY_PREFIX[:-1]:
+            # Accept only in-flight, short-lived pre-deployment starts.
+            return len(fields) == 3
+        return (prefix in (PREFIX[:-1], RECOVERY_PREFIX[:-1]) and len(fields) == 4
+                and bool(re.fullmatch(r'[0-9a-f]{64}', fields[3])))
     except (AttributeError, ValueError, TypeError):
         return False
+
+
+def browser_state(cookie: str | None) -> str | None:
+    """Query-state and ticket are public navigation values, not the cookie secret.
+
+    The signed state commits to an independent nonce that never appears in URLs.
+    Old v1 starts can finish during their existing ten-minute validity.
+    """
+    if not cookie:
+        return None
+    if cookie.startswith(LEGACY_PREFIX):
+        return cookie if fresh_state(cookie) else None
+    state, sep, binding = cookie.partition('~')
+    if not sep or not fresh_state(state) or not re.fullmatch(r'[A-Za-z0-9_-]{43}', binding):
+        return None
+    expected = state.rsplit('.', 1)[0].rsplit(':', 1)[1]
+    return state if hmac.compare_digest(expected, digest(binding)) else None
 
 
 def digest(value: str) -> str:

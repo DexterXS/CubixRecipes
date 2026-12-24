@@ -28,7 +28,7 @@ describe('optional first-party shell', () => {
     vi.stubEnv('VITE_API_BASE', 'https://backend.example.test/api');
     vi.stubEnv('PROD', true);
     expect(getApiBase()).toBe('/api');
-    expect(getGoogleLoginUrl()).toBe('/api/auth/google/start?return_front=true');
+    expect(getGoogleLoginUrl()).toBe('/api/auth/google/start?return_front=true&recover_session=true');
     expect(getGoogleLoginUrl(true)).toBe('/api/auth/google/start?choose_account=true&return_front=true');
     expect(firstPartyAppLink()).toBe('https://backend.example.test/app/');
   });

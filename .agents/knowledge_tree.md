@@ -101,9 +101,10 @@ Last full rebuild: 2026-06-29
 ### Auth and Access
 - `backend/app/api/first_party_app.py`: optional `/app/` shell uses only configured HTTPS frontend origin and bounded allowlisted static assets; no proxy of API, user credentials or upstream redirects. Signed scoped Google state returns to canonical backend app only.
   - `frontend/src/config/runtime.ts` selects relative API on the trial; Bestiary route and OAuth restore retain `/app/`; no backend-origin service worker.
+- Main-site `frontend/Caddyfile` proxies same-origin `/api`; `backend/app/auth/frontend_session.py` provides browser-bound one-time DB exchange. Normal login may recover a valid whitelisted legacy backend cookie via fixed top-level recovery route and separately signed state; Google fallback only if absent/denied. Explicit account selection bypasses recovery. No automatic navigation after sign-out, no credential persisted in browser storage, and source backend cookie retained to prevent GET forced logout. OAuth v2 independent secret is browser-only; state contains its digest, ticket alone cannot authenticate. `backend/app/auth/browser_session.py`: durable hashed token table and host-only secure cookie, 14-day sliding lifetime, legacy valid-cookie upgrade, explicit DB revocation. Auth checks join live user, reject expired/revoked opaque token without legacy fallback, and preserve cookie on transient DB error.
 - `backend/app/auth/database.py`
   - SQLAlchemy models and session factory.
-  - Tables/classes: `UserRecord` -> `users`, `CustomItemRecord` -> `custom_items`, `Base`.
+  - Tables/classes: `UserRecord` -> `users`, `CustomItemRecord` -> `custom_items`, `FrontendLoginRecord` -> `auth_frontend_login`, `BrowserSessionRecord` -> `auth_browser_session`, `Base`.
   - Functions: `utc_now`, `normalize_database_url`, `build_database_engine`, `build_session_factory`.
   - Auth and Item Intelligence share an engine factory that closes PostgreSQL connections when sessions return them.
 - `backend/app/auth/service.py`
@@ -256,6 +257,8 @@ Last full rebuild: 2026-06-29
 ### Auth and Admin Access
 - `GET /api/auth/me`
 - `GET /api/auth/google/start`
+- `GET /api/auth/google/recover` (explicit main-site session migration, signed state)
+- `GET /api/auth/google/finish` (browser-bound one-use ticket)
 - `GET /api/auth/google/callback`
 - `POST /api/auth/logout`
 - `GET /api/admin/users`
@@ -446,7 +449,7 @@ Last full rebuild: 2026-06-29
 
 ### Auth and Server Selection
 - `frontend/src/auth/AuthGate.tsx`
-  - Loads current user, hydrates the last confirmed session from session storage during F5 reloads, renders auth/offline states, and calls logout.
+  - Loads current user, uses last confirmed auth cache only as a signal to recheck surprising denial (never mounts private data from cached identity), renders auth/offline states, and calls logout. Normal main-site sign-in tries legacy backend session before Google and stays on main domain; obsolete trial suggestion removed. Previous durable session tolerates temporarily older response schema during rolling deploy; explicit definitive revocation/expiry wins, and non-sensitive session-status diagnostics distinguish missing/invalid/expired cases.
   - Uses `getCurrentUser`, `getGoogleLoginUrl`, `logoutCurrentUser`.
 - `frontend/src/services/bootstrapCache.ts`
   - Stores server-and-user scoped bootstrap snapshots for critical startup data; restores NEI favorites synchronously and keeps the full NEI item catalog in localStorage when possible plus IndexedDB for large-catalog hydration.

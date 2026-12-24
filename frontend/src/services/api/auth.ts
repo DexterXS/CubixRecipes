@@ -10,7 +10,10 @@ export function getGoogleLoginUrl(chooseAccount=false): string {
   const params = new URLSearchParams();
   if (chooseAccount) params.set('choose_account', 'true');
   if (isFirstPartyApp()) params.set('return_app', 'true');
-  else if (usesFrontendProxy()) params.set('return_front', 'true');
+  else if (usesFrontendProxy()) {
+    params.set('return_front', 'true');
+    if (!chooseAccount) params.set('recover_session', 'true');
+  }
   return apiPath('/auth/google/start'+(params.size ? '?' + params.toString() : ''));
 }
 

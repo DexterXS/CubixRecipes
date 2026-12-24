@@ -58,6 +58,7 @@ from app.auth.access_control import AccessControlStore
 from app.auth.permissions import permission_for_request, role_has_permission
 from app.auth.service import AuthService
 from app.auth import frontend_session as front_login
+from app.auth import browser_session as browser_auth
 from app.config.project_config import ProjectConfigService
 from app.debug.debug_service import DebugService
 from app.debug.log_service import DebugLogService
@@ -359,6 +360,7 @@ def _is_public_api_path(path: str) -> bool:
     return path in {
         '/api/auth/me',
         '/api/auth/google/start',
+        '/api/auth/google/recover',
         '/api/auth/google/callback',
         '/api/auth/google/finish',
         '/api/auth/logout',
@@ -583,30 +585,58 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
             headers={'Cache-Control': 'no-store'},
         )
 
+    def _via_frontend(request: Request) -> bool:
+        front = configured_trial_origins()
+        return bool(front and request.headers.get(front_login.PROXY_HEADER) == front.frontend)
+
+    def _browser_user(request: Request, *, renew: bool = False):
+        session = _get_request_session(request)
+        opaque = request.cookies.get(browser_auth.COOKIE) if _via_frontend(request) else None
+        if opaque is not None:
+            # Never fall back to a legacy cookie after revocation/expiration.
+            return auth_service.get_browser_user(opaque, renew=renew)
+        user_id = session.get('user_id')
+        if not user_id:
+            reason = 'invalid_legacy_session' if request.cookies.get('session') else 'missing_cookie'
+            return None, reason, False
+        user = auth_service.get_user(int(user_id))
+        return user, 'legacy_active' if user else 'missing_identity', False
+
     @router.get('/auth/me')
     def auth_me(request: Request, response: Response):
         response.headers['Cache-Control'] = 'no-store'
+        response.headers.add_vary_header('Cookie')
         auth_service.ensure_connected()
         if not auth_service.is_configured:
             return _auth_unavailable()
-        session = _get_request_session(request)
-        user_id = session.get('user_id')
-        if not user_id:
-            return {'authenticated': False, 'user': None, 'access_allowed': False, **access_control_store.as_dict(), **auth_service.public_config()}
         try:
-            user = auth_service.get_user(int(user_id))
+            user, reason, renewed = _browser_user(request, renew=True)
+            if user is not None and _via_frontend(request):
+                if reason == 'legacy_active':
+                    # Migrate only a still-valid signed session. New sessions
+                    # survive signing-key changes and are revocable in the DB.
+                    token = auth_service.issue_browser_session(user.id)
+                    browser_auth.set_cookie(response, token)
+                    _get_request_session(request).clear()
+                    reason = 'active'
+                elif renewed:
+                    browser_auth.set_cookie(response, request.cookies[browser_auth.COOKIE])
         except Exception:
+            # Temporary DB error must not delete either cookie or be mistaken
+            # for a verified logout by the frontend.
             return _auth_unavailable(transient_lookup=True)
         if user is None:
-            session.clear()
-            return {'authenticated': False, 'user': None, 'access_allowed': False, **access_control_store.as_dict(), **auth_service.public_config()}
+            return {'authenticated':False, 'user':None, 'access_allowed':False, 'session_status':reason,
+                    **access_control_store.as_dict(), **auth_service.public_config()}
         user_payload = user.as_dict()
-        return {'authenticated': True, 'user': user_payload, 'access_allowed': access_control_store.is_allowed(user_payload), **access_control_store.as_dict(), **auth_service.public_config()}
+        return {'authenticated':True, 'user':user_payload, 'access_allowed':access_control_store.is_allowed(user_payload),
+                'session_status':reason, **access_control_store.as_dict(), **auth_service.public_config()}
 
     @router.get('/auth/google/start')
-    def google_auth_start(request: Request, choose_account: bool = False, return_app: bool = False, return_front: bool = False):
+    def google_auth_start(request: Request, choose_account: bool = False, return_app: bool = False, return_front: bool = False, recover_session: bool = False):
+        auth_service.ensure_connected()
         if not auth_service.is_configured:
-            raise HTTPException(status_code=503, detail=auth_service.configuration_error or 'Authentication is not configured')
+            return _auth_unavailable()
         client_id, _client_secret = _google_client_config()
         front = configured_trial_origins() if return_front else None
         if return_front and (return_app or not front or request.headers.get(front_login.PROXY_HEADER) != front.frontend):
@@ -615,7 +645,12 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
             trial = configured_trial_origins()
             if not trial or _public_request_origin(request) != trial.backend or _google_redirect_uri(request) != trial.callback:
                 raise HTTPException(status_code=400, detail='First-party trial login unavailable on this origin')
-        state = _sign_oauth_state(front_login.new_state_payload() if front else make_trial_state_payload() if return_app else secrets.token_urlsafe(32))
+        binding = None
+        if front:
+            payload, binding = front_login.new_state_payload(recovery=recover_session and not choose_account)
+        else:
+            payload = make_trial_state_payload() if return_app else secrets.token_urlsafe(32)
+        state = _sign_oauth_state(payload)
         if front:
             try:
                 auth_service.begin_frontend_login(state)
@@ -631,6 +666,11 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         if choose_account:
             auth_params["prompt"] = "select_account"
         auth_url = f'{GOOGLE_AUTH_URL}?{urlencode(auth_params)}'
+        # Legacy cookies belong to the backend host and cannot be read by the
+        # frontend or a blocked third-party fetch. The explicit normal login
+        # action starts a top-level, first-party recovery navigation instead.
+        if front and recover_session and not choose_account:
+            auth_url = front.backend+'/api/auth/google/recover?'+urlencode({'state':state})
         response = RedirectResponse(auth_url)
         # The trial cookie is created in a top-level HTTPS navigation and
         # returned on Google's top-level GET callback, not as third-party
@@ -640,7 +680,7 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         response.headers['Referrer-Policy'] = 'no-referrer'
         response.set_cookie(
             front_login.COOKIE if front else OAUTH_STATE_COOKIE,
-            state,
+            state+'~'+binding if binding else state,
             max_age=600,
             httponly=True,
             secure=bool(return_app or front or _cookie_https_only(same_site)),
@@ -649,10 +689,48 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         )
         return response
 
+    @router.get('/auth/google/recover')
+    def google_auth_recover(request: Request, state: str = ''):
+        front = configured_trial_origins()
+        if (not front or _public_request_origin(request) != front.backend
+                or request.headers.get(front_login.PROXY_HEADER)
+                or not front_login.is_recovery_state(state) or not front_login.fresh_state(state)
+                or not _verify_signed_oauth_state(state)):
+            raise HTTPException(status_code=400, detail='Frontend session recovery expired or invalid. Start login again.')
+        auth_service.ensure_connected()
+        if not auth_service.is_configured:
+            return _auth_unavailable()
+        try:
+            # User ID only from the verified host-only cookie; never from the
+            # URL or the frontend identity cache. Whitelist is checked again by
+            # every protected request and by /auth/me before rendering a private workspace.
+            user_id = _get_request_session(request).get('user_id')
+            user = auth_service.get_user(int(user_id)) if user_id else None
+            if user and access_control_store.is_allowed(user.as_dict()):
+                ticket = auth_service.issue_frontend_login(state, user.id)
+                if not ticket:
+                    raise HTTPException(status_code=400, detail='Frontend login already used or expired.')
+                # Preserve the source legacy session: clearing it here would
+                # let an unrelated signed state force a backend-host logout.
+                # Recovery is only explicitly initiated by the user; sign-out
+                # on the frontend never triggers it automatically.
+                return RedirectResponse(front.frontend+'/api/auth/google/finish?'+urlencode({'ticket':ticket}),
+                                        headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer'})
+        except HTTPException:
+            raise
+        except Exception:
+            return _auth_unavailable(transient_lookup=True)
+        client_id, _client_secret = _google_client_config()
+        return RedirectResponse(f'{GOOGLE_AUTH_URL}?'+urlencode({
+            'client_id':client_id, 'redirect_uri':front.callback, 'response_type':'code',
+            'scope':'openid email profile', 'state':state,
+        }), headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer'})
+
     @router.get('/auth/google/callback', name='google_auth_callback')
     async def google_auth_callback(request: Request):
+        await run_in_threadpool(auth_service.ensure_connected)
         if not auth_service.is_configured:
-            raise HTTPException(status_code=503, detail=auth_service.configuration_error or 'Authentication is not configured')
+            return _auth_unavailable()
         error = request.query_params.get('error')
         if error:
             raise HTTPException(status_code=400, detail=f'Google OAuth failed: {error}')
@@ -727,7 +805,7 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
     @router.get('/auth/google/finish')
     def google_auth_finish(request: Request, ticket: str = ''):
         front = configured_trial_origins()
-        state = request.cookies.get(front_login.COOKIE)
+        state = front_login.browser_state(request.cookies.get(front_login.COOKIE))
         if (not front or request.headers.get(front_login.PROXY_HEADER) != front.frontend
                 or not front_login.is_front_state(state) or not front_login.fresh_state(state)
                 or not _verify_signed_oauth_state(state)):
@@ -742,16 +820,28 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
             return _auth_unavailable(transient_lookup=True)
         if not user:
             raise HTTPException(status_code=400, detail='Frontend login expired or already used.')
-        session = _get_request_session(request)
-        session.clear()
-        session['user_id'] = user.id
-        session['user_email'] = user.email
+        try:
+            token = auth_service.issue_browser_session(user.id, request.cookies.get(browser_auth.COOKIE))
+        except Exception:
+            return _auth_unavailable(transient_lookup=True)
+        _get_request_session(request).clear()
         response = RedirectResponse(front.frontend+'/', headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer'})
+        browser_auth.set_cookie(response, token)
         response.delete_cookie(front_login.COOKIE, path=front_login.COOKIE_PATH, secure=True, httponly=True, samesite='lax')
         return response
 
     @router.post('/auth/logout')
-    def auth_logout(request: Request):
+    def auth_logout(request: Request, response: Response):
+        response.headers['Cache-Control'] = 'no-store'
+        if _via_frontend(request) and browser_auth.COOKIE in request.cookies:
+            auth_service.ensure_connected()
+            if not auth_service.is_configured:
+                return _auth_unavailable()
+            try:
+                auth_service.revoke_browser_session(request.cookies[browser_auth.COOKIE])
+            except Exception:
+                return _auth_unavailable(transient_lookup=True)
+            browser_auth.clear_cookie(response)
         _get_request_session(request).clear()
         return {'ok': True}
 
@@ -2008,17 +2098,13 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
             await run_in_threadpool(auth_service.ensure_connected)
             if not auth_service.is_configured:
                 return _auth_unavailable()
-        session = _get_request_session(request)
-        user_id = session.get('user_id')
-        if user_id is None:
-            return JSONResponse({'detail': 'Authentication required'}, status_code=401)
         try:
-            user = auth_service.get_user(int(user_id))
+            user, reason, renewed = await run_in_threadpool(_browser_user, request, renew=True)
         except Exception:
             return _auth_unavailable(transient_lookup=True)
         if user is None:
-            session.clear()
-            return JSONResponse({'detail': 'Authentication required'}, status_code=401)
+            return JSONResponse({'detail':'Authentication required', 'session_status':reason}, status_code=401,
+                                headers={'Cache-Control':'no-store'})
         user_payload = user.as_dict()
         if not access_control_store.is_allowed(user_payload):
             return JSONResponse({'detail': 'Account is not whitelisted', 'whitelist_enabled': True}, status_code=403)
@@ -2042,7 +2128,12 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
             request.state.server_context = context
             _update_verbose_logging_status()
 
-        return await call_next(request)
+        response = await call_next(request)
+        if _via_frontend(request) and browser_auth.COOKIE in request.cookies:
+            response.headers.add_vary_header('Cookie')
+        if renewed:
+            browser_auth.set_cookie(response, request.cookies[browser_auth.COOKIE])
+        return response
 
 
     if session_secret:
@@ -2071,7 +2162,7 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
             if origin and origin != front.frontend:
                 return JSONResponse({'detail':'Cross-origin request rejected'},status_code=403)
         response = await call_next(request)
-        if request.url.path in {'/api/auth/google/start','/api/auth/google/callback','/api/auth/google/finish'}:
+        if request.url.path in {'/api/auth/google/start','/api/auth/google/recover','/api/auth/google/callback','/api/auth/google/finish'}:
             response.headers['Cache-Control']='no-store'
             response.headers['Referrer-Policy']='no-referrer'
         if via_front:

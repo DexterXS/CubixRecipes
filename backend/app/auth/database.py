@@ -60,6 +60,13 @@ if create_engine is not None:
         consumed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
+    class BrowserSessionRecord(Base):
+        __tablename__ = 'auth_browser_session'
+        token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+        user_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+        expires: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+
+
     class CustomItemRecord(Base):  # type: ignore[misc,valid-type]
         __tablename__ = 'custom_items'
         __table_args__ = (
@@ -86,6 +93,10 @@ else:
 
 
     class FrontendLoginRecord:  # type: ignore[no-redef]
+        pass
+
+
+    class BrowserSessionRecord:  # type: ignore[no-redef]
         pass
 
 

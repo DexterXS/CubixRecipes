@@ -160,3 +160,21 @@ test('a burst of protected API 401s rechecks active session without resetting th
   view.unmount();
  }finally{vi.useRealTimers();}
 });
+
+test('previous durable session tolerates an older rollout worker without forcing Google login', async()=>{
+ vi.useFakeTimers();
+ try{
+  const durable={...authenticatedResponse,session_status:'active' as const};
+  window.sessionStorage.setItem('cubixrecipes:auth-session-v1',JSON.stringify(durable));
+  vi.mocked(getCurrentUser).mockResolvedValueOnce(denied).mockResolvedValueOnce(denied).mockResolvedValueOnce(denied).mockResolvedValueOnce(durable);
+  const view=render(<AuthGate>{user=><div>workspace:{user.email}</div>}</AuthGate>);
+  await act(async()=>{await vi.advanceTimersByTimeAsync(0);});
+  for(const ms of [1500,3000,6000]){
+   expect(screen.queryByRole('button',{name:'Войти с Google'})).toBeNull();
+   await act(async()=>{await vi.advanceTimersByTimeAsync(ms);});
+  }
+  expect(screen.getByText('workspace:user@example.com')).toBeTruthy();
+  expect(getCurrentUser).toHaveBeenCalledTimes(4);
+  view.unmount();
+ }finally{vi.useRealTimers();}
+});
