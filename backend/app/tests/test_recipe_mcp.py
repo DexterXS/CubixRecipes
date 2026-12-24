@@ -254,6 +254,12 @@ class RecipeMcpTests(unittest.TestCase):
         self.assertTrue(review['advisory'])
         self.assertEqual(review['geometry']['capacity'],54)
         self.assertEqual(review['geometry']['occupied'],1)
+        self.assertEqual(rules['generation']['hypercube']['min_occupied'],50)
+        self.assertEqual(rules['generation']['hypercube']['default_occupied'],54)
+        self.assertEqual(review['generation']['density']['occupied'],1)
+        self.assertFalse(review['generation']['passes_generation_constraints'])
+        preserved=self.call('review_recipe_design',{**self.spec,'generation_mode':'preserve'})
+        self.assertFalse(preserved['generation']['policy_applies'])
         self.assertTrue(review['geometry']['cube_rotatable'])
         self.assertEqual(self.call('list_drafts')['total'],before)
         descriptors=self.rpc('tools/list').json()['result']['tools']
@@ -331,11 +337,11 @@ class RecipeMcpTests(unittest.TestCase):
         self.assertIn('CubeWorkbench.addRecipe',v['script'])
         self.assertEqual(v['existing_count'],1)
         self.assertEqual(self.call('list_drafts')['total'],0)
-        saved=self.call('create_draft',{'name':'Test draft','recipe':self.spec})['draft']
+        saved=self.call('create_draft',{'name':'Test draft','recipe':self.spec,'generation_mode':'preserve'})['draft']
         self.assertEqual(saved['origin'],'mcp')
         self.assertEqual(self.call('list_drafts')['drafts'][0]['origin'],'mcp')
         self.assertEqual(self.call('get_draft',{'id':saved['id']})['origin'],'mcp')
-        retry=self.call('create_draft',{'name':'Test draft','recipe':self.spec})['draft']
+        retry=self.call('create_draft',{'name':'Test draft','recipe':self.spec,'generation_mode':'preserve'})['draft']
         self.assertEqual(retry['id'],saved['id'])
         self.assertEqual(self.contexts['pc'].recipe_draft_store.list_for_user(self.user.email,False)[0]['id'],saved['id'])
         self.assertEqual(self.contexts['mobile'].recipe_draft_store.list_for_user(self.user.email,False),[])
@@ -352,6 +358,52 @@ class RecipeMcpTests(unittest.TestCase):
         self.assertEqual(len(list((self.root/'pc/scripts').glob('*.zs'))),1)
         self.call('delete_draft',{'id':upd['id'],'expected_updated_at':upd['updatedAt']})
         self.assertEqual(self.call('list_drafts')['total'],0)
+
+    def test_recipe_design_station_fit_uses_exact_legacy_catalogue_hint(self):
+        service=self.contexts['pc'].item_catalog_service
+        service.entries=[*service.entries,
+            ItemCatalogEntry('example:machine','example:machine',6196,0,False,'Machine',raw='<example:machine>'),
+            ItemCatalogEntry('example:solar','example:solar',1814,0,False,'Solar Panel',raw='<example:solar>')]
+        portable=self.call('get_recipe_design_rules',{'raw':'<example:machine>'})['generation']['station_suitability']
+        solar=self.call('get_recipe_design_rules',{'raw':'<example:solar>'})['generation']['station_suitability']
+        self.assertEqual(portable['shape_evidence']['legacy_id'],6196)
+        self.assertEqual(portable['fit'],'prefer_2d')
+        self.assertEqual(solar['shape_evidence']['legacy_id_hint'],'likely_block_slot')
+        self.assertIn(solar['fit'],('prefer_hypercube','candidate'))
+        self.assertIn('heuristic',solar['shape_evidence']['scope'])
+
+    def test_generated_draft_density_enforced_at_mcp_write_boundary(self):
+        def create(name, recipe, **extra):
+            return self.rpc('tools/call',{'name':'create_draft','arguments':{
+                'name':name,'recipe':recipe,**extra}}).json()['result']
+        sparse=create('Sparse generated',self.spec)
+        self.assertTrue(sparse['isError'])
+        self.assertIn('50–54',repr(sparse))
+        self.assertEqual(self.call('list_drafts')['total'],0)
+        dense={**self.spec,'matrix':[['<minecraft:iron_ingot>']*3 for _ in range(18)]}
+        d=create('Full generated',dense)
+        self.assertFalse(d.get('isError'),d)
+        self.assertEqual(d['structuredContent']['generation']['density']['occupied'],54)
+        dense['matrix'][13][1]=None
+        dense['matrix'][16][1]=None
+        ports=[{'face':'top','row':1,'column':1,'purpose':'input','reason':'Conceptual resource inlet.'},
+               {'face':'bottom','row':1,'column':1,'purpose':'output','reason':'Conceptual resource outlet.'}]
+        self.assertTrue(create('Unexplained openings',dense)['isError'])
+        saved=create('Documented openings',dense,functional_openings=ports)
+        self.assertFalse(saved.get('isError'),saved)
+        result=saved['structuredContent']
+        self.assertEqual(result['generation']['density']['empty'],2)
+        self.assertEqual(len(result['generation']['density']['functional_openings']),2)
+        draft=result['draft']
+        update={'name':'Regenerated','recipe':self.spec,'id':draft['id'],'expected_updated_at':draft['updatedAt']}
+        failed=self.rpc('tools/call',{'name':'update_draft','arguments':{**update,'generation_mode':'generated'}}).json()['result']
+        self.assertTrue(failed['isError'])
+        self.assertEqual(self.call('get_draft',{'id':draft['id']})['updatedAt'],draft['updatedAt'])
+        # Ordinary edits and exports retain their exact legacy grid.
+        edited=self.call('update_draft',update)['draft']
+        self.assertEqual(edited['name'],'Regenerated')
+        self.assertEqual(self.call('list_drafts')['total'],2)
+        self.assertIn('CubeWorkbench',self.call('export_drafts',{'ids':[draft['id']]})['sourceText'])
 
     def test_validation_rejects_bad_items_and_no_notification_side_effect(self):
         bad={**self.spec,'output_raw':'<minecraft:not_real>'}

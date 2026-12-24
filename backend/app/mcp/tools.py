@@ -10,7 +10,8 @@ from app.domain.models import MetaMode
 from app.mcp import models
 from app.mcp.costs import PriceLookup
 from app.services.resource_catalog import ResourceCatalog
-from app.services.recipe_design import get_design_rules, review_design
+from app.services.recipe_design import get_design_rules, review_design, semantic_for, output_kind
+from app.services.recipe_generation_policy import review_generation_policy, enforce_generation_policy
 from app.services.server_recipe_catalog import ServerRecipeCatalog
 from app.storage.server_recipe_snapshots import SnapshotStorageError
 from app.mcp.recipes import Catalogue, construct
@@ -41,13 +42,13 @@ INFO = {
 'get_price': (models.Item,'Lookup effective minimum price rule, including pending local overrides. No game mutation.',True),
 'get_calculated_price': (models.Item,'Estimate minimum crafted value using indexed recipes, alternatives and output quantities; incomplete indicates unknown X.',True),
 'list_manual_price_changes': (models.Empty,'List pending local minimum-price proposals for this server. Read-only; no transfer to the game server.',True),
-'get_recipe_design_rules': (models.RecipeDesignRules,'Read reusable workbench geometry, semantic ingredient placement and tier economy rules before generating recipes. For HyperCube use six 3×3 faces; no hidden slots.',True),
-'review_recipe_design': (models.RecipeDesignReview,'Review validated recipe geometry, resource roles, symmetry, adjacency and economic tier bounds; advisory only, no saves.',True),
+'get_recipe_design_rules': (models.RecipeDesignRules,'Read reusable workbench geometry, semantic ingredient placement and tier economy rules before generating recipes. New generated HyperCube: default 54/54, minimum 50/54; prefer cubic outputs, document purposeful openings.',True),
+'review_recipe_design': (models.RecipeDesignReview,'Review validated recipe geometry, resource roles, symmetry, adjacency and economic tier bounds; includes generation density, station suitability and opening diagnostics; advisory only, no saves.',True),
 'validate_recipe': (models.RecipeSpec,'Validate item IDs, matrix size and safe syntax; render script and estimate minimum input/output value; nothing saved.',True),
 'list_drafts': (models.Page,'List drafts belonging to this account and server.',True),
 'get_draft': (models.RecipeID,'Read owned draft and revision (updatedAt).',True),
-'create_draft': (models.DraftCreate,'Create a validated recipe in the website drafts; never changes .zs or game server.',False),
-'update_draft': (models.DraftUpdate,'Replace an owned draft based on its exact updatedAt; never edits active recipe.',False),
+'create_draft': (models.DraftCreate,'Create a validated draft; generated mode (default) requires 50–54 occupied HyperCube cells and declared openings. Use preserve only for exact manual/imported layouts; never changes .zs or game.',False),
+'update_draft': (models.DraftUpdate,'Replace an owned draft based on its exact updatedAt. Use generation_mode=generated for regenerated HyperCube layouts; default preserve for ordinary edits. Never edits active recipe.',False),
 'delete_draft': (models.DraftDelete,'Delete only the selected owned draft using its current updatedAt.',False),
 'list_bestiary_drafts': (models.Empty,'List only your private Bestiary cloud drafts for the key-bound server, with browser editor links.',True),
 'get_bestiary_draft': (models.BestiaryDraftID,'Read exact source and current revision of your owned Bestiary draft.',True),
@@ -279,11 +280,20 @@ class RecipeTools:
             return self.draft(args.id)
         if name in {'create_draft','update_draft'}:
             recipe,script,details=self.validate(args.recipe)
+            # Generation policy is deliberately separate from parser, export,
+            # browser edits and the normal validation of a preserved grid.
+            generation = None
+            if args.generation_mode == 'generated' or args.functional_openings:
+                semantic = semantic_for(ResourceCatalog(self.ctx), args.recipe.output_raw)
+                generation = review_generation_policy(args.recipe.recipe_type, args.recipe.matrix, semantic,
+                                                       output_kind(semantic), args.generation_mode,
+                                                       [o.model_dump() for o in args.functional_openings])
+                enforce_generation_policy(generation)
             payload={'outputRaw':recipe.output.raw,'name':args.name,'recipe':self.serialize(recipe),'sourceText':script}
             store=self.ctx.recipe_draft_store
             draft=(store.create_for_user(payload,self.user['email'],deduplicate=True,origin='mcp') if name=='create_draft' else
                    store.update_owned(args.id,payload,self.user['email'],args.expected_updated_at))
-            return {'draft':draft,'existing_indexed_recipes':details['existing_indexed_recipes'],'cost':details['cost'],'published':False}
+            return {'draft':draft,'existing_indexed_recipes':details['existing_indexed_recipes'],'cost':details['cost'],'generation':generation,'published':False}
         if name=='delete_draft':
             self.ctx.recipe_draft_store.delete_owned(args.id,self.user['email'],args.expected_updated_at)
             return {'deleted':args.id,'published':False}

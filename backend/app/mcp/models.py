@@ -50,14 +50,26 @@ class RecipeDesignRules(Args):
     output_kind: str | None = Field(default=None,min_length=1,max_length=80)
     stage: int | None = Field(default=None,ge=1,le=7)
 
+class FunctionalOpening(Args):
+    face: Literal['front','back','left','right','top','bottom']
+    row: int = Field(strict=True,ge=0,le=2,description='Zero-based within face; centre is 1.')
+    column: int = Field(strict=True,ge=0,le=2,description='Zero-based within face; centre is 1.')
+    purpose: Literal['input','output','vent','access','emission']
+    reason: str = Field(min_length=8,max_length=300,description='Specific conceptual role of this aperture in the output layout (not verified game IO).')
+
 class RecipeDesignReview(RecipeSpec):
+    generation_mode: Literal['generated','preserve'] = Field(default='generated',description='Generated layout policy or exact existing/manual layout review.')
+    functional_openings: list[FunctionalOpening] = Field(default_factory=list,max_length=4,description='Generated HyperCube only: explicit purposeful empty face centres or justified side-edge vents.')
     target_stage: int | None = Field(default=None,ge=1,le=7,description='Desired development stage, if specified.')
 
 class DraftCreate(Args):
     name: str = Field(min_length=1, max_length=255)
     recipe: RecipeSpec
+    generation_mode: Literal['generated','preserve'] = Field(default='generated',description='New AI HyperCube drafts require 50–54 occupied cells. preserve is only for exact manual/imported/existing layouts.')
+    functional_openings: list[FunctionalOpening] = Field(default_factory=list,max_length=4,description='Generated HyperCube only: exact empty face centres or justified side-edge vents and intended function.')
 
 class DraftUpdate(DraftCreate):
+    generation_mode: Literal['generated','preserve'] = Field(default='preserve',description='Ordinary edits preserve layout; explicitly use generated when regenerating a new layout.')
     id: str = Field(min_length=1, max_length=200)
     expected_updated_at: int = Field(ge=0)
 

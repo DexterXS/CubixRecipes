@@ -28,6 +28,12 @@ The target architecture is a modular monolith: one cohesive project/runtime surf
 - Never serialize live energy NBT into generated or downloaded CraftTweaker `.zs` scripts. Energy-bearing item references must be emitted without mutable energy tags and with wildcard metadata when required, for example `<IC2:itemBatCrystal:*>`.
 - Full energy NBT may remain in the NEI catalog, item previews, and the NBT editor, but every script-emission boundary must enforce this rule and have a regression test. Non-energy NBT must remain intact.
 
+### Golden AI Recipe Generation Rule
+- For a newly generated HyperCube, prefer genuine cube-shaped/placeable blocks, panels, mechanisms and storage; flat/portable items, armor and tools normally use shaped/Avaritia. Exact NEI legacy IDs are only a shape hint, never a proof of the model or block status. Mark uncertain shape and verify before choosing a cube.
+- Generate 54/54 occupied cells by default. Allow at most four empty cells, only rarely, explicitly justified by the output function (e.g. resource inlet at top center, outlet at bottom center, justified side-edge vent). Never add arbitrary filler to satisfy occupancy.
+- Redistribute quantities of the actual functional ingredients across the geometry first. Then select materials by role, face, progression and current exact server price; recalculate total counts, unit cost, effective output minimum, alternatives and nearby tiers after every revision. Never treat missing price or unknown semantics as zero or as verified evidence.
+- Call `get_recipe_design_rules` and `review_recipe_design` before generated draft creation; enforce `generation_mode=generated` with `functional_openings` for justified holes. Use `generation_mode=preserve` only for exact retained manual/existing/imported grids, not as a bypass for newly generated layouts. Never mutate active game recipes during generation. See [recipe design rules](docs/RECIPE_DESIGN_RULES.md).
+
 ---
 
 ## Execution Modes

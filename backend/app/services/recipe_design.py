@@ -3,7 +3,7 @@ from app.services.recipe_item_rules import split_recipe_expression
 from app.services.derived_recipe_prices import item_token
 from app.services.recipe_design_geometry import design_templates, review_geometry
 from app.services.recipe_design_economy import economy_rules, review_economy
-from app.services.resource_progression import stages
+from app.services.recipe_generation_policy import generation_rules, review_generation_policy
 
 
 def semantic_for(catalog, raw):
@@ -14,7 +14,14 @@ def semantic_for(catalog, raw):
         key, data = catalog._find(token)
     except KeyError:
         return None
-    return catalog._effective(key, data)[0]
+    semantic = catalog._effective(key, data)[0]
+    # The 1.7.10 NEI numeric ID is a useful shape hint, never a proof of
+    # actual block model or placeability. Keep it local to recipe design.
+    entry = data[0] if isinstance(data, (tuple, list)) and data else None
+    legacy_id = getattr(entry, 'legacy_id', None)
+    if type(legacy_id) is int and legacy_id >= 0:
+        semantic = {**semantic, 'recipe_shape_legacy_id': legacy_id}
+    return semantic
 
 
 def output_kind(semantic):
@@ -23,6 +30,8 @@ def output_kind(semantic):
     form = semantic.get('form')
     roles = set(semantic.get('roles') or [])
     category = semantic.get('category')
+    if category == 'armor' or form in ('armor_piece', 'helmet', 'chestplate', 'leggings', 'boots', 'shield') or 'armor' in roles:
+        return 'armor'
     if form == 'solar_panel':
         return 'solar'
     if form == 'apiary' or ('bee_breeding' in roles and category == 'machine'):
@@ -35,8 +44,10 @@ def output_kind(semantic):
         return 'storage'
     if roles & {'machine', 'crafting_machine', 'power_generation'} or category == 'machine':
         return 'machine'
-    if category in ('tool', 'weapon'):
+    if category in ('tool', 'weapon') or form in ('tool','tool_head','tool_component'):
         return 'tool'
+    if form in ('block','decorative_block') or 'placeable_block' in roles:
+        return 'block'
     if category == 'decoration' or 'decorative' in roles:
         return 'decor'
     return None
@@ -99,6 +110,7 @@ def get_design_rules(catalog, station=None, raw=None, kind=None, stage=None):
                    'stage_guidance':_STAGE_GUIDANCE.get(requested),
                    'output_semantic_known': semantic is not None,
                    'economy': economy_rules(),
+                   'generation': generation_rules(semantic, kind or inferred),
                    'policy': 'draft_only'})
     return result
 
@@ -183,7 +195,10 @@ def review_design(catalog, spec, cost, prices, storage=None, derived=None):
     economy = review_economy(spec.output_raw, spec.output_amount, cost, prices)
     if storage is not None:
         review_indexed_peer_costs(storage, prices, derived, economy)
+    generation = review_generation_policy(spec.recipe_type, spec.matrix, semantic, kind,
+                                          getattr(spec,'generation_mode','generated'),
+                                          [o.model_dump() for o in getattr(spec,'functional_openings',())])
     return {'advisory': True, 'output_raw': spec.output_raw,
             'output_kind': kind, 'unknown_semantic_ingredients': unknown,
-            'geometry': geometry, 'economy': economy, 'progression': review_progression(catalog,spec),
+            'geometry': geometry, 'generation': generation, 'economy': economy, 'progression': review_progression(catalog,spec),
             'policy': 'draft_only'}
