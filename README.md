@@ -122,3 +122,6 @@ npm run dev
 - MVP: shaped/extreme shaped parsing, storage, search, editable grid, minimal resolver.
 - v2: richer resource indexing, incremental scans, multiple recipe matches, overrides UI.
 - v3: animated icons, advanced crafting tree, 3D preview, more recipe formats.
+
+### Сессия на домене сайта
+Продакшн-фронтенд CubixRecipes использует Caddy (`frontend/Caddyfile`) для `/api` на том же домене. Переменная `CUBIX_API_UPSTREAM` необязательна для текущего Railway backend; если хост меняется, укажите новый HTTPS origin без пути. Google сохраняет существующий зарегистрированный backend callback; короткая одноразовая передача привязана к HttpOnly cookie браузера и сохраняется в базе данных. Сам session-cookie выставляется на домене сайта с Secure и SameSite=Lax, без токенов в localStorage. При переходе со старого междоменного входа возможен один повторный вход. Редеплой с прежним AUTH_SESSION_SECRET и базой данных не сбрасывает сессию. Старый /app/ остаётся запасным вариантом.

@@ -4,6 +4,7 @@ import json
 import hashlib
 import hmac
 import os
+import re
 import secrets
 from pathlib import Path
 from time import perf_counter
@@ -56,6 +57,7 @@ from app.api.schemas import AccessControlRequest, AuctionPlannerRequest, BatchSe
 from app.auth.access_control import AccessControlStore
 from app.auth.permissions import permission_for_request, role_has_permission
 from app.auth.service import AuthService
+from app.auth import frontend_session as front_login
 from app.config.project_config import ProjectConfigService
 from app.debug.debug_service import DebugService
 from app.debug.log_service import DebugLogService
@@ -358,6 +360,7 @@ def _is_public_api_path(path: str) -> bool:
         '/api/auth/me',
         '/api/auth/google/start',
         '/api/auth/google/callback',
+        '/api/auth/google/finish',
         '/api/auth/logout',
     }
 
@@ -601,18 +604,26 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         return {'authenticated': True, 'user': user_payload, 'access_allowed': access_control_store.is_allowed(user_payload), **access_control_store.as_dict(), **auth_service.public_config()}
 
     @router.get('/auth/google/start')
-    def google_auth_start(request: Request, choose_account: bool = False, return_app: bool = False):
+    def google_auth_start(request: Request, choose_account: bool = False, return_app: bool = False, return_front: bool = False):
         if not auth_service.is_configured:
             raise HTTPException(status_code=503, detail=auth_service.configuration_error or 'Authentication is not configured')
         client_id, _client_secret = _google_client_config()
+        front = configured_trial_origins() if return_front else None
+        if return_front and (return_app or not front or request.headers.get(front_login.PROXY_HEADER) != front.frontend):
+            raise HTTPException(status_code=400, detail='Frontend login unavailable on this origin')
         if return_app:
             trial = configured_trial_origins()
             if not trial or _public_request_origin(request) != trial.backend or _google_redirect_uri(request) != trial.callback:
                 raise HTTPException(status_code=400, detail='First-party trial login unavailable on this origin')
-        state = _sign_oauth_state(make_trial_state_payload() if return_app else secrets.token_urlsafe(32))
+        state = _sign_oauth_state(front_login.new_state_payload() if front else make_trial_state_payload() if return_app else secrets.token_urlsafe(32))
+        if front:
+            try:
+                auth_service.begin_frontend_login(state)
+            except Exception:
+                return _auth_unavailable(transient_lookup=True)
         auth_params = {
             "client_id": client_id,
-            "redirect_uri": _google_redirect_uri(request),
+            "redirect_uri": front.callback if front else _google_redirect_uri(request),
             "response_type": "code",
             "scope": "openid email profile",
             "state": state,
@@ -624,14 +635,17 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         # The trial cookie is created in a top-level HTTPS navigation and
         # returned on Google's top-level GET callback, not as third-party
         # subresource state. Lax is sufficient and prevents cross-site POSTs.
-        same_site = 'lax' if return_app else _cookie_same_site()
+        same_site = 'lax' if return_app or front else _cookie_same_site()
+        response.headers['Cache-Control'] = 'no-store'
+        response.headers['Referrer-Policy'] = 'no-referrer'
         response.set_cookie(
-            OAUTH_STATE_COOKIE,
+            front_login.COOKIE if front else OAUTH_STATE_COOKIE,
             state,
             max_age=600,
             httponly=True,
-            secure=return_app or _cookie_https_only(same_site),
+            secure=bool(return_app or front or _cookie_https_only(same_site)),
             samesite=same_site,
+            path=front_login.COOKIE_PATH if front else '/',
         )
         return response
 
@@ -648,6 +662,12 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
             raise HTTPException(status_code=400, detail='Google OAuth callback did not include code')
         cookie_state = request.cookies.get(OAUTH_STATE_COOKIE)
         trial = None
+        front = configured_trial_origins() if front_login.is_front_state(state) else None
+        if front_login.is_front_state(state):
+            if (not front or _public_request_origin(request) != front.backend
+                    or _google_redirect_uri(request) != front.callback
+                    or not _verify_signed_oauth_state(state) or not front_login.fresh_state(state)):
+                raise HTTPException(status_code=400, detail='Frontend login expired or invalid. Start login again.')
         if is_trial_state(state):
             trial = configured_trial_origins()
             # Strongly bind the optional return target to a fresh signed
@@ -656,7 +676,7 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
                     or _google_redirect_uri(request) != trial.callback
                     or not cookie_state or not trial_state_is_fresh(state)):
                 raise HTTPException(status_code=400, detail='First-party trial login expired or invalid. Start login again.')
-        if not _verify_oauth_state(cookie_state, state):
+        if not front and not _verify_oauth_state(cookie_state, state):
             raise HTTPException(status_code=400, detail='Google OAuth state mismatch. Start login again.')
         client_id, client_secret = _google_client_config()
         try:
@@ -684,15 +704,50 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
             if userinfo_response.status_code >= 400:
                 raise HTTPException(status_code=400, detail=f'Google userinfo failed: {userinfo_response.text[:300]}')
             profile = dict(userinfo_response.json())
-        if profile.get('email_verified') is False:
+        if profile.get('email_verified') is False or (front and profile.get('email_verified') is not True):
             raise HTTPException(status_code=403, detail='Google account email is not verified')
         user = auth_service.upsert_google_user(profile)
+        if front:
+            try:
+                ticket = auth_service.issue_frontend_login(state, user.id)
+            except Exception:
+                return _auth_unavailable(transient_lookup=True)
+            if not ticket:
+                raise HTTPException(status_code=400, detail='Frontend login already used or expired.')
+            return RedirectResponse(front.frontend+'/api/auth/google/finish?'+urlencode({'ticket':ticket}),
+                                    headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer'})
         session = _get_request_session(request)
         session.clear()
         session['user_id'] = user.id
         session['user_email'] = user.email
         response = RedirectResponse(trial.app_url if trial else _frontend_redirect_url())
         response.delete_cookie(OAUTH_STATE_COOKIE)
+        return response
+
+    @router.get('/auth/google/finish')
+    def google_auth_finish(request: Request, ticket: str = ''):
+        front = configured_trial_origins()
+        state = request.cookies.get(front_login.COOKIE)
+        if (not front or request.headers.get(front_login.PROXY_HEADER) != front.frontend
+                or not front_login.is_front_state(state) or not front_login.fresh_state(state)
+                or not _verify_signed_oauth_state(state)):
+            raise HTTPException(status_code=400, detail='Frontend login expired or invalid. Start login again.')
+        auth_service.ensure_connected()
+        if not auth_service.is_configured:
+            return _auth_unavailable()
+        try:
+            user_id = auth_service.consume_frontend_login(state, ticket)
+            user = auth_service.get_user(user_id) if user_id is not None else None
+        except Exception:
+            return _auth_unavailable(transient_lookup=True)
+        if not user:
+            raise HTTPException(status_code=400, detail='Frontend login expired or already used.')
+        session = _get_request_session(request)
+        session.clear()
+        session['user_id'] = user.id
+        session['user_email'] = user.email
+        response = RedirectResponse(front.frontend+'/', headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer'})
+        response.delete_cookie(front_login.COOKIE, path=front_login.COOKIE_PATH, secure=True, httponly=True, samesite='lax')
         return response
 
     @router.post('/auth/logout')
@@ -2006,6 +2061,32 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         )
         if SessionMiddleware is not None:
             app.add_middleware(SessionMiddleware, secret_key=session_secret, same_site=same_site, https_only=https_only)
+
+    @app.middleware('http')
+    async def frontend_cookie_boundary(request: Request, call_next):
+        front = configured_trial_origins()
+        via_front = front and request.headers.get(front_login.PROXY_HEADER) == front.frontend
+        if via_front and request.method.upper() not in {'GET','HEAD','OPTIONS'}:
+            origin = request.headers.get('origin')
+            if origin and origin != front.frontend:
+                return JSONResponse({'detail':'Cross-origin request rejected'},status_code=403)
+        response = await call_next(request)
+        if request.url.path in {'/api/auth/google/start','/api/auth/google/callback','/api/auth/google/finish'}:
+            response.headers['Cache-Control']='no-store'
+            response.headers['Referrer-Policy']='no-referrer'
+        if via_front:
+            # Browser receives the response from the frontend origin, not the
+            # backend host. Preserve HttpOnly/Secure/path and change only SameSite.
+            for index,(name,value) in enumerate(response.raw_headers):
+                if name.lower()==b'set-cookie' and value.lower().startswith(b'session='):
+                    if re.search(rb'(?i);\s*samesite=[^;]*',value):
+                        value=re.sub(rb'(?i);\s*samesite=[^;]*',b'; SameSite=lax',value)
+                    else:
+                        value+=b'; SameSite=lax'
+                    if not re.search(rb'(?i);\s*secure(?:;|$)',value):
+                        value+=b'; Secure'
+                    response.raw_headers[index]=(name,value)
+        return response
 
     if cors_origins:
         app.add_middleware(

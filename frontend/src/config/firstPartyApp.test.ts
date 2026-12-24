@@ -24,6 +24,15 @@ describe('optional first-party shell', () => {
     }
   });
 
+  test('production frontend uses first-party proxy and fixed handoff login', () => {
+    vi.stubEnv('VITE_API_BASE', 'https://backend.example.test/api');
+    vi.stubEnv('PROD', true);
+    expect(getApiBase()).toBe('/api');
+    expect(getGoogleLoginUrl()).toBe('/api/auth/google/start?return_front=true');
+    expect(getGoogleLoginUrl(true)).toBe('/api/auth/google/start?choose_account=true&return_front=true');
+    expect(firstPartyAppLink()).toBe('https://backend.example.test/app/');
+  });
+
   test('trial always uses current origin API and explicitly opts into fixed callback target', () => {
     vi.stubEnv('VITE_API_BASE', 'https://backend.example.test/api');
     window.history.replaceState({}, '', '/app/?workspace=bestiary&server=hitech');

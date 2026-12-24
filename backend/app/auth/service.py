@@ -123,6 +123,18 @@ class AuthService:
             last_login_at=record.last_login_at,
         )
 
+    def begin_frontend_login(self, state: str) -> None:
+        from app.auth.frontend_session import begin
+        begin(self._require_session_factory(), state)
+
+    def issue_frontend_login(self, state: str, user_id: int) -> str | None:
+        from app.auth.frontend_session import issue
+        return issue(self._require_session_factory(), state, user_id)
+
+    def consume_frontend_login(self, state: str, ticket: str) -> int | None:
+        from app.auth.frontend_session import consume
+        return consume(self._require_session_factory(), state, ticket)
+
     def get_user(self, user_id: int) -> PublicUser | None:
         session_factory = self._require_session_factory()
         with session_factory() as session:

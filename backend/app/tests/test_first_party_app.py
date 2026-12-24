@@ -225,3 +225,85 @@ def test_trial_callback_rejects_missing_mismatched_tampered_and_expired_state(fu
                           follow_redirects=False).status_code == 400
     with TestClient(full_app, base_url='https://alternate.example.test') as alternate:
         assert alternate.get('/api/auth/google/start?return_app=true', follow_redirects=False).status_code == 400
+
+
+def test_frontend_oauth_handoff_browser_bound_and_one_use(full_app, monkeypatch):
+    from app.auth import frontend_session as flow
+    mock_google(monkeypatch)
+    proxy_headers = {flow.PROXY_HEADER: FRONTEND}
+    with TestClient(full_app, base_url=FRONTEND, headers=proxy_headers) as browser, TestClient(full_app, base_url=BACKEND) as callback:
+        # The old registered callback stays on the backend, but its cookies are not used by the browser app.
+        response = browser.get('/api/auth/google/start?return_front=true', follow_redirects=False)
+        assert response.status_code == 307
+        state = parse_qs(urlsplit(response.headers['Location']).query)['state'][0]
+        assert flow.is_front_state(state)
+        assert parse_qs(urlsplit(response.headers['Location']).query)['redirect_uri']==[BACKEND+'/api/auth/google/callback']
+        assert 'samesite=lax' in response.headers['set-cookie'].lower()
+        assert 'httponly' in response.headers['set-cookie'].lower()
+        response = callback.get('/api/auth/google/callback', params={'state':state,'code':'test','return_to':'https://evil.test'}, follow_redirects=False)
+        assert response.status_code == 307
+        destination = urlsplit(response.headers['location'])
+        assert destination.netloc == 'frontend.example.test'
+        assert destination.path == '/api/auth/google/finish'
+        path = destination.path+'?'+destination.query
+        assert not callback.get('/api/auth/me').json()['authenticated']
+        with TestClient(full_app,base_url=FRONTEND,headers=proxy_headers) as attacker:
+            assert attacker.get(path,follow_redirects=False).status_code==400
+        # Backend host or a proxy with no original browser state cannot consume it.
+        assert callback.get(path,follow_redirects=False).status_code==400
+        response = browser.get(path,follow_redirects=False)
+        assert response.status_code==307 and response.headers['location']==FRONTEND+'/'
+        cookie=next(x for x in response.headers.get_list('set-cookie') if x.startswith('session='))
+        assert 'samesite=lax' in cookie.lower() and 'httponly' in cookie.lower() and 'secure' in cookie.lower()
+        assert browser.get('/api/auth/me').json()['authenticated']
+        assert browser.get('/api/servers').status_code==200
+        # Replay with even the copied original state is refused.
+        browser.cookies.set(flow.COOKIE,state,domain='frontend.example.test',path=flow.COOKIE_PATH)
+        assert browser.get(path,follow_redirects=False).status_code==400
+        assert browser.post('/api/auth/logout',headers={'Origin':'https://evil.test'}).status_code==403
+        assert browser.get('/api/auth/me').json()['authenticated']
+        assert browser.post('/api/auth/logout',headers={'Origin':FRONTEND}).status_code==200
+        assert browser.get('/api/servers').status_code==401
+
+
+def test_frontend_login_persists_across_deploy_and_rejects_expired_ticket(full_app, monkeypatch, tmp_path):
+    from app.auth import frontend_session as flow
+    from app.api.routes import create_app
+    mock_google(monkeypatch)
+    headers={flow.PROXY_HEADER:FRONTEND}
+    with TestClient(full_app,base_url=FRONTEND,headers=headers) as browser, TestClient(full_app,base_url=BACKEND) as callback:
+        def new_login():
+            start=browser.get('/api/auth/google/start?return_front=true',follow_redirects=False)
+            state=parse_qs(urlsplit(start.headers['location']).query)['state'][0]
+            callback_response=callback.get('/api/auth/google/callback',params={'state':state,'code':'code'},follow_redirects=False)
+            url=urlsplit(callback_response.headers['location'])
+            return state,url.path+'?'+url.query
+        state,path=new_login()
+        # Independent application instance, same database and signing secret.
+        rebuilt=create_app(config_path=str(tmp_path/'cubixrecipes.config.json'))
+        with TestClient(rebuilt,base_url=FRONTEND,headers=headers) as after:
+            after.cookies.set(flow.COOKIE,state,domain='frontend.example.test',path=flow.COOKIE_PATH)
+            assert after.get(path,follow_redirects=False).status_code==307
+            assert after.get('/api/auth/me').json()['authenticated']
+            raw_cookie=after.cookies.get('session')
+        again=create_app(config_path=str(tmp_path/'cubixrecipes.config.json'))
+        with TestClient(again,base_url=FRONTEND,headers=headers) as deployed:
+            deployed.cookies.set('session',raw_cookie,domain='frontend.example.test',path='/')
+            assert deployed.get('/api/auth/me').json()['authenticated']
+            assert deployed.get('/api/servers').status_code==200
+        state,path=new_login()
+        now=int(flow.time())
+        monkeypatch.setattr(flow,'time',lambda:now+121)
+        assert browser.get(path,follow_redirects=False).status_code==400
+        assert not browser.get('/api/auth/me').json()['authenticated']
+
+
+def test_frontend_login_bad_origin_and_tampered_state(full_app):
+    from app.auth import frontend_session as flow
+    with TestClient(full_app,base_url=BACKEND) as backend:
+        assert backend.get('/api/auth/google/start?return_front=true',follow_redirects=False).status_code==400
+        assert backend.get('/api/auth/google/finish?ticket=wrong',follow_redirects=False).status_code==400
+        with TestClient(full_app,base_url=FRONTEND,headers={flow.PROXY_HEADER:FRONTEND}) as frontend:
+            response=frontend.get('/api/auth/google/start?return_front=true',follow_redirects=False)
+            state=parse_qs(urlsplit(response.headers['location']).query)['state'][0]
+            assert backend.get('/api/auth/google/callback',params={'state':state[:-1]+'!', 'code':'bad'},follow_redirects=False).status_code==400

@@ -50,6 +50,16 @@ if create_engine is not None:
         last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)  # type: ignore[misc,operator]
 
 
+    class FrontendLoginRecord(Base):
+        __tablename__ = 'auth_frontend_login'
+        state_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+        state_expires: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+        ticket_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)
+        ticket_expires: Mapped[int | None] = mapped_column(Integer, nullable=True)
+        user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+        consumed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+
     class CustomItemRecord(Base):  # type: ignore[misc,valid-type]
         __tablename__ = 'custom_items'
         __table_args__ = (
@@ -72,6 +82,10 @@ else:
 
 
     class UserRecord:  # type: ignore[no-redef]
+        pass
+
+
+    class FrontendLoginRecord:  # type: ignore[no-redef]
         pass
 
 

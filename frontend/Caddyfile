@@ -1,0 +1,20 @@
+:{$PORT:8080} {
+    root * dist
+    encode zstd gzip
+
+    @app_shell path / /index.html /version.json /atlas-cache-sw.js
+    header @app_shell Cache-Control "no-cache, no-store, must-revalidate"
+
+    # Fixed upstream, no request-controlled URL or forwarding of an arbitrary host.
+    handle /api/* {
+        reverse_proxy {$CUBIX_API_UPSTREAM:https://cubixrecipes-backend-production.up.railway.app} {
+            header_up Host {upstream_hostport}
+            header_up X-Cubix-Frontend-Origin https://{http.request.host}
+        }
+    }
+
+    handle {
+        try_files {path} /index.html
+        file_server
+    }
+}

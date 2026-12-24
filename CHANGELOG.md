@@ -1,3 +1,7 @@
+## 2026-12-24 — First-party browser authentication
+- Serve /api through the production frontend proxy, preserving the original site origin. Use a short-lived, browser-bound, single-use OAuth handoff to retain the existing Google callback.
+- First-party session cookie survives deployment with the same signing key and database. Preserve legacy and backend-hosted fallback routes.
+
 ## 2026-12-24 — Canonical HiTech bestiary
 - Open the latest cloud book in preview, hide personal shelf, preserve local edits and exact revision.
 - Surface verified biome spawn articles under Biomes without invented world bindings.

@@ -20,10 +20,16 @@ export function appEntryPath(): string {
 }
 
 /** The trial host comes only from the compiled HTTPS API base, never a URL parameter. */
+export function usesFrontendProxy(): boolean {
+  // Railpack production frontend serves /api on the same origin through Caddy.
+  // Local development and the existing backend-hosted trial keep their routes.
+  return import.meta.env.PROD && !isFirstPartyApp() && /^https:\/\//i.test(import.meta.env.VITE_API_BASE?.trim() || '');
+}
+
 export function firstPartyAppLink(): string | null {
   if (typeof window === 'undefined' || isFirstPartyApp()) return null;
   try {
-    const base = new URL(getApiBase());
+    const base = new URL(import.meta.env.VITE_API_BASE?.trim() || DEFAULT_API_BASE);
     if (base.protocol !== 'https:' || base.username || base.password || base.port
         || base.search || base.hash || base.pathname !== '/api' || base.origin === window.location.origin) return null;
     return base.origin + '/app/';
@@ -33,7 +39,7 @@ export function firstPartyAppLink(): string | null {
 }
 
 export function getApiBase(): string {
-  if (isFirstPartyApp()) return DEFAULT_API_BASE;
+  if (isFirstPartyApp() || usesFrontendProxy()) return DEFAULT_API_BASE;
   const configured = import.meta.env.VITE_API_BASE?.trim();
   if (!configured) {
     return DEFAULT_API_BASE;
