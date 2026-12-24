@@ -119,3 +119,62 @@ def test_top_purple_improves_vs_cyan_and_side_scope_stays_unmapped():
     assert cells[1]['status']=='unknown' and cells[1]['overlap'] is None
     assert cells[2]['status']=='mixed_alternatives'
     assert mixed['face_reviews']['top']['low_overlap_cells']==0
+
+
+def irregular_solar_fixture(top=(190,45,230), lower=None, tiny_top=False):
+    # Nonstandard silhouette: wide panel cap, inset asymmetric supports,
+    # open stripe and plinth. The projected-cube fit intentionally fails.
+    rows=[]
+    for y in range(32):
+        row=bytearray()
+        for x in range(32):
+            opaque=(2<=y<=10 and (5<=x<=26 if y<5 else 2<=x<=29)) or (
+                11<=y<=26 and ((5<=x<=12) or (15<=x<=26))) or (26<y<=30 and 8<=x<=23)
+            if tiny_top and y<=10:opaque=opaque and x<8
+            rgb=top if y<=10 else lower or ((200,150,35) if x<=16 else (70,47,19))
+            row.extend((*rgb,255 if opaque else 0))
+        rows.append(bytes(row))
+    return summarize_pixels(32,32,rows)
+
+
+def test_irregular_solar_uses_contrasting_bands_not_invented_faces():
+    icon=irregular_solar_fixture()
+    regions=icon['visible_planes']
+    assert regions['method']=='upper_region_approximation'
+    assert regions['confidence']=='approximate_region'
+    assert set(regions['faces'])=={'upper_region','lower_region'}
+    assert regions['faces']['upper_region']['palette'][0]['color']=='purple'
+    assert regions['hue_overlap']<.1
+    assert unpack_face_observation(pack_face_observation(regions))==regions
+    catalog=fixture_catalog()
+    catalog.appearances=dict(catalog.appearances)
+    catalog.appearances['<test:panel>']={**icon,'source':'nei_icon_fallback',
+                                        'display_registry':'test:panel','display_meta':0}
+    spec=SimpleNamespace(recipe_type='hypercube',output_raw='<test:panel>',matrix=[['<test:gold>']*3 for _ in range(18)])
+    for r in range(12,15):spec.matrix[r]=['<test:cyan>']*3
+    before=review_face_colors(catalog,spec,{'form':'solar_panel'},'solar')
+    assert before['usable_for_review']
+    assert before['status']=='observed_region_approximation'
+    assert before['binding']=='same_meta_display_fallback'
+    assert before['face_reviews']['top']['basis']=='upper_icon_region_approximation'
+    assert before['face_reviews']['front']['basis']=='lower_icon_region_approximation'
+    assert before['face_reviews']['top']['low_overlap_cells']==9
+    for r in range(12,15):spec.matrix[r]=['<test:purple>']*3
+    after=review_face_colors(catalog,spec,{'form':'solar_panel'},'solar')
+    assert after['face_reviews']['top']['low_overlap_cells']==0
+    assert after['face_reviews']['back']['status']=='unobserved'
+    assert after['face_reviews']['bottom']['compared_cells']==0
+    # Region evidence does not establish object shape; only the separate
+    # known-cubic classification permits an upper-region comparison.
+    unknown=face_color_guidance(catalog,'<test:panel>',{},None)
+    assert not unknown['usable_for_review']
+    candidate=face_color_guidance(catalog,'<test:panel>',{'recipe_shape_legacy_id':1815},None)
+    assert candidate['status']=='tentative' and not candidate['usable_for_review']
+    flat=face_color_guidance(catalog,'<test:panel>',{'form':'plate'},None)
+    assert not flat['visible_palettes'] and not flat['usable_for_review']
+
+
+def test_irregular_region_requires_sufficient_chromatic_contrast_and_area():
+    assert 'visible_planes' not in irregular_solar_fixture(lower=(100,33,110))
+    assert 'visible_planes' not in irregular_solar_fixture(top=(120,120,120),lower=(45,45,45))
+    assert 'visible_planes' not in irregular_solar_fixture(tiny_top=True)

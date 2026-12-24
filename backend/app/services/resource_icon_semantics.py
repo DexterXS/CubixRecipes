@@ -9,7 +9,7 @@ from collections import OrderedDict
 from pathlib import Path
 
 from app.indexer.itempanel_icon_catalog import GOOD_ICON
-from app.services.resource_icon_faces import observe_visible_planes
+from app.services.resource_icon_faces import observe_visible_planes, observe_upper_lower_regions
 
 _MAX_BYTES = 512 * 1024
 _MAX_SIDE = 256
@@ -117,7 +117,10 @@ def summarize_pixels(width: int, height: int, rows: list[bytes], *, visible_plan
     silhouette='wide' if w/h>1.35 else 'tall' if h/w>1.35 else 'balanced'
     result = {'palette':palette,'other_share':round(remaining,3),'silhouette':silhouette,'aspect_ratio':round(w/h,2),'source':'nei_icon_exact','scope':'2D icon pixels; not physical item geometry or material'}
     if visible_planes:
-        faces=observe_visible_planes(width,height,rows,lambda a,b,c:summarize_pixels(a,b,c,visible_planes=False))
+        palette_summary=lambda a,b,c:summarize_pixels(a,b,c,visible_planes=False)
+        faces=observe_visible_planes(width,height,rows,palette_summary)
+        if not faces or faces['confidence']!='approximate_medium':
+            faces=observe_upper_lower_regions(width,height,rows,palette_summary) or faces
         if faces:
             result['visible_planes']=faces
     return result

@@ -3,7 +3,7 @@ from app.services.derived_recipe_prices import item_token
 from app.services.recipe_item_rules import split_recipe_expression
 from app.services.recipe_design_geometry import FACES
 from app.services.recipe_generation_policy import station_fit
-from app.services.resource_icon_faces import VISIBLE_PLANES
+from app.services.resource_icon_faces import VISIBLE_PLANES, VISIBLE_REGIONS, REGION_METHOD
 from app.services.resource_visual_similarity import palette_distribution, visual_similarity
 
 MAX_ALTERNATIVES = 32
@@ -74,23 +74,33 @@ def face_color_guidance(catalog, raw=None, semantic=None, kind=None):
         return result
     result.update(binding=binding,atlas_revision=appearance.get('atlas_revision'))
     planes=appearance.get('visible_planes') or {}
-    if not all(name in planes.get('faces',{}) for name in VISIBLE_PLANES):
+    regional=planes.get('method')==REGION_METHOD
+    names=VISIBLE_REGIONS if regional else VISIBLE_PLANES
+    if not all(name in planes.get('faces',{}) for name in names):
         result['reason']='no_reliable_isometric_projection'
         return result
     result.update(confidence=planes.get('confidence'), silhouette_fit=planes.get('silhouette_fit'),
                   sample_step=planes.get('sample_step'),method=planes.get('method'))
-    for name in VISIBLE_PLANES:
+    if regional:
+        result.update(orientation='Upper/lower icon bands only; no geometric plane or physical side orientation established.',
+                      hue_overlap=planes.get('hue_overlap'),upper_chromatic_share=planes.get('upper_chromatic_share'))
+        # Region color alone cannot establish a volume. Require strong
+        # catalogue shape preference, rather than a legacy-ID-only candidate.
+        if fit!='prefer_hypercube':
+            result.update(status='tentative',reason='region_sampling_requires_known_cubic_output')
+            return result
+    for name in names:
         face=planes['faces'][name]
         hues,_=palette_distribution(face)
         result['visible_palettes'][name]={
             'palette':face['palette'],'other_share':face['other_share'],'pixel_samples':face.get('pixel_samples'),
             'search_tags':[f'display_color:{color}' for color,share in sorted(hues.items(),key=lambda pair:-pair[1]) if share>=.10],
         }
-    if planes.get('confidence')!='approximate_medium':
+    if planes.get('confidence') not in ('approximate_medium','approximate_region'):
         result['status']='tentative'
         result['reason']='insufficient_silhouette_or_palette_separation'
         return result
-    result['status']='observed_approximate'
+    result['status']='observed_region_approximation' if regional else 'observed_approximate'
     result['usable_for_review']=True
     return result
 
@@ -160,7 +170,12 @@ def review_face_colors(catalog, spec, semantic=None, kind=None):
             continue
         if not report['usable_for_review']:
             continue
-        if face=='top':
+        regional=report.get('method')==REGION_METHOD
+        if regional:
+            targets=[palettes['upper_region'] if face=='top' else palettes['lower_region']]
+            item['basis']='upper_icon_region_approximation' if face=='top' else 'lower_icon_region_approximation'
+            item['status']='approximate_upper_region_comparison' if face=='top' else 'orientation_unmapped_lower_region_comparison'
+        elif face=='top':
             targets=[palettes['top']]
             item['basis']='estimated_top_plane'
             item['status']='approximate_top_comparison'
@@ -179,7 +194,10 @@ def review_face_colors(catalog, spec, semantic=None, kind=None):
             if score['status']=='low_overlap':
                 item['low_overlap_cells']+=1
         if item['low_overlap_cells']:
-            item['advice']=('Проверь цвета верхней грани: есть несовпадения с наблюдаемым оттенком. '
+            if regional:
+                item['advice']='Низкое совпадение с измеренной областью иконки; это приближение, не проверенная поверхность блока. '
+            else:
+                item['advice']=('Проверь цвета верхней грани: есть несовпадения с наблюдаемым оттенком. '
                             if face=='top' else 'Низкое совпадение с обеими видимыми боковыми палитрами; точная ориентация не установлена. ')
             item['advice']+='Переставляй или заменяй только функционально совместимые материалы после проверки стоимости и прогрессии.'
     return report

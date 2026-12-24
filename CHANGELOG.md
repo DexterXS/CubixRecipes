@@ -1,3 +1,6 @@
+## 2026-12-24 — Irregular solar icon color fallback
+- If strict isometric plane fit is unsuitable, measure separate alpha-eroded upper/lower interior regions only with sufficient area and substantial hue contrast. Use this explicitly approximate region guidance for independently known cubic output; unknown/flat output and unseen sides remain unknown. Async icon index cache v6, bundled schema 3.
+
 ## 2026-12-24 — HyperCube visible face color guidance
 - Measure approximate top and two screen-facing palettes from suitable isometric NEI sprite pixels; bounded asynchronous index cache v5 and bundled asset schema 2. Never infer invisible back/bottom or exact game side orientation; weak geometry and unmatched variants remain unknown/tentative.
 - MCP recipe design rules/review expose per-plane palettes and advisory per-cell hue/shade overlap, keeping unknown alternatives, functional roles, progression and price independent. Prefer color-compatible materials among otherwise valid resources.

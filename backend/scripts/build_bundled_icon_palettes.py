@@ -61,7 +61,7 @@ def main():
         index=rect_indexes[rect]
         if index is not None:
             entries[raw]=[entry['item_key'],entry.get('meta'),index]
-    value={'schema':2,'revision':'bundled-'+hashlib.sha256(manifest_bytes+png_bytes).hexdigest(),
+    value={'schema':3,'revision':'bundled-'+hashlib.sha256(manifest_bytes+png_bytes).hexdigest(),
            'manifest_sha256':hashlib.sha256(manifest_bytes).hexdigest(),'png_sha256':hashlib.sha256(png_bytes).hexdigest(),
            'entries':entries,'palettes':palettes}
     payload=json.dumps(value,separators=(',',':'),ensure_ascii=False).encode('utf-8')

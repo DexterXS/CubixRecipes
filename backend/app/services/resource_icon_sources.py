@@ -292,16 +292,16 @@ def _bundled_candidates(diagnostics):
             raise ValueError('bundled palette index exceeds bounds')
         data=json.loads(payload)
         entries,palettes,revision=data['entries'],data['palettes'],data['revision']
-        if data['schema'] not in (1,2) or not isinstance(entries,dict) or len(entries)>_MAX_ENTRIES or not isinstance(palettes,list) or len(palettes)>_MAX_ENTRIES:
+        if data['schema'] not in (1,2,3) or not isinstance(entries,dict) or len(entries)>_MAX_ENTRIES or not isinstance(palettes,list) or len(palettes)>_MAX_ENTRIES:
             raise ValueError('unsupported bundled palette index')
         observed=[]
         for row in palettes:
             palette,other,silhouette,aspect,step=row[:5]
-            if len(row)!=(6 if data['schema']==2 else 5):raise ValueError('invalid palette row')
+            if len(row)!=(6 if data['schema'] in (2,3) else 5):raise ValueError('invalid palette row')
             observation={'palette':[{'color':color,'shade':shade,'hex':rgb,'share':share/1000}
                                          for color,shade,rgb,share in palette],
                              'other_share':other/1000,'silhouette':silhouette,'aspect_ratio':aspect,'sample_step':step}
-            if data['schema']==2:
+            if data['schema'] in (2,3):
                 faces=unpack_face_observation(row[5])
                 if faces:observation['visible_planes']=faces
             observed.append(observation)
