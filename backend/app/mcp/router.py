@@ -70,8 +70,6 @@ def make_mcp_router(server_manager,auth_service,access_store,admin_dir,serialize
     def authenticate(request):
         persistent()
         check_origin(request)
-        if not auth_service.is_configured:
-            raise HTTPException(503,'Authentication unavailable')
         authorization=request.headers.get('authorization','')
         if not authorization.startswith('Bearer '):
             raise HTTPException(401,'MCP bearer key required',headers={'WWW-Authenticate':'Bearer'})
@@ -79,6 +77,12 @@ def make_mcp_router(server_manager,auth_service,access_store,admin_dir,serialize
             saved=keys.authenticate(authorization[7:])
             if not saved:
                 raise HTTPException(401,'Invalid or expired MCP key',headers={'WWW-Authenticate':'Bearer'})
+            # A sleeping database may not have been ready at application startup.
+            # Reuse AuthService's bounded, lock-protected retry after validating
+            # the bearer key. Requests without a valid key cannot trigger a retry.
+            auth_service.ensure_connected()
+            if not auth_service.is_configured:
+                raise HTTPException(503,'Authentication unavailable')
             user=auth_service.get_user(saved['user_id'])
         except HTTPException:
             raise

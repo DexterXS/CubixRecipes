@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.api.routes import serialize_recipe, _recipe_browse_station
 from app.api.bestiary_drafts import router as bestiary_rest_router
-from app.auth.service import PublicUser
+from app.auth.service import AuthService, PublicUser
 from app.items.item_catalog import ItemCatalogEntry
 from app.mcp.router import make_mcp_router
 from app.mcp.costs import PriceLookup
@@ -51,7 +51,9 @@ class RecipeMcpTests(unittest.TestCase):
                 request.state.auth_user=self.users[int(session)].as_dict()
                 request.state.server_context=self.contexts[request.headers.get('X-Server-Id','pc')]
             return await call_next(request)
-        app.include_router(make_mcp_router(SimpleNamespace(get_context=self.contexts.get),SimpleNamespace(is_configured=True,get_user=self.users.get),
+        self.auth_service=AuthService(f'sqlite:///{self.root/"auth.db"}')
+        self.auth_service.get_user=self.users.get
+        app.include_router(make_mcp_router(SimpleNamespace(get_context=self.contexts.get),self.auth_service,
            SimpleNamespace(is_allowed=lambda user: True),self.root,serialize_recipe,_recipe_browse_station,[]))
         app.include_router(bestiary_rest_router)
         self.client=TestClient(app)
@@ -76,6 +78,34 @@ class RecipeMcpTests(unittest.TestCase):
         result=r.json()['result']
         self.assertFalse(result.get('isError'),result)
         return result['structuredContent']
+
+    def test_mcp_cold_start_recovers_without_browser_login(self):
+        # Model the process starting before the sleeping DB has woken.
+        original_factory=self.auth_service._session_factory
+        with patch('app.auth.service.monotonic', return_value=10) as clock, patch(
+            'app.auth.service.build_session_factory', side_effect=[ConnectionError('private-host'),original_factory]
+        ) as connect:
+            self.auth_service._session_factory=None
+            self.auth_service._retry_after=0
+            self.auth_service.ensure_connected()
+            self.assertEqual(connect.call_count,1)
+            self.assertEqual(self.rpc('initialize').status_code,503)
+            self.assertEqual(connect.call_count,1)
+            clock.return_value=15
+            self.assertEqual(self.rpc('initialize',headers={}).status_code,401)
+            self.assertEqual(self.rpc('initialize',headers={'Authorization':'Bearer invalid'}).status_code,401)
+            self.assertEqual(connect.call_count,1)
+            self.assertEqual(self.rpc('initialize').status_code,200)
+            self.assertEqual(connect.call_count,2)
+            self.assertEqual(self.call('get_context')['server_id'],'pc')
+            self.assertEqual(connect.call_count,2)
+
+    def test_mcp_invalid_configuration_remains_closed(self):
+        self.auth_service.configuration_error='missing secret'
+        with patch('app.auth.service.build_session_factory') as connect:
+            result=self.rpc('initialize')
+            self.assertEqual(result.status_code,503)
+            connect.assert_not_called()
 
     def test_bestiary_mcp_rest_lossless_shared_storage_and_links(self):
         source = '\ufeff// A 🚀\r\nBestiary.addMob("a", "b", "Zombie");\r\n  '
