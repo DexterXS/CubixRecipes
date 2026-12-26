@@ -17,6 +17,8 @@ from app.api.server_recipes import router as server_recipes_router
 from app.api.version import router as version_router
 from app.api.command_reference import router as command_reference_router
 
+from app.api.staff import router as staff_router
+
 app = create_app(config_path=os.environ.get('CUBIXRECIPES_CONFIG'))
 app.include_router(cubixcraft_variants_router)
 app.include_router(item_intelligence_router)
@@ -33,3 +35,5 @@ app.include_router(resource_catalog_router)
 app.include_router(server_recipes_router)
 app.include_router(version_router)
 app.include_router(command_reference_router)
+
+app.include_router(staff_router)

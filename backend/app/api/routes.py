@@ -453,7 +453,14 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         # A failed import must neither expose records nor prevent recipe service startup.
         print('Command reference: private initialization failed; existing data untouched', flush=True)
 
-    
+    from app.staff.store import initialize as initialize_personnel
+    try:
+        personnel_counts = initialize_personnel(admin_data_dir)
+        if personnel_counts is not None:
+            print(f'Personnel: initialized {personnel_counts[0]} private staff records and {personnel_counts[1]} historical logs (read only)', flush=True)
+    except Exception:
+        print('Personnel: initial read unavailable; local records untouched', flush=True)
+
     def _current_context() -> Any:
         req = active_request.get()
         if req is None:

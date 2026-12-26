@@ -1,0 +1,204 @@
+"""Private personnel state, atomic SQLite transactions, logical separation from game and sheet."""
+from datetime import datetime, timezone, date, timedelta
+import copy,json,re,sqlite3,uuid,hashlib
+from pathlib import Path
+from .source import ROLES,FIELDS,SourceError,parse_snapshot
+
+MODES=('sheet_to_site','site_to_sheet','site_only')
+WRITE_FIELDS=(*FIELDS,'logs')
+EVENT_KINDS={'warn':'Выговор','oral':'Устник','unwarn':'Снятие выговора','unoral':'Снятие устника','plus':'+Дни','minus':'−Дни','credit':'Dark Coin','debit':'Dark Coin','help':'Помощь','note':'Заметка','promote':'Повышение','dismiss':'Снят / ПСЖ'}
+MANAGER_ROLES=set(ROLES[5:]); REQUEST_KINDS=('weekly','leave','problem','resign','proof','shop','extra','purchase','promotion')
+class Conflict(ValueError): pass
+class Denied(ValueError): pass
+
+def now(): return datetime.now(timezone.utc).isoformat(timespec='seconds')
+def default(): return {'revision':0,'members':{},'events':{},'audit':[],'requests':{},'items':{},'settings':{'mode':'sheet_to_site','write':dict.fromkeys(WRITE_FIELDS,False)},'sync':None}
+def digest(data): return hashlib.sha256(json.dumps(data,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+def email(x): return str(x or '').strip().lower()
+def valid_email(x): return len(x)<=320 and bool(re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',x))
+def actor(user): return email(user.get('email'))
+def root(user): return bool(user.get('is_root_admin'))
+def scope(state,user):
+    own=[p['id'] for p in state['members'].values() if p.get('email')==actor(user) and p.get('active')]
+    managed={p['server'] for p in state['members'].values() if p['id'] in own and p.get('manager') and p.get('source_role') in MANAGER_ROLES}
+    return own,managed
+
+def can_manage(state,user,p): return root(user) or p['server'] in scope(state,user)[1]
+def can_read(state,user,p): return can_manage(state,user,p) or p['id'] in scope(state,user)[0]
+def public_member(p,manager):
+    fields=('id','nick','server','role','started','warnings','oral','plus','minus','balance','active','source_role','email','manager')
+    out={k:p.get(k) for k in fields}
+    if not manager: out.pop('email',None);out.pop('manager',None)
+    term=dict(zip(ROLES,(21,30,50,70))).get(p['role'])
+    out['promotion_date']=(date.fromisoformat(p['started'])+timedelta(days=term+(p['plus'] or 0)-(p['minus'] or 0))).isoformat() if term and p['started'] else None
+    out['review_removal']=p['warnings']>=3
+    return out
+
+def add_event(s,p,user,kind,description,*,before=None,after=None,source='site'):
+    id='site:'+uuid.uuid4().hex; t=now(); s['events'][id]={'id':id,'member_id':p['id'],'nick':p['nick'],'day':t[:10],'date_label':t,'kind':kind,'description':description,'actor':actor(user),'source':source}
+    s['audit'].append({'event':id,'by':actor(user),'at':t,'before':before,'after':after}); return id
+
+def public_event(v,user,state):
+    out={k:v.get(k) for k in ('id','member_id','nick','day','date_label','kind','description','actor','source','number')}
+    # Google email is not displayed to other personnel by default.
+    if not root(user) and '@' in str(out['actor']):
+        names=[p['nick'] for p in state['members'].values() if p.get('email')==out['actor']]
+        out['actor']=names[0] if names else 'Администратор сайта'
+    return out
+
+class Store:
+    def __init__(self,path:Path): self.path=path
+    def connect(self):
+        self.path.parent.mkdir(parents=True,exist_ok=True)
+        c=sqlite3.connect(self.path,timeout=15); c.execute('PRAGMA journal_mode=WAL'); c.execute('CREATE TABLE IF NOT EXISTS personnel_state (id INTEGER PRIMARY KEY CHECK(id=1), body TEXT NOT NULL)'); c.execute('INSERT OR IGNORE INTO personnel_state VALUES (1,?)',(json.dumps(default(),ensure_ascii=False),));c.commit();return c
+    def read(self):
+        with self.connect() as c: return json.loads(c.execute('SELECT body FROM personnel_state WHERE id=1').fetchone()[0])
+    def change(self,revision,fn):
+        c=self.connect()
+        try:
+            c.execute('BEGIN IMMEDIATE');s=json.loads(c.execute('SELECT body FROM personnel_state WHERE id=1').fetchone()[0]);
+            if type(revision) is not int or revision!=s['revision']: raise Conflict('Данные изменились. Обновите страницу.')
+            result=fn(s);s['revision']+=1;c.execute('UPDATE personnel_state SET body=? WHERE id=1',(json.dumps(s,ensure_ascii=False),));c.commit();return result,s
+        except BaseException: c.rollback();raise
+        finally: c.close()
+
+def view(s,user):
+    own,managed=scope(s,user); visible={p['id'] for p in s['members'].values() if can_read(s,user,p)}
+    return {'revision':s['revision'],'root':root(user),'managed_servers':sorted(managed),'own':own,'members':[public_member(s['members'][k],can_manage(s,user,s['members'][k])) for k in sorted(visible)],'events':[public_event(e,user,s) for e in s['events'].values() if root(user) or e.get('member_id') in visible], 'requests':[r for r in s['requests'].values() if r['member_id'] in visible], 'items':list(s['items'].values()) if visible or root(user) else [], 'settings':s['settings'] if root(user) else None,'sync':s['sync'] if root(user) else None,'audit_count':len(s['audit']) if root(user) else None}
+
+def sync_preview(s,payload):
+    people,entries=parse_snapshot(payload)
+    fields=('role','started','warnings','oral','plus','minus','balance','active')
+    changes=[]
+    for id,p in people.items():
+        old=s['members'].get(id)
+        if not old: changes.append({'id':id,'nick':p['nick'],'server':p['server'],'field':'new','before':None,'after':p['role']}); continue
+        for f in fields:
+            if p[f]!=old.get(f): changes.append({'id':id,'nick':p['nick'],'server':p['server'],'field':f,'before':old.get(f),'after':p[f]})
+    missing=[p for id,p in s['members'].items() if id not in people and p.get('active')]
+    for p in missing: changes.append({'id':p['id'],'nick':p['nick'],'server':p['server'],'field':'active','before':True,'after':False})
+    return {'hash':digest(payload),'revision':s['revision'],'changes':changes,'member_count':len(people),'log_count':len(entries),'new_logs':sum(k not in s['events'] for k in entries)}
+
+def apply_sync(s,payload,user,expected):
+    preview=sync_preview(s,payload)
+    if preview['hash']!=expected: raise Conflict('Источник изменился после предпросмотра; повторите сверку')
+    people,entries=parse_snapshot(payload)
+    for p in people.values():
+        old=s['members'].get(p['id'],{}); p['email']=old.get('email','');p['manager']=bool(old.get('manager'));p['source_role']=p['role'];s['members'][p['id']]=p
+    for id,p in s['members'].items():
+        if id not in people: p['active']=False
+    for ch in preview['changes']:
+        p=s['members'][ch['id']];add_event(s,p,user,'Сверка с таблицей',f"{ch['field']}: {ch['before']} → {ch['after']}",before=ch['before'],after=ch['after'],source='sync')
+    # Keep historical entries and every site-created event. Reappearing exact source rows overwrite local edit only on explicit sync.
+    for id,e in entries.items():
+        if id in s['events'] and s['events'][id]!=e: s['audit'].append({'event':id,'by':actor(user),'at':now(),'before':s['events'][id],'after':e})
+        s['events'][id]=e
+    s['sync']={'at':now(),'members':len(people),'logs':len(entries),'changes':len(preview['changes'])}
+    return preview
+
+def action(s,user,payload):
+    p=s['members'].get(payload.get('member_id'));kind=payload.get('kind'); reason=str(payload.get('reason') or '').strip(); amount=payload.get('amount',1)
+    if not p or not p['active'] or not can_manage(s,user,p): raise Denied('Нет доступа к сотруднику')
+    if kind not in EVENT_KINDS or not reason or len(reason)>2000 or type(amount) is not int or not 1<=amount<=1000000: raise ValueError('Укажите действие, количество и причину')
+    # Managers cannot modify their own or peer/higher-ranking disciplinary records; root is explicit override.
+    if not root(user) and (p['id'] in scope(s,user)[0] or p.get('source_role') in MANAGER_ROLES): raise Denied('Руководитель не может менять собственное досье или досье другого руководителя')
+    before={k:p[k] for k in ('warnings','oral','plus','minus','balance','role','active','started')}
+    if kind=='warn': p['warnings']+=1
+    elif kind=='oral': p['oral']+=1; w,p['oral']=divmod(p['oral'],3);p['warnings']+=w
+    elif kind=='unwarn':
+        if not p['warnings']: raise ValueError('Нет выговора для снятия')
+        p['warnings']-=1
+    elif kind=='unoral':
+        if not p['oral']: raise ValueError('Нет устника для снятия')
+        p['oral']-=1
+    elif kind in ('plus','minus'):
+        if p[kind] is None: raise ValueError('Для этой должности дни не ограничены')
+        p[kind]+=amount
+    elif kind in ('credit','debit'):
+        if p['role'] in MANAGER_ROLES: raise ValueError('Баланс руководителей не начисляется')
+        value=p['balance']+(amount if kind=='credit' else -amount)
+        if value<0: raise ValueError('Недостаточно Dark Coin')
+        p['balance']=value
+    elif kind=='promote':
+        i=ROLES.index(p['role'])
+        if i>=len(ROLES)-1: raise ValueError('Максимальная должность')
+        p['role']=ROLES[i+1];p['started']=now()[:10]
+        if p['role']=='Админ': p['balance']=0
+    elif kind=='dismiss': p['active']=False
+    after={k:p[k] for k in before};add_event(s,p,user,EVENT_KINDS[kind],reason,before=before,after=after)
+
+def bind(s,user,payload):
+    if not root(user): raise Denied('Только владелец сайта может привязывать почту')
+    p=s['members'].get(payload.get('member_id'));e=email(payload.get('email'));manager=payload.get('manager') is True
+    if not p or (e and not valid_email(e)) or (manager and (not e or p.get('source_role') not in MANAGER_ROLES)): raise ValueError('Некорректная привязка или должность')
+    if e and any(x['id']!=p['id'] and x['server']==p['server'] and x.get('email')==e for x in s['members'].values()): raise ValueError('Эта почта уже связана с другим сотрудником на сервере')
+    old={'email':p.get('email'),'manager':p.get('manager')};p['email']=e;p['manager']=manager
+    s['audit'].append({'event':'binding','member':p['id'],'by':actor(user),'at':now(),'before':old,'after':{'email':e,'manager':manager}})
+
+def configure(s,user,payload,writer_ready):
+    if not root(user): raise Denied('Только владелец сайта')
+    mode=payload.get('mode');rights=payload.get('write')
+    if mode not in MODES or not isinstance(rights,dict) or set(rights)!=set(WRITE_FIELDS) or not all(type(v) is bool for v in rights.values()): raise ValueError('Некорректные настройки')
+    if mode!='site_to_sheet' and any(rights.values()): raise ValueError('Разрешения записи можно включить только в режиме сайт → таблица')
+    if (mode=='site_to_sheet' or any(rights.values())) and not writer_ready: raise ValueError('Запись заблокирована: отдельное подключение с разрешением на запись не настроено')
+    old=copy.deepcopy(s['settings']);s['settings']={'mode':mode,'write':rights};s['audit'].append({'event':'settings','by':actor(user),'at':now(),'before':old,'after':s['settings']})
+
+def edit_log(s,user,payload):
+    e=s['events'].get(payload.get('event_id'));p=s['members'].get(e.get('member_id')) if e else None
+    if not e or not (root(user) or p and can_manage(s,user,p)): raise Denied('Нет доступа к записи')
+    desc=str(payload.get('description') or '').strip(); reason=str(payload.get('reason') or '').strip()
+    if not desc or not reason or len(desc)>3000 or len(reason)>1000: raise ValueError('Укажите описание и причину исправления')
+    before=copy.deepcopy(e);e['description']=desc;s['audit'].append({'event':e['id'],'by':actor(user),'at':now(),'before':before,'after':copy.deepcopy(e),'reason':reason})
+
+def add_request(s,user,payload):
+    p=s['members'].get(payload.get('member_id'));kind=payload.get('kind');desc=str(payload.get('description') or '').strip()
+    if not p or not p['active'] or not can_read(s,user,p): raise Denied('Нет доступа')
+    if kind not in REQUEST_KINDS or not desc or len(desc)>4000: raise ValueError('Укажите тип и описание')
+    id=uuid.uuid4().hex
+    entry={'id':id,'member_id':p['id'],'kind':kind,'description':desc,'status':'pending','created':now(),'decision':''}
+    if kind=='purchase':
+        item=s['items'].get(payload.get('item_id'));quantity=payload.get('quantity',1)
+        if not item or not item['active'] or type(quantity) is not int or not 1<=quantity<=64: raise ValueError('Выберите доступный предмет и количество 1–64')
+        if p['role'] in MANAGER_ROLES: raise ValueError('У этой должности нет расчётов Dark Coin')
+        cost=item['price']*quantity
+        if cost>p['balance']: raise ValueError('Недостаточно Dark Coin')
+        entry.update(item_id=item['id'],quantity=quantity,cost_dc=cost,description=f"{item['name']} × {quantity} · {cost} DC · {desc}")
+    s['requests'][id]=entry
+
+def review_request(s,user,payload):
+    r=s['requests'].get(payload.get('id'));p=s['members'].get(r['member_id']) if r else None
+    if not p or not can_manage(s,user,p) or (not root(user) and p['id'] in scope(s,user)[0]): raise Denied('Нет доступа')
+    decision=payload.get('status');reason=str(payload.get('reason') or '').strip()
+    if r['status']!='pending' or decision not in ('approved','rejected') or not reason or len(reason)>2000: raise ValueError('Укажите решение и причину')
+    if decision=='approved' and r['kind']=='purchase':
+        cost=r.get('cost_dc')
+        if type(cost) is not int or cost<1 or p['balance']<cost or p['role'] in MANAGER_ROLES: raise ValueError('Проверьте цену и актуальный баланс сотрудника')
+        before=p['balance'];p['balance']-=cost;add_event(s,p,user,'Dark Coin',f'−{cost} DC · покупка · {reason}',before=before,after=p['balance'])
+    elif decision=='approved' and r['kind'] in ('shop','extra') and p['role'] not in MANAGER_ROLES:
+        reward={'shop':100,'extra':50}[r['kind']];before=p['balance'];p['balance']+=reward;add_event(s,p,user,'Dark Coin',f'+{reward} DC · проверка · {reason}',before=before,after=p['balance'])
+    r.update(status=decision,decision=reason,reviewed=now());add_event(s,p,user,'Заявка: '+r['kind'],decision+' · '+reason)
+
+def item(s,user,payload):
+    if not root(user): raise Denied('Только владелец сайта')
+    name=str(payload.get('name') or '').strip();reference=str(payload.get('reference') or '').strip();price=payload.get('price')
+    if not name or not reference or len(name)>200 or len(reference)>300 or type(price) is not int or price<1: raise ValueError('Название, ID предмета и цена обязательны')
+    id=payload.get('id') or uuid.uuid4().hex
+    if payload.get('id') and id not in s['items']: raise ValueError('Предмет не найден')
+    s['items'][id]={'id':id,'name':name,'reference':reference,'price':price,'active':payload.get('active',True) is True}
+
+
+def initialize(directory:Path):
+    """One-time read-only initialization. Subsequent refreshes are explicit."""
+    import os
+    from . import source
+    from app.auth.permissions import ROOT_ADMIN_EMAIL
+    if not source.configured(): return None
+    directory=directory.resolve()
+    if any(os.environ.get(k) for k in ('RAILWAY_PROJECT_ID','RAILWAY_SERVICE_ID','RAILWAY_ENVIRONMENT')):
+        volume=Path(os.environ.get('RAILWAY_VOLUME_MOUNT_PATH') or '/data').resolve()
+        if not volume.is_dir() or not directory.is_relative_to(volume): return None
+    db=Store(directory/'personnel.sqlite3')
+    if db.read()['revision']!=0: return None
+    payload=source.read_snapshot()
+    _,s=db.change(0,lambda s:apply_sync(s,payload,{'email':ROOT_ADMIN_EMAIL,'is_root_admin':True},digest(payload)))
+    return len(s['members']),sum(e['source']=='sheet' for e in s['events'].values())

@@ -1,3 +1,6 @@
+## Staff management
+- Added separate mobile/desktop personnel dossiers, local disciplinary operations, logs, requests, item catalog, email binding and read-only reconciliation by default. Write-back blocked unless separately configured and explicitly confirmed.
+
 ## 2026-12-26 — CubixAdmin command reference
 - Migrated all 2,143 historical command-source rows into 566 navigable cards; grouped 1,601 example rows and retained exact provenance, detected 3 exact duplicate lines, separated archival and uncertain commands from documented and dated log evidence. No claim of live game verification.
 - Added staff-only Commands workspace on desktop and mobile, lazy loading, search and status/category/server filters, parameter details, historical examples, favorites, copy, add/edit/archive, JSON export and ID-based import.

@@ -1,0 +1,15 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { beforeEach,describe,it,expect,vi } from 'vitest';
+import { render,screen,fireEvent,waitFor,cleanup } from '@testing-library/react';
+import {StaffPage} from './StaffPage';
+import * as api from './api';
+import type {Data} from './api';
+vi.mock('./api',async (load)=>{const actual=await load<typeof import('./api')>();return {...actual,load:vi.fn(),mutate:vi.fn(),preview:vi.fn(),apply:vi.fn(),online:vi.fn()}});
+const fixture:Data={revision:1,root:true,managed_servers:[],own:[],members:[{id:'HiTech:sample',nick:'Sample',server:'HiTech',role:'Хелпер',source_role:'Хелпер',started:'2026-12-01',warnings:0,oral:2,plus:0,minus:0,balance:10,active:true,email:'',manager:false,promotion_date:'2026-12-22',review_removal:false}], events:[{id:'e1',member_id:'HiTech:sample',nick:'Sample',day:'2026-12-25',date_label:'2026-12-25',kind:'Устник',description:'Note',actor:'Admin',source:'sheet'}],requests:[],items:[],settings:{mode:'sheet_to_site',write:Object.fromEntries(api.writeFields.map(f=>[f,false])) as api.Settings['write']},sync:null,source_ready:true,writer_ready:false};
+beforeEach(()=>{cleanup();vi.clearAllMocks();vi.mocked(api.load).mockResolvedValue(fixture)});
+describe('Staff dossier',()=>{
+ it('opens the actual dossier, applies a local action with a reason, and keeps sheet changes disabled',async()=>{render(<StaffPage/>);await screen.findByText('Sample');fireEvent.click(screen.getByText('Sample'));await screen.findByText('ЛИЧНОЕ ДЕЛО / HiTech');expect(screen.getByText('2/3')).toBeTruthy();fireEvent.click(screen.getByRole('button',{name:'Выдать устник'}));fireEvent.change(screen.getByLabelText('Причина / комментарий'),{target:{value:'Local reason'}});vi.mocked(api.mutate).mockResolvedValue(fixture);fireEvent.click(screen.getByRole('button',{name:'Сохранить'}));await waitFor(()=>expect(api.mutate).toHaveBeenCalledWith(1,'action',{member_id:'HiTech:sample',kind:'oral',amount:1,reason:'Local reason'}));fireEvent.click(screen.getByRole('button',{name:'Настройки'}));expect(screen.getByText(/Отдельное подключение с правом записи не настроено/)).toBeTruthy();for(const box of screen.getAllByRole('checkbox'))expect((box as HTMLInputElement).disabled).toBe(true)});
+ it('shows a private empty state without disclosing any roster to an unlinked account',async()=>{vi.mocked(api.load).mockResolvedValue({...fixture,root:false,members:[],events:[],settings:null});render(<StaffPage/>);await screen.findByText('Почта пока не привязана');expect(screen.queryByText('Sample')).toBeNull();});
+ it('previews pull and calls only the local apply action',async()=>{vi.mocked(api.preview).mockResolvedValue({revision:1,hash:'test',changes:[],member_count:1,log_count:1,new_logs:0});vi.mocked(api.apply).mockResolvedValue(fixture);render(<StaffPage/>);await screen.findByText('Sample');fireEvent.click(screen.getByRole('button',{name:'Актуализировать'}));await screen.findByText('Предпросмотр сверки');fireEvent.click(screen.getByRole('button',{name:'Применить на сайте'}));await waitFor(()=>expect(api.apply).toHaveBeenCalledWith(expect.objectContaining({hash:'test'}),false));});
+});

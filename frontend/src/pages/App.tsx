@@ -564,6 +564,7 @@ function localDraftStorageKey(email: string): string {
   return `${LOCAL_DRAFT_STORAGE_PREFIX}:${localDraftUserHash(email)}`;
 }
 
+const StaffPage=lazy(()=>import('../features/staff/StaffPage').then(module=>({default:module.StaffPage})));
 const CommandReferencePage=lazy(()=>import('../features/command-reference/CommandReferencePage').then(module=>({default:module.CommandReferencePage})));
 const BestiaryPage=lazy(()=>import('../features/bestiary/BestiaryPage').then(module=>({default:module.BestiaryPage})));
 
@@ -925,6 +926,7 @@ function normalizeLocalDraftState(value: unknown): LocalDraftState | null {
       ? 'entities'
       : value.workspaceTab === 'bestiary' ? 'bestiary'
       : value.workspaceTab === 'commands' ? 'commands'
+      : value.workspaceTab === 'staff' ? 'staff'
       : value.workspaceTab === 'recipe'
       ? 'recipe'
       : value.workspaceTab === 'tasks'
@@ -1854,7 +1856,8 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     canEditRecipes,
     canManageCloudFiles,
     canManageTasks,
-    canUseTechnicalPanel
+    canUseTechnicalPanel,
+    canUseStaff: true
   });
 
   function logAppDebug(category: DebugCategory, message: string, details?: HotkeyDebugDetails, level: HotkeyDebugLevel = 'info') {
@@ -8629,6 +8632,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       </Suspense>;
     }
     if (workspaceTab === 'entities') return <EntitiesPage language={uiPreferences.language} />;
+    if (workspaceTab === 'staff') return <Suspense fallback={<p role="status">Загрузка персонала…</p>}><StaffPage key={authUser.email} /></Suspense>;
     if (workspaceTab === 'commands' && (canCreateTemplates || canEditRecipes)) return <Suspense fallback={<p role="status">Загрузка справочника…</p>}><CommandReferencePage key={authUser.email} canEdit={canEditRecipes} userKey={authUser.email} /></Suspense>;
     if (workspaceTab === 'recipe') {
       return (
