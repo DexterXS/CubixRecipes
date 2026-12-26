@@ -17,6 +17,7 @@ type DiagnosticsOverviewPanelProps = {
   nullCells:number;
   unresolvedCells:number;
   outputIconFound:boolean;
+  showDetails?:boolean;
 };
 
 export function DiagnosticsOverviewPanel(props:DiagnosticsOverviewPanelProps) {
@@ -32,6 +33,7 @@ export function DiagnosticsOverviewPanel(props:DiagnosticsOverviewPanelProps) {
     const a=document.createElement('a');a.href=url;a.download='cubixrecipes-diagnostics.json';a.click();window.setTimeout(()=>URL.revokeObjectURL(url),2000);
   }
   async function copy(){try{await navigator.clipboard.writeText(JSON.stringify(report,null,2));setCopied(true);}catch{download();}}
+  if(props.showDetails===false)return <section className="settings-section"><div className="settings-section-title"><h3>Состояние сайта</h3></div><div className="kv-grid"><div><span>Сервер</span><strong>{props.backendAvailable?"Доступен":"Недоступен"}</strong></div><div><span>Иконки каталога</span><strong>{props.iconsResolved}/{props.iconTotal}</strong></div></div></section>;
   return <div className="debug-section-grid">
     <section className="settings-section">
       <div className="settings-section-title"><h3>Состояние сайта</h3><span>{props.status}</span></div>

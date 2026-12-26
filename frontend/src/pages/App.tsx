@@ -8239,16 +8239,16 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           </>
         );
       default:
-        return canUseDebug ? <DiagnosticsConsolePanel
+        return <DiagnosticsConsolePanel
           status={<DiagnosticsOverviewPanel status={status} backendAvailable={backendAvailable}
             lastApiStatus={lastApiStatus} lastParseResult={lastParseResult} debugActive={isHotkeyDebugActive}
             textureLoadState={textureLoadState} iconsResolved={iconsResolved} iconTotal={iconTotal}
             draftCount={recipeDraftTemplates.length} recipeType={recipe.recipe_type} bindingMode={recipeBindingMode}
             summary={summary} filledCells={filledCells} nullCells={nullCells} unresolvedCells={unresolvedCells}
-            outputIconFound={Boolean(recipe.output_resolution?.icon_url)}/>}
-          logs={<DiagnosticsLogsPanel events={hotkeyDebugEvents} categoryLabels={debugCategoryLabels}
+            outputIconFound={Boolean(recipe.output_resolution?.icon_url)} showDetails={canUseDebug}/>}
+          logs={canUseDebug?<DiagnosticsLogsPanel events={hotkeyDebugEvents} categoryLabels={debugCategoryLabels}
             levelLabels={debugLevelLabels} categoryFilters={debugFilters} levelFilters={debugLevelFilters}
-            debugActive={isHotkeyDebugActive} onCategoryFilterChange={toggleDebugFilter} onLevelFilterChange={toggleDebugLevel}/>}/> : null;
+            debugActive={isHotkeyDebugActive} onCategoryFilterChange={toggleDebugFilter} onLevelFilterChange={toggleDebugLevel}/>:null}/>;
     }
   }
 
@@ -8437,7 +8437,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       {id:'modIcons',label:'Каталог',description:'Импорт, атласы, ID',visible:canManageModIcons},
       {id:'iconSettings',label:'Иконки',description:'Профили ПК и телефона',visible:canManageSettings},
       {id:'modReplacement',label:'Замена мода',description:'Массовая замена в файлах',visible:canEditRecipes},
-      {id:'overview',label:'Диагностика',description:'Состояние и журнал',visible:canUseDebug}
+      {id:'overview',label:'Диагностика',description:'Состояние и журнал',visible:true}
     ];
 
     return (
