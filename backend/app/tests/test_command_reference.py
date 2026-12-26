@@ -7,7 +7,7 @@ import pytest
 from fastapi import HTTPException
 from app.auth.permissions import permission_for_request
 from app.api.command_reference import store
-from app.storage.command_reference import CommandReferenceStore, ReferenceConflict, ReferenceUnavailable, initialize_from_environment
+from app.storage.command_reference import CommandReferenceStore, ReferenceConflict, ReferenceUnavailable, initialize_from_environment, append_from_environment
 
 def fixture_data():
     e={'id':'demo','command':'/example list <id>','category':'Example','subcategory':'','description':'List entries',
@@ -100,3 +100,25 @@ def test_private_seed_integrity_and_no_overwrite(tmp_path,monkeypatch):
     assert s.change(1,'archive','demo')['revision']==2
     assert initialize_from_environment(tmp_path) is None
     assert s.read()['entries'][0]['status']=='archive'
+
+def test_private_append_atomic_idempotent(tmp_path,seed,monkeypatch):
+    s=CommandReferenceStore(tmp_path/'command_reference.json',seed)
+    old=s.read()['entries'][0]
+    s.change(0,'upsert',old)
+    entry={**old,'id':'fresh','command':'/fresh help'}
+    monkeypatch.setenv('CUBIX_COMMAND_REFERENCE_APPEND_JSON',json.dumps([entry]))
+    assert append_from_environment(tmp_path)==1
+    assert s.read()['revision']==2
+    assert len(s.read()['entries'])==2
+    s.change(2,'archive','fresh')
+    assert append_from_environment(tmp_path) is None
+    assert s.read()['entries'][-1]['status']=='archive'
+    before=s.read()
+    monkeypatch.setenv('CUBIX_COMMAND_REFERENCE_APPEND_JSON',json.dumps([{**entry,'id':'collision'}, {**entry,'id':'other','command':'/other'}]))
+    with pytest.raises(ReferenceUnavailable): append_from_environment(tmp_path)
+    assert s.read()==before
+
+def test_private_append_missing_catalog(tmp_path,monkeypatch):
+    monkeypatch.setenv('CUBIX_COMMAND_REFERENCE_APPEND_JSON',json.dumps(fixture_data()['entries']))
+    with pytest.raises(ReferenceUnavailable): append_from_environment(tmp_path)
+    assert not (tmp_path/'command_reference.json').exists()

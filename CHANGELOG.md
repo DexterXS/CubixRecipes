@@ -1,3 +1,7 @@
+# 2026-12-26 — private command catalog updates
+
+- Added validated, idempotent append-only private updates to the existing catalog without modifying existing cards or exposing command data in source.
+
 # 2026-12-26 — technical workspace cleanup
 
 - Audited all 14 legacy sections plus the wipe action; consolidated to seven top-level tools.

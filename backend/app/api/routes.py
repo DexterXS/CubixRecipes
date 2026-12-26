@@ -444,7 +444,7 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
     from app.services.server_manager import ServerManager
     project_root = _project_root_for_catalog(config_service_base)
     server_manager = ServerManager(admin_data_dir, runtime_data_dir_base, project_root, parser, log_service)
-    from app.storage.command_reference import initialize_from_environment, ReferenceUnavailable
+    from app.storage.command_reference import initialize_from_environment, append_from_environment, ReferenceUnavailable
     try:
         imported_commands = initialize_from_environment(admin_data_dir)
         if imported_commands is not None:
@@ -452,6 +452,13 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
     except (ReferenceUnavailable, OSError):
         # A failed import must neither expose records nor prevent recipe service startup.
         print('Command reference: private initialization failed; existing data untouched', flush=True)
+
+    try:
+        appended_commands = append_from_environment(admin_data_dir)
+        if appended_commands is not None:
+            print(f'Command reference: appended {appended_commands} private records', flush=True)
+    except (ReferenceUnavailable, OSError):
+        print('Command reference: private append failed; existing data untouched', flush=True)
 
     from app.staff.store import initialize as initialize_personnel
     try:

@@ -158,3 +158,44 @@ def initialize_from_environment(admin_data_dir: Path) -> int | None:
             return len(entries)
         except (ValueError,TypeError,KeyError,OSError) as exc:
             raise ReferenceUnavailable('Invalid private command-reference seed') from exc
+
+
+def append_from_environment(admin_data_dir: Path) -> int | None:
+    """Apply a private, append-only catalog update once; never replace staff edits."""
+    raw=os.environ.get('CUBIX_COMMAND_REFERENCE_APPEND_JSON')
+    if not raw:
+        return None
+    directory=Path(admin_data_dir).resolve()
+    if any(os.environ.get(key) for key in ('RAILWAY_PROJECT_ID','RAILWAY_SERVICE_ID','RAILWAY_ENVIRONMENT')):
+        volume=Path(os.environ.get('RAILWAY_VOLUME_MOUNT_PATH') or '/data').resolve()
+        if not volume.is_dir() or not directory.is_relative_to(volume):
+            raise ReferenceUnavailable('Persistent command-reference storage unavailable')
+    store=CommandReferenceStore(directory/'command_reference.json')
+    try:
+        if len(raw.encode('utf-8'))>MAX_REQUEST_BYTES: raise ValueError('append too large')
+        digest=hashlib.sha256(raw.encode('utf-8')).hexdigest()
+        incoming=validate_entries(json.loads(raw))
+        if not incoming: raise ValueError('empty append')
+        with _file_lock(store.path):
+            if not store.path.is_file(): raise ReferenceUnavailable('Existing reference required')
+            current=store._read()
+            audit=current['audit']
+            applied=audit.get('privateAppendDigests',[])
+            if not isinstance(applied,list): raise ValueError('invalid audit')
+            if digest in applied: return None
+            entries=current['entries']
+            ids={e['id'] for e in entries}
+            syntax={(e['command'].casefold(),e['kind'],e['scope']) for e in entries}
+            additions=[]
+            for e in incoming:
+                key=(e['command'].casefold(),e['kind'],e['scope'])
+                if e['id'] in ids or key in syntax:
+                    raise ValueError('existing command conflict; use authenticated editor to reconcile')
+                additions.append(e)
+            updated={**current,'entries':validate_entries(entries+additions),
+                     'revision':current['revision']+1,'updatedAt':datetime.now(timezone.utc).isoformat(),
+                     'audit':{**audit,'privateAppendDigests':applied+[digest]}}
+            store._write(updated)
+            return len(additions)
+    except (ValueError,TypeError,KeyError,OSError) as exc:
+        raise ReferenceUnavailable('Invalid private command-reference append; existing data untouched') from exc
