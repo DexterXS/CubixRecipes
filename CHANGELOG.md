@@ -1,3 +1,8 @@
+# 2026-12-26 — restore uploaded atlas icons in Machines
+
+- Use the existing NEI atlas sources (including uploaded ZIP atlases) when rendering exact machine item bindings, rather than relying solely on a fresh primary manifest or a complete V2 registry.
+- Keep exact registry/Meta/NBT checks for the selected catalog; choose a valid atlas candidate even when another candidate is not usable.
+
 # 2026-12-26 — exact machine identity
 
 - Mechanism cards and editor headings show an exact item icon/name from the selected-server NEI catalog, with operation labels separate from the machine name.

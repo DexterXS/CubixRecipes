@@ -1085,6 +1085,37 @@ test('Machines identity uses current-server exact catalog and atlas, never the p
   expect(view.container.querySelector('.mach-machine-card .machine-identity-atlas-icon')).toBeNull();
 });
 
+test('Machines uses existing ZIP atlas when primary is empty and V2 registry is partial', async () => {
+  const original=globalThis.fetch;
+  const pc='machine-zip-fixture';
+  const base=(raw:string,key:string,meta:number,ru:string,en:string)=>({raw,key,canonical_key:key,legacy_id:100,meta,has_nbt:false,display_ru:ru,display_en:en,nbt_raw:null,has_icon:true,sources:['csv']});
+  const catalog=[base('<IC2:blockMachine:5>','ic2:blockmachine',5,'Компрессор','Compressor'),base('<IC2:blockMachine:4>','ic2:blockmachine',4,'Экстрактор','Extractor')];
+  const template={id:'ic2.compressor',revision:1,modId:'IC2',name:'Компрессор',description:'',status:'active',layout:{width:360,height:200},slots:[],adapter:{kind:'verified',template:'mods.ic2.Compressor.addRecipe({output},{input});',operationId:'ic2.compressor'}};
+  const json=(data:unknown)=>({ok:true,status:200,headers:new Headers({'content-type':'application/json'}),json:async()=>data}) as Response;
+  const pageFile='mod-icons-ic2-x32-1.png',pageUrl='/api/mod-icons/atlases/'+pageFile;
+  const entry={key:'IC2/Компрессор',modid:'IC2',iconName:'Компрессор',size:32,page:1,atlasFile:pageFile,image_url:pageUrl,x:32,y:0,w:32,h:32,quality:'good'};
+  const manifest={revision:'zip-fixture',updatedAt:'2026-12-26T00:00:00Z',maxAtlasSize:4096,fallbackAtlasUrl:'/api/itempanel/atlas.png',archives:[],atlases:[{modid:'IC2',size:32,page:1,image_url:pageUrl,file:pageFile,columns:2,rows:1,tileSize:32,entries:{'IC2/Компрессор':entry}}],entries:{x32:{'IC2/Компрессор':entry},x256:{}},duplicates:[],rejected:[],totalMods:1,totalIcons:1};
+  vi.stubGlobal('fetch',vi.fn(async (url:RequestInfo|URL,init?:RequestInit)=>{
+    const path=String(url);
+    if(path==='/api/machines')return json({schemaVersion:1,revision:0,updatedAt:null,templates:[template],recipes:[]});
+    if(path==='/api/itempanel/catalog')return json({entries:catalog,summary:{catalog_fingerprint:pc}});
+    if(path==='/api/itempanel/atlas'||path==='/itempanel-atlas.json')return json({image_url:'/api/itempanel/atlas.png',tile_size:32,columns:0,rows:0,entries:{}});
+    if(path==='/api/mod-icons/atlas')return json({manifest});
+    if(path==='/api/atlas/v2/index')return json({schemaVersion:2,revision:'partial',candidates:[{raw:'<ic2:blockmachine:4>',key:'ic2:blockmachine',meta:4,quality:'good',source:'zip',size:32,revision:'partial',displayName:'Экстрактор',imageUrl:'/api/atlas/v2/pages/wrong.png',x:0,y:0,w:32,h:32,columns:1,rows:1,tileSize:32}],pages:[],registry:{catalogEntries:2,zipIcons:2,mappedZipIcons:1,unmappedZipIcons:1,mappedCandidates:1}});
+    return original(url,init);
+  }));
+  const user={...defaultUser,permissions:['view','tab:editor','tab:machines']};
+  window.localStorage.setItem('active_server_id',pc);
+  render(<App authUser={user} onLogout={vi.fn()} activeServerId={pc}/>);
+  fireEvent.click(screen.getByTestId('workspace-tab-machines'));
+  const card=await screen.findByRole('button',{name:/Компрессор.*рецептов/});
+  await waitFor(()=>expect(card.querySelector('.machine-identity-atlas-icon')).not.toBeNull());
+  const sprite=card.querySelector('.machine-identity-atlas-icon') as HTMLElement;
+  expect(sprite.style.backgroundImage).toContain(pageFile);
+  expect(sprite.style.backgroundImage).toContain('server=machine-zip-fixture');
+  expect(sprite.style.backgroundImage).not.toContain('wrong.png');
+});
+
 test('Entities replaces CubixRPG and is read-only, navigable from desktop and phone menu', async () => {
   render(<App authUser={defaultUser} onLogout={vi.fn()} activeServerId="hitech" />);
   fireEvent.click(screen.getByTestId('workspace-tab-entities'));

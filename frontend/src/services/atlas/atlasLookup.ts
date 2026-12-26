@@ -139,7 +139,7 @@ function candidateStyle(candidate: AtlasCandidate): CSSProperties | undefined {
 }
 
 export interface AtlasLookup {
-  resolve(raw: string, options?: AtlasLookupOptions): AtlasResolvedIcon | null;
+  resolve(raw: string, options?: AtlasLookupOptions, accept?: (candidate: AtlasCandidate) => boolean): AtlasResolvedIcon | null;
   getIconStyle(raw: string, options?: AtlasLookupOptions): CSSProperties | undefined;
   candidatesFor(raw: string): AtlasCandidate[];
 }
@@ -159,8 +159,8 @@ export function createAtlasLookup(input: AtlasLookupInput): AtlasLookup {
   const byRaw = new Map<string, AtlasCandidate[]>();
   const byKeyMeta = new Map<string, AtlasCandidate[]>();
   const byKey = new Map<string, AtlasCandidate[]>();
-  const register = (candidate: AtlasCandidate) => {
-    const normalized = { ...candidate, key: candidate.key.toLowerCase() };
+  const register = (candidate: AtlasCandidate, scope?: string | null) => {
+    const normalized = { ...candidate, key: candidate.key.toLowerCase(), ...(scope!==undefined?{scope}:{}) };
     const rawKey = normalized.raw.trim();
     byRaw.set(rawKey, [...(byRaw.get(rawKey) ?? []), normalized]);
     const keyMeta = `${normalized.key}:${normalized.meta ?? 0}`;
@@ -169,23 +169,23 @@ export function createAtlasLookup(input: AtlasLookupInput): AtlasLookup {
   };
 
   if (input.primaryAtlas) {
-    Object.entries(input.primaryAtlas.entries).forEach(([raw, entry]) => register(itemPanelCandidate(raw, entry, input.primaryAtlas!)));
+    Object.entries(input.primaryAtlas.entries).forEach(([raw, entry]) => register(itemPanelCandidate(raw, entry, input.primaryAtlas!),input.scopes?.primary));
   }
   if (input.atlasV2Index) {
     const pagesByName = new Map(input.atlasV2Index.pages.map((page) => [page.name, page]));
     input.atlasV2Index.candidates.forEach((entry) => {
       const candidate = atlasV2Candidate(entry, entry.page ? pagesByName.get(entry.page) : undefined);
-      if (candidate) register(candidate);
+      if (candidate) register(candidate,input.scopes?.v2);
     });
   }
   if (input.modIconManifest && input.modIconCandidatesByRaw) {
-    input.modIconCandidatesByRaw.forEach((entries, raw) => entries.forEach((entry) => register(modIconCandidate(raw, entry, input.modIconManifest!))));
+    input.modIconCandidatesByRaw.forEach((entries, raw) => entries.forEach((entry) => register(modIconCandidate(raw, entry, input.modIconManifest!),input.scopes?.modIcons)));
   }
   input.fallbackIconsByRaw?.forEach((imageUrl, raw) => {
     if (imageUrl) register(fallbackCandidate(raw, imageUrl));
   });
 
-  function resolve(raw: string, options: AtlasLookupOptions = {}): AtlasResolvedIcon | null {
+  function resolve(raw: string, options: AtlasLookupOptions = {}, accept?: (candidate: AtlasCandidate) => boolean): AtlasResolvedIcon | null {
     const parsed = parseAtlasRaw(raw);
     const ranked: Array<{ candidate: AtlasCandidate; matchRank: number }> = [];
     const exact = byRaw.get(raw.trim()) ?? [];
@@ -200,7 +200,7 @@ export function createAtlasLookup(input: AtlasLookupInput): AtlasLookup {
       }
     }
     if (!ranked.length) return null;
-    const candidate = selectRankedAtlasCandidate(ranked, options);
+    const candidate = selectRankedAtlasCandidate(accept?ranked.filter(({candidate})=>accept(candidate)):ranked, options);
     return candidate ? { candidate, style: candidateStyle(candidate) } : null;
   }
 

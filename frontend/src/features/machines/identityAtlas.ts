@@ -1,5 +1,5 @@
 import {itemFromRaw} from './model';
-import type {AtlasResolvedIcon} from '../../services/atlas/types';
+import type {AtlasCandidate,AtlasResolvedIcon} from '../../services/atlas/types';
 
 /** A machine is one exact inventory item, never an approximate/wildcard variant. */
 export function exactMachineStack(raw:string){
@@ -16,33 +16,49 @@ export type MachineIdentityEvidenceEntry={raw:string;displayRu:string;displayEn:
 export type MachineIdentityEvidence=ReadonlyMap<string,readonly MachineIdentityEvidenceEntry[]>;
 export function buildMachineIdentityEvidence(entries:readonly MachineIdentityEvidenceEntry[]):MachineIdentityEvidence {
   const result=new Map<string,MachineIdentityEvidenceEntry[]>();
+  const seen=new Set<string>();
   for(const entry of entries){
     const stack=exactMachineStack(entry.raw);
     if(!stack)continue;
     const k=stack.key+':'+stack.meta;
+    const signature=JSON.stringify([stack.registry,stack.meta,stack.nbt,entry.displayRu.trim(),entry.displayEn.trim()]);
+    if(seen.has(signature))continue;
+    seen.add(signature);
     const group=result.get(k)??[];
     group.push(entry);result.set(k,group);
   }
   return result;
 }
 
-export function exactMachineIdentityAtlasIcon(raw:string,found:AtlasResolvedIcon|null,evidence?:MachineIdentityEvidence):AtlasResolvedIcon|null{
+function normalizedName(value:string):string{
+  return value.normalize('NFKC').toLocaleLowerCase().replace(/ё/g,'е').replace(/[_-]+/g,' ').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+}
+
+/** Use the same atlas registry as NEI, but reject cross-item and ambiguous matches before ranking. */
+export function exactMachineIdentityAtlasCandidate(raw:string,candidate:AtlasCandidate,evidence?:MachineIdentityEvidence):boolean{
   const target=exactMachineStack(raw);
-  if(!target||!found?.style||found.candidate.source==='fallback'||found.candidate.quality!=='good')return null;
-  const represented=exactMachineStack(found.candidate.raw);
+  if(!target||candidate.source==='fallback'||candidate.quality!=='good')return false;
+  const represented=exactMachineStack(candidate.raw);
   if(!represented||represented.key!==target.key||represented.meta!==target.meta||
-    found.candidate.key.toLowerCase()!==target.key||
-    (found.candidate.meta!==null&&found.candidate.meta!==target.meta))return null;
-  if(represented.registry===target.registry&&represented.nbt===target.nbt)return found;
-  // Primary itempanel atlas is intentionally indexed by lowercase registry+meta
-  // and its texture is selected by the display name. Recover an omitted case
-  // or NBT only when a fresh selected-server catalog proves one exact variant.
-  if(found.candidate.source!=='primary'||represented.registry!==target.registry&&represented.registry!==target.key||
-    represented.nbt!==''&&represented.nbt!==target.nbt)return null;
+    candidate.key.toLowerCase()!==target.key||
+    (candidate.meta!==null&&candidate.meta!==target.meta))return false;
+  if(represented.registry===target.registry&&represented.nbt===target.nbt)return true;
+  // Both primary and backend/legacy ZIP registries can lowercase registry IDs.
+  // Case-only normalization is harmless only when the selected catalog proves
+  // a unique variant. Omitted NBT needs additional matching display evidence.
+  if((candidate.source!=='primary'&&candidate.source!=='zip')||
+    (represented.registry!==target.registry&&represented.registry!==target.key)||
+    (represented.nbt!==''&&represented.nbt!==target.nbt))return false;
   const entries=evidence?.get(target.key+':'+target.meta)??[];
-  if(entries.length!==1)return null;
+  if(entries.length!==1)return false;
   const entry=entries[0],entryStack=exactMachineStack(entry.raw);
-  if(!entryStack||entryStack.registry!==target.registry||entryStack.meta!==target.meta||entryStack.nbt!==target.nbt)return null;
-  const name=found.candidate.displayName?.trim();
-  return name&&[entry.displayRu.trim(),entry.displayEn.trim()].includes(name)?found:null;
+  if(!entryStack||entryStack.registry!==target.registry||entryStack.meta!==target.meta||entryStack.nbt!==target.nbt)return false;
+  if(represented.nbt===target.nbt)return true;
+  if(candidate.source!=='primary')return false;
+  const name=normalizedName(candidate.displayName??'');
+  return Boolean(name&&[normalizedName(entry.displayRu),normalizedName(entry.displayEn)].includes(name));
+}
+
+export function exactMachineIdentityAtlasIcon(raw:string,found:AtlasResolvedIcon|null,evidence?:MachineIdentityEvidence):AtlasResolvedIcon|null{
+  return found?.style&&exactMachineIdentityAtlasCandidate(raw,found.candidate,evidence)?found:null;
 }

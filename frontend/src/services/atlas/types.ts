@@ -11,6 +11,8 @@ export interface AtlasCandidate {
   meta: number | null;
   quality: AtlasCandidateQuality;
   source: AtlasCandidateSource;
+  /** Optional owner scope for consumers requiring selected-server provenance. */
+  scope?: string | null;
   size: 32 | 256;
   revision: string;
   page?: string;
@@ -104,4 +106,5 @@ export interface AtlasLookupInput {
   modIconManifest?: ModIconAtlasManifest | null;
   modIconCandidatesByRaw?: Map<string, ModIconAtlasEntry[]>;
   fallbackIconsByRaw?: Map<string, string | null | undefined>;
+  scopes?: { primary?: string | null; v2?: string | null; modIcons?: string | null };
 }

@@ -23,7 +23,7 @@ import { NeiIconItem } from '../features/nei/NeiIconItem';
 import { cubeRemoveStatement, parseItemRaw, serializeEditorRecipe } from '../features/recipe-editor/serializeEditorRecipe';
 import { normalizeRecipeIngredientRaw } from '../features/recipe-editor/recipeIngredientRaw';
 import { AuctionBuilder } from '../features/auctions/AuctionBuilder';
-import { buildMachineIdentityEvidence,exactMachineStack,exactMachineIdentityAtlasIcon } from '../features/machines/identityAtlas';
+import { buildMachineIdentityEvidence,exactMachineStack,exactMachineIdentityAtlasCandidate } from '../features/machines/identityAtlas';
 import { literalBestiaryItem,exactBestiaryAtlasIcon,exactBestiaryItemName } from '../features/bestiary/authoringContext';
 import { readBestiaryRoute, removeBestiaryRoute } from '../features/bestiary/routes';
 import { EntitiesPage } from '../features/entity-catalog/EntitiesPage';
@@ -1622,6 +1622,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   const [machineCatalogEntries,setMachineCatalogEntries]=useState<ReturnType<typeof machineIdentityEntriesFromItemPanel>>([]);
   const [machinePrimaryAtlasScope, setMachinePrimaryAtlasScope] = useState<string|null>(null);
   const [machineAtlasV2Scope, setMachineAtlasV2Scope] = useState<string|null>(null);
+  const [machineModIconScope,setMachineModIconScope]=useState<string|null>(null);
   const [isTextureModsOpen, setIsTextureModsOpen] = useState(false);
   const [selectedTextureMods, setSelectedTextureMods] = useState<Record<string, boolean>>(restoredDraft?.selectedTextureMods ?? {});
   const [textureLoadState, setTextureLoadState] = useState<'idle' | 'running' | 'paused'>('idle');
@@ -2139,6 +2140,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       const payload = await getModIconAdminStatus();
       setModIconStatus(payload);
       setModIconManifest(payload.manifest);
+      setMachineModIconScope(payload.manifest?itemAssetCacheScope:null);
       setModIconMessage(`Архивов: ${payload.archives.length}. Атласов: ${payload.manifest?.atlases.length ?? 0}.`);
     } catch (error) {
       setModIconMessage(error instanceof Error ? error.message : String(error));
@@ -2159,6 +2161,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       const payload = await uploadModIconArchive(file, false);
       setModIconStatus(payload);
       setModIconManifest(payload.manifest);
+      setMachineModIconScope(payload.manifest?itemAssetCacheScope:null);
       setModIconMessage(`Архив загружен: ${file.name}`);
     } catch (error) {
       if (error instanceof ApiConflictError) {
@@ -2168,6 +2171,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
             const payload = await uploadModIconArchive(file, true);
             setModIconStatus(payload);
             setModIconManifest(payload.manifest);
+            setMachineModIconScope(payload.manifest?itemAssetCacheScope:null);
             setModIconMessage(`Архив заменён: ${file.name}`);
           } catch (replaceError) {
             setModIconMessage(replaceError instanceof Error ? replaceError.message : String(replaceError));
@@ -2196,6 +2200,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       const payload = await cleanModIconArchive(filename);
       setModIconStatus(payload.status);
       setModIconManifest(payload.status.manifest);
+      setMachineModIconScope(payload.status.manifest?itemAssetCacheScope:null);
       setModIconMessage(payload.cleanup.removed
         ? `Из ${filename} удалено лишних файлов: ${payload.cleanup.removed}. Пересоберите атласы.`
         : `${filename}: лишних файлов не найдено.`);
@@ -2216,6 +2221,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       const payload = await deleteModIconArchive(filename);
       setModIconStatus(payload);
       setModIconManifest(payload.manifest);
+      setMachineModIconScope(payload.manifest?itemAssetCacheScope:null);
       setModIconMessage(`Архив удалён: ${filename}. Пересоберите атласы.`);
     } catch (error) {
       setModIconMessage(error instanceof Error ? error.message : String(error));
@@ -2315,6 +2321,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     try {
       const manifest = await generateModIconAtlases();
       setModIconManifest(manifest);
+      setMachineModIconScope(itemAssetCacheScope);
       void writeCachedModIconAtlas(itemAssetCacheScope, manifest, activeServerId);
       setModIconStatus((current) => ({
         archives: manifest.archives,
@@ -3488,7 +3495,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       }
       if (!cancelled && !freshAtlasApplied) {
         setItemPanelAtlas(cached);
-        // Identity deliberately waits for a fresh manifest; cached pixels may be stale.
+        // Cache records cannot distinguish historical bundled primary from actual uploaded primary.
         setMachinePrimaryAtlasScope(null);
       }
     })();
@@ -3541,6 +3548,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       }
       cachedAtlas = cached;
       setModIconManifest(cached.manifest);
+      setMachineModIconScope(itemAssetCacheScope);
     })();
 
     void (async () => {
@@ -3553,7 +3561,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
             cachedAtlas = null;
           }
           await clearCachedModIconAtlas(itemAssetCacheScope);
-          if (!cancelled) setModIconManifest(null);
+          if (!cancelled) {setModIconManifest(null);setMachineModIconScope(null);}
           return;
         }
         const revision = getModIconAtlasRevision(manifest);
@@ -3569,12 +3577,13 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         }
         freshAtlas = hydrated?.manifest ?? null;
         setModIconManifest(freshAtlas ?? manifest);
+        setMachineModIconScope(itemAssetCacheScope);
         if (cachedAtlas) {
           releaseCachedModIconAtlas(cachedAtlas.manifest);
           cachedAtlas = null;
         }
       } catch {
-        if (!cachedAtlas && !cancelled) setModIconManifest(null);
+        if (!cachedAtlas && !cancelled) {setModIconManifest(null);setMachineModIconScope(null);}
       }
     })();
     return () => {
@@ -4025,9 +4034,10 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       atlasV2Index,
       modIconManifest: backendZipRegistryReady ? null : modIconManifest,
       modIconCandidatesByRaw: backendZipRegistryReady ? undefined : modIconByRaw,
-      fallbackIconsByRaw: new Map(Object.entries(itemSearchIcons))
+      fallbackIconsByRaw: new Map(Object.entries(itemSearchIcons)),
+      scopes:{primary:machinePrimaryAtlasScope,v2:machineAtlasV2Scope,modIcons:machineModIconScope}
     });
-  }, [atlasV2Index, itemPanelAtlas, itemSearchIcons, modIconByRaw, modIconManifest]);
+  }, [atlasV2Index, itemPanelAtlas, itemSearchIcons, modIconByRaw, modIconManifest,machinePrimaryAtlasScope,machineAtlasV2Scope,machineModIconScope]);
 
   const machineIdentityCatalog = useMemo<RecipeTaskItemOption[]>(() => {
     if (!activeServerId || machineCatalogScope !== bootstrapCacheScope) return [];
@@ -4041,10 +4051,6 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }, [activeServerId, machineCatalogScope, bootstrapCacheScope, machineCatalogEntries, uiPreferences.language]);
   const machineIdentityEvidence = useMemo(()=>buildMachineIdentityEvidence(machineCatalogScope===bootstrapCacheScope?machineCatalogEntries:[]),[machineCatalogScope,bootstrapCacheScope,machineCatalogEntries]);
   const machineIdentityRawSet = useMemo(() => new Set(machineIdentityCatalog.map(entry=>entry.raw)), [machineIdentityCatalog]);
-  const machineIdentityAtlasLookup = useMemo(() => createAtlasLookup({
-    primaryAtlas: machinePrimaryAtlasScope===itemAssetCacheScope ? itemPanelAtlas : null,
-    atlasV2Index: machineAtlasV2Scope===itemAssetCacheScope ? atlasV2Index : null
-  }), [machinePrimaryAtlasScope,machineAtlasV2Scope,itemAssetCacheScope,itemPanelAtlas,atlasV2Index]);
 
   const itemSearchSuggestions = useMemo(() => {
     const query = itemSearchQuery.trim().toLowerCase();
@@ -6370,7 +6376,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
 
   function renderMachineIdentityIcon(raw:string){
     if(!machineIdentityRawSet.has(raw)||window.localStorage.getItem('active_server_id')!==activeServerId)return null;
-    const icon=exactMachineIdentityAtlasIcon(raw,machineIdentityAtlasLookup.resolve(raw,{surface:'preview',preferredSize:32}),machineIdentityEvidence);
+    const icon=atlasLookup.resolve(raw,{surface:'preview',preferredSize:32},candidate=>candidate.scope===itemAssetCacheScope&&exactMachineIdentityAtlasCandidate(raw,candidate,machineIdentityEvidence));
     return icon?.style?<ItemSprite atlasStyle={icon.style} atlasClassName="machine-identity-atlas-icon" alt="" />:null;
   }
 
