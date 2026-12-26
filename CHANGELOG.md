@@ -1,3 +1,9 @@
+# 2026-12-26 — exact machine identity
+
+- Mechanism cards and editor headings show an exact item icon/name from the selected-server NEI catalog, with operation labels separate from the machine name.
+- Resolve documented/legacy identities by exact registry identity only; missing or ambiguous bindings stay visibly unbound. Constructor supports a manual exact item binding without altering recipe signatures.
+- Presentation-only bindings preserve already current recipe relations; existing drafts and archived legacy records remain intact.
+
 # 2026-12-26 — simpler machine workflow
 
 - Split everyday machine recipes from the advanced constructor: choose a machine, enter inputs/output/parameters, save, and retrieve the code/file. Hide technical metadata, backup/import and legacy templates from normal use.

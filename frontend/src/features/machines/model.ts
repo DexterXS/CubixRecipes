@@ -9,6 +9,7 @@ export interface MachineSlot {
 }
 export interface MachineTemplate {
   id:string; revision:number; modId:string; name:string; description:string;
+  machineItem?: {type:'item';code:string;count:1;nbt?:string}|null;
   status:'active'|'archived'; layout:{width:number;height:number}; slots:MachineSlot[];
   adapter:{kind:'verified'|'custom'|'legacy'; template:string; operationId?:string|null; [key:string]:unknown};
 }
@@ -73,10 +74,10 @@ export function modTitle(id:string):string{return MOD_LABELS[id.toLowerCase()]??
 export function missingRecipeSlots(template:MachineTemplate,values:Record<string,MachineValue>):MachineSlot[]{
   return template.slots.filter(s=>s.role!=='display'&&s.required&&(values[s.id]===undefined||values[s.id]===null||values[s.id]===''||(Array.isArray(values[s.id])&&!(values[s.id] as MachineValue[]).length)));
 }
-export function filterTemplates(templates:MachineTemplate[],query:string,mod:string,status:string,kind:string):MachineTemplate[]{
+export function filterTemplates(templates:MachineTemplate[],query:string,mod:string,status:string,kind:string,identity?:(t:MachineTemplate)=>{title:string;mode?:string;raw:string|null}):MachineTemplate[]{
   const words=normalizeSearch(query).split(/\s+/).filter(Boolean);
   return templates.filter(t=>(!mod||mod===t.modId)&&(status==='all'||status===t.status)&&(!kind||kind===t.adapter.kind)
-    && words.every(q=>`${t.name} ${t.modId} ${modTitle(t.modId)} ${t.description} ${t.adapter.operationId??''}`.toLocaleLowerCase().includes(q)))
+    && words.every(q=>`${identity?.(t).title??''} ${identity?.(t).mode??''} ${identity?.(t).raw??''} ${t.name} ${t.modId} ${modTitle(t.modId)} ${t.description} ${t.adapter.operationId??''}`.toLocaleLowerCase().includes(q)))
     .sort((a,b)=>a.modId.localeCompare(b.modId)||a.name.localeCompare(b.name,'ru'));
 }
 export function matchingRecipes(recipes:MachineRecipe[],template:MachineTemplate,query:string,includeArchived:boolean):MachineRecipe[]{

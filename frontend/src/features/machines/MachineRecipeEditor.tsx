@@ -3,12 +3,13 @@ import {MachineCanvas} from './MachineCanvas';
 import {MachineItemPicker} from './MachineItemPicker';
 import {MachinePreviewResult} from './MachinePreviewResult';
 import {REPLACE_SUPPORTED,isStack,itemRaw,missingRecipeSlots,valueLabel,type MachineCatalogItem,type MachineItemValue,type MachinePreview,type MachineRecipeDraft,type MachineSlot,type MachineTemplate,type MachineValue} from './model';
+import {MachineIdentityIcon,machineSubtitle,type MachineIdentity} from './MachineIdentityBadge';
 import {previewMachine} from './api';
 
-type Props={serverId:string;template:MachineTemplate;initial:MachineRecipeDraft;catalog:readonly MachineCatalogItem[];renderIcon:(raw:string)=>ReactNode;resolveItemName?:(raw:string)=>string|null;busy:boolean;onCancel:()=>void;onSave:(value:MachineRecipeDraft)=>void};
+type Props={serverId:string;template:MachineTemplate;identity:MachineIdentity;renderMachineIdentityIcon:(raw:string)=>ReactNode;initial:MachineRecipeDraft;catalog:readonly MachineCatalogItem[];renderIcon:(raw:string)=>ReactNode;resolveItemName?:(raw:string)=>string|null;busy:boolean;onCancel:()=>void;onSave:(value:MachineRecipeDraft)=>void};
 type PickTarget={id:string;index?:number};
 const errorText=(e:unknown)=>e instanceof Error?e.message:String(e);
-export function MachineRecipeEditor({serverId,template,initial,catalog,renderIcon,resolveItemName,busy,onCancel,onSave}:Props){
+export function MachineRecipeEditor({serverId,template,identity,renderMachineIdentityIcon,initial,catalog,renderIcon,resolveItemName,busy,onCancel,onSave}:Props){
   const [form,setForm]=useState<MachineRecipeDraft>(()=>JSON.parse(JSON.stringify(initial)));
   const [selected,setSelected]=useState(''),[target,setTarget]=useState<PickTarget|null>(null);
   const [replace,setReplace]=useState(false),[confirmedOld,setConfirmedOld]=useState(false);
@@ -63,7 +64,7 @@ export function MachineRecipeEditor({serverId,template,initial,catalog,renderIco
   }
   const jump=(id:string)=>{setSelected(id);const el=document.getElementById('mach-field-'+id);el?.scrollIntoView?.({behavior:'smooth',block:'nearest'});};
   return <section className="mach-editor mach-recipe-simple-editor">
-    <header className="mach-row mach-recipe-editor-head"><div><p className="mach-muted">{template.name}</p><h2>{form.id?'Редактирование рецепта':'Новый рецепт'}</h2></div><button type="button" onClick={onCancel} disabled={busy}>← Назад</button></header>
+    <header className="mach-row mach-recipe-editor-head"><div className="mach-machine-identity"><MachineIdentityIcon identity={identity} renderIcon={renderMachineIdentityIcon}/><div><p className="mach-muted">{identity.title}</p>{machineSubtitle(identity,template.name)&&<small>{machineSubtitle(identity,template.name)}</small>}{!identity.raw&&<small>Предмет не привязан</small>}<h2>{form.id?'Редактирование рецепта':'Новый рецепт'}</h2></div></div><button type="button" onClick={onCancel} disabled={busy}>← Назад</button></header>
     {stale&&<div className="mach-warning"><strong>Схема изменилась</strong><p>Обновите рецепт, прежде чем сохранять или получать файл.</p><button type="button" onClick={rebind}>Перенести на v{template.revision}</button></div>}
     {template.adapter.kind!=='verified'&&<p className="mach-warning">Можно сохранить рецепт на сайте. Файл для игры пока недоступен.</p>}
     <section className="mach-simple-recipe-fields">

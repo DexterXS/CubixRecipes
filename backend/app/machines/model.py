@@ -83,6 +83,18 @@ def _stack(value: Any, kind: str, *, role='input') -> dict:
     return result
 
 
+def _machine_item(value: Any) -> dict | None:
+    """Optional exact NEI item for display only, never a recipe ingredient."""
+    if value is None:
+        return None
+    item=_stack(value,'item',role='output')
+    parts=item['code'].split(':')
+    if (item['count']!=1 or parts[0].lower() in {'ore','liquid','gas'}
+        or len(parts)==3 and (parts[-1]=='*' or int(parts[-1])==32767)):
+        raise MachineValidationError('Для иконки механизма укажите один точный предмет NEI без wildcard')
+    return item
+
+
 def _leaf(value: Any, role: str):
     if isinstance(value,dict):
         kind=value.get('type')
@@ -174,7 +186,7 @@ def _validate_links(slots: list[dict]) -> None:
 def validate_template(value: Any, *, require_identity=True) -> dict:
     required={'name','modId','description','status','layout','slots','adapter'}
     if require_identity: required|={'id','revision'}
-    raw=_object(value,required,label='template')
+    raw=_object(value,required,{'machineItem'},label='template')
     status=raw['status']
     if not isinstance(status,str) or status not in STATUSES:
         raise MachineValidationError('Неизвестный статус механизма')
@@ -198,6 +210,9 @@ def validate_template(value: Any, *, require_identity=True) -> dict:
             'modId':_text(raw['modId'],120,'modId',required=True).strip(),
             'description':_text(raw['description'],6000,'description',multiline=True),
             'status':status,'layout':layout,'slots':slots,'adapter':adapter}
+    # Preserve the tri-state metadata: absent means automatic lookup, null
+    # explicitly disables binding, and a typed item is a manual choice.
+    if 'machineItem' in raw: result['machineItem']=_machine_item(raw['machineItem'])
     if require_identity: result.update(id=identifier(raw['id']),revision=revision(raw['revision']))
     return result
 

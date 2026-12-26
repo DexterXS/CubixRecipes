@@ -1045,6 +1045,46 @@ test('Machines opens from desktop and phone navigation, restores the tab, and re
   expect(calls.mock.calls.some(([url])=>String(url).startsWith('/api/machines'))).toBe(false);
 });
 
+test('Machines identity uses current-server exact catalog and atlas, never the previous server or another metadata variant', async () => {
+  const original=globalThis.fetch;
+  const pc='machine-pc-fixture',mobile='machine-mobile-fixture';
+  const base=(raw:string,key:string,meta:number,ru:string,en:string)=>({raw,key,canonical_key:key,legacy_id:100,meta,has_nbt:false,display_ru:ru,display_en:en,nbt_raw:null,has_icon:true,sources:['csv']});
+  const compressor=base('<IC2:blockMachine:5>','ic2:blockmachine',5,'Компрессор ПК','Compressor PC');
+  const template={id:'ic2.compressor',revision:1,modId:'IC2',name:'Компрессор',description:'',status:'active',layout:{width:360,height:200},slots:[],adapter:{kind:'verified',template:'mods.ic2.Compressor.addRecipe({output},{input});',operationId:'ic2.compressor'}};
+  const json=(data:unknown)=>({ok:true,status:200,headers:new Headers({'content-type':'application/json'}),json:async()=>data}) as Response;
+  let releaseMobile!:()=>void;
+  const delayedMobile=new Promise<void>(resolve=>{releaseMobile=resolve});
+  vi.stubGlobal('fetch',vi.fn(async (url:RequestInfo|URL,init?:RequestInit)=>{
+    const path=String(url),server=new Headers(init?.headers).get('X-Server-Id');
+    if(path==='/api/machines')return json({schemaVersion:1,revision:0,updatedAt:null,templates:[template],recipes:[]});
+    if(path==='/api/itempanel/catalog'){
+      if(server===mobile)await delayedMobile;
+      return json({entries:[server===mobile?{...compressor,display_ru:'Компрессор Mobile'}:compressor],summary:{catalog_fingerprint:server}});
+    }
+    if(path==='/api/itempanel/atlas')return json({image_url:'/api/itempanel/atlas.png',tile_size:32,columns:1,rows:1,entries:{}});
+    if(path==='/api/atlas/v2/index'){
+      const raw=server===mobile?'<ic2:blockmachine:4>':'<ic2:blockmachine:5>';
+      return json({schemaVersion:2,revision:server,candidates:[{raw,key:'ic2:blockmachine',meta:server===mobile?4:5,quality:'good',source:'primary',size:32,revision:server,displayName:server===mobile?'Экстрактор':'Компрессор ПК',imageUrl:'/api/atlas/v2/pages/test.png',x:0,y:0,w:32,h:32,columns:1,rows:1,tileSize:32}],pages:[]});
+    }
+    return original(url,init);
+  }));
+  const user={...defaultUser,permissions:['view','tab:editor','tab:machines']};
+  window.localStorage.setItem('active_server_id',pc);
+  const view=render(<App authUser={user} onLogout={vi.fn()} activeServerId={pc}/>);
+  fireEvent.click(screen.getByTestId('workspace-tab-machines'));
+  await waitFor(()=>expect(view.container.querySelector('.mach-machine-card')?.textContent).toContain('Компрессор ПК'));
+  await waitFor(()=>expect(view.container.querySelector('.mach-machine-card .machine-identity-atlas-icon')).not.toBeNull());
+  expect((view.container.querySelector('.mach-machine-card .machine-identity-atlas-icon') as HTMLElement).style.backgroundImage).toContain('server=machine-pc-fixture');
+  window.localStorage.setItem('active_server_id',mobile);
+  view.rerender(<App authUser={user} onLogout={vi.fn()} activeServerId={mobile}/>);
+  await waitFor(()=>expect(view.container.querySelector('.mach-machine-card')).not.toBeNull());
+  expect(view.container.querySelector('.mach-machine-card')?.textContent).not.toContain('Компрессор ПК');
+  expect(view.container.querySelector('.mach-machine-card .machine-identity-atlas-icon')).toBeNull();
+  releaseMobile();
+  await waitFor(()=>expect(view.container.querySelector('.mach-machine-card')?.textContent).toContain('Компрессор Mobile'));
+  expect(view.container.querySelector('.mach-machine-card .machine-identity-atlas-icon')).toBeNull();
+});
+
 test('Entities replaces CubixRPG and is read-only, navigable from desktop and phone menu', async () => {
   render(<App authUser={defaultUser} onLogout={vi.fn()} activeServerId="hitech" />);
   fireEvent.click(screen.getByTestId('workspace-tab-entities'));

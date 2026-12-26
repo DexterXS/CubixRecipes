@@ -7,16 +7,18 @@ import {MachineTemplateEditor} from './MachineTemplateEditor';
 import {MachineRecipeEditor} from './MachineRecipeEditor';
 import {MachineList} from './MachineList';
 import {MachinePreviewResult} from './MachinePreviewResult';
+import {createMachineIdentityResolver} from './machineIdentity';
+import {MachineIdentityIcon,machineSubtitle} from './MachineIdentityBadge';
 import './machines.css';
 
-type Props={serverId:string;canEdit:boolean;catalog:readonly MachineCatalogItem[];renderIcon:(raw:string)=>ReactNode;resolveItemName?:(raw:string)=>string|null;language?:'ru'|'en'};
+type Props={serverId:string;canEdit:boolean;catalog:readonly MachineCatalogItem[];identityCatalog?:readonly MachineCatalogItem[];renderIcon:(raw:string)=>ReactNode;renderMachineIdentityIcon?:(raw:string)=>ReactNode;resolveItemName?:(raw:string)=>string|null;language?:'ru'|'en'};
 type Editor={kind:'template';value:MachineTemplateDraft}|{kind:'recipe';value:MachineRecipeDraft}|null;
 type PendingImport={action:'importLegacy'|'importCatalog';value:MachineImport|unknown[];description:string};
 const errorText=(e:unknown)=>e instanceof Error?e.message:String(e);
 export function MachineWorkspace(props:Props){
   return <MachineScope key={props.serverId} {...props}/>;
 }
-function MachineScope({serverId,canEdit,catalog,renderIcon,resolveItemName}:Props){
+function MachineScope({serverId,canEdit,catalog,identityCatalog=catalog,renderIcon,renderMachineIdentityIcon=renderIcon,resolveItemName}:Props){
   const [data,setData]=useState<MachineCatalog|null>(null),[adapters,setAdapters]=useState<MachineTemplate[]>([]);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[adapterError,setAdapterError]=useState('');
   const [mode,setMode]=useState<'recipes'|'constructor'>('recipes');
@@ -29,8 +31,12 @@ function MachineScope({serverId,canEdit,catalog,renderIcon,resolveItemName}:Prop
   const mounted=useRef(false),file=useRef<HTMLInputElement>(null),loadAbort=useRef<AbortController|null>(null),previewAbort=useRef<AbortController|null>(null),mutationLock=useRef(false);
   const available=useMemo(()=>advanced?(data?.templates??[]):(data?.templates??[]).filter(t=>t.status==='active'&&t.adapter.kind!=='legacy'),[data,advanced]);
   const mods=useMemo(()=>[...new Set(available.map(t=>t.modId))].sort(),[available]);
-  const filtered=useMemo(()=>filterTemplates(available,query,mod,advanced?status:'active',advanced?kind:''),[available,query,mod,status,kind,advanced]);
+  const resolveIdentity=useMemo(()=>createMachineIdentityResolver(identityCatalog),[identityCatalog]);
+  const identities=useMemo(()=>new Map(available.map(t=>[t.id,resolveIdentity(t)])),[available,resolveIdentity]);
+  const identityFor=useMemo(()=>(t:MachineTemplate)=>identities.get(t.id)??resolveIdentity(t),[identities,resolveIdentity]);
+  const filtered=useMemo(()=>filterTemplates(available,query,mod,advanced?status:'active',advanced?kind:'',identityFor),[available,query,mod,status,kind,advanced,identityFor]);
   const template=filtered.find(t=>t.id===selected)??filtered[0];
+  const identity=template?identityFor(template):null;
   const missingStandard=adapters.filter(a=>!data?.templates.some(t=>t.id===a.id||t.adapter.operationId===a.adapter.operationId));
   const recipe=template&&data?.recipes.find(r=>r.id===recipeId&&r.templateId===template.id);
   const recipes=useMemo(()=>template?matchingRecipes(data?.recipes??[],template,recipeQuery,includeArchived):[],[data,template,recipeQuery,includeArchived]);
@@ -112,8 +118,8 @@ function MachineScope({serverId,canEdit,catalog,renderIcon,resolveItemName}:Prop
     {notice&&<p role="status" className="mach-good">{notice}</p>}
     {!data&&!editor?<div><p role="status">{busy?'Загрузка механизмов…':'Каталог недоступен.'}</p>{!busy&&<button type="button" onClick={()=>void reload()}>Повторить</button>}</div>:null}
     {editor&&canEdit?(editor.kind==='template'?
-      <MachineTemplateEditor initial={editor.value} adapters={adapters} catalog={catalog} renderIcon={renderIcon} busy={busy||conflict} onCancel={()=>setEditor(null)} onSave={v=>void mutate(v.id?'updateTemplate':'createTemplate',v)}/>
-      :template?<MachineRecipeEditor serverId={serverId} initial={editor.value} template={template} catalog={catalog} renderIcon={renderIcon} resolveItemName={resolveItemName} busy={busy||conflict} onCancel={()=>setEditor(null)} onSave={v=>void mutate(v.id?'updateRecipe':'createRecipe',v)}/>:null
+      <MachineTemplateEditor initial={editor.value} adapters={adapters} catalog={catalog} identityCatalog={identityCatalog} renderIcon={renderIcon} renderMachineIdentityIcon={renderMachineIdentityIcon} busy={busy||conflict} onCancel={()=>setEditor(null)} onSave={v=>void mutate(v.id?'updateTemplate':'createTemplate',v)}/>
+      :template?<MachineRecipeEditor serverId={serverId} initial={editor.value} template={template} identity={identity!} renderMachineIdentityIcon={renderMachineIdentityIcon} catalog={catalog} renderIcon={renderIcon} resolveItemName={resolveItemName} busy={busy||conflict} onCancel={()=>setEditor(null)} onSave={v=>void mutate(v.id?'updateRecipe':'createRecipe',v)}/>:null
     ):data&&<>
       {!advanced&&canEdit&&available.length===0&&missingStandard.length>0&&<div className="mach-standard-setup"><strong>Нет сохранённых механизмов</strong><p>Добавьте готовый набор для этого сервера.</p><button className="mach-primary" type="button" disabled={busy} onClick={()=>void mutate('importCatalog',{templates:missingStandard,recipes:[]})}>Добавить стандартные механизмы</button></div>}
       {advanced&&<div className="mach-constructor-tools mach-actions">
@@ -126,11 +132,11 @@ function MachineScope({serverId,canEdit,catalog,renderIcon,resolveItemName}:Prop
         <input hidden ref={file} type="file" accept=".json,application/json" onChange={e=>void readImport(e.target.files?.[0])}/>
       </div>}
       <div className="mach-workspace-grid">
-        <MachineList templates={filtered} recipes={data.recipes} advanced={advanced} mods={mods} selected={template?.id??''} query={query} mod={mod} status={status} kind={kind} onQuery={setQuery} onMod={setMod} onStatus={setStatus} onKind={setKind} onSelect={showTemplate} onReset={resetFilters}/>
+        <MachineList identityFor={identityFor} renderIcon={renderMachineIdentityIcon} templates={filtered} recipes={data.recipes} advanced={advanced} mods={mods} selected={template?.id??''} query={query} mod={mod} status={status} kind={kind} onQuery={setQuery} onMod={setMod} onStatus={setStatus} onKind={setKind} onSelect={showTemplate} onReset={resetFilters}/>
         <section className="mach-detail-pane">
           <button type="button" className="mach-mobile-back" onClick={()=>{setMobileDetail(false);setRecipeId('');clearPreview()}}>← Все механизмы</button>
           {!template?<div className="mach-empty"><h2>Выберите механизм</h2><p>Откройте его в списке слева.</p>{!advanced&&canEdit&&available.length===0&&<button type="button" onClick={()=>selectMode('constructor')}>Открыть конструктор</button>}</div>:<>
-            <header className="mach-row mach-machine-head"><div className="mach-selected-name"><small>{modTitle(template.modId)}{advanced?' · v'+template.revision:''}</small><h2>{template.name}</h2>{advanced&&<span className={`mach-badge kind-${template.adapter.kind}`}>{template.status==='archived'?'Архив':adapterNames[template.adapter.kind]}</span>}</div>
+            <header className="mach-row mach-machine-head"><div className="mach-machine-identity"><MachineIdentityIcon identity={identity!} renderIcon={renderMachineIdentityIcon}/><div className="mach-selected-name"><small>{modTitle(template.modId)}{advanced?' · v'+template.revision:''}</small><h2>{identity!.title}</h2>{machineSubtitle(identity!,template.name)&&<small>{machineSubtitle(identity!,template.name)}</small>}{!identity!.raw&&<small>Предмет не привязан</small>}{advanced&&<span className={`mach-badge kind-${template.adapter.kind}`}>{template.status==='archived'?'Архив':adapterNames[template.adapter.kind]}</span>}</div></div>
               {canEdit&&template.status==='active'&&<button type="button" className="mach-primary mach-add-recipe" disabled={busy} onClick={()=>beginEdit({kind:'recipe',value:recipeFor(template)})}>+ Рецепт</button>}
             </header>
             {advanced&&<>

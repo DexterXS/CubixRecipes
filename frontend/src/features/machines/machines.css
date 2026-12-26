@@ -201,3 +201,14 @@
   .mach-recipe-editor-head h2{font-size:22px}
   .mach-recipe-section .mach-recipes{max-height:none}
 }
+/* Machine identity uses the site's exact atlas icon, independently of recipe ingredients. */
+.mach-identity-icon{display:inline-grid;place-items:center;flex:none;width:40px;height:40px;border:1px solid var(--mach-line);border-radius:8px;background:color-mix(in srgb,var(--mach-muted) 6%,var(--mach-bg));color:var(--mach-muted)}
+.mach-identity-icon.unbound{border-style:dashed}
+.mach-machine-identity{display:flex;align-items:center;gap:12px;min-width:0}
+.mach-machine-identity>div{min-width:0;overflow-wrap:anywhere}
+.mach-machine-head .mach-identity-icon,.mach-recipe-editor-head .mach-identity-icon{width:48px;height:48px}
+.mach-machine-card .mach-identity-icon{width:38px;height:38px}
+.mach-machine-card>div{gap:3px}
+.mach-bind-machine{display:grid;gap:10px;padding:12px;border:1px solid var(--mach-line);border-radius:10px;background:color-mix(in srgb,var(--mach-muted) 3%,var(--mach-bg))}
+.mach-bind-machine h3{margin:0}
+@media(max-width:420px){.mach-machine-identity{gap:9px}.mach-recipe-editor-head{flex-wrap:nowrap}.mach-recipe-editor-head>button{flex:none;padding-inline:8px}.mach-bind-machine .mach-actions button{flex:1 1 120px}}

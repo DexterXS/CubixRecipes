@@ -93,6 +93,20 @@ def validate_legacy_cleanup_ids(value: Any) -> list[str]:
     return list(value)
 
 
+def _recipe_schema(template: dict) -> dict:
+    """The declaration that controls recipe interpretation, excluding display geometry."""
+    return {
+        'modId':template['modId'],'status':template['status'],'adapter':template['adapter'],
+        'slots':[{k:v for k,v in s.items() if k not in {'label','x','y'}} for s in template['slots']],
+    }
+
+
+def _binding_changed(old: dict, new: dict) -> bool:
+    # Missing and explicit null have different presentation semantics.
+    absent=object()
+    return old.get('machineItem',absent)!=new.get('machineItem',absent)
+
+
 class MachineCatalogStore:
     def __init__(self,path: Path):
         self.path=Path(path)
@@ -145,9 +159,22 @@ class MachineCatalogStore:
                     t=validate_template(raw)
                     index,old=_lookup(templates,t['id'],t['revision'])
                     validate_adapter_binding(t)
-                    # Preserve every saved recipe unchanged, even when a schema
-                    # edit invalidates it. Explicit rebind is required to export it.
-                    templates[index]={**t,'revision':revision(old['revision']+1)}
+                    if t==old:
+                        return current
+                    new_revision=revision(old['revision']+1)
+                    templates[index]={**t,'revision':new_revision}
+                    if _binding_changed(old,t) and _recipe_schema(old)==_recipe_schema(t):
+                        # This is presentation metadata, not a new machine
+                        # recipe schema. Keep every currently bound recipe
+                        # usable, but preserve already stale drafts. The
+                        # template revision still advances to protect CAS and
+                        # private version-1 legacy archival safeguards.
+                        recipes=[
+                            {**r,'templateRevision':new_revision}
+                            if r['templateId']==t['id'] and r['templateRevision']==old['revision']
+                            else r for r in recipes
+                        ]
+                    # Genuine schema edits still require an explicit rebind.
 
                 elif action=='archiveTemplate':
                     data=_exact(raw,{'id','revision'},action)

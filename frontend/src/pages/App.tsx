@@ -23,6 +23,7 @@ import { NeiIconItem } from '../features/nei/NeiIconItem';
 import { cubeRemoveStatement, parseItemRaw, serializeEditorRecipe } from '../features/recipe-editor/serializeEditorRecipe';
 import { normalizeRecipeIngredientRaw } from '../features/recipe-editor/recipeIngredientRaw';
 import { AuctionBuilder } from '../features/auctions/AuctionBuilder';
+import { buildMachineIdentityEvidence,exactMachineStack,exactMachineIdentityAtlasIcon } from '../features/machines/identityAtlas';
 import { literalBestiaryItem,exactBestiaryAtlasIcon,exactBestiaryItemName } from '../features/bestiary/authoringContext';
 import { readBestiaryRoute, removeBestiaryRoute } from '../features/bestiary/routes';
 import { EntitiesPage } from '../features/entity-catalog/EntitiesPage';
@@ -1038,6 +1039,10 @@ function itemPanelRaw(entry: ItemPanelEntry): string {
   return entry.raw ?? buildItemRawValue(entry.key, entry.meta);
 }
 
+function machineIdentityEntriesFromItemPanel(entries:ItemPanelEntry[]){
+  return entries.map(entry=>({raw:itemPanelRaw(entry),displayRu:entry.displayRu,displayEn:entry.displayEn,nbtRaw:entry.nbtRaw}));
+}
+
 function rawHasNbtTag(raw: string): boolean {
   return /\.withTag\(\s*[\s\S]+?\s*\)\s*$/.test(raw.trim());
 }
@@ -1612,6 +1617,11 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     entries: [],
     fallbackToFirstMeta: getItemPanelFallbackToFirstMetaEnabled()
   });
+  // Machine identity may only use the catalog and atlas loaded for this account/server.
+  const [machineCatalogScope, setMachineCatalogScope] = useState<string|null>(null);
+  const [machineCatalogEntries,setMachineCatalogEntries]=useState<ReturnType<typeof machineIdentityEntriesFromItemPanel>>([]);
+  const [machinePrimaryAtlasScope, setMachinePrimaryAtlasScope] = useState<string|null>(null);
+  const [machineAtlasV2Scope, setMachineAtlasV2Scope] = useState<string|null>(null);
   const [isTextureModsOpen, setIsTextureModsOpen] = useState(false);
   const [selectedTextureMods, setSelectedTextureMods] = useState<Record<string, boolean>>(restoredDraft?.selectedTextureMods ?? {});
   const [textureLoadState, setTextureLoadState] = useState<'idle' | 'running' | 'paused'>('idle');
@@ -2082,10 +2092,12 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     }
   }
 
-  function applyItemPanelEntries(entries: ItemPanelEntry[], summary?: Record<string, unknown>) {
+  function applyItemPanelEntries(entries: ItemPanelEntry[], summary?: Record<string, unknown>, trustedMachineCatalog = false) {
     const fallbackToFirstMeta = getItemPanelFallbackToFirstMetaEnabled();
     const uniqueEntries = dedupeItemPanelEntries(entries);
     setItemPanelTranslations(buildItemPanelTranslationsFromEntries(uniqueEntries, fallbackToFirstMeta));
+    setMachineCatalogScope(trustedMachineCatalog ? bootstrapCacheScope : null);
+    if(trustedMachineCatalog)setMachineCatalogEntries(machineIdentityEntriesFromItemPanel(entries));
     const iconUpdates: Record<string, string> = {};
     uniqueEntries.forEach((entry) => {
       if (!entry.iconUrl) return;
@@ -2099,20 +2111,24 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     if (summary) {
       setItemCatalogSummary(summary);
     }
+    // Preserve all exact registry/NBT variants in the existing selected-server cache.
+    // Generic item-panel views still deduplicate independently when hydrating.
+    const cacheEntries=trustedMachineCatalog?entries:uniqueEntries;
+    const cacheSummary=trustedMachineCatalog?{...summary,machine_identity_complete:true}:summary??null;
     try {
-      window.localStorage.setItem(itemPanelCacheKey, JSON.stringify({ entries: uniqueEntries, summary: summary ?? null }));
+      window.localStorage.setItem(itemPanelCacheKey, JSON.stringify({ entries: cacheEntries, summary: cacheSummary }));
     } catch {
       // Cache persistence is best-effort.
     }
     if (summary?.catalog_fingerprint || uniqueEntries.length >= 100) {
-      writeCachedItemPanelCatalog(bootstrapCacheScope, uniqueEntries, summary ?? null);
+      writeCachedItemPanelCatalog(bootstrapCacheScope, cacheEntries, cacheSummary);
     }
   }
 
   async function refreshItemCatalogTranslations(): Promise<Record<string, unknown>> {
-    const payload = await getItemCatalog();
+    const payload = await getItemCatalog(activeServerId);
     const entries = payload.entries.map(itemCatalogEntryToPanelEntry);
-    applyItemPanelEntries(entries, payload.summary);
+    applyItemPanelEntries(entries, payload.summary, true);
     return payload.summary;
   }
 
@@ -2221,6 +2237,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     try {
       const payload = await uploadItemPanelCsv(file);
       setItemPanelAtlas(payload.atlas);
+      setMachinePrimaryAtlasScope(itemAssetCacheScope);
       const summary = await refreshItemCatalogTranslations();
       setItemPanelCsvMessage(`CSV загружен. Строк: ${String(payload.scan.rows ?? 0)}, найдено иконок: ${String(payload.scan.matched ?? 0)}, каталог: ${String(summary.entries ?? 0)}.`);
     } catch (error) {
@@ -3300,12 +3317,13 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     const loadAtlasV2Index = async () => {
       try {
         const index = await getAtlasV2Index(activeServerId);
-        if (!cancelled) setAtlasV2Index(index?.revision ? index : null);
+        if (!cancelled) {setAtlasV2Index(index?.revision ? index : null);setMachineAtlasV2Scope(index?.revision ? itemAssetCacheScope : null);}
       } catch {
-        if (!cancelled) setAtlasV2Index(null);
+        if (!cancelled) {setAtlasV2Index(null);setMachineAtlasV2Scope(null);}
       }
     };
     setAtlasV2Index(null);
+    setMachineAtlasV2Scope(null);
     void loadAtlasV2Index();
     const retryTimer = window.setTimeout(loadAtlasV2Index, 1000);
     return () => {
@@ -3322,6 +3340,8 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       let cachedEntryCount = 0;
       let remoteCatalogApplied = false;
       let cachedCatalogFingerprint: string | null = null;
+      let cachedIdentityComplete=false;
+      let cachedExactEntries:ItemPanelEntry[]=[];
       try {
         const cached = window.localStorage.getItem(itemPanelCacheKey);
         if (cached) {
@@ -3332,7 +3352,10 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           if (!cancelled && Array.isArray(parsed.entries) && parsed.entries.length) {
             cachedEntriesLoaded = true;
             cachedEntryCount = parsed.entries.length;
+            cachedIdentityComplete=parsed.summary?.machine_identity_complete===true;
+            cachedExactEntries=cachedIdentityComplete?parsed.entries:[];
             setItemPanelTranslations(buildItemPanelTranslationsFromEntries(parsed.entries, fallbackToFirstMeta));
+            setMachineCatalogScope(null);
             setItemCatalogSummary(parsed.summary ?? null);
           }
         }
@@ -3348,12 +3371,16 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           : null;
         const shouldUseIndexedDbCatalog = !cachedEntriesLoaded
           || cachedEntries.length > cachedEntryCount
-          || (!cachedCatalogFingerprint && Boolean(cachedCatalogFingerprintFromIndexedDb));
+          || (!cachedCatalogFingerprint && Boolean(cachedCatalogFingerprintFromIndexedDb))
+          || (!cachedIdentityComplete&&cachedCatalog?.summary?.machine_identity_complete===true);
         if (!cancelled && cachedEntries.length && shouldUseIndexedDbCatalog) {
           cachedEntriesLoaded = true;
           cachedEntryCount = cachedEntries.length;
           cachedCatalogFingerprint = cachedCatalogFingerprintFromIndexedDb;
+          cachedIdentityComplete=cachedCatalog?.summary?.machine_identity_complete===true;
+          cachedExactEntries=cachedIdentityComplete?cachedEntries:[];
           setItemPanelTranslations(buildItemPanelTranslationsFromEntries(cachedEntries, fallbackToFirstMeta));
+          setMachineCatalogScope(null);
           setItemCatalogSummary(cachedCatalog?.summary ?? null);
         }
       } catch {
@@ -3363,7 +3390,9 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       if (cachedEntriesLoaded && cachedCatalogFingerprint) {
         try {
           const version = await getItemCatalogVersion(activeServerId);
-          if (!cancelled && version.fingerprint === cachedCatalogFingerprint) {
+          if (!cancelled && version.fingerprint === cachedCatalogFingerprint && cachedIdentityComplete) {
+            setMachineCatalogEntries(machineIdentityEntriesFromItemPanel(cachedExactEntries));
+            setMachineCatalogScope(bootstrapCacheScope);
             return;
           }
         } catch {
@@ -3425,10 +3454,10 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       }
 
       try {
-        const payload = await getItemCatalog();
+        const payload = await getItemCatalog(activeServerId);
         if (!cancelled && payload.entries.length) {
           remoteCatalogApplied = true;
-          applyItemPanelEntries(payload.entries.map(itemCatalogEntryToPanelEntry), payload.summary);
+          applyItemPanelEntries(payload.entries.map(itemCatalogEntryToPanelEntry), payload.summary, true);
         }
       } catch {
         // The bundled catalog continues loading independently.
@@ -3459,6 +3488,8 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       }
       if (!cancelled && !freshAtlasApplied) {
         setItemPanelAtlas(cached);
+        // Identity deliberately waits for a fresh manifest; cached pixels may be stale.
+        setMachinePrimaryAtlasScope(null);
       }
     })();
 
@@ -3472,6 +3503,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           }
           if (!cancelled) {
             setItemPanelAtlas(atlas);
+            setMachinePrimaryAtlasScope(atlas.image_url.startsWith('/itempanel-atlas.png') ? null : itemAssetCacheScope);
           }
           if (!cancelled && cachedAtlas) {
             releaseCachedItemPanelAtlas(cachedAtlas);
@@ -3482,6 +3514,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       } catch {
         if (!cancelled && !cachedAtlas) {
           setItemPanelAtlas(null);
+          setMachinePrimaryAtlasScope(null);
         }
       }
     })();
@@ -3995,6 +4028,23 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       fallbackIconsByRaw: new Map(Object.entries(itemSearchIcons))
     });
   }, [atlasV2Index, itemPanelAtlas, itemSearchIcons, modIconByRaw, modIconManifest]);
+
+  const machineIdentityCatalog = useMemo<RecipeTaskItemOption[]>(() => {
+    if (!activeServerId || machineCatalogScope !== bootstrapCacheScope) return [];
+    return machineCatalogEntries.flatMap(entry => {
+      const raw=entry.raw;
+      const item=exactMachineStack(raw);
+      if(!item||(entry.nbtRaw?.trim()??item.nbt)!==item.nbt)return [];
+      const title=(uiPreferences.language==='ru'?(entry.displayRu||entry.displayEn):(entry.displayEn||entry.displayRu)).trim();
+      return title?[{raw,title,searchText:`${raw} ${entry.displayRu} ${entry.displayEn}`.toLowerCase()}]:[];
+    });
+  }, [activeServerId, machineCatalogScope, bootstrapCacheScope, machineCatalogEntries, uiPreferences.language]);
+  const machineIdentityEvidence = useMemo(()=>buildMachineIdentityEvidence(machineCatalogScope===bootstrapCacheScope?machineCatalogEntries:[]),[machineCatalogScope,bootstrapCacheScope,machineCatalogEntries]);
+  const machineIdentityRawSet = useMemo(() => new Set(machineIdentityCatalog.map(entry=>entry.raw)), [machineIdentityCatalog]);
+  const machineIdentityAtlasLookup = useMemo(() => createAtlasLookup({
+    primaryAtlas: machinePrimaryAtlasScope===itemAssetCacheScope ? itemPanelAtlas : null,
+    atlasV2Index: machineAtlasV2Scope===itemAssetCacheScope ? atlasV2Index : null
+  }), [machinePrimaryAtlasScope,machineAtlasV2Scope,itemAssetCacheScope,itemPanelAtlas,atlasV2Index]);
 
   const itemSearchSuggestions = useMemo(() => {
     const query = itemSearchQuery.trim().toLowerCase();
@@ -6318,6 +6368,12 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     return exactBestiaryItemName(item,{...entry,raw:itemPanelRaw(entry)},uiPreferences.language);
   }
 
+  function renderMachineIdentityIcon(raw:string){
+    if(!machineIdentityRawSet.has(raw)||window.localStorage.getItem('active_server_id')!==activeServerId)return null;
+    const icon=exactMachineIdentityAtlasIcon(raw,machineIdentityAtlasLookup.resolve(raw,{surface:'preview',preferredSize:32}),machineIdentityEvidence);
+    return icon?.style?<ItemSprite atlasStyle={icon.style} atlasClassName="machine-identity-atlas-icon" alt="" />:null;
+  }
+
   function renderCraftItemIcon(raw: string, iconUrl?: string | null, animated?: boolean, frameTime?: number, title?: string) {
     const resolved = atlasLookup.resolve(raw, { surface: 'preview', preferredSize: 32, wildcardTick: wildcardCycleTick });
     if (resolved?.style && resolved.candidate.source !== 'fallback') {
@@ -8487,7 +8543,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     if (workspaceTab === 'staff') return <Suspense fallback={<p role="status">Загрузка персонала…</p>}><StaffPage key={authUser.email} /></Suspense>;
     if (workspaceTab === 'machines') {
       if (!activeServerId) return <section className="panel" style={{padding:16}}>Выберите сервер для работы с механизмами.</section>;
-      return <Suspense fallback={<p role="status">Загрузка механизмов…</p>}><MachineWorkspace key={JSON.stringify([activeServerId,authUser.email])} serverId={activeServerId} canEdit={can(authUser,'machines:edit')} catalog={taskItemOptions} renderIcon={renderCraftItemIcon} resolveItemName={resolveBestiaryItemName} language={uiPreferences.language}/></Suspense>;
+      return <Suspense fallback={<p role="status">Загрузка механизмов…</p>}><MachineWorkspace key={JSON.stringify([activeServerId,authUser.email])} serverId={activeServerId} canEdit={can(authUser,'machines:edit')} catalog={taskItemOptions} identityCatalog={machineIdentityCatalog} renderIcon={renderCraftItemIcon} renderMachineIdentityIcon={renderMachineIdentityIcon} resolveItemName={resolveBestiaryItemName} language={uiPreferences.language}/></Suspense>;
     }
     if (workspaceTab === 'commands' && can(authUser,'tab:commands')) return <Suspense fallback={<p role="status">Загрузка справочника…</p>}><CommandReferencePage key={authUser.email} canEdit={can(authUser,'commands:edit')} userKey={authUser.email} /></Suspense>;
     if (workspaceTab === 'recipe') {

@@ -1,8 +1,10 @@
-import {useMemo} from 'react';
+import {useMemo,type ReactNode} from 'react';
 import {adapterNames,modTitle,type MachineRecipe,type MachineTemplate} from './model';
+import {MachineIdentityIcon,machineSubtitle,type MachineIdentity} from './MachineIdentityBadge';
 type Props={templates:MachineTemplate[];recipes:MachineRecipe[];advanced:boolean;mods:string[];selected:string;query:string;mod:string;status:string;kind:string;
+identityFor:(t:MachineTemplate)=>MachineIdentity;renderIcon:(raw:string)=>ReactNode;
 onQuery:(v:string)=>void;onMod:(v:string)=>void;onStatus:(v:string)=>void;onKind:(v:string)=>void;onSelect:(id:string)=>void;onReset:()=>void};
-export function MachineList({templates,recipes,advanced,mods,selected,query,mod,status,kind,onQuery,onMod,onStatus,onKind,onSelect,onReset}:Props){
+export function MachineList({templates,recipes,advanced,mods,selected,query,mod,status,kind,identityFor,renderIcon,onQuery,onMod,onStatus,onKind,onSelect,onReset}:Props){
   const sections=useMemo(()=>{
     const groups=new Map<string,MachineTemplate[]>();
     for(const t of templates){const group=groups.get(t.modId)??[];group.push(t);groups.set(t.modId,group);}
@@ -24,10 +26,10 @@ export function MachineList({templates,recipes,advanced,mods,selected,query,mod,
     <div className="mach-machine-list">
       {sections.map(([modName,items])=><section className="mach-mod-group" key={modName}>
         <h3>{modTitle(modName)}</h3>
-        {items.map(t=><button type="button" className={'mach-machine-card '+(selected===t.id?'selected':'')} key={t.id} onClick={()=>onSelect(t.id)}>
-          <div><strong>{t.name}</strong><small>{counts.get(t.id)??0} рецептов{t.adapter.kind==='custom'&&!advanced?' · черновик':''}</small></div>
+        {items.map(t=>{const identity=identityFor(t);const subtitle=machineSubtitle(identity,t.name);return <button type="button" className={'mach-machine-card '+(selected===t.id?'selected':'')} key={t.id} onClick={()=>onSelect(t.id)}>
+          <MachineIdentityIcon identity={identity} renderIcon={renderIcon}/><div><strong>{identity.title}</strong>{subtitle&&<small>{subtitle}</small>}<small>{!identity.raw?'Предмет не привязан · ':''}{counts.get(t.id)??0} рецептов{t.adapter.kind==='custom'&&!advanced?' · черновик':''}</small></div>
           {advanced?<span className={`mach-badge kind-${t.adapter.kind}`}>{t.status==='archived'?'Архив':t.adapter.kind==='verified'?'Документирован':t.adapter.kind==='legacy'?'Проверить':'Свой'}</span>:<span aria-hidden="true" className="mach-chevron">›</span>}
-        </button>)}
+        </button>})}
       </section>)}
       {!templates.length&&<div className="mach-empty-list"><strong>Не найдено</strong><p className="mach-muted">{query||mod?'Измените запрос или выберите другой мод.':'Нет активных механизмов. Откройте конструктор, чтобы добавить их.'}</p>{(query||mod)&&<button type="button" onClick={onReset}>Сбросить поиск</button>}</div>}
     </div>

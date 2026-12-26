@@ -1,12 +1,17 @@
-import {useCallback,useState,type ReactNode} from 'react';
+import {useCallback,useMemo,useState,type ReactNode} from 'react';
 import {MachineCanvas} from './MachineCanvas';
+import {createMachineIdentityResolver} from './machineIdentity';
+import {MachineIdentityIcon} from './MachineIdentityBadge';
 import {MachineItemPicker} from './MachineItemPicker';
 import {adapterNames,cloneTemplate,isStack,itemRaw,nextSlot,roleNames,slotNames,type MachineCatalogItem,type MachineSlot,type MachineSlotRole,type MachineSlotType,type MachineTemplate,type MachineTemplateDraft} from './model';
-type Props={initial:MachineTemplateDraft;adapters:MachineTemplate[];catalog:readonly MachineCatalogItem[];renderIcon:(raw:string)=>ReactNode;busy:boolean;onCancel:()=>void;onSave:(value:MachineTemplateDraft)=>void};
-export function MachineTemplateEditor({initial,adapters,catalog,renderIcon,busy,onCancel,onSave}:Props){
+type Props={initial:MachineTemplateDraft;adapters:MachineTemplate[];catalog:readonly MachineCatalogItem[];identityCatalog:readonly MachineCatalogItem[];renderIcon:(raw:string)=>ReactNode;renderMachineIdentityIcon:(raw:string)=>ReactNode;busy:boolean;onCancel:()=>void;onSave:(value:MachineTemplateDraft)=>void};
+export function MachineTemplateEditor({initial,adapters,catalog,identityCatalog,renderIcon,renderMachineIdentityIcon,busy,onCancel,onSave}:Props){
   const [form,setForm]=useState<MachineTemplateDraft>(()=>JSON.parse(JSON.stringify(initial)));
   const [selected,setSelected]=useState(form.slots[0]?.id??'');
-  const [error,setError]=useState(''),[picking,setPicking]=useState(false);
+  const [error,setError]=useState(''),[picking,setPicking]=useState(false),[pickingIdentity,setPickingIdentity]=useState(false);
+  const closeIdentityPicker=useCallback(()=>setPickingIdentity(false),[]);
+  const resolveIdentity=useMemo(()=>createMachineIdentityResolver(identityCatalog),[identityCatalog]);
+  const identity=resolveIdentity(form);
   const closePicker=useCallback(()=>setPicking(false),[]);
   const verified=form.adapter.kind==='verified';
   const slot=form.slots.find(s=>s.id===selected);
@@ -52,9 +57,31 @@ export function MachineTemplateEditor({initial,adapters,catalog,renderIcon,busy,
         {form.adapter.kind==='legacy'&&<option value="legacy">Импортированный шаблон</option>}
         {adapters.map(a=><option key={a.adapter.operationId} value={a.adapter.operationId??''}>{a.modId} — {a.name}</option>)}
       </select></label>
-      <label className="mach-field"><span>Название механизма</span><input value={form.name} onChange={e=>patch({name:e.target.value})} required maxLength={150}/></label>
+      <label className="mach-field"><span>Название механизма</span><input aria-label="Название механизма" value={form.name} onChange={e=>patch({name:e.target.value})} required maxLength={150}/><small>Показывается как название операции рядом с предметом NEI.</small></label>
       <label className="mach-field"><span>ID мода</span><input value={form.modId} onChange={e=>patch({modId:e.target.value})} required disabled={verified}/></label>
     </div>
+    <section className="mach-bind-machine">
+      <h3>Предмет механизма</h3>
+      <div className="mach-machine-identity"><MachineIdentityIcon identity={identity} renderIcon={renderMachineIdentityIcon}/><div>
+        <strong>{identity.raw?identity.title:'Предмет не привязан'}</strong>
+        <small>{identity.raw?(form.machineItem?'Выбран вручную':'Определён автоматически')+' · '+identity.raw:'Выберите сам блок механизма в NEI.'}</small>
+      </div></div>
+      <div className="mach-actions">
+        <button type="button" onClick={()=>setPickingIdentity(true)}>{identity.raw?'Изменить предмет':'Выбрать предмет NEI'}</button>
+        {form.machineItem!==undefined&&<button type="button" onClick={()=>{setForm(f=>{const {machineItem:_old,...rest}=f;return rest})}}>Определить автоматически</button>}
+        {form.machineItem!==null&&(identity.raw||form.machineItem)&&<button type="button" onClick={()=>patch({machineItem:null})}>Отвязать предмет</button>}
+      </div>
+    </section>
+    {pickingIdentity&&<MachineItemPicker catalog={identityCatalog} renderIcon={renderMachineIdentityIcon} catalogOnly onClose={closeIdentityPicker} onPick={v=>{if(v.type==='item'&&!v.code.endsWith(':*')){
+      const machineItem={...v,type:'item' as const,count:1 as const};
+      setForm(f=>{
+        const bound={...f,machineItem};
+        if(f.adapter.kind!=='custom')return bound;
+        const chosen=resolveIdentity(bound);
+        return {...bound,name:f.name.trim()?f.name:(chosen.raw?chosen.title:f.name),modId:f.modId.trim()?f.modId:v.code.split(':')[0]};
+      });
+      setPickingIdentity(false);
+    }}}/>}
     {verified?<p className="mach-muted">Поля готового механизма уже настроены.</p>:<p className="mach-warning">Свой механизм можно хранить на сайте. Для файла игры нужен известный формат.</p>}
     <h3>Поля рецепта</h3>
     <div className="mach-template-grid mach-template-simple">

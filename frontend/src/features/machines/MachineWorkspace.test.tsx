@@ -146,3 +146,76 @@ describe('MachineWorkspace',()=>{
     await waitFor(()=>expect(api.changeMachines).toHaveBeenCalledWith('hitech',10,'updateRecipe',expect.objectContaining({templateRevision:2})));
   });
 });
+
+describe('Machine identity UI',()=>{
+  const machines=[{raw:'<IC2:blockMachine:5>',title:'Компрессор IC2',searchText:'Компрессор IC2'},
+    {raw:'<Avaritia:Neutronium_Compressor>',title:'Компрессор нейтрония',searchText:'нейтрония компрессор Avaritia'},
+    {raw:'<IC2:blockMachine2:4>',title:'Металлоформовочная машина',searchText:'металлоформовочная'},
+    {raw:'<IC2:blockMachine:*>',title:'Wildcard',searchText:'wildcard'},
+    {raw:'<IC2:blockMachine:032767>',title:'Wildcard numbered',searchText:'wildcard numbered'}];
+  const neutronium:MachineTemplate={...template,id:'neutronium',name:'Компрессор',modId:'Avaritia',adapter:{kind:'custom',template:''},machineItem:{type:'item',code:'Avaritia:Neutronium_Compressor',count:1}};
+  const compressor:MachineTemplate={...template,machineItem:{type:'item',code:'IC2:blockMachine:5',count:1}};
+  function fixture(){
+    vi.mocked(api.loadMachines).mockResolvedValue({...data,templates:[compressor,neutronium,custom],recipes:[]});
+    const renderExact=vi.fn((raw:string)=><span data-testid="exact-machine">{raw}</span>);
+    render(<MachineWorkspace serverId="hitech" canEdit catalog={machines} renderIcon={icon} renderMachineIdentityIcon={renderExact}/>);
+    return renderExact;
+  }
+  it('shows exact NEI titles and atlas icons rather than ambiguous operation names; searches localized names',async()=>{
+    const exact=fixture();await screen.findByRole('button',{name:/Компрессор нейтрония/});
+    expect(screen.getByRole('button',{name:/Компрессор IC2/})).toBeTruthy();
+    expect(exact).toHaveBeenCalledWith('<IC2:blockMachine:5>');expect(exact).toHaveBeenCalledWith('<Avaritia:Neutronium_Compressor>');
+    fireEvent.change(screen.getByLabelText('Поиск механизмов'),{target:{value:'нейтрония'}});
+    expect(screen.queryByRole('button',{name:/Компрессор IC2/})).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:/Компрессор нейтрония/}));expect(screen.getByRole('heading',{name:'Компрессор нейтрония'})).toBeTruthy();
+    fireEvent.click(screen.getByRole('button',{name:'+ Рецепт'}));expect(screen.getByText('Компрессор нейтрония')).toBeTruthy();
+  });
+  it('binds exact machine picker value and preserves existing operation and adapter',async()=>{
+    fixture();await screen.findByRole('button',{name:/Компрессор IC2/});
+    fireEvent.click(screen.getByRole('button',{name:'Конструктор'}));
+    fireEvent.click(screen.getByRole('button',{name:/Компрессор IC2/}));
+    fireEvent.click(screen.getByRole('button',{name:'Редактировать'}));
+    fireEvent.click(screen.getByRole('button',{name:'Изменить предмет'}));
+    const picker=screen.getByRole('dialog',{name:'Выбор предмета NEI'});
+    expect(within(picker).queryByText('Ввести ID вручную')).toBeNull();
+    expect(within(picker).queryByRole('button',{name:/Wildcard/})).toBeNull();
+    fireEvent.click(within(picker).getByRole('button',{name:/Компрессор нейтрония/}));
+    fireEvent.click(screen.getByRole('button',{name:'Сохранить механизм'}));
+    await waitFor(()=>expect(api.changeMachines).toHaveBeenCalledWith('hitech',10,'updateTemplate',expect.objectContaining({id:compressor.id,name:compressor.name,adapter:compressor.adapter,machineItem:{type:'item',code:'Avaritia:Neutronium_Compressor',count:1}})));
+  });
+  it('resolves operation variants automatically from a single exact catalog machine',async()=>{
+    const rolling:MachineTemplate={...template,id:'rolling',name:'Прокат',adapter:{...template.adapter,operationId:'ic2.metal_rolling'}};
+    const cutting:MachineTemplate={...rolling,id:'cutting',name:'Резка',adapter:{...rolling.adapter,operationId:'ic2.metal_cutting'}};
+    vi.mocked(api.loadMachines).mockResolvedValue({...data,templates:[rolling,cutting],recipes:[]});
+    const exact=vi.fn(icon);
+    render(<MachineWorkspace serverId="hitech" canEdit catalog={itemCatalog} identityCatalog={machines} renderIcon={icon} renderMachineIdentityIcon={exact}/>);
+    await screen.findByRole('button',{name:/Металлоформовочная машина Прокат/});
+    expect(screen.getByRole('button',{name:/Металлоформовочная машина Резка/})).toBeTruthy();
+    expect(exact).toHaveBeenCalledWith('<IC2:blockMachine2:4>');
+    expect(screen.getAllByTitle('Иконка недоступна · <IC2:blockMachine2:4>').length).toBeGreaterThan(0);
+    fireEvent.change(screen.getByLabelText('Поиск механизмов'),{target:{value:'прокат'}});
+    expect(screen.queryByRole('button',{name:/Металлоформовочная машина Резка/})).toBeNull();
+  });
+  it('fills only empty custom mechanism name and mod from the exact selected NEI item',async()=>{
+    fixture();await screen.findByRole('button',{name:/Компрессор IC2/});
+    fireEvent.click(screen.getByRole('button',{name:'Конструктор'}));
+    fireEvent.click(screen.getByRole('button',{name:'+ Механизм'}));
+    const binding=screen.getByRole('heading',{name:'Предмет механизма'}).closest('section')!;
+    fireEvent.click(within(binding).getByRole('button',{name:'Выбрать предмет NEI'}));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:/Компрессор нейтрония/}));
+    expect((screen.getByLabelText('Название механизма') as HTMLInputElement).value).toBe('Компрессор нейтрония');
+    expect((screen.getByLabelText('ID мода') as HTMLInputElement).value).toBe('Avaritia');
+    fireEvent.change(screen.getByLabelText('Название механизма'),{target:{value:'Мой режим'}});
+    fireEvent.click(within(binding).getByRole('button',{name:'Изменить предмет'}));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:/Компрессор IC2/}));
+    expect((screen.getByLabelText('Название механизма') as HTMLInputElement).value).toBe('Мой режим');
+    expect((screen.getByLabelText('ID мода') as HTMLInputElement).value).toBe('Avaritia');
+  });
+  it('can clear a manual binding rather than invent a matching icon',async()=>{
+    const exact=fixture();await screen.findByRole('button',{name:/Компрессор IC2/});
+    fireEvent.click(screen.getByRole('button',{name:'Конструктор'}));fireEvent.click(screen.getByRole('button',{name:/Компрессор IC2/}));fireEvent.click(screen.getByRole('button',{name:'Редактировать'}));
+    fireEvent.click(screen.getByRole('button',{name:'Отвязать предмет'}));expect(screen.getByText('Предмет не привязан')).toBeTruthy();
+    exact.mockClear();fireEvent.click(screen.getByRole('button',{name:'Сохранить механизм'}));
+    await waitFor(()=>expect(api.changeMachines).toHaveBeenCalledWith('hitech',10,'updateTemplate',expect.objectContaining({machineItem:null})));
+  });
+});
