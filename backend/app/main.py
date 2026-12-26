@@ -15,6 +15,7 @@ from app.api.bestiary_drafts import router as bestiary_drafts_router
 from app.api.resource_catalog import router as resource_catalog_router
 from app.api.server_recipes import router as server_recipes_router
 from app.api.version import router as version_router
+from app.api.command_reference import router as command_reference_router
 
 app = create_app(config_path=os.environ.get('CUBIXRECIPES_CONFIG'))
 app.include_router(cubixcraft_variants_router)
@@ -31,3 +32,4 @@ app.include_router(bestiary_drafts_router)
 app.include_router(resource_catalog_router)
 app.include_router(server_recipes_router)
 app.include_router(version_router)
+app.include_router(command_reference_router)

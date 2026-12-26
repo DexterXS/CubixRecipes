@@ -564,6 +564,7 @@ function localDraftStorageKey(email: string): string {
   return `${LOCAL_DRAFT_STORAGE_PREFIX}:${localDraftUserHash(email)}`;
 }
 
+const CommandReferencePage=lazy(()=>import('../features/command-reference/CommandReferencePage').then(module=>({default:module.CommandReferencePage})));
 const BestiaryPage=lazy(()=>import('../features/bestiary/BestiaryPage').then(module=>({default:module.BestiaryPage})));
 
 function serverLocalDraftStorageKey(email: string, serverId: string | undefined, sharedCraftDraft: boolean): string {
@@ -923,6 +924,7 @@ function normalizeLocalDraftState(value: unknown): LocalDraftState | null {
   const workspaceTab: WorkspaceTab = value.workspaceTab === 'entities' || value.workspaceTab === 'cubixrpg' || value.workspaceTab === 'cubix-rpg'
       ? 'entities'
       : value.workspaceTab === 'bestiary' ? 'bestiary'
+      : value.workspaceTab === 'commands' ? 'commands'
       : value.workspaceTab === 'recipe'
       ? 'recipe'
       : value.workspaceTab === 'tasks'
@@ -8627,6 +8629,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       </Suspense>;
     }
     if (workspaceTab === 'entities') return <EntitiesPage language={uiPreferences.language} />;
+    if (workspaceTab === 'commands' && (canCreateTemplates || canEditRecipes)) return <Suspense fallback={<p role="status">Загрузка справочника…</p>}><CommandReferencePage key={authUser.email} canEdit={canEditRecipes} userKey={authUser.email} /></Suspense>;
     if (workspaceTab === 'recipe') {
       return (
         <DraftsWorkspace

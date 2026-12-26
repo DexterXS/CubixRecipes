@@ -79,6 +79,8 @@ def permission_for_request(method: str, path: str) -> str:
         return 'nei-favorites:manage'
     if path in ('/api/resource-catalog/annotation','/api/resource-catalog/progression'):
         return 'recipes:edit' if normalized_method != 'GET' else 'view'
+    if path == '/api/command-reference':
+        return 'templates:create' if normalized_method == 'GET' else 'recipes:edit'
     if path == '/api/recipe-save-presets':
         return 'files:add' if normalized_method != 'GET' else 'view'
     if path == '/api/bestiary-drafts' or path.startswith('/api/bestiary-drafts/'):

@@ -14,8 +14,8 @@ describe('buildWorkspaceNavigation', () => {
   test('returns product-oriented Russian workspace labels', () => {
     const tabs = buildWorkspaceNavigation('ru', allPermissions);
 
-    expect(tabs.map((tab) => tab.id)).toEqual(['editor', 'itemdb', 'entities', 'bestiary', 'recipe', 'auctions', 'tasks', 'cloud', 'technical']);
-    expect(tabs.map((tab) => tab.label)).toEqual(['Крафты', 'База предметов', 'Сущности', '📖 Бестиарий', 'Черновики', 'Аукционы', 'Задачи', 'Файлы', 'Техраздел']);
+    expect(tabs.map((tab) => tab.id)).toEqual(['editor', 'itemdb', 'entities', 'bestiary', 'commands', 'recipe', 'auctions', 'tasks', 'cloud', 'technical']);
+    expect(tabs.map((tab) => tab.label)).toEqual(['Крафты', 'База предметов', 'Сущности', '📖 Бестиарий', 'Команды', 'Черновики', 'Аукционы', 'Задачи', 'Файлы', 'Техраздел']);
   });
 
   test('hides restricted sections without hiding the recipe editor', () => {

@@ -1,3 +1,8 @@
+## 2026-12-26 — CubixAdmin command reference
+- Migrated all 2,143 historical command-source rows into 566 navigable cards; grouped 1,601 example rows and retained exact provenance, detected 3 exact duplicate lines, separated archival and uncertain commands from documented and dated log evidence. No claim of live game verification.
+- Added staff-only Commands workspace on desktop and mobile, lazy loading, search and status/category/server filters, parameter details, historical examples, favorites, copy, add/edit/archive, JSON export and ID-based import.
+- Global shared cloud catalog with revision conflict protection, atomic persistence and validated edits, independent of recipe files, game connections and server selection.
+ 
 ## 2026-12-24 — Alternative recipes in draft export
 - Per-template keep/remove selection defaults to keep. Exact indexed/current native alternatives show station, provenance, coverage, and disabled unsupported cases. Persist only validated removal IDs under owner revision; old source text stays intact.
 - Shared web/MCP export emits deduplicated documented removal calls for old station before additions, rejects stale or conflicting selections and unsafe manual-removal mixing. New-file-only cloud export with removal selection avoids removing previously appended additions.

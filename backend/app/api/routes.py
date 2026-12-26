@@ -444,6 +444,15 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
     from app.services.server_manager import ServerManager
     project_root = _project_root_for_catalog(config_service_base)
     server_manager = ServerManager(admin_data_dir, runtime_data_dir_base, project_root, parser, log_service)
+    from app.storage.command_reference import initialize_from_environment, ReferenceUnavailable
+    try:
+        imported_commands = initialize_from_environment(admin_data_dir)
+        if imported_commands is not None:
+            print(f'Command reference: initialized {imported_commands} private records', flush=True)
+    except (ReferenceUnavailable, OSError):
+        # A failed import must neither expose records nor prevent recipe service startup.
+        print('Command reference: private initialization failed; existing data untouched', flush=True)
+
     
     def _current_context() -> Any:
         req = active_request.get()
