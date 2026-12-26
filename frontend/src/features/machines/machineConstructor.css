@@ -1,0 +1,104 @@
+/* Graphics-first mechanism constructor. Separate canvas, focused inspector,
+   and short on-demand dialogs, so recipe editing is not affected. */
+.mach-graphical-constructor{display:grid;gap:12px}
+.mach-constructor-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;min-width:0}
+.mach-constructor-head h2{margin:2px 0;font-size:clamp(20px,2.4vw,27px)}
+.mach-constructor-head>button{flex:none}
+.mach-constructor-tools-bar{display:flex;flex-wrap:wrap;gap:8px}
+.mach-constructor-body{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(230px,1fr);gap:12px;align-items:start}
+.mach-constructor-visual{border:1px solid var(--mach-line);border-radius:11px;padding:12px;min-width:0}
+.mach-constructor-visual-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.mach-constructor-view-toggle{display:flex;gap:3px;padding:3px;border:1px solid var(--mach-line);border-radius:9px}
+.mach-workspace .mach-constructor-view-toggle button{border:0;background:transparent;padding:7px 12px}
+.mach-workspace .mach-constructor-view-toggle button[aria-pressed=true]{background:color-mix(in srgb,var(--mach-accent) 15%,var(--mach-bg));color:var(--mach-accent);font-weight:700}
+.mach-constructor-counts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.mach-role-color-input{--mach-role-color:var(--mach-input)}
+.mach-role-color-output{--mach-role-color:var(--mach-output)}
+.mach-role-color-parameter{--mach-role-color:var(--mach-param)}
+.mach-role-color-display{--mach-role-color:var(--mach-display)}
+.mach-constructor-counts span{color:var(--mach-role-color);background:color-mix(in srgb,var(--mach-role-color) 12%,var(--mach-bg));padding:4px 8px;border-radius:6px;font-size:12px;font-weight:650}
+.mach-constructor-canvas-toolbar{display:flex;align-items:center;gap:10px;margin-top:10px;min-width:0}
+.mach-constructor-canvas-toolbar button{flex:none}
+.mach-constructor-visual .mach-canvas-wrap{max-width:100%}
+.mach-constructor-placeholder{display:grid;justify-items:center;align-content:center;min-height:180px;padding:22px;border:1px dashed var(--mach-line);border-radius:10px;text-align:center;gap:8px;color:var(--mach-muted)}
+.mach-constructor-placeholder>span{display:grid;place-items:center;width:45px;height:45px;border:1px solid var(--mach-line);border-radius:8px;font-size:26px}
+.mach-constructor-inspector{display:grid;gap:12px;min-width:0}
+.mach-constructor-inspector .mach-fields.two{grid-template-columns:minmax(0,1fr)}
+.mach-constructor-inspector .mach-source{margin:0}
+.mach-constructor-inspector header{align-items:center}
+.mach-constructor-inspector header h3{margin:3px 0;overflow-wrap:anywhere}
+.mach-constructor-list{display:grid;gap:8px;margin-top:10px}
+.mach-constructor-list-group{display:grid;gap:5px}
+.mach-constructor-list-group h3{font-size:12px;color:var(--mach-muted);margin:7px 0 0}
+.mach-workspace .mach-constructor-list-group button{display:flex;align-items:center;gap:10px;text-align:left;border-left:3px solid var(--mach-role-color)}
+.mach-constructor-list-group button>span,.mach-palette-types button>span{display:grid;place-items:center;flex:none;width:33px;height:33px;border-radius:8px;color:var(--mach-role-color);background:color-mix(in srgb,var(--mach-role-color) 13%,var(--mach-bg));font-size:18px}
+.mach-constructor-list-group button>div{flex:1;min-width:0}
+.mach-constructor-list-group button b{font-size:20px;color:var(--mach-muted)}
+.mach-constructor-overlay{z-index:1390}
+.mach-constructor-dialog{width:min(540px,100%);gap:12px}
+.mach-constructor-dialog footer{position:sticky;bottom:0;padding:8px 0 0;background:var(--mach-bg);display:flex;justify-content:flex-end}
+.mach-constructor-dialog footer button{min-width:100px}
+.mach-palette-roles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.mach-workspace .mach-palette-roles button{color:var(--mach-role-color);padding:8px 6px}
+.mach-workspace .mach-palette-roles button[aria-pressed=true]{border-color:var(--mach-role-color);background:color-mix(in srgb,var(--mach-role-color) 12%,var(--mach-bg))}
+.mach-palette-types{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.mach-workspace .mach-palette-types button{display:flex;align-items:center;text-align:left;gap:8px;padding:10px}
+.mach-constructor-footer{justify-content:space-between;flex-wrap:nowrap}
+.mach-constructor-footer button{font-weight:700;padding-inline:24px}
+.mach-constructor-hint{margin:0!important}
+@media(max-width:900px){
+ .mach-constructor-body{grid-template-columns:minmax(0,1fr)}
+ .mach-constructor-placeholder{display:none}
+ .mach-constructor-body.mach-focus-slot .mach-constructor-visual{display:none}
+ .mach-graphical-constructor{padding:10px;gap:10px}
+ .mach-constructor-visual{padding:9px}
+ .mach-constructor-tools-bar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .mach-constructor-tools-bar button{padding:8px;line-height:1.2}
+ .mach-constructor-tools-bar button:last-child:nth-child(3){grid-column:1/-1}
+ .mach-constructor-inspector{padding:10px}
+ .mach-constructor-dialog{max-height:calc(100dvh - 18px);padding:12px}
+ .mach-palette-roles{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .mach-constructor-footer>button{flex:1}
+}
+@media(max-width:420px){
+ .mach-constructor-visual-head{gap:5px}
+ .mach-workspace .mach-constructor-view-toggle button{padding:7px 8px}
+ .mach-constructor-canvas-toolbar{align-items:flex-start;gap:7px}
+ .mach-constructor-canvas-toolbar button{padding-inline:7px}
+ .mach-workspace .mach-palette-types button{padding:7px;gap:6px}
+}
+.mach-quick-empty{padding:10px;margin-top:12px;border:1px dashed var(--mach-line);border-radius:9px;display:grid;gap:6px;justify-items:start}
+.mach-quick-empty small{font-size:12px}
+.mach-quick-start{display:grid;gap:10px}
+.mach-quick-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.mach-quick-card{min-width:0;border:1px solid var(--mach-line);border-top:3px solid var(--mach-role-color);border-radius:9px;padding:8px;display:grid;gap:9px}
+.mach-quick-card h3{margin:0;color:var(--mach-role-color);font-size:13px}
+.mach-quick-stepper{display:flex;align-items:center;gap:3px}
+.mach-workspace .mach-quick-stepper button{flex:none;padding:7px 8px;min-width:30px}
+.mach-workspace .mach-quick-stepper input{padding:5px;text-align:center;min-width:0;appearance:textfield}
+.mach-quick-stepper input::-webkit-inner-spin-button,.mach-quick-stepper input::-webkit-outer-spin-button{appearance:none;margin:0}
+.mach-quick-icons{display:flex;gap:4px;flex-wrap:wrap;min-height:26px;align-items:center}
+.mach-quick-icons span{display:grid;place-items:center;flex:none;width:24px;height:24px;border:1px solid var(--mach-role-color);border-radius:5px;color:var(--mach-role-color);background:color-mix(in srgb,var(--mach-role-color) 7%,var(--mach-bg))}
+.mach-quick-summary{display:flex;justify-content:space-between;align-items:center;gap:8px}
+@media(max-width:600px){
+ .mach-quick-grid{grid-template-columns:minmax(0,1fr)}
+ .mach-quick-card{grid-template-columns:minmax(0,1fr) minmax(100px,1fr);align-items:center;gap:5px 8px}
+ .mach-quick-card h3{grid-column:1/-1}
+ .mach-quick-icons{grid-column:1/-1}
+ .mach-workspace .mach-quick-stepper button{min-width:40px}
+}
+.mach-quick-empty{min-height:180px;align-content:center;justify-items:center;text-align:center;padding:20px}
+.mach-quick-empty strong{font-size:17px}
+.mach-quick-empty button{margin-top:5px}
+/* The mobile outer app shell uses overflow-x:hidden, which creates a sticky
+   containing block taller than the viewport. Anchor save actions to the
+   viewport in the constructor only, leaving room below the scrollable form. */
+@media(max-width:900px) {
+  .mach-graphical-constructor { padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px)); }
+  .mach-graphical-constructor .mach-constructor-footer {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+    margin: 0; padding: 8px max(16px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+    box-shadow: 0 -4px 18px #0002; border-top: 1px solid var(--mach-line);
+  }
+  .mach-graphical-constructor .mach-constructor-footer button { min-width: 0; padding-inline: 8px; }
+}

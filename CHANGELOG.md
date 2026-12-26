@@ -1,3 +1,10 @@
+# 2026-12-26 — graphical machine constructor
+
+- Open the actual machine scheme by default, rather than a full-length properties form. A categorized component palette creates typed input, output, parameter and decoration slots. Quick start creates multiple typed nodes (including 5 inputs + 3 outputs) with automatically packed positions, up to 128 slots.
+- Move slots with mouse, explicit touch move mode or keyboard arrows; choose an element to open its inspector (desktop side panel, mobile focused pane). A searchable list remains available for dense imported layouts. Custom node linking can be done by selecting the destination on the canvas, with cycle rejection and unlinking.
+- Keep machine identity, adapter, dimensions, and advanced technical settings in contextual panels. Maintain exact NEI atlas icons, immutable verified adapter semantics, and existing storage/export rules.
+- Presentation-only layout edits keep matching recipes current; real recipe schema changes still require explicit rebind.
+
 # 2026-12-26 — restore uploaded atlas icons in Machines
 
 - Use the existing NEI atlas sources (including uploaded ZIP atlases) when rendering exact machine item bindings, rather than relying solely on a fresh primary manifest or a complete V2 registry.

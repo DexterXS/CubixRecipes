@@ -1,0 +1,17 @@
+/* Gestures are opt-in on touch devices; swiping the regular canvas still scrolls the page. */
+.mach-canvas .mach-slot { user-select: none; -webkit-user-select: none; }
+.mach-canvas-moving .mach-slot { touch-action: none; cursor: grab; }
+.mach-canvas-moving .mach-slot:active { cursor: grabbing; }
+.mach-canvas-moving { outline: 1px solid var(--mach-accent); outline-offset: 2px; }
+.mach-slot-symbol { font-size: 15px; font-weight: 650; line-height: 1; }
+.mach-canvas-dense .mach-slot-symbol { font-size: 11px; }
+.mach-canvas-hint { margin: 6px 0 0 !important; text-align: center; }
+
+/* Keep the designed vertical separation of slots on narrow phones. A 5×3
+   setup must not compress its five labels into the adjacent nodes. */
+@media(max-width:900px) {
+  .mach-graphical-constructor .mach-canvas:not(.mach-canvas-dense) {
+    min-height: min(420px, max(125px, var(--mach-layout-height, 200px)));
+    max-height: 420px;
+  }
+}

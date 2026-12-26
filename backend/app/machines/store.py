@@ -163,8 +163,10 @@ class MachineCatalogStore:
                         return current
                     new_revision=revision(old['revision']+1)
                     templates[index]={**t,'revision':new_revision}
-                    if _binding_changed(old,t) and _recipe_schema(old)==_recipe_schema(t):
-                        # This is presentation metadata, not a new machine
+                    if (_recipe_schema(old)==_recipe_schema(t)
+                        and (_binding_changed(old,t)
+                             or (old['name']==t['name'] and old['description']==t['description']))):
+                        # This is presentation-only geometry, labels or icon metadata, not a new machine
                         # recipe schema. Keep every currently bound recipe
                         # usable, but preserve already stale drafts. The
                         # template revision still advances to protect CAS and
