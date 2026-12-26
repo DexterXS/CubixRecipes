@@ -28,7 +28,6 @@ import { readBestiaryRoute, removeBestiaryRoute } from '../features/bestiary/rou
 import { EntitiesPage } from '../features/entity-catalog/EntitiesPage';
 import type { AuctionItemOption } from '../features/auctions/auctionTypes';
 import { AppSettingsModal } from '../features/settings/AppSettingsModal';
-import { IconScaleLab } from '../features/icon-lab/IconScaleLab';
 import { IconSettingsPanel } from '../features/icon-settings/IconSettingsPanel';
 import { IconSurfaceSettingsHost, IconSurfaceSettingsTrigger } from '../features/icon-settings/IconSurfaceSettingsHost';
 import { IconSurfaceSettingsProvider } from '../features/icon-settings/IconSurfaceSettingsContext';
@@ -72,8 +71,8 @@ import { ItemCaseAliasPanel } from '../features/diagnostics/ItemCaseAliasPanel';
 import { DiagnosticsLogsPanel } from '../features/diagnostics/DiagnosticsLogsPanel';
 import { DiagnosticsModIconsPanel } from '../features/diagnostics/DiagnosticsModIconsPanel';
 import { DiagnosticsOverviewPanel } from '../features/diagnostics/DiagnosticsOverviewPanel';
-import { DiagnosticsRecipePanel } from '../features/diagnostics/DiagnosticsRecipePanel';
-import { DiagnosticsRuntimePanel } from '../features/diagnostics/DiagnosticsRuntimePanel';
+import { DiagnosticsConsolePanel } from '../features/diagnostics/DiagnosticsConsolePanel';
+import { CatalogMaintenancePanel } from '../features/diagnostics/CatalogMaintenancePanel';
 import { type DebugEventCategory, type DebugEventDetails, type DebugEventItem, type DebugEventLevel } from '../features/diagnostics/DebugEventsList';
 import { apiPath, getBackendTargetHint, getItemPanelFallbackToFirstMetaEnabled } from '../config/runtime';
 import { createTranslator, getPanelLabel, getTabLabel } from '../i18n';
@@ -85,7 +84,6 @@ import { logFrontendEvent } from '../services/debugLog';
 import { createAtlasLookup, hasBackendZipRegistry } from '../services/atlas/atlasLookup';
 import { resolveAtlasPageUrl } from '../services/atlas/atlasPageUrlResolver';
 import { buildModIconCandidates } from '../services/atlas/modIconMatching';
-import { fitSpriteToBox, normalizeSpriteSourceRect } from '../services/atlas/spriteGeometry';
 import { can } from '../auth/permissions';
 import { AccessControlSettings, AppTab, AuthUser, CellValue, CustomItem, DensityMode, DisplayMode, EditorMode, ItemCaseAliasReport, ItemCatalogEntry, ItemPanelAtlas, ModIconAdminStatus, ModIconAtlasManifest, NeiFavoritesProfile, OreDictGroupsResponse, PanelId, PanelLayoutItem, ProjectSettings, RecipeDraftTemplate, RecipeView, ThemeMode, UiLanguage, UiPreferences, UiScale, UserRole, WorkspaceLayout, ZsCloudBackup, ZsCloudFile } from '../types';
 import type { AtlasV2Index } from '../services/atlas/types';
@@ -7489,7 +7487,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   function renderWipeUpdateModal() {
-    if (!isWipeUpdateOpen) return null;
+    if (!isWipeUpdateOpen||!canManageModIcons) return null;
     const summary = itemCatalogSummary ?? {};
     return (
       <div className="modal-backdrop" role="presentation" onClick={() => setIsWipeUpdateOpen(false)}>
@@ -7657,9 +7655,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         generating={modIconGenerating}
         archiveAction={modIconArchiveAction}
         normalizeImageUrl={resolveAtlasPageUrl}
-        onArchiveFiles={(files) => void handleModIconArchiveFiles(files)}
         onRefreshStatus={() => void refreshModIconStatus()}
-        onGenerateAtlases={() => void handleGenerateModIconAtlases()}
         onDownloadArchive={handleDownloadModIconArchive}
         onCleanArchive={(filename) => void handleCleanModIconArchive(filename)}
         onDeleteArchive={(filename) => void handleDeleteModIconArchive(filename)}
@@ -8190,109 +8186,21 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   function renderDebugSectionContent() {
-    const selectedTextureCount = itemPanelModSummaries.filter((summary) => selectedTextureMods[summary.modid] ?? true).length;
-    const canSaveActions = Boolean(getValidOutputRaw()) && (canCreateTemplates || canEditRecipes);
-    const rawPayload = {
-      recipe,
-      matrix,
-      outputRaw,
-      status,
-      saveStatus,
-      lastApiStatus,
-      lastParseResult,
-      workspaceTab,
-      heldItemRaw,
-      hoveredItemRaw,
-      uiPreferences,
-      debugFilters,
-      debugLevelFilters,
-      backendAvailable,
-      textureLoadState,
-      textureLoadStatus,
-      cloudStatus,
-      buttons: {
-        saveLocal: canSaveActions,
-        saveCloud: canSaveActions,
-        saveDraft: canSaveActions,
-        clear: canCreateTemplates || canEditRecipes,
-        back: recipeBackHistory.length > 0,
-        forward: recipeForwardHistory.length > 0
-      },
-      uploadedDrafts: uploadedDrafts.map((draft) => ({ id: draft.id, name: draft.name, size: draft.size, lastModified: draft.lastModified })),
-      recipeDraftTemplates: recipeDraftTemplates.map((draft) => ({ id: draft.id, outputRaw: draft.outputRaw, name: draft.name, createdByEmail: draft.createdByEmail, updatedAt: draft.updatedAt }))
-    };
-    const iconLabSampleRaw = outputRaw || visibleNeiRawItems[0] || '<minecraft:planks>';
-    const iconLabSampleTitle = resolveCellTitle(iconLabSampleRaw) || iconLabSampleRaw;
-    const iconLabUsesOutput = Boolean(outputRaw) && iconLabSampleRaw === outputRaw;
-    const iconLabIconUrl = iconLabUsesOutput ? recipe.output_resolution?.icon_url : itemSearchIcons[iconLabSampleRaw];
-    const iconLabAnimated = iconLabUsesOutput ? recipe.output_resolution?.animated : false;
-    const iconLabFrameTime = iconLabUsesOutput ? recipe.output_resolution?.animation_meta?.frametime : undefined;
-    const iconLabResolved = atlasLookup.resolve(iconLabSampleRaw, { surface: 'diagnostics', preferredSize: 32, wildcardTick: wildcardCycleTick });
-    const iconLabCandidate = iconLabResolved?.candidate;
-    const iconLabRect = iconLabCandidate?.imageUrl && iconLabCandidate.x !== undefined && iconLabCandidate.y !== undefined && iconLabCandidate.w !== undefined && iconLabCandidate.h !== undefined
-      ? normalizeSpriteSourceRect({
-        x: iconLabCandidate.x,
-        y: iconLabCandidate.y,
-        w: iconLabCandidate.w,
-        h: iconLabCandidate.h,
-        columns: iconLabCandidate.columns,
-        rows: iconLabCandidate.rows,
-        tileSize: iconLabCandidate.tileSize,
-        atlasWidth: iconLabCandidate.atlasWidth,
-        atlasHeight: iconLabCandidate.atlasHeight,
-        imageUrl: iconLabCandidate.imageUrl,
-        coordinateSpace: iconLabCandidate.coordinateSpace,
-        spacing: iconLabCandidate.spacing,
-        padding: iconLabCandidate.padding
-      })
-      : null;
-    const iconLabGeometry = iconLabRect ? fitSpriteToBox(iconLabRect, 32, 32) : null;
-
+    // The sample is computed only for the live icon settings; the historical
+    // 64-variant experiment is no longer part of the production workspace.
     switch (debugSection) {
       case 'modIcons':
-        return canManageModIcons ? renderModIconsPanel() : <div className="inline-hint inline-hint-warning">Управление иконками доступно только администраторам.</div>;
-      case 'iconSettings':
-        return canManageSettings ? (
-          <IconSettingsPanel
-            profile={iconSettingsProfile}
-            settings={iconSettingsProfile === 'mobile' ? uiPreferences.mobile_icon_surfaces : uiPreferences.icon_surfaces}
-            renderSampleIcon={() => renderCraftItemIcon(iconLabSampleRaw, iconLabIconUrl, iconLabAnimated, iconLabFrameTime, iconLabSampleTitle)}
-            onProfileChange={setIconSettingsProfile}
-            onChange={patchIconSurface}
-            onResetAll={resetIconSurfaces}
-          />
-        ) : <div className="inline-hint inline-hint-warning">Настройки иконок доступны только администраторам.</div>;
-      case 'iconLab':
-        return (
-          <IconScaleLab
-            sampleRaw={iconLabSampleRaw}
-            sampleTitle={iconLabSampleTitle}
-            renderSampleIcon={() => renderCraftItemIcon(iconLabSampleRaw, iconLabIconUrl, iconLabAnimated, iconLabFrameTime, iconLabSampleTitle)}
-            technicalInfo={{
-              surface: 'icon-lab',
-              source: iconLabCandidate?.source,
-              atlasRevision: iconLabCandidate?.revision,
-              revision: iconLabCandidate?.revision,
-              page: iconLabCandidate?.page,
-              sourceX: iconLabRect?.sourceX ?? iconLabCandidate?.x,
-              sourceY: iconLabRect?.sourceY ?? iconLabCandidate?.y,
-              sourceWidth: iconLabRect?.sourceWidth ?? iconLabCandidate?.w,
-              sourceHeight: iconLabRect?.sourceHeight ?? iconLabCandidate?.h,
-              atlasWidth: iconLabRect?.atlasWidth ?? iconLabCandidate?.atlasWidth ?? (iconLabCandidate?.columns && iconLabCandidate?.tileSize ? iconLabCandidate.columns * iconLabCandidate.tileSize : undefined),
-              atlasHeight: iconLabRect?.atlasHeight ?? iconLabCandidate?.atlasHeight ?? (iconLabCandidate?.rows && iconLabCandidate?.tileSize ? iconLabCandidate.rows * iconLabCandidate.tileSize : undefined),
-              slotWidth: 32,
-              slotHeight: 32,
-              renderWidth: iconLabGeometry?.renderWidth ?? 32,
-              renderHeight: iconLabGeometry?.renderHeight ?? 32,
-              effectiveScale: iconLabGeometry?.scale,
-              offsetX: 0,
-              offsetY: 0,
-              centeringMode: 'logical-32px-sprite + surface transform',
-              devicePixelRatio: typeof window === 'undefined' ? undefined : window.devicePixelRatio
-            }}
-            surfaceIds={Object.keys(defaultIconSurfaceSettings)}
-          />
-        );
+        return canManageModIcons ? <CatalogMaintenancePanel atlases={renderModIconsPanel} aliases={renderItemCaseAliasPanel} ore={renderOreDictPriorityPanel} onImport={()=>setIsWipeUpdateOpen(true)}/> : null;
+      case 'iconSettings': {
+        if(!canManageSettings)return null;
+        const raw=outputRaw||visibleNeiRawItems[0]||'<minecraft:planks>';
+        const useOutput=Boolean(outputRaw)&&raw===outputRaw;
+        return <IconSettingsPanel
+          profile={iconSettingsProfile}
+          settings={iconSettingsProfile==='mobile'?uiPreferences.mobile_icon_surfaces:uiPreferences.icon_surfaces}
+          renderSampleIcon={()=>renderCraftItemIcon(raw,useOutput?recipe.output_resolution?.icon_url:itemSearchIcons[raw],useOutput?recipe.output_resolution?.animated:false,useOutput?recipe.output_resolution?.animation_meta?.frametime:undefined,resolveCellTitle(raw)||raw)}
+          onProfileChange={setIconSettingsProfile} onChange={patchIconSurface} onResetAll={resetIconSurfaces}/>;
+      }
       case 'access':
         return (
           <DiagnosticsAccessPanel
@@ -8300,10 +8208,6 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
             whitelistContent={canManageRoles ? renderAccessControlContent() : null}
           />
         );
-      case 'caseAliases':
-        return renderItemCaseAliasPanel();
-      case 'oreDictPriority':
-        return renderOreDictPriorityPanel();
       case 'modReplacement':
         return renderModReplacementPanel();
       case 'mcp':
@@ -8334,75 +8238,17 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           />
           </>
         );
-      case 'recipe':
-        return (
-          <DiagnosticsRecipePanel
-            recipeType={recipe.recipe_type}
-            bindingMode={recipeBindingMode}
-            summary={summary}
-            filledCells={filledCells}
-            nullCells={nullCells}
-            unresolvedCells={unresolvedCells}
-            outputRaw={outputRaw}
-            outputDisplayName={outputDisplayName}
-            outputIcon={renderCraftItemIcon(
-              outputRaw,
-              recipe.output_resolution?.icon_url,
-              recipe.output_resolution?.animated,
-              recipe.output_resolution?.animation_meta?.frametime,
-              outputDisplayName ?? outputRaw
-            )}
-            outputIconFound={Boolean(recipe.output_resolution?.icon_url)}
-          />
-        );
-      case 'runtime':
-        return (
-          <DiagnosticsRuntimePanel
-            workspaceTab={workspaceTab}
-            uiPreferences={uiPreferences}
-            heldItemRaw={heldItemRaw}
-            hoveredItemRaw={hoveredItemRaw}
-            backendAvailable={backendAvailable}
-            lastApiStatus={lastApiStatus}
-            textureLoadState={textureLoadState}
-            selectedTextureCount={selectedTextureCount}
-            totalTextureModCount={itemPanelModSummaries.length}
-            cloudStatus={cloudStatus}
-            recipeDraftTemplateCount={recipeDraftTemplates.length}
-            canSaveActions={canSaveActions}
-            canClear={canCreateTemplates || canEditRecipes}
-            canGoBack={recipeBackHistory.length > 0}
-            canGoForward={recipeForwardHistory.length > 0}
-          />
-        );
-      case 'logs':
-        return (
-          <DiagnosticsLogsPanel
-            events={hotkeyDebugEvents}
-            categoryLabels={debugCategoryLabels}
-            levelLabels={debugLevelLabels}
-            categoryFilters={debugFilters}
-            levelFilters={debugLevelFilters}
-            debugActive={isHotkeyDebugActive}
-            onCategoryFilterChange={toggleDebugFilter}
-            onLevelFilterChange={toggleDebugLevel}
-          />
-        );
-      case 'raw':
-        return <pre className="raw-block debug-raw-block">{JSON.stringify(rawPayload, null, 2)}</pre>;
       default:
-        return (
-          <DiagnosticsOverviewPanel
-            status={status}
-            statusItems={statusItems}
-            unresolvedCells={unresolvedCells}
-            outputIconUrl={recipe.output_resolution?.icon_url}
-            sourcePath={recipe.source.path}
-            lastApiStatus={lastApiStatus}
-            lastParseResult={lastParseResult}
-            debugActive={isHotkeyDebugActive}
-          />
-        );
+        return canUseDebug ? <DiagnosticsConsolePanel
+          status={<DiagnosticsOverviewPanel status={status} backendAvailable={backendAvailable}
+            lastApiStatus={lastApiStatus} lastParseResult={lastParseResult} debugActive={isHotkeyDebugActive}
+            textureLoadState={textureLoadState} iconsResolved={iconsResolved} iconTotal={iconTotal}
+            draftCount={recipeDraftTemplates.length} recipeType={recipe.recipe_type} bindingMode={recipeBindingMode}
+            summary={summary} filledCells={filledCells} nullCells={nullCells} unresolvedCells={unresolvedCells}
+            outputIconFound={Boolean(recipe.output_resolution?.icon_url)}/>}
+          logs={<DiagnosticsLogsPanel events={hotkeyDebugEvents} categoryLabels={debugCategoryLabels}
+            levelLabels={debugLevelLabels} categoryFilters={debugFilters} levelFilters={debugLevelFilters}
+            debugActive={isHotkeyDebugActive} onCategoryFilterChange={toggleDebugFilter} onLevelFilterChange={toggleDebugLevel}/>}/> : null;
     }
   }
 
@@ -8585,20 +8431,13 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
 
   function renderTechnicalWorkspace() {
     const sections: TechnicalPanelSection[] = [
-      { id: 'overview', label: 'Обзор', description: 'Статус и быстрые проверки', visible: true },
-      { id: 'modIcons', label: 'Атласы', description: 'ZIP и атласы', visible: canManageModIcons },
-      { id: 'iconSettings', label: 'Иконки', description: 'Размеры всех меню', visible: canManageSettings },
-      { id: 'iconLab', label: 'Иконки тест', description: '64 варианта размера', visible: canUseDebug },
-      { id: 'access', label: 'Доступ', description: 'Роли и whitelist', visible: canManageRoles },
-      { id: 'caseAliases', label: 'Словарь регистра', description: 'Облако → itempanel', visible: canManageModIcons },
-      { id: 'oreDictPriority', label: 'OreDict иконки', description: 'Приоритет модов', visible: canManageModIcons },
-      { id: 'mcp', label: '🤖 MCP для ИИ', description: 'Ключи, ресурсы, черновики и цены', visible: can(authUser,'mcp:use') && canCreateTemplates },
-      { id: 'itemPrices', label: 'Минимальные цены', description: 'Импорт правил и NEI', visible: canManagePrices },
-      { id: 'modReplacement', label: 'Замена мода', description: 'Замена предметов мода в рецептах', visible: canEditRecipes },
-      { id: 'runtime', label: 'Состояния', description: 'UI, API, загрузки', visible: canUseDebug },
-      { id: 'logs', label: 'Логи', description: 'Фильтры и события', visible: canUseDebug },
-      { id: 'recipe', label: 'Текущий рецепт', description: 'Сетка, output, история', visible: canUseDebug },
-      { id: 'raw', label: 'Сырые данные', description: 'JSON snapshot', visible: canUseDebug }
+      {id:'access',label:'Доступ',description:'Пользователи и права',visible:canManageRoles},
+      {id:'itemPrices',label:'Минимальные цены',description:'Импорт и изменения',visible:canManagePrices},
+      {id:'mcp',label:'MCP для ИИ',description:'Ключи и подключение',visible:can(authUser,'mcp:use')&&canCreateTemplates},
+      {id:'modIcons',label:'Каталог',description:'Импорт, атласы, ID',visible:canManageModIcons},
+      {id:'iconSettings',label:'Иконки',description:'Профили ПК и телефона',visible:canManageSettings},
+      {id:'modReplacement',label:'Замена мода',description:'Массовая замена в файлах',visible:canEditRecipes},
+      {id:'overview',label:'Диагностика',description:'Состояние и журнал',visible:canUseDebug}
     ];
 
     return (
@@ -8606,11 +8445,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         title="Техническая панель"
         sections={sections}
         activeSection={debugSection}
-        wipeUpdateVisible={canManageModIcons}
-        wipeUpdateLabel="Обновление вайпа"
-        wipeUpdateDescription="CSV, SNBT, атласы"
         onSelectSection={setDebugSection}
-        onOpenWipeUpdate={() => setIsWipeUpdateOpen(true)}
       >
         {renderDebugSectionContent()}
       </TechnicalPanelShell>

@@ -17,9 +17,7 @@ type DiagnosticsModIconsPanelProps = {
   generating: boolean;
   archiveAction: string;
   normalizeImageUrl: (imageUrl: string) => string;
-  onArchiveFiles: (files: FileList | File[]) => void;
   onRefreshStatus: () => void;
-  onGenerateAtlases: () => void;
   onDownloadArchive: (filename: string) => void;
   onCleanArchive: (filename: string) => void;
   onDeleteArchive: (filename: string) => void;
@@ -34,50 +32,33 @@ export function DiagnosticsModIconsPanel({
   generating,
   archiveAction,
   normalizeImageUrl,
-  onArchiveFiles,
   onRefreshStatus,
-  onGenerateAtlases,
   onDownloadArchive,
   onCleanArchive,
   onDeleteArchive
 }: DiagnosticsModIconsPanelProps) {
   const activeManifest = status?.manifest ?? manifest;
   const [query, setQuery] = useState('');
+  const [previewQuery,setPreviewQuery]=useState('');
+  const [previewPage,setPreviewPage]=useState(0);
   const [active,setActive]=useState<'archives'|'missing'|'preview'>('archives');
   const coverage = useMemo(() => missingModIcons(catalogEntries, activeManifest, status), [catalogEntries, activeManifest, status]);
   const visibleMissing = coverage?.missing.filter(mod => mod.id.toLowerCase().includes(query.trim().toLowerCase())) ?? [];
-  const atlasEntries = activeManifest ? [...Object.values(activeManifest.entries.x32), ...Object.values(activeManifest.entries.x256)] : [];
+  const atlasEntries=useMemo(()=>activeManifest?[...Object.values(activeManifest.entries.x32),...Object.values(activeManifest.entries.x256)]:[],[activeManifest]);
+  const filteredPreview=useMemo(()=>atlasEntries.filter(entry=>`${entry.modid} ${entry.key??''} ${entry.iconName??''}`.toLowerCase().includes(previewQuery.trim().toLowerCase())),[atlasEntries,previewQuery]);
+  const pages=Math.max(1,Math.ceil(filteredPreview.length/120));
+  const page=Math.min(previewPage,pages-1);
+  const visiblePreview=filteredPreview.slice(page*120,(page+1)*120);
 
   return (
     <div className="workspace-layout workspace-layout-admin">
       <TechnicalSubnav label="Разделы атласов" items={[{id:"archives",label:"Архивы"},{id:"missing",label:"Отсутствуют"},{id:"preview",label:"Превью"}]} active={active} onSelect={setActive}/>
       <div className="workspace-column workspace-left" data-tech-active={active!=="preview"}>
         <div className="workspace-panel-shell panel-admin-mod-icons" data-tech-active={active==="archives"}>
-          <Panel title="Атласы" subtitle="ZIP архивы формата modid_x32.zip или modid_x256.zip с PNG внутри">
-            <label
-              className="file-drop-zone"
-              onDragOver={(event) => event.preventDefault()}
-              onDrop={(event) => {
-                event.preventDefault();
-                onArchiveFiles(event.dataTransfer.files);
-              }}
-            >
-              <input
-                type="file"
-                accept=".zip,application/zip"
-                onChange={(event) => {
-                  if (event.target.files) {
-                    onArchiveFiles(event.target.files);
-                    event.currentTarget.value = '';
-                  }
-                }}
-              />
-              <strong>Загрузить ZIP архив иконок</strong>
-              <span>Например: energyadditions_x32.zip с папкой energyadditions_x32/ и PNG-файлами внутри</span>
-            </label>
+          <Panel title="Архивы иконок" subtitle="ZIP архивы формата modid_x32.zip или modid_x256.zip с PNG внутри">
             <div className="file-actions">
-              <button type="button" disabled={uploading || Boolean(archiveAction)} onClick={onRefreshStatus}>Обновить статус</button>
-              <button type="button" className="secondary-button" disabled={generating || Boolean(archiveAction) || !(status?.archives.length)} onClick={onGenerateAtlases}>Сгенерировать атласы</button>
+              <button type="button" disabled={uploading || generating || Boolean(archiveAction)} onClick={onRefreshStatus}>Обновить статус</button>
+              <span className="inline-hint">Загрузка ZIP и генерация атласов: «Обновление вайпа».</span>
             </div>
             {message ? <div className="inline-status inline-status-default">{message}</div> : null}
             <div className="admin-file-list">
@@ -140,8 +121,14 @@ export function DiagnosticsModIconsPanel({
             {activeManifest?.rejected.length ? (
               <div className="inline-status inline-status-warning">Отклонено иконок: {activeManifest.rejected.length}</div>
             ) : null}
+            <input type="search" aria-label="Поиск иконок атласа" placeholder="Мод или название иконки" value={previewQuery} onChange={e=>{setPreviewQuery(e.target.value);setPreviewPage(0);}}/>
+            <div className="file-actions">
+              <button type="button" disabled={page===0} onClick={()=>setPreviewPage(Math.max(0,page-1))}>‹</button>
+              <span>{filteredPreview.length? page*120+1:0}–{Math.min((page+1)*120,filteredPreview.length)} из {filteredPreview.length}</span>
+              <button type="button" disabled={page>=pages-1} onClick={()=>setPreviewPage(page+1)}>›</button>
+            </div>
             <div className="mod-icon-preview-grid">
-              {atlasEntries.map((entry) => {
+              {visiblePreview.map((entry) => {
                 const atlas = activeManifest?.atlases.find((item) => item.file === entry.atlasFile);
                 const imageUrl = normalizeImageUrl(entry.image_url);
                 const rect = normalizeSpriteSourceRect({

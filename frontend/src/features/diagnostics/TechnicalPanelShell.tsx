@@ -2,9 +2,8 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import './TechnicalPanelShell.css';
 
 export type DiagnosticsSectionId =
-  | 'overview' | 'modIcons' | 'iconSettings' | 'iconLab' | 'access'
-  | 'caseAliases' | 'itemPrices' | 'mcp' | 'oreDictPriority'
-  | 'modReplacement' | 'recipe' | 'runtime' | 'logs' | 'raw';
+  | 'overview' | 'modIcons' | 'iconSettings' | 'access'
+  | 'itemPrices' | 'mcp' | 'modReplacement';
 
 export type TechnicalPanelSection = {
   id: DiagnosticsSectionId;
@@ -17,24 +16,19 @@ type TechnicalPanelShellProps = {
   title: string;
   sections: TechnicalPanelSection[];
   activeSection: DiagnosticsSectionId;
-  wipeUpdateVisible: boolean;
-  wipeUpdateLabel: string;
-  wipeUpdateDescription: string;
   children: ReactNode;
   onSelectSection: (section: DiagnosticsSectionId) => void;
-  onOpenWipeUpdate: () => void;
 };
 
 const sectionGroups: readonly { label:string; ids: readonly DiagnosticsSectionId[] }[] = [
   {label:'Управление',ids:['access','itemPrices','mcp']},
-  {label:'Каталог и оформление',ids:['modIcons','iconSettings','iconLab','caseAliases','oreDictPriority','modReplacement']},
-  {label:'Диагностика',ids:['overview','runtime','logs','recipe','raw']}
+  {label:'Каталог и оформление',ids:['modIcons','iconSettings','modReplacement']},
+  {label:'Диагностика',ids:['overview']}
 ];
-const icons:Record<DiagnosticsSectionId,string>={overview:'◉',access:'🔐',itemPrices:'💰',mcp:'🤖',modIcons:'🖼',iconSettings:'⚙',iconLab:'◈',caseAliases:'Aa',oreDictPriority:'≡',modReplacement:'⇄',runtime:'◷',logs:'≣',recipe:'▦',raw:'{ }'};
+const icons:Record<DiagnosticsSectionId,string>={overview:'◉',access:'🔐',itemPrices:'💰',mcp:'🤖',modIcons:'🖼',iconSettings:'⚙',modReplacement:'⇄'};
 
 export function TechnicalPanelShell({
-  title, sections, activeSection, wipeUpdateVisible, wipeUpdateLabel,
-  wipeUpdateDescription, children, onSelectSection, onOpenWipeUpdate
+  title, sections, activeSection, children, onSelectSection
 }: TechnicalPanelShellProps) {
   const [menuOpen,setMenuOpen]=useState(false);
   const navId=useId();
@@ -63,7 +57,6 @@ export function TechnicalPanelShell({
     setMenuOpen(value=>!value);
     if(navRef.current)navRef.current.scrollTop=0;
   }
-  function wipe(){setMenuOpen(false);onOpenWipeUpdate();}
   function sectionButton(section:TechnicalPanelSection){
     return <button key={section.id} type="button"
       style={{order:visible.indexOf(section)}}
@@ -83,14 +76,11 @@ export function TechnicalPanelShell({
       <strong>{title}</strong>
       {sectionGroups.map(group=>{
         const current=visible.filter(section=>group.ids.includes(section.id));
-        const includeWipe=group.label==='Каталог и оформление'&&wipeUpdateVisible;
-        if(!current.length&&!includeWipe)return null;
+        if(!current.length)return null;
         return <div className="debug-nav-group" key={group.label}>
           <div className="debug-nav-group-title">{group.label}</div>
           {current.map(sectionButton)}
-          {includeWipe&&<button type="button" className="debug-nav-button debug-nav-action" style={{order:visible.length}} aria-label={wipeUpdateLabel} onClick={wipe}>
-            <span className="debug-nav-icon" aria-hidden="true">↻</span><span className="debug-nav-copy"><span>{wipeUpdateLabel}</span><small>{wipeUpdateDescription}</small></span>
-          </button>}
+
         </div>;
       })}
     </aside>

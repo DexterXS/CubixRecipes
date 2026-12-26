@@ -533,19 +533,15 @@ Last full rebuild: 2026-06-29
   - Covers energy field variants, wildcard metadata normalization, and preservation of unrelated NBT.
 - `frontend/src/features/recipe-editor/recipeIngredientRaw.ts` is also used by the local `.zs` source renderer, so downloaded and appended scripts receive the same energy-NBT normalization as NEI insertion.
 
-### Icon Lab Feature
-- `frontend/src/features/icon-lab/IconScaleLab.tsx`
-  - Technical-panel lab for comparing small-cell icon sizing and centering variants against the current real item icon.
-  - `Автоматическая диагностика` collects safe DOM geometry/computed-style/stacking/intersection data for all mounted icon surfaces and active mobile workspace data (NEI row ownership, sprite centers, scroll owner, active page geometry, overlays, DPR and visualViewport), and offers JSON download, clipboard copy, and on-screen report paths suitable for a real Samsung/Knox device.
-- `frontend/src/features/icon-lab/IconScaleLab.css`
-  - Scoped presentation for the icon lab preview grid, diagnostic boundaries/center crosshairs, technical metadata, and report actions.
+### Mobile Geometry Diagnostics
+- Historical icon-size lab removed from production after the variants were selected; live mobile geometry diagnostics remain.
 - `frontend/src/features/icon-lab/mobileWorkspaceDiagnostics.ts`
   - Enumerates visible NEI rows and nested atlas/img/animated sprites including pointer-events:none elements, computes symbol/sprite center error and clipping-aware visibility, reports stacking-context chains, interactive overlaps, visible global overlays, and draft scroll metrics without reading sensitive browser data.
 
 ### Diagnostics Feature
 - `frontend/src/features/diagnostics/TechnicalPanelShell.tsx`
-  - Owns the technical panel shell, sidebar navigation, diagnostics section IDs, visible section rendering, and wipe-update sidebar action.
-  - `TechnicalPanelShell.css`: compact technical workspace on phones/tablets, one independent scroll surface, collapsible grouped menu, current section title. Desktop sidebar keeps the previous order. Mobile menu uses the same permission-filtered controls.
+  - Owns the technical panel shell, sidebar navigation, diagnostics section IDs, visible section rendering, and compact navigation (seven tools).
+  - `TechnicalPanelShell.css`: compact technical workspace on phones/tablets, one independent scroll surface, collapsible grouped menu, current section title. Desktop and mobile show the same seven main tools. Mobile menu uses the same permission-filtered controls.
   - `TechnicalSubnav.tsx`: shared mobile sub-navigation retaining panels in DOM; used in access, logs, atlas management, and mod replacement. Rank policy groups collapse on mobile, save bar stays reachable. Tests: TechnicalPanelShell.test.tsx.
   - Receives active section state and rendered section content from `pages/App.tsx`; section content still lives in the page shell until later diagnostics splits.
 - `frontend/src/features/diagnostics/DebugEventsList.tsx`
@@ -554,15 +550,9 @@ Last full rebuild: 2026-06-29
 - `frontend/src/features/diagnostics/DiagnosticsLogsPanel.tsx`
   - Owns the technical-panel logs section presentation: category filters, level filters, event count, and `DebugEventsList` composition.
   - Receives debug filter state and callbacks from `pages/App.tsx`.
-- `frontend/src/features/diagnostics/DiagnosticsRuntimePanel.tsx`
-  - Owns the technical-panel runtime section presentation for UI state, backend/loading state, and computed action availability.
-  - Receives runtime values from `pages/App.tsx`.
-- `frontend/src/features/diagnostics/DiagnosticsOverviewPanel.tsx`
-  - Owns the technical-panel overview section presentation for status, current recipe diagnostics, and quick debug values.
-  - Receives computed status and recipe state from `pages/App.tsx`.
-- `frontend/src/features/diagnostics/DiagnosticsRecipePanel.tsx`
-  - Owns the technical-panel recipe diagnostics section presentation for grid state, output status, and output icon display slot.
-  - Receives computed recipe values and a pre-rendered output icon from `pages/App.tsx`.
+- `frontend/src/features/diagnostics/DiagnosticsConsolePanel.tsx`: combines overview and logs; `DiagnosticsOverviewPanel.tsx` shows health, compact recipe summary and small explicit diagnostic report. Old runtime, recipe and raw snapshot screens retired.
+- `frontend/src/features/diagnostics/CatalogMaintenancePanel.tsx`: one catalog workshop with atlas, case alias and OreDict views; opens canonical six-step wipe import wizard. Atlas preview search/pagination; duplicate ZIP/generation controls removed.
+- Full audit and rationale: [docs/TECHNICAL_WORKSPACE.md](../docs/TECHNICAL_WORKSPACE.md).
 - `frontend/src/features/diagnostics/DiagnosticsAccessPanel.tsx`
   - Owns the technical-panel access section layout for personnel roles, whitelist, and static role permission reference.
   - Receives role-management and whitelist content from `pages/App.tsx`.
@@ -969,7 +959,7 @@ Last full rebuild: 2026-06-29
 - `services/api/*` domain modules -> `services/api/client.ts`, shared frontend types where needed.
 - `components/RecipeGrid.tsx` -> `features/icons/ItemSprite`, `services/atlas/spriteGeometry`, types.
 - `features/icons/ItemSprite.tsx` -> `components/AnimatedIcon`.
-- `features/icon-lab/IconScaleLab.tsx` -> DOM geometry/CSS diagnostics and `IconSurfaceSettings` metadata supplied by `pages/App.tsx`.
+- `features/icon-lab/mobileWorkspaceDiagnostics.ts` -> live mobile workspace DOM geometry diagnostics.
 - `components/TabNav.tsx` -> types.
 - `auth/AuthGate.tsx` -> API client, types.
 - `auth/ServerSelect.tsx` -> API client, types.

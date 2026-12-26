@@ -1,3 +1,9 @@
+# 2026-12-26 — technical workspace cleanup
+
+- Audited all 14 legacy sections plus the wipe action; consolidated to seven top-level tools.
+- Retired historical 64-variant icon lab, overlapping state/recipe/raw views; kept actual mobile diagnostics and a small explicit diagnostic report.
+- Catalog groups atlas management, case alias and OreDict; canonical six-step import retained, duplicate import buttons removed. Search and paginate atlas preview. No recipe, staff, role, or source data changes.
+
 # 2026-12-26 — mobile technical workspace
 
 - Added compact grouped technical menu, fixed section toolbar and single scrolling content area on mobile/tablet.

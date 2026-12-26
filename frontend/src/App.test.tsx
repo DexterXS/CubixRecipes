@@ -1038,7 +1038,8 @@ test('technical workspace uses side navigation sections', async () => {
 
   expect(screen.getByLabelText('debug-workspace')).toBeTruthy();
   expect(screen.getByLabelText('debug-navigation')).toBeTruthy();
-  fireEvent.click(screen.getByLabelText('debug-section-logs'));
+  fireEvent.click(screen.getByLabelText('debug-section-overview'));
+  fireEvent.click(screen.getByRole('button',{name:'Журнал событий'}));
   expect(screen.getByText('Фильтры вывода')).toBeTruthy();
   fireEvent.click(screen.getByLabelText('debug-section-iconSettings'));
   expect(screen.getByLabelText('icon-settings-panel')).toBeTruthy();
@@ -1046,9 +1047,11 @@ test('technical workspace uses side navigation sections', async () => {
   fireEvent.click(screen.getByLabelText('icon-settings-profile-mobile'));
   expect(screen.getByLabelText('icon-settings-profile-mobile').className).toContain('active');
   expect(screen.getAllByLabelText(/^icon-surface-/)).toHaveLength(17);
-  fireEvent.click(screen.getByLabelText('debug-section-iconLab'));
-  expect(screen.getByLabelText('icon-scale-lab')).toBeTruthy();
-  expect(screen.getAllByLabelText(/^icon-lab-variant-/)).toHaveLength(64);
+  expect(screen.queryByLabelText('debug-section-iconLab')).toBeNull();
+  expect(screen.queryByLabelText('debug-section-raw')).toBeNull();
+  expect(screen.queryByLabelText('debug-section-runtime')).toBeNull();
+  expect(screen.queryByLabelText('debug-section-recipe')).toBeNull();
+  expect(within(screen.getByLabelText('debug-navigation')).getAllByRole('button')).toHaveLength(7);
 });
 
 test('icon settings opens the mobile profile on phone viewport', async () => {
@@ -1300,7 +1303,8 @@ test('technical panel shows item case aliases and saves manual values', async ()
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
 
   fireEvent.click(screen.getByTestId('workspace-tab-technical'));
-  fireEvent.click(screen.getByLabelText('debug-section-caseAliases'));
+  fireEvent.click(screen.getByLabelText('debug-section-modIcons'));
+  fireEvent.click(within(screen.getByLabelText('Инструменты каталога')).getByRole('button',{name:'Регистр ID'}));
 
   expect(await screen.findByText('ExampleMod:Item')).toBeTruthy();
   const logFile = new File([
@@ -1330,7 +1334,8 @@ test('NEI insertion applies item case aliases before writing the recipe output',
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
 
   fireEvent.click(screen.getByTestId('workspace-tab-technical'));
-  fireEvent.click(screen.getByLabelText('debug-section-caseAliases'));
+  fireEvent.click(screen.getByLabelText('debug-section-modIcons'));
+  fireEvent.click(within(screen.getByLabelText('Инструменты каталога')).getByRole('button',{name:'Регистр ID'}));
   expect(await screen.findByText('ExampleMod:Item')).toBeTruthy();
   fireEvent.click(screen.getByTestId('workspace-tab-editor'));
 
@@ -1911,6 +1916,7 @@ test('admin can upload itempanel csv from wipe update modal', async () => {
   const { container } = render(<App authUser={adminUser} onLogout={vi.fn()} />);
 
   fireEvent.click(screen.getByTestId('workspace-tab-technical'));
+  fireEvent.click(screen.getByLabelText('debug-section-modIcons'));
   fireEvent.click(await screen.findByRole('button', { name: 'Обновление вайпа' }));
   const csvInputs = [...container.querySelectorAll('input[type="file"]')] as HTMLInputElement[];
   const csvInput = csvInputs.find((input) => input.accept.includes('.csv')) as HTMLInputElement;

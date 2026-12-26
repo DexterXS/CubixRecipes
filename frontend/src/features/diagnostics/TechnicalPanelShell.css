@@ -96,3 +96,12 @@
  .debug-content .mod-replacement-layout{height:auto}
  .debug-content .mod-replacement-main,.debug-content .mod-replacement-nei{height:auto}
 }
+
+.technical-subnav.technical-subnav-always{display:flex;gap:6px;min-width:0;flex-wrap:wrap;border:1px solid var(--border);border-radius:8px;padding:5px;background:var(--panel-strong)}
+.technical-subnav.technical-subnav-always button{flex:1 1 auto;min-height:40px;padding:7px 10px;background:transparent;color:var(--text);border:1px solid transparent;box-shadow:none}
+.technical-subnav.technical-subnav-always button[aria-pressed=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 15%,var(--field-bg));font-weight:700}
+.catalog-maintenance-head{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap;padding:6px 2px}.catalog-maintenance-head h2{margin:0;font-size:18px}.catalog-maintenance-head p{margin:4px 0;color:var(--muted);font-size:12px}.catalog-maintenance-head button{min-height:42px}
+@media (max-width:1280px),(pointer:coarse),(hover:none){.debug-content .technical-subnav.technical-subnav-always{flex-wrap:nowrap}.catalog-maintenance-head button{width:100%}}
+@media (max-width:1280px),(pointer:coarse),(hover:none){
+  .debug-content .debug-section-grid:has(> .technical-subnav-always) .technical-subnav:not(.technical-subnav-always){top:44px;z-index:4}
+}
