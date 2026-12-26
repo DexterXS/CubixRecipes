@@ -1,4 +1,5 @@
-import type { DragEvent, ReactNode } from 'react';
+import { useState, type DragEvent, type ReactNode } from 'react';
+import { TechnicalSubnav } from './TechnicalSubnav';
 import { Panel } from '../../components/Panel';
 import './ModReplacementPanel.css';
 
@@ -54,10 +55,12 @@ export function ModReplacementPanel({
   onReplace
 }: ModReplacementPanelProps) {
   const isRu = language === 'ru';
+  const [active,setActive]=useState<'mapping'|'nei'>('mapping');
 
   return (
     <div className="workspace-layout workspace-layout-admin mod-replacement-layout">
-      <div className="workspace-column workspace-left mod-replacement-main">
+      <TechnicalSubnav label={isRu?"Замена предметов":"Replacement views"} items={[{id:"mapping",label:isRu?"Замены":"Mappings"},{id:"nei",label:isRu?"Каталог NEI":"NEI catalog"}]} active={active} onSelect={setActive}/>
+      <div className="workspace-column workspace-left mod-replacement-main" data-tech-active={active==="mapping"}>
         <Panel title={isRu ? 'Замена модификации' : 'Mod Replacement'} subtitle={isRu ? 'Позволяет массово заменить все предметы выбранного мода на новые аналоги в рецептах' : 'Allows bulk replacing all items of the selected mod with new counterparts in recipes'}>
           <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
             <div style={{ marginBottom: '16px' }}>
@@ -194,7 +197,7 @@ export function ModReplacementPanel({
           </div>
         </Panel>
       </div>
-      <div className="workspace-column workspace-right mod-replacement-nei">
+      <div className="workspace-column workspace-right mod-replacement-nei" data-tech-active={active==="nei"}>
         {neiPanel}
       </div>
     </div>

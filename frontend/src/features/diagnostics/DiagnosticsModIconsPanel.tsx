@@ -1,3 +1,4 @@
+import { TechnicalSubnav } from './TechnicalSubnav';
 import { useMemo, useState } from 'react';
 import { Panel } from '../../components/Panel';
 import { ItemSprite } from '../icons/ItemSprite';
@@ -42,14 +43,16 @@ export function DiagnosticsModIconsPanel({
 }: DiagnosticsModIconsPanelProps) {
   const activeManifest = status?.manifest ?? manifest;
   const [query, setQuery] = useState('');
+  const [active,setActive]=useState<'archives'|'missing'|'preview'>('archives');
   const coverage = useMemo(() => missingModIcons(catalogEntries, activeManifest, status), [catalogEntries, activeManifest, status]);
   const visibleMissing = coverage?.missing.filter(mod => mod.id.toLowerCase().includes(query.trim().toLowerCase())) ?? [];
   const atlasEntries = activeManifest ? [...Object.values(activeManifest.entries.x32), ...Object.values(activeManifest.entries.x256)] : [];
 
   return (
     <div className="workspace-layout workspace-layout-admin">
-      <div className="workspace-column workspace-left">
-        <div className="workspace-panel-shell panel-admin-mod-icons">
+      <TechnicalSubnav label="Разделы атласов" items={[{id:"archives",label:"Архивы"},{id:"missing",label:"Отсутствуют"},{id:"preview",label:"Превью"}]} active={active} onSelect={setActive}/>
+      <div className="workspace-column workspace-left" data-tech-active={active!=="preview"}>
+        <div className="workspace-panel-shell panel-admin-mod-icons" data-tech-active={active==="archives"}>
           <Panel title="Атласы" subtitle="ZIP архивы формата modid_x32.zip или modid_x256.zip с PNG внутри">
             <label
               className="file-drop-zone"
@@ -102,7 +105,7 @@ export function DiagnosticsModIconsPanel({
             </div>
           </Panel>
         </div>
-        <div className="workspace-panel-shell panel-admin-mod-icons-missing">
+        <div className="workspace-panel-shell panel-admin-mod-icons-missing" data-tech-active={active==="missing"}>
           <Panel title="🧩 Отсутствующие моды" subtitle="Моды из каталога, которых нет в ZIP-атласах; резервные иконки могут существовать">
             {coverage ? <>
               <div className="kv-grid mod-icon-coverage-summary">
@@ -125,7 +128,7 @@ export function DiagnosticsModIconsPanel({
           </Panel>
         </div>
       </div>
-      <div className="workspace-column workspace-right">
+      <div className="workspace-column workspace-right" data-tech-active={active==="preview"}>
         <div className="workspace-panel-shell panel-admin-mod-atlases">
           <Panel title="Атласы" subtitle="4096x4096 максимум, дополнительные страницы создаются автоматически">
             <div className="kv-grid">

@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { TechnicalSubnav } from './TechnicalSubnav';
 import { DebugEventsList, type DebugEventCategory, type DebugEventItem, type DebugEventLevel } from './DebugEventsList';
 
 type DiagnosticsLogsPanelProps = {
@@ -21,9 +23,11 @@ export function DiagnosticsLogsPanel({
   onCategoryFilterChange,
   onLevelFilterChange
 }: DiagnosticsLogsPanelProps) {
+  const [active,setActive]=useState<"feed"|"filters">("feed");
   return (
     <div className="debug-section-grid">
-      <section className="settings-section">
+      <TechnicalSubnav label="Разделы журнала" items={[{id:"feed",label:"Лента"},{id:"filters",label:"Фильтры"}]} active={active} onSelect={setActive}/>
+      <section className="settings-section" data-tech-active={active==="filters"}>
         <div className="settings-section-title">
           <h3>Фильтры вывода</h3>
           <span>Эти же настройки доступны в модальном окне настроек.</span>
@@ -53,7 +57,7 @@ export function DiagnosticsLogsPanel({
           ))}
         </div>
       </section>
-      <section className="settings-section">
+      <section className="settings-section" data-tech-active={active==="feed"}>
         <div className="settings-section-title">
           <h3>Лента событий</h3>
           <span>{debugActive ? `Событий: ${events.length}` : 'Debug выключен в настройках.'}</span>

@@ -545,6 +545,8 @@ Last full rebuild: 2026-06-29
 ### Diagnostics Feature
 - `frontend/src/features/diagnostics/TechnicalPanelShell.tsx`
   - Owns the technical panel shell, sidebar navigation, diagnostics section IDs, visible section rendering, and wipe-update sidebar action.
+  - `TechnicalPanelShell.css`: compact technical workspace on phones/tablets, one independent scroll surface, collapsible grouped menu, current section title. Desktop sidebar keeps the previous order. Mobile menu uses the same permission-filtered controls.
+  - `TechnicalSubnav.tsx`: shared mobile sub-navigation retaining panels in DOM; used in access, logs, atlas management, and mod replacement. Rank policy groups collapse on mobile, save bar stays reachable. Tests: TechnicalPanelShell.test.tsx.
   - Receives active section state and rendered section content from `pages/App.tsx`; section content still lives in the page shell until later diagnostics splits.
 - `frontend/src/features/diagnostics/DebugEventsList.tsx`
   - Owns technical-panel debug event list rendering and the shared debug event/category/level types used by `pages/App.tsx`.

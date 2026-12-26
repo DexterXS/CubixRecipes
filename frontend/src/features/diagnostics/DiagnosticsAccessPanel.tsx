@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { TechnicalSubnav } from './TechnicalSubnav';
 import {RankPolicyPanel} from '../../auth/RankPolicyPanel';
 import type { ReactNode } from 'react';
 
@@ -10,23 +12,25 @@ export function DiagnosticsAccessPanel({
   usersContent,
   whitelistContent
 }: DiagnosticsAccessPanelProps) {
+  const [active,setActive]=useState<"users"|"whitelist"|"roles">("users");
   return (
     <div className="debug-section-grid">
-      <section className="settings-section">
+      <TechnicalSubnav label="Разделы управления доступом" items={[{id:"users",label:"Персонал"},{id:"roles",label:"Права ролей"},{id:"whitelist",label:"Whitelist"}]} active={active} onSelect={setActive}/>
+      <section className="settings-section" data-tech-active={active==="users"}>
         <div className="settings-section-title">
           <h3>Персонал</h3>
           <span>Роли пользователей и доступ по Google почте.</span>
         </div>
         {usersContent}
       </section>
-      <section className="settings-section">
+      <section className="settings-section" data-tech-active={active==="whitelist"}>
         <div className="settings-section-title">
           <h3>Whitelist</h3>
           <span>Допуск операторов и админов на сайт.</span>
         </div>
         {whitelistContent}
       </section>
-      <section className="settings-section">
+      <section className="settings-section" data-tech-active={active==="roles"}>
         <div className="settings-section-title">
           <h3>Доступ по ролям</h3>
           <span>Настройка каждого звания: видимость и действия.</span>

@@ -1,3 +1,8 @@
+# 2026-12-26 — mobile technical workspace
+
+- Added compact grouped technical menu, fixed section toolbar and single scrolling content area on mobile/tablet.
+- Split access, logs, atlas, and mod replacement into compact mobile subviews; preserve mounted state. Collapse per-rank action groups and keep save controls reachable. Desktop sidebar/order preserved.
+
 # 2026-12-26 — configurable ranks and player registration
 
 - Added ten game ranks and independent root site owner; server-enforced editable permissions and tab visibility.
