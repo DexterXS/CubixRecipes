@@ -891,7 +891,12 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         if type(payload.get('approve')) is not bool: raise HTTPException(422,'Выберите действие')
         try:
             with auth_service._require_session_factory()() as session:
-                return review(session,user_id,payload['approve'],payload.get('role','default'))
+                result=review(session,user_id,payload['approve'],payload.get('role','default'))
+            if payload['approve'] and payload.get('admit') is True:
+                approved_user=auth_service.get_user(user_id)
+                if approved_user is not None:
+                    access_control_store.admit(approved_user.email)
+            return result
         except ValueError as exc: raise HTTPException(422,str(exc)) from exc
 
     @router.get('/admin/users')

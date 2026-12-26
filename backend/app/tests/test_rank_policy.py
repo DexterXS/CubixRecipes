@@ -68,11 +68,12 @@ def test_real_api_pending_and_policy_revocation(tmp_path,monkeypatch):
         c.cookies.set('session',TimestampSigner('fixture-test-secret').sign(b64encode(json.dumps({'user_id':user.id}).encode())).decode(),domain='testserver.local',path='/')
         return c
     with client(u) as p,client(root) as r:
+        assert r.put('/api/admin/access',json={'whitelist_enabled':True,'whitelist_emails':[]}).status_code==200
         assert p.get('/api/servers').status_code==403
         assert p.post('/api/auth/identity',json={'nickname':'TestPlayer','server':'hitech','role':'manager'}).status_code==200
         assert p.put('/api/admin/rank-policy',json={}).status_code==403
         assert p.post(f'/api/admin/users/{u.id}/identity',json={'approve':True,'role':'manager'}).status_code==403
-        assert r.post(f'/api/admin/users/{u.id}/identity',json={'approve':True,'role':'default'}).status_code==200
+        assert r.post(f'/api/admin/users/{u.id}/identity',json={'approve':True,'role':'default','admit':True}).status_code==200
         assert p.get('/api/servers').status_code==200
         assert p.get('/api/personnel').status_code==403
         original=r.get('/api/admin/rank-policy').json()

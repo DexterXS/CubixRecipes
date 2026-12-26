@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
+from threading import RLock
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -17,6 +20,7 @@ class AccessControlConfig:
 class AccessControlStore:
     def __init__(self, path: Path) -> None:
         self.path = path
+        self._lock = RLock()
 
     def load(self) -> AccessControlConfig:
         if not self.path.is_file():
@@ -28,10 +32,25 @@ class AccessControlStore:
         return self._coerce(payload)
 
     def save(self, raw: dict[str, Any]) -> AccessControlConfig:
-        config = self._coerce(raw)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(self.as_dict(config), ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-        return config
+        with self._lock:
+            config = self._coerce(raw)
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            fd,name=tempfile.mkstemp(prefix='.access-',dir=self.path.parent)
+            try:
+                with os.fdopen(fd,'w',encoding='utf-8') as f:
+                    f.write(json.dumps(self.as_dict(config),ensure_ascii=False,indent=2)+'\n')
+                os.replace(name,self.path)
+            finally:
+                Path(name).unlink(missing_ok=True)
+            return config
+
+    def admit(self,email:str) -> None:
+        # Owner explicitly selected admission with nickname verification.
+        with self._lock:
+            config=self.load()
+            email=normalize_email(email)
+            if config.whitelist_enabled and email and email not in config.whitelist_emails:
+                self.save({'whitelist_enabled':True,'whitelist_emails':[*config.whitelist_emails,email]})
 
     def as_dict(self, config: AccessControlConfig | None = None) -> dict[str, Any]:
         current = config or self.load()

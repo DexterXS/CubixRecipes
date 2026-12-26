@@ -45,6 +45,6 @@ export async function updateAccessControlSettings(payload: AccessControlSettings
   });
 }
 
-export async function reviewNickname(userId:number,approve:boolean,role:UserRole){return request(apiPath('/admin/users/'+userId+'/identity'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({approve,role})});}
+export async function reviewNickname(userId:number,approve:boolean,role:UserRole,admit=false){return request(apiPath('/admin/users/'+userId+'/identity'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({approve,role,admit})});}
 
 export async function listTaskAssignees():Promise<{users:AuthUser[]}>{return request(apiPath('/admin/tasks/assignees'));}

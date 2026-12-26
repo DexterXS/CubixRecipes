@@ -8118,7 +8118,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
                 >
                   {Object.entries(ranks).map(([id,label])=><option key={id} value={id}>{label}</option>)}
                 </select>
-                {user.identity?.status==='pending'&&user.identity.nickname&&<IdentityReview user={user} onDone={refreshAdminUsers}/>}
+                {user.identity?.status==='pending'&&user.identity.nickname&&<IdentityReview user={user} onDone={async()=>{await Promise.all([refreshAdminUsers(),refreshAccessControl()]);}}/>}
               </div>
             ))}
           </div>
@@ -9254,7 +9254,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
 
 const ReadOnlyWorkspace = lazy(()=>import('../auth/ReadOnlyWorkspace').then(m=>({default:m.ReadOnlyWorkspace})));
 function IdentityReview({user,onDone}:{user:AuthUser;onDone:()=>Promise<void>}) {
-  const [rank,setRank]=useState<UserRole>(user.suggested_role||'default'),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
-  async function review(approve:boolean){setBusy(true);try{await reviewNickname(user.id,approve,rank);await onDone();}catch(e){setMessage(String(e));}finally{setBusy(false);}}
-  return <div className="rank-identity"><small>Проверьте принадлежность ника игроку. Звание из состава предложено автоматически; whitelist, если включён, остаётся в силе.</small><select value={rank} onChange={e=>setRank(e.target.value as UserRole)}>{Object.entries(ranks).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select><button disabled={busy} onClick={()=>void review(true)}>Подтвердить ник и звание</button><button disabled={busy} onClick={()=>void review(false)}>Отклонить</button><span role="status">{message}</span></div>;
+  const [rank,setRank]=useState<UserRole>(user.suggested_role||'default'),[admit,setAdmit]=useState(true),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
+  async function review(approve:boolean){setBusy(true);try{await reviewNickname(user.id,approve,rank,approve&&admit);await onDone();}catch(e){setMessage(String(e));}finally{setBusy(false);}}
+  return <div className="rank-identity"><small>Проверьте принадлежность ника игроку. Если ник найден в составе, звание подставляется автоматически.</small><select value={rank} onChange={e=>setRank(e.target.value as UserRole)}>{Object.entries(ranks).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select><label className="rank-action"><input type="checkbox" checked={admit} onChange={e=>setAdmit(e.target.checked)}/>Допустить аккаунт через whitelist</label><button disabled={busy} onClick={()=>void review(true)}>Подтвердить ник и звание</button><button disabled={busy} onClick={()=>void review(false)}>Отклонить</button><span role="status">{message}</span></div>;
 }
