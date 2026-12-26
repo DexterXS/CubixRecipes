@@ -4857,6 +4857,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
 
   function changeWorkspaceTab(nextTab: WorkspaceTab) {
     if(!workspaceTabs.some(t=>t.id===nextTab))return;
+    if(nextTab==='itemdb')setSpecialWorkspace('itemdb');
     if (nextTab !== 'bestiary' && bestiaryRoute) finishBestiaryLink();
     if (nextTab !== workspaceTab) cancelMobilePlacementSession('workspace-tab-changed');
     setWorkspaceTab(nextTab);
@@ -8618,6 +8619,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
 
   function renderWorkspace() {
     if(!workspaceTabs.some(t=>t.id===workspaceTab))return <section className="panel" style={{padding:16}}>Нет доступа к этому разделу.</section>;
+    if(workspaceTab==='itemdb')return <section className="panel" style={{padding:16}}><button type="button" onClick={()=>setSpecialWorkspace('itemdb')}>Открыть базу предметов</button></section>;
     const readonly=(tab:WorkspaceTab)=> <Suspense fallback={<p role="status">Загрузка…</p>}><ReadOnlyWorkspace key={tab+':'+activeServerId} tab={tab} server={activeServerId||'hitech'} download={can(authUser,'files:download')}/></Suspense>;
     if(workspaceTab==='bestiary'&&!can(authUser,'bestiary:edit'))return readonly('bestiary');
     if(workspaceTab==='recipe'&&!canCreateTemplates)return readonly('recipe');
