@@ -2,9 +2,10 @@ import {useCallback,useEffect,useRef,useState,type ReactNode} from 'react';
 import {MachineCanvas} from './MachineCanvas';
 import {MachineItemPicker} from './MachineItemPicker';
 import {MachinePreviewResult} from './MachinePreviewResult';
-import {REPLACE_SUPPORTED,isStack,itemRaw,missingRecipeSlots,valueLabel,type MachineCatalogItem,type MachineItemValue,type MachinePreview,type MachineRecipeDraft,type MachineSlot,type MachineTemplate,type MachineValue} from './model';
+import {REPLACE_SUPPORTED,isStack,itemRaw,valueLabel,type MachineCatalogItem,type MachineItemValue,type MachinePreview,type MachineRecipeDraft,type MachineSlot,type MachineTemplate,type MachineValue} from './model';
 import {MachineIdentityIcon,machineSubtitle,type MachineIdentity} from './MachineIdentityBadge';
 import {previewMachine} from './api';
+import {compressorQuantity,displayedRecipeSlots,recipeSlotLabel,recipeSlotRequired,displayedRecipeMissingSlots,stackQuantityLabel} from './recipePresentation';
 
 type Props={serverId:string;template:MachineTemplate;identity:MachineIdentity;renderMachineIdentityIcon:(raw:string)=>ReactNode;initial:MachineRecipeDraft;catalog:readonly MachineCatalogItem[];renderIcon:(raw:string)=>ReactNode;resolveItemName?:(raw:string)=>string|null;busy:boolean;onCancel:()=>void;onSave:(value:MachineRecipeDraft)=>void};
 type PickTarget={id:string;index?:number};
@@ -17,6 +18,7 @@ export function MachineRecipeEditor({serverId,template,identity,renderMachineIde
   const [preview,setPreview]=useState<MachinePreview|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[previewBusy,setPreviewBusy]=useState(false);
   const previewAbort=useRef<AbortController|null>(null);
   const stale=form.templateRevision!==template.revision;
+  const quantity=compressorQuantity(template);
   useEffect(()=>()=>previewAbort.current?.abort(),[]);
   function invalidate(){previewAbort.current?.abort();setPreviewBusy(false);setPreview(null);setNotice('');setError('')}
   function setValue(id:string,v:MachineValue|undefined){
@@ -37,7 +39,7 @@ export function MachineRecipeEditor({serverId,template,identity,renderMachineIde
     const prev=form.values[target.id];
     if(target.index!==undefined){
       const arr=Array.isArray(prev)?[...prev]:[];const old=arr[target.index];arr[target.index]={...value,count:isStack(old)?old.count:value.count};setValue(target.id,arr);
-    }else setValue(target.id,{...value,count:isStack(prev)?prev.count:value.count});
+    }else setValue(target.id,{...value,count:target.id===quantity?.inputId?1:isStack(prev)?prev.count:value.count});
     setTarget(null);
   }
   function recipeName():string{
@@ -45,12 +47,15 @@ export function MachineRecipeEditor({serverId,template,identity,renderMachineIde
     const out=template.slots.filter(s=>s.role==='output').map(s=>form.values[s.id]).find(v=>v!==undefined&&v!==null&&v!=='');
     return (out?valueLabel(out,resolveItemName):'Рецепт '+template.name).slice(0,150);
   }
-  const missing=missingRecipeSlots(template,form.values);
+  const missing=displayedRecipeMissingSlots(template,form.values,quantity);
   function validate(forExport=false):boolean{
     if(stale||template.status==='archived'){setError('Нужно обновить рецепт до текущей версии активного механизма.');return false;}
-    if(forExport&&missing.length){setError('Заполните: '+missing.map(s=>s.label).join(', '));return false}
+    if(forExport&&missing.length){setError('Заполните: '+missing.map(s=>recipeSlotLabel(s,quantity)).join(', '));return false}
     const invalid=template.slots.filter(s=>s.role!=='display'&&((s.type==='number'&&form.values[s.id]!==undefined&&(typeof form.values[s.id]!=='number'||!Number.isFinite(form.values[s.id])))||(['item','fluid'].includes(s.type)&&form.values[s.id]!==undefined&&(!isStack(form.values[s.id])||!Number.isSafeInteger((form.values[s.id] as MachineItemValue).count)||(form.values[s.id] as MachineItemValue).count<=0||!(form.values[s.id] as MachineItemValue).code.trim()))));
     if(invalid.length){setError('Проверьте значения: '+invalid.map(s=>s.label).join(', '));return false}
+    if(quantity&&form.values[quantity.amountId]!==undefined&&(!Number.isSafeInteger(form.values[quantity.amountId])||Number(form.values[quantity.amountId])<1||Number(form.values[quantity.amountId])>2147483647)){
+      setError('Количество исходных предметов должно быть целым числом от 1 до 2 147 483 647.');return false;
+    }
     return true;
   }
   async function generate(){
@@ -69,11 +74,11 @@ export function MachineRecipeEditor({serverId,template,identity,renderMachineIde
     {template.adapter.kind!=='verified'&&<p className="mach-warning">Можно сохранить рецепт на сайте. Файл для игры пока недоступен.</p>}
     <section className="mach-simple-recipe-fields">
       {(['input','output','parameter'] as const).map((role,step)=>{
-        const slots=template.slots.filter(s=>s.role===role);return slots.length>0&&<section className={'mach-recipe-group mach-role-'+role} key={role}>
+        const slots=displayedRecipeSlots(template,role,quantity);return slots.length>0&&<section className={'mach-recipe-group mach-role-'+role} key={role}>
           <div className="mach-step-title"><span>{step+1}</span><div><h3>{role==='input'?'Что положить':role==='output'?'Что получить':'Параметры'}</h3><small>{role==='input'?'Ингредиенты рецепта':role==='output'?'Результат обработки':'Время, энергия и другие условия'}</small></div></div>
           {slots.map(slot=><div key={slot.id} id={'mach-field-'+slot.id} className={'mach-value-field '+(selected===slot.id?'selected':'')}>
-            <div className="mach-row"><strong>{slot.label||'Поле'}{slot.required?' *':''}</strong>{!slot.required&&<small>необязательно</small>}</div>
-            <SlotValueEditor slot={slot} verified={template.adapter.kind==='verified'} value={form.values[slot.id]} onChange={v=>setValue(slot.id,v)} onPick={index=>setTarget({id:slot.id,index})} renderIcon={renderIcon} resolveItemName={resolveItemName}/>
+            <div className="mach-row"><strong>{recipeSlotLabel(slot,quantity)||'Поле'}{recipeSlotRequired(slot,quantity)?' *':''}</strong>{!recipeSlotRequired(slot,quantity)&&<small>необязательно</small>}</div>
+            <SlotValueEditor slot={slot} amountField={slot.id===quantity?.amountId} hideStackCount={slot.id===quantity?.inputId} verified={template.adapter.kind==='verified'} value={form.values[slot.id]} onChange={v=>setValue(slot.id,v)} onPick={index=>setTarget({id:slot.id,index})} renderIcon={renderIcon} resolveItemName={resolveItemName}/>
           </div>)}
         </section>
       })}
@@ -94,20 +99,20 @@ export function MachineRecipeEditor({serverId,template,identity,renderMachineIde
     {target&&<MachineItemPicker catalog={catalog} renderIcon={renderIcon} onPick={pick} onClose={closePicker}/>}
   </section>;
 }
-type ValueProps={slot:MachineSlot;verified:boolean;value:MachineValue|undefined;onChange:(value:MachineValue|undefined)=>void;onPick:(index?:number)=>void;renderIcon:(raw:string)=>ReactNode;resolveItemName?:(raw:string)=>string|null};
-function SlotValueEditor({slot,verified,value,onChange,onPick,renderIcon,resolveItemName}:ValueProps){
+type ValueProps={slot:MachineSlot;amountField:boolean;hideStackCount:boolean;verified:boolean;value:MachineValue|undefined;onChange:(value:MachineValue|undefined)=>void;onPick:(index?:number)=>void;renderIcon:(raw:string)=>ReactNode;resolveItemName?:(raw:string)=>string|null};
+function SlotValueEditor({slot,amountField,hideStackCount,verified,value,onChange,onPick,renderIcon,resolveItemName}:ValueProps){
   const clear=()=>onChange(undefined);
   if(slot.type==='item'){
     const stack=isStack(value)&&value.type==='item'?value:null;
     return <div className="mach-stack"><button type="button" className="mach-stack-picker" title={stack?itemRaw(stack):undefined} onClick={()=>onPick()}>
-      {stack&&<span className="mach-icon">{renderIcon(itemRaw(stack))}</span>}<span>{stack?valueLabel(stack,resolveItemName):'Выбрать предмет NEI'}</span>
-      </button>{stack&&<><label className="mach-count"><span>Кол-во</span><input type="number" min={1} value={stack.count} onChange={e=>onChange({...stack,count:e.target.valueAsNumber||0})}/></label><button type="button" aria-label={'Очистить '+slot.label} onClick={clear}>✕</button></>}</div>;
+      {stack&&<span className="mach-icon">{renderIcon(itemRaw(stack))}</span>}<span>{stack?valueLabel(hideStackCount?{...stack,count:1}:stack,resolveItemName):'Выбрать предмет NEI'}</span>
+      </button>{stack&&<>{!hideStackCount&&<label className="mach-count"><span>{stackQuantityLabel(slot.role)}</span><input type="number" min={1} value={stack.count} onChange={e=>onChange({...stack,count:e.target.valueAsNumber||0})}/></label>}<button type="button" aria-label={'Очистить '+slot.label} onClick={clear}>✕</button></>}</div>;
   }
   if(slot.type==='fluid'){
     const stack=isStack(value)&&value.type==='fluid'?value:{type:'fluid' as const,code:'',count:1000};
     return <div className="mach-fields two"><label className="mach-field"><span>ID жидкости</span><input value={stack.code} placeholder="water" onChange={e=>onChange({...stack,code:e.target.value})}/></label><label className="mach-field"><span>Объём, мБ</span><input type="number" min={1} value={stack.count} onChange={e=>onChange({...stack,count:e.target.valueAsNumber||0})}/></label>{value!==undefined&&<button type="button" onClick={clear}>Очистить</button>}</div>;
   }
-  if(slot.type==='number')return <label className="mach-field"><span className="mach-sr">{slot.label}</span><input type="number" step="any" value={typeof value==='number'?value:''} onChange={e=>onChange(e.target.value===''?undefined:e.target.valueAsNumber)} /></label>;
+  if(slot.type==='number')return <label className="mach-field"><span className="mach-sr">{amountField?'Расход на операцию, шт.':slot.label}</span><input type="number" step={amountField?1:'any'} min={amountField?1:undefined} max={amountField?2147483647:undefined} value={typeof value==='number'?value:''} onChange={e=>onChange(e.target.value===''?undefined:e.target.valueAsNumber)} /></label>;
   if(slot.type==='select')return <label className="mach-field"><span className="mach-sr">{slot.label}</span><select value={typeof value==='string'?value:''} onChange={e=>onChange(e.target.value)}><option value="">Не выбрано</option>{(slot.options??[]).map(o=><option key={o} value={o}>{o}</option>)}</select></label>;
   if(slot.type==='aspect'){
     const arr=Array.isArray(value)?value:[];const change=(i:number,v:MachineValue)=>onChange(arr.map((old,j)=>j===i?v:old));

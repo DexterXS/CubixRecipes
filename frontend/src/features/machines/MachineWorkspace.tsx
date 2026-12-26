@@ -1,7 +1,7 @@
 import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {ApiConflictError} from '../../services/api/client';
 import {changeMachines,loadMachineAdapters,loadMachines,previewMachine,type MachineAction,type MachineMutation} from './api';
-import {adapterNames,blankTemplate,cloneTemplate,filterTemplates,matchingRecipes,missingRecipeSlots,modTitle,recipeFor,roleNames,slotNames,valueLabel,writeDownload,type MachineCatalog,type MachineCatalogItem,type MachineImport,type MachinePreview,type MachineRecipe,type MachineRecipeDraft,type MachineTemplate,type MachineTemplateDraft} from './model';
+import {adapterNames,blankTemplate,cloneTemplate,filterTemplates,matchingRecipes,modTitle,recipeFor,roleNames,slotNames,valueLabel,writeDownload,type MachineCatalog,type MachineCatalogItem,type MachineImport,type MachinePreview,type MachineRecipe,type MachineRecipeDraft,type MachineTemplate,type MachineTemplateDraft} from './model';
 import {MachineCanvas} from './MachineCanvas';
 import {MachineTemplateEditor} from './MachineTemplateEditor';
 import {MachineRecipeEditor} from './MachineRecipeEditor';
@@ -9,6 +9,7 @@ import {MachineList} from './MachineList';
 import {MachinePreviewResult} from './MachinePreviewResult';
 import {createMachineIdentityResolver} from './machineIdentity';
 import {MachineIdentityIcon,machineSubtitle} from './MachineIdentityBadge';
+import {compressorQuantity,displayedRecipeSlots,recipeSlotLabel,presentedRecipeValue,displayedRecipeMissingSlots} from './recipePresentation';
 import './machines.css';
 
 type Props={serverId:string;canEdit:boolean;catalog:readonly MachineCatalogItem[];identityCatalog?:readonly MachineCatalogItem[];renderIcon:(raw:string)=>ReactNode;renderMachineIdentityIcon?:(raw:string)=>ReactNode;resolveItemName?:(raw:string)=>string|null;language?:'ru'|'en'};
@@ -37,6 +38,7 @@ function MachineScope({serverId,canEdit,catalog,identityCatalog=catalog,renderIc
   const filtered=useMemo(()=>filterTemplates(available,query,mod,advanced?status:'active',advanced?kind:'',identityFor),[available,query,mod,status,kind,advanced,identityFor]);
   const template=filtered.find(t=>t.id===selected)??filtered[0];
   const identity=template?identityFor(template):null;
+  const quantity=template?compressorQuantity(template):null;
   const missingStandard=adapters.filter(a=>!data?.templates.some(t=>t.id===a.id||t.adapter.operationId===a.adapter.operationId));
   const recipe=template&&data?.recipes.find(r=>r.id===recipeId&&r.templateId===template.id);
   const recipes=useMemo(()=>template?matchingRecipes(data?.recipes??[],template,recipeQuery,includeArchived):[],[data,template,recipeQuery,includeArchived]);
@@ -156,7 +158,7 @@ function MachineScope({serverId,canEdit,catalog,identityCatalog=catalog,renderIc
               <label className="mach-field"><span className="mach-sr">Поиск рецептов</span><input value={recipeQuery} onChange={e=>setRecipeQuery(e.target.value)} placeholder="Найти рецепт…"/></label>
               {advanced&&<label className="mach-check"><input type="checkbox" checked={includeArchived} onChange={e=>setIncludeArchived(e.target.checked)}/> С архивом</label>}
               <div className="mach-recipes">
-                {recipes.map(r=><button type="button" className={'mach-recipe-card '+(recipeId===r.id?'selected':'')} key={r.id} onClick={()=>showRecipe(r.id)}><strong>{r.name}</strong><small>{r.status==='archived'?'Архив':r.templateRevision!==template.revision?'Нужно обновить':missingRecipeSlots(template,r.values).length?'Черновик':advanced?'v'+r.templateRevision:'›'}</small></button>)}
+                {recipes.map(r=><button type="button" className={'mach-recipe-card '+(recipeId===r.id?'selected':'')} key={r.id} onClick={()=>showRecipe(r.id)}><strong>{r.name}</strong><small>{r.status==='archived'?'Архив':r.templateRevision!==template.revision?'Нужно обновить':displayedRecipeMissingSlots(template,r.values,quantity).length?'Черновик':advanced?'v'+r.templateRevision:'›'}</small></button>)}
                 {!recipes.length&&<div className="mach-empty-list"><p className="mach-muted">{recipeQuery?'Рецепты не найдены.':'Рецептов пока нет.'}{!recipeQuery&&canEdit&&template.status==='active'?' Нажмите «+ Рецепт», чтобы добавить первый.':''}</p></div>}
               </div>
             </section>
@@ -166,8 +168,8 @@ function MachineScope({serverId,canEdit,catalog,identityCatalog=catalog,renderIc
               {canEdit&&recipe.status==='archived'&&template.status==='active'&&<button type="button" disabled={busy} onClick={()=>beginEdit({kind:'recipe',value:{...recipe,status:'active'}})}>Восстановить рецепт</button>}
               {recipe.templateRevision!==template.revision&&<p className="mach-warning">Схема изменилась. Откройте рецепт для обновления.</p>}
               {(['input','output','parameter'] as const).map(role=>{
-                const slots=template.slots.filter(s=>s.role===role&&recipe.values[s.id]!==undefined);return slots.length>0&&<section key={role} className="mach-recipe-details-group"><h4>{role==='input'?'Вход':role==='output'?'Результат':'Параметры'}</h4>
-                <dl className="mach-recipe-values">{slots.map(s=><div key={s.id}><dt>{s.label||roleNames[s.role]}</dt><dd>{valueLabel(recipe.values[s.id],resolveItemName)}</dd></div>)}</dl></section>
+                const slots=displayedRecipeSlots(template,role,quantity).filter(s=>recipe.values[s.id]!==undefined);return slots.length>0&&<section key={role} className="mach-recipe-details-group"><h4>{role==='input'?'Вход':role==='output'?'Результат':'Параметры'}</h4>
+                <dl className="mach-recipe-values">{slots.map(s=><div key={s.id}><dt>{recipeSlotLabel(s,quantity)||roleNames[s.role]}</dt><dd>{presentedRecipeValue(s,recipe.values[s.id],quantity,resolveItemName)}</dd></div>)}</dl></section>
               })}
               {advanced&&Object.keys(recipe.values).some(id=>!template.slots.some(s=>s.id===id))&&<details className="mach-source"><summary>Поля прежней схемы</summary><dl>{Object.entries(recipe.values).filter(([id])=>!template.slots.some(s=>s.id===id)).map(([id,v])=><div key={id}><dt>{id}</dt><dd>{valueLabel(v,resolveItemName)}</dd></div>)}</dl></details>}
               {canEdit&&template.status==='active'&&template.adapter.kind!=='legacy'&&recipe.status==='active'&&recipe.templateRevision===template.revision&&<div className="mach-preview">

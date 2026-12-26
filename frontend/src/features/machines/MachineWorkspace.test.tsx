@@ -302,3 +302,51 @@ describe('Machine identity UI',()=>{
     await waitFor(()=>expect(api.changeMachines).toHaveBeenCalledWith('hitech',10,'updateTemplate',expect.objectContaining({machineItem:null})));
   });
 });
+
+describe('Avaritia compressor quantities',()=>{
+  const compression:MachineTemplate={...template,id:'avaritia-compressor',modId:'Avaritia',name:'Компрессор нейтрония',adapter:{kind:'legacy',template:'mods.avaritia.Compressor.remove({out}); mods.avaritia.Compressor.add({out}, {count}, {input});'},slots:[
+    {...template.slots[0],label:'Вход'},
+    {...template.slots[1],id:'out',label:'Выход'},
+    {id:'count',label:'Кол-во',type:'number',role:'parameter',x:100,y:100,required:true}
+  ]};
+  const compressionRecipe:MachineRecipe={...recipe,templateId:compression.id,name:'Сингулярность',values:{input:{type:'item',code:'minecraft:grass',count:1},out:{type:'item',code:'Avaritia:Singularity:1',count:1},count:2000}};
+  async function editCompression(machine:MachineTemplate,record:MachineRecipe){
+    vi.mocked(api.loadMachines).mockResolvedValue({...data,templates:[machine],recipes:[record]});
+    open();await screen.findByRole('button',{name:'Конструктор'});fireEvent.click(screen.getByRole('button',{name:'Конструктор'}));
+    fireEvent.click(await screen.findByRole('button',{name:/Компрессор нейтрония/}));
+    fireEvent.click(await screen.findByRole('button',{name:/Сингулярность/}));
+    fireEvent.click(screen.getByRole('button',{name:'Редактировать рецепт'}));
+  }
+  it('shows 2000 consumption beside input and one distinct output, retains exact old quantity keys on save',async()=>{
+    await editCompression(compression,compressionRecipe);
+    const input=screen.getByRole('heading',{name:'Что положить'}).closest('section')!;
+    const output=screen.getByRole('heading',{name:'Что получить'}).closest('section')!;
+    expect((within(input).getByLabelText('Расход на операцию, шт.') as HTMLInputElement).value).toBe('2000');
+    expect(within(input).queryByLabelText('Расход, шт.')).toBeNull();
+    expect((within(output).getByLabelText('Выход, шт.') as HTMLInputElement).value).toBe('1');
+    expect(screen.queryByRole('heading',{name:'Параметры'})).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:'Сохранить рецепт'}));
+    await waitFor(()=>expect(api.changeMachines).toHaveBeenCalledWith('hitech',10,'updateRecipe',expect.objectContaining({values:compressionRecipe.values})));
+  });
+  it('preserves historical nonunit input stack count unless explicitly replaced and normalizes new selected input to one',async()=>{
+    const unusual={...compressionRecipe,values:{...compressionRecipe.values,input:{type:'item' as const,code:'minecraft:grass',count:7}}};
+    await editCompression(compression,unusual);
+    fireEvent.change(screen.getByLabelText('Расход на операцию, шт.'),{target:{value:'3000'}});
+    fireEvent.click(screen.getByRole('button',{name:'Сохранить рецепт'}));
+    await waitFor(()=>expect(api.changeMachines).toHaveBeenCalledWith('hitech',10,'updateRecipe',expect.objectContaining({values:{...unusual.values,count:3000}})));
+    cleanup();vi.clearAllMocks();await editCompression(compression,unusual);
+    const input=screen.getByRole('heading',{name:'Что положить'}).closest('section')!;
+    fireEvent.click(within(input).getByRole('button',{name:'minecraft:grass'}));
+    fireEvent.click(within(screen.getByRole('dialog',{name:'Выбор предмета NEI'})).getByRole('button',{name:/Обсидиан/}));
+    fireEvent.click(screen.getByRole('button',{name:'Сохранить рецепт'}));
+    await waitFor(()=>expect(api.changeMachines).toHaveBeenCalledWith('hitech',10,'updateRecipe',expect.objectContaining({values:{...unusual.values,input:{type:'item',code:'minecraft:obsidian',count:1}}})));
+  });
+  it('keeps generic custom consumption controls and independent parameter unchanged',async()=>{
+    const generic={...compression,adapter:{kind:'custom' as const,template:'mods.other.Compressor.add({out},{count},{input});'}};
+    await editCompression(generic,compressionRecipe);
+    expect((screen.getByLabelText('Расход, шт.') as HTMLInputElement).value).toBe('1');
+    expect((screen.getByLabelText('Кол-во') as HTMLInputElement).value).toBe('2000');
+    expect(screen.getByRole('heading',{name:'Параметры'})).toBeTruthy();
+    expect(screen.queryByLabelText('Расход на операцию, шт.')).toBeNull();
+  });
+});

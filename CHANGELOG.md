@@ -1,3 +1,8 @@
+# 2026-12-26 — distinguish machine ingredient cost from output count
+
+- In the exact Avaritia 1.7.10 compressor contract, present the separate numeric consumption argument beside the input item rather than as an ambiguous generic parameter; preserve the output stack count independently.
+- Avoid duplicate input stack count controls for that known contract. Keep stored slot IDs and values compatible with earlier recipes; unknown templates retain their existing fields.
+
 # 2026-12-26 — graphical machine constructor
 
 - Open the actual machine scheme by default, rather than a full-length properties form. A categorized component palette creates typed input, output, parameter and decoration slots. Quick start creates multiple typed nodes (including 5 inputs + 3 outputs) with automatically packed positions, up to 128 slots.
