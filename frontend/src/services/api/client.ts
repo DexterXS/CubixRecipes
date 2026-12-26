@@ -89,7 +89,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
       if (!/\/auth\/me(?:\?|$)/.test(path)) window.dispatchEvent(new Event(AUTH_RECHECK_EVENT));
       throw new ApiAuthenticationError(message);
     }
-    if(response.status===403&&message==='Account is not whitelisted')window.dispatchEvent(new Event(AUTH_RECHECK_EVENT));
+    if(response.status===403&&(message==='Account is not whitelisted'||message==='Forbidden'))window.dispatchEvent(new Event(AUTH_RECHECK_EVENT));
     if (response.status === 409) {
       throw new ApiConflictError(message);
     }
@@ -134,7 +134,7 @@ export async function requestBlob(path: string, init?: RequestInit): Promise<{ b
   if (!response.ok) {
     const message=await readErrorMessage(response);
     if(response.status===401){window.dispatchEvent(new Event(AUTH_RECHECK_EVENT));throw new ApiAuthenticationError(message);}
-    if(response.status===403&&message==='Account is not whitelisted')window.dispatchEvent(new Event(AUTH_RECHECK_EVENT));
+    if(response.status===403&&(message==='Account is not whitelisted'||message==='Forbidden'))window.dispatchEvent(new Event(AUTH_RECHECK_EVENT));
     throw new Error(message);
   }
   const disposition = response.headers.get('content-disposition') ?? '';

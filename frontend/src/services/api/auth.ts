@@ -44,3 +44,7 @@ export async function updateAccessControlSettings(payload: AccessControlSettings
     body: JSON.stringify(payload)
   });
 }
+
+export async function reviewNickname(userId:number,approve:boolean,role:UserRole){return request(apiPath('/admin/users/'+userId+'/identity'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({approve,role})});}
+
+export async function listTaskAssignees():Promise<{users:AuthUser[]}>{return request(apiPath('/admin/tasks/assignees'));}

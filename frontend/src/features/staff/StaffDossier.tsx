@@ -108,7 +108,7 @@ export function StaffDossier({
               <span className="st-pill">Только сайт</span>
             </div>
             <div className="st-chips">
-              {Object.entries(actionLabels).map(([k, v]) => (
+              {Object.entries(actionLabels).filter(([k])=>api.allows(data,api.actionPermission(k))).map(([k, v]) => (
                 <button
                   key={k}
                   className={k === "warn" || k === "dismiss" ? "st-danger" : ""}
@@ -123,7 +123,7 @@ export function StaffDossier({
       <div className="st-block">
         <div className="st-section-head">
           <h2>Активность и история</h2>
-          <button
+          {api.allows(data,"staff:request")&&<button
             onClick={() =>
               setModal({
                 type: "request",
@@ -137,7 +137,7 @@ export function StaffDossier({
             }
           >
             + Заявка
-          </button>
+          </button>}
         </div>
         <Dates f={df} set={setDF} />
         <div className="st-filters">
@@ -217,7 +217,7 @@ export function StaffDossier({
           </p>
         )}
         <h3>Хронология · {history.length}</h3>
-        <Timeline events={history} editable={manager} onEdit={editEvent} />
+        <Timeline events={history} editable={manager&&api.allows(data,"staff:logs")} onEdit={editEvent} />
       </div>
     </>
   );

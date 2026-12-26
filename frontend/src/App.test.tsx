@@ -347,7 +347,7 @@ beforeEach(() => {
       const ui = JSON.parse(String(init.body));
       return Promise.resolve({ ok: true, headers: new Headers({ 'content-type': 'application/json' }), json: async () => ({ ...projectSettings(), ui_preferences: ui }) }) as Promise<Response>;
     }
-    if (url === '/api/admin/users') {
+    if (url === '/api/admin/users' || url === '/api/admin/tasks/assignees') {
       return Promise.resolve({ ok: true, headers: new Headers({ 'content-type': 'application/json' }), json: async () => ({ users: [adminUser, moderatorUser, defaultUser] }) }) as Promise<Response>;
     }
     if (url === '/api/admin/auction-planner' && (!init?.method || init.method === 'GET')) {

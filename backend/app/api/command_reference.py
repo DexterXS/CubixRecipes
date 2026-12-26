@@ -4,7 +4,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
 
-from app.auth.permissions import role_has_permission
+from app.auth.permissions import user_has_permission
 from app.storage.command_reference import CommandReferenceStore, ReferenceConflict, ReferenceUnavailable, MAX_REQUEST_BYTES
 
 router=APIRouter(tags=['command-reference'])
@@ -12,8 +12,8 @@ router=APIRouter(tags=['command-reference'])
 def store(request: Request, write=False):
     user=getattr(request.state,'auth_user',None)
     if not user: raise HTTPException(401,'Authentication required')
-    permission='recipes:edit' if write else 'templates:create'
-    if not role_has_permission(user.get('role'),permission,user.get('email')):
+    permission='commands:edit' if write else 'tab:commands'
+    if not user_has_permission(user, permission):
         raise HTTPException(403,'Недостаточно прав для справочника команд')
     context=getattr(request.state,'server_context',None)
     if not context or not getattr(context,'admin_data_dir',None): raise HTTPException(503,'Контекст сервера отсутствует')

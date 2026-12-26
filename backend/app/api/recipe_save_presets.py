@@ -7,7 +7,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
-from app.auth.permissions import role_has_permission
+from app.auth.permissions import user_has_permission
 from app.storage.recipe_save_presets import (
     RecipeSavePresetStore, SavePresetRevisionConflict,
     SavePresetStoreError, SavePresetValidationError,
@@ -21,7 +21,7 @@ def _store(request: Request, *, write: bool = False) -> RecipeSavePresetStore:
     user_id = user.get('id')
     if isinstance(user_id, bool) or not isinstance(user_id, int) or user_id < 1:
         raise HTTPException(status_code=401, detail='Authentication required')
-    if write and not role_has_permission(user.get('role'), 'files:add', user.get('email')):
+    if write and not user_has_permission(user, 'files:add'):
         raise HTTPException(status_code=403, detail='Save destinations require permission to add files')
     context = getattr(request.state, 'server_context', None)
     if context is None or not getattr(context, 'admin_data_dir', None):

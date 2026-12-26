@@ -6,7 +6,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
-from app.auth.permissions import role_has_permission, normalize_email
+from app.auth.permissions import user_has_permission, normalize_email
 from app.mcp.bestiary import BESTIARY_TOOL_NAMES, bestiary_link_summary
 from app.mcp.keys import McpKeyStore, KeyStoreError
 from app.mcp.models import KeyCreate
@@ -38,7 +38,7 @@ def make_mcp_router(server_manager,auth_service,access_store,admin_dir,serialize
         persistent()
         user=getattr(request.state,'auth_user',None)
         context=getattr(request.state,'server_context',None)
-        if not user or not context or not role_has_permission(user['role'],'templates:create',user['email']):
+        if not user or not context or not user_has_permission(user, 'mcp:use') or not user_has_permission(user, 'templates:create'):
             raise HTTPException(403,'Recipe draft access required')
         return user,context
 
@@ -91,7 +91,7 @@ def make_mcp_router(server_manager,auth_service,access_store,admin_dir,serialize
         if not user or normalize_email(user.email)!=saved['email']:
             raise HTTPException(401,'Account not found')
         user=user.as_dict()
-        if not access_store.is_allowed(user) or not role_has_permission(user['role'],'templates:create',user['email']):
+        if not access_store.is_allowed(user) or not user_has_permission(user, 'mcp:use') or not user_has_permission(user, 'templates:create'):
             raise HTTPException(403,'MCP recipe access denied')
         if any(v and v!=saved['server'] for v in (request.headers.get('X-Server-Id'),request.query_params.get('server'),request.query_params.get('server_id'))):
             raise HTTPException(403,'MCP key is bound to another server')

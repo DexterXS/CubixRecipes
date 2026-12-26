@@ -8,29 +8,11 @@ ROLE_MODERATOR = 'moderator'
 ROLE_DEFAULT = 'default'
 ROOT_ADMIN_EMAIL = os.environ.get('ROOT_ADMIN_EMAIL', 'root.user76@gmail.com').strip().lower()
 
-RoleName = Literal['admin', 'moderator', 'default']
-
-ROLE_PERMISSIONS: dict[str, set[str]] = {
-    ROLE_ADMIN: {
-        'view',
-        'files:add',
-        'files:download',
-        'files:manage',
-        'mod-icons:manage',
-        'recipes:edit',
-        'templates:create',
-        'templates:edit',
-        'nei-favorites:manage',
-        'tasks:manage',
-        'roles:manage',
-        'settings:manage',
-        'debug:manage',
-        'prices:manage',
-    },
-    ROLE_MODERATOR: {'view', 'templates:create', 'nei-favorites:manage'},
-    ROLE_DEFAULT: {'view'},
-}
-
+from app.auth.ranks import RANKS, DEFAULTS, ALL, permissions_for
+RoleName = str
+ROLE_PERMISSIONS = {r: set(p) for r,p in DEFAULTS.items()}
+# Fallback for old service/test objects without a server-issued grant list.
+ROLE_PERMISSIONS['admin'] |= {'roles:manage'}
 
 def normalize_email(email: str | None) -> str:
     return (email or '').strip().lower()
@@ -43,64 +25,63 @@ def is_root_admin_email(email: str | None) -> bool:
 def normalize_role(role: str | None, email: str | None = None) -> RoleName:
     if is_root_admin_email(email):
         return ROLE_ADMIN
-    if role == ROLE_ADMIN:
-        return ROLE_ADMIN
-    if role == ROLE_MODERATOR:
-        return ROLE_MODERATOR
-    return ROLE_DEFAULT
+    return role if role in RANKS else ROLE_DEFAULT
 
 
 def role_has_permission(role: str | None, permission: str, email: str | None = None) -> bool:
-    normalized = normalize_role(role, email)
-    return permission in ROLE_PERMISSIONS.get(normalized, set())
+    if is_root_admin_email(email): return permission in ALL
+    return permission in ROLE_PERMISSIONS.get(normalize_role(role,email), set())
+
+
+def user_has_permission(user: dict, permission: str) -> bool:
+    if is_root_admin_email(user.get('email')) or user.get('is_root_admin'): return True
+    grants=user.get('permissions')
+    if grants is not None: return permission in grants
+    return role_has_permission(user.get('role'),permission,user.get('email'))
 
 
 def permission_for_request(method: str, path: str) -> str:
-    normalized_method = method.upper()
-    if path.startswith('/api/admin/users'):
-        return 'roles:manage'
-    if path.startswith('/api/admin/access'):
-        return 'roles:manage'
-    if path.startswith('/api/admin/tasks'):
-        return 'tasks:manage'
-    if path.startswith('/api/admin/mod-icons'):
-        return 'mod-icons:manage'
-    if path.startswith('/api/admin/itempanel'):
-        return 'mod-icons:manage'
-    if path.startswith('/api/admin/item-case-aliases'):
-        return 'mod-icons:manage'
-    if path.startswith('/api/admin/mod-replacement'):
-        return 'recipes:edit'
-    if path.startswith('/api/admin/item-prices') or path.startswith('/api/admin/manual-item-prices'):
-        return 'prices:manage'
+    read = method.upper() == 'GET'
+    if path == '/api/auth/identity': return 'identity:claim'
+    if path.startswith(('/api/admin/users','/api/admin/access','/api/admin/rank-policy')): return 'roles:manage'
+    if path.startswith('/api/personnel'): return 'tab:staff'
+    if path.startswith('/api/admin/auction-planner'): return 'tab:auctions' if read else 'auctions:edit'
+    if path == '/api/admin/tasks/assignees':return 'tasks:manage'
+    if path.startswith('/api/admin/tasks'): return 'tab:tasks' if read else 'tasks:manage'
+    if path.startswith(('/api/admin/mod-icons','/api/admin/itempanel','/api/admin/item-case-aliases','/api/admin/atlas','/api/admin/oredict')) or path.startswith('/api/atlas/v2/revisions/') and not read: return 'mod-icons:manage'
+    if path.startswith(('/api/admin/mod-replacement','/api/admin/cubixcraft-variants')): return 'recipes:edit'
+    if path.startswith(('/api/admin/item-prices','/api/admin/manual-item-prices')): return 'prices:manage'
     if path.startswith('/api/admin/zs-cloud'):
-        return 'files:manage'
-    if path.startswith('/api/nei/favorites'):
-        return 'nei-favorites:manage'
-    if path in ('/api/resource-catalog/annotation','/api/resource-catalog/progression'):
-        return 'recipes:edit' if normalized_method != 'GET' else 'view'
-    if path == '/api/command-reference':
-        return 'templates:create' if normalized_method == 'GET' else 'recipes:edit'
-    if path == '/api/recipe-save-presets':
-        return 'files:add' if normalized_method != 'GET' else 'view'
-    if path == '/api/bestiary-drafts' or path.startswith('/api/bestiary-drafts/'):
-        return 'templates:create'
-    if path == '/api/recipe-drafts/preferences':
-        return 'templates:create' if normalized_method != 'GET' else 'view'
+        return ('files:download' if '/download' in path else 'tab:cloud') if read else 'files:manage'
+    if path.startswith('/api/nei/favorites'): return 'nei-favorites:manage'
+    if path.startswith('/api/resource-catalog'): return 'tab:itemdb' if read else 'resources:edit'
+    if path == '/api/item-intelligence/import-prices':return 'prices:manage'
+    if path.startswith('/api/item-intelligence'): return 'tab:itemdb' if read else 'resources:edit'
+    if path == '/api/command-reference': return 'tab:commands' if read else 'commands:edit'
+    if path == '/api/recipe-save-presets': return 'view' if read else 'files:add'
+    if path.startswith('/api/bestiary-drafts'): return 'tab:bestiary' if read else 'bestiary:edit'
+    if path == '/api/recipe-drafts/preferences': return 'view' if read else 'templates:create'
     if path.startswith('/api/recipe-drafts/templates'):
-        return 'templates:create'
-    if normalized_method == 'GET':
-        return 'view'
-    if path == '/api/recipes/create' and normalized_method == 'POST':
-        return 'templates:create'
-    if path.startswith('/api/recipes/') and normalized_method in {'PUT', 'PATCH', 'DELETE'}:
-        return 'recipes:edit'
-    if path in {'/api/recipes/save-as', '/api/zs/files/create'}:
-        return 'files:add'
-    if path.startswith('/api/settings/project') and normalized_method in {'PUT', 'PATCH', 'POST'}:
-        return 'settings:manage'
-    if path.startswith('/api/debug/') and normalized_method in {'POST', 'PUT', 'PATCH', 'DELETE'}:
-        return 'debug:manage'
-    if path == '/api/index/scan' and normalized_method == 'POST':
-        return 'debug:manage'
-    return 'view'
+        if path.endswith('/export'):return 'files:download'
+        return 'tab:recipe' if read else 'templates:create'
+    if path == '/api/recipes/create': return 'templates:create'
+    if path in {'/api/recipes/save-as','/api/zs/files/create'}: return 'files:add'
+    if path.startswith('/api/recipes/') and method.upper() in {'PUT','PATCH','DELETE'}:return 'recipes:edit'
+    if path.startswith('/api/recipes/') or path.startswith('/api/server-recipes'):return 'tab:editor'
+    if path.startswith('/api/settings/project'): return 'view' if read else 'settings:manage'
+    if path.startswith('/api/debug/') or path.startswith('/api/index/'): return 'debug:manage'
+    if path.startswith('/api/mcp/keys'):return 'mcp:use'
+    if path.startswith('/api/items/custom'):return 'view' if read else 'templates:create'
+    if path.startswith('/api/servers'): return 'view' if read else 'roles:manage'
+    if path.startswith('/api/admin/'):return 'roles:manage'
+    if read or path in {'/api/parse','/api/recipes/search','/api/recipes/uses','/api/recipes/search-batch','/api/items/resolve'}:return 'view'
+    return 'roles:manage'
+
+
+# Exclusive tab rights also gate the corresponding mutation. Shared inventory,
+# search and image APIs remain usable by other visible tabs.
+def required_tab(path,permission):
+    if path.startswith('/api/admin/zs-cloud') and permission=='files:download':return 'tab:cloud'
+    if path.startswith('/api/recipe-drafts/templates') and permission=='files:download':return 'tab:recipe'
+    mapping={'commands:edit':'commands','bestiary:edit':'bestiary','auctions:edit':'auctions','tasks:manage':'tasks','resources:edit':'itemdb','files:manage':'cloud','mod-icons:manage':'technical','debug:manage':'technical','mcp:use':'technical'}
+    return 'tab:'+mapping[permission] if permission in mapping else None

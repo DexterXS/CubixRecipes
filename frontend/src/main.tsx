@@ -44,7 +44,7 @@ function ServerGate({ authUser, onLogout }: ServerGateProps) {
     window.localStorage.getItem('active_server_id')
   );
   const specialWorkspace = useSpecialWorkspace();
-  const itemDatabaseOpen = specialWorkspace === 'itemdb';
+  const itemDatabaseOpen = specialWorkspace === 'itemdb' && can(authUser,'tab:itemdb');
 
   useEffect(() => {
     document.body.classList.toggle('itemdb-integrated', itemDatabaseOpen);
@@ -71,7 +71,7 @@ function ServerGate({ authUser, onLogout }: ServerGateProps) {
   return (
     <>
       <App
-        key={JSON.stringify([authUser.id,authUser.email,authUser.role,authUser.is_root_admin,selectedServer])}
+        key={JSON.stringify([authUser.id,authUser.email,authUser.role,authUser.is_root_admin,authUser.permissions,selectedServer])}
         authUser={authUser}
         onLogout={onLogout}
         onResetServer={handleResetServer}
@@ -79,7 +79,7 @@ function ServerGate({ authUser, onLogout }: ServerGateProps) {
       />
       {itemDatabaseOpen ? (
         <div className="item-db-embedded">
-          <ItemDatabasePage activeServerId={selectedServer} canEdit={can(authUser, 'recipes:edit')} canManagePrices={can(authUser, 'prices:manage')} />
+          <ItemDatabasePage activeServerId={selectedServer} canEdit={can(authUser, 'resources:edit')} canManagePrices={can(authUser, 'prices:manage')} />
         </div>
       ) : null}
     </>

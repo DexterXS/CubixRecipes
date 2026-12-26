@@ -2,7 +2,7 @@
 from __future__ import annotations
 from typing import Any
 from fastapi import APIRouter, HTTPException, Request, Query
-from app.auth.permissions import role_has_permission
+from app.auth.permissions import user_has_permission
 from app.api.item_prices import _store as persistent_store_guard
 from app.services.resource_catalog import ResourceCatalog
 from app.storage.resource_annotations import AnnotationConflict, AnnotationStoreError
@@ -13,7 +13,7 @@ router=APIRouter(tags=['resource-catalog'])
 def _service(request:Request,write=False):
     user=getattr(request.state,'auth_user',None)
     if not user: raise HTTPException(401,'Authentication required')
-    if write and not role_has_permission(user.get('role'),'recipes:edit',user.get('email')):
+    if write and not user_has_permission(user, 'resources:edit'):
         raise HTTPException(403,'Resource annotation requires administrator access')
     persistent_store_guard(request)
     return ResourceCatalog(request.state.server_context)

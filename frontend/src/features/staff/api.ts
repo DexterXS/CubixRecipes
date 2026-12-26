@@ -61,6 +61,7 @@ export type Settings = {
 export type Data = {
   revision: number;
   root: boolean;
+  permissions?: string[]|null;
   managed_servers: string[];
   own: string[];
   members: Member[];
@@ -121,3 +122,6 @@ export const apply = (p: Preview, confirm_write = false) =>
   });
 export const online = (member_id: string, first: string, last: string) =>
   call<Online[]>("/online?" + new URLSearchParams({ member_id, first, last }));
+
+export function allows(data:Data,permission:string){return data.root||data.permissions==null||data.permissions.includes(permission);}
+export function actionPermission(kind:string){return ({warn:'staff:discipline',oral:'staff:discipline',unwarn:'staff:discipline',unoral:'staff:discipline',plus:'staff:days',minus:'staff:days',credit:'staff:balance',debit:'staff:balance',help:'staff:logs',note:'staff:logs',promote:'staff:promote',dismiss:'staff:promote'} as Record<string,string>)[kind]||'staff:manage';}

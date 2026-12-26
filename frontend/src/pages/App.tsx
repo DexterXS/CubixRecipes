@@ -1,3 +1,5 @@
+import {ranks} from '../auth/ranks';
+import {reviewNickname} from '../services/api/auth';
 import { type CSSProperties, type DragEvent, type MouseEvent, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { RECOVERY_FLUSH_EVENT } from '../app/recovery';
 import { AppWorkspaceNav } from '../app/AppWorkspaceNav';
@@ -1812,8 +1814,8 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   const canUseNeiFavorites = can(authUser, 'nei-favorites:manage');
   const canManageCloudFiles = can(authUser, 'files:manage');
   const canManageTasks = can(authUser, 'tasks:manage');
-  const canUseAuctions = canEditRecipes;
-  const canUseTechnicalPanel = canManageModIcons || canManagePrices || canManageRoles || canUseDebug;
+  const canUseAuctions = can(authUser,'auctions:edit');
+  const canUseTechnicalPanel = can(authUser,'tab:technical');
   useEffect(() => {
     if (!canManagePrices) return;
     const openPrices = () => { changeWorkspaceTab('technical'); setDebugSection('itemPrices'); };
@@ -1857,7 +1859,8 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     canManageCloudFiles,
     canManageTasks,
     canUseTechnicalPanel,
-    canUseStaff: true
+    canUseStaff: true,
+    allowedTabs: authUser.permissions ? authUser.permissions.filter(p=>p.startsWith('tab:')).map(p=>p.slice(4)) : undefined
   });
 
   function logAppDebug(category: DebugCategory, message: string, details?: HotkeyDebugDetails, level: HotkeyDebugLevel = 'info') {
@@ -2536,7 +2539,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }, [workspaceTab, canUseTechnicalPanel]);
 
   useEffect(() => {
-    if (workspaceTab === 'auctions' && !canUseAuctions) {
+    if (workspaceTab === 'auctions' && !can(authUser,'tab:auctions')) {
       changeWorkspaceTab('editor');
     }
   }, [workspaceTab, canUseAuctions]);
@@ -2695,9 +2698,9 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
 
   useEffect(() => {
     if (!workspaceTabs.some((tab) => tab.id === workspaceTab)) {
-      changeWorkspaceTab('editor');
+      if(workspaceTabs.length)changeWorkspaceTab(workspaceTabs[0].id);
     }
-  }, [workspaceTab, canCreateTemplates, canEditRecipes, canManageModIcons, canManageCloudFiles, canManageTasks, canUseDebug]);
+  }, [workspaceTab, workspaceTabs.map(t=>t.id).join(',')]);
 
   useEffect(() => {
     const handlePointerMove = (event: PointerEvent) => {
@@ -4853,6 +4856,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   function changeWorkspaceTab(nextTab: WorkspaceTab) {
+    if(!workspaceTabs.some(t=>t.id===nextTab))return;
     if (nextTab !== 'bestiary' && bestiaryRoute) finishBestiaryLink();
     if (nextTab !== workspaceTab) cancelMobilePlacementSession('workspace-tab-changed');
     setWorkspaceTab(nextTab);
@@ -7226,7 +7230,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         onMouseDown={(event) => event.stopPropagation()}
       >
         <strong>{file.name}</strong>
-        <button type="button" onClick={() => void downloadCloudFile(file.path)}>Скачать</button>
+        <button type="button" onClick={()=>{if(can(authUser,'files:download'))void downloadCloudFile(file.path);}}>Скачать</button>
         <button type="button" onClick={() => void renameCloudFile(file.path)}>Переименовать</button>
         <button type="button" className="danger-button" onClick={() => void deleteCloudFile(file.path)}>Удалить</button>
         <button type="button" className="ghost-button" onClick={() => setCloudContextMenu(null)}>Закрыть</button>
@@ -7694,7 +7698,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
                     className="admin-file-row admin-file-button"
                     aria-label={`cloud-file-${file.name}`}
                     title={file.path}
-                    onClick={() => void downloadCloudFile(file.path)}
+                    onClick={()=>{if(can(authUser,'files:download'))void downloadCloudFile(file.path);}}
                     onContextMenu={(event) => {
                       event.preventDefault();
                       setCloudContextMenu({ path: file.path, x: event.clientX, y: event.clientY });
@@ -8103,18 +8107,18 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
                 <div className="user-chip" title={user.email}>
                   {user.avatar_url ? <img src={user.avatar_url} alt="" /> : null}
                   <span>{user.email}</span>
-                  {user.is_root_admin ? <strong>root</strong> : null}
+                  {user.is_root_admin ? <strong>Владелец</strong> : null}
+                  {user.identity?.nickname&&<small>{user.identity.nickname} · {user.identity.server} · {user.identity.status==='verified'?'Подтверждён':user.identity.status==='pending'?'Ожидает проверки':'Отклонён'}</small>}
                 </div>
                 <select
                   aria-label={`role-${user.email}`}
                   value={user.role}
-                  disabled={user.is_root_admin}
+                  disabled={user.is_root_admin||user.identity?.status==='pending'}
                   onChange={(event) => void changeAdminUserRole(user.id, event.target.value as UserRole)}
                 >
-                  <option value="default">default</option>
-                  <option value="moderator">moderator</option>
-                  <option value="admin">admin</option>
+                  {Object.entries(ranks).map(([id,label])=><option key={id} value={id}>{label}</option>)}
                 </select>
+                {user.identity?.status==='pending'&&user.identity.nickname&&<IdentityReview user={user} onDone={refreshAdminUsers}/>}
               </div>
             ))}
           </div>
@@ -8302,7 +8306,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       case 'modReplacement':
         return renderModReplacementPanel();
       case 'mcp':
-        return activeServerId && canCreateTemplates ? <McpPanel key={activeServerId} serverId={activeServerId} /> : null;
+        return activeServerId && can(authUser,'mcp:use') ? <McpPanel key={activeServerId} serverId={activeServerId} /> : null;
       case 'itemPrices':
         return (
           <>
@@ -8587,7 +8591,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       { id: 'access', label: 'Доступ', description: 'Роли и whitelist', visible: canManageRoles },
       { id: 'caseAliases', label: 'Словарь регистра', description: 'Облако → itempanel', visible: canManageModIcons },
       { id: 'oreDictPriority', label: 'OreDict иконки', description: 'Приоритет модов', visible: canManageModIcons },
-      { id: 'mcp', label: '🤖 MCP для ИИ', description: 'Ключи, ресурсы, черновики и цены', visible: canCreateTemplates },
+      { id: 'mcp', label: '🤖 MCP для ИИ', description: 'Ключи, ресурсы, черновики и цены', visible: can(authUser,'mcp:use') && canCreateTemplates },
       { id: 'itemPrices', label: 'Минимальные цены', description: 'Импорт правил и NEI', visible: canManagePrices },
       { id: 'modReplacement', label: 'Замена мода', description: 'Замена предметов мода в рецептах', visible: canEditRecipes },
       { id: 'runtime', label: 'Состояния', description: 'UI, API, загрузки', visible: canUseDebug },
@@ -8613,11 +8617,19 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   function renderWorkspace() {
-    if(bestiaryRoute&&!canCreateTemplates)return <section className="panel" style={{padding:16}}>
+    if(!workspaceTabs.some(t=>t.id===workspaceTab))return <section className="panel" style={{padding:16}}>Нет доступа к этому разделу.</section>;
+    const readonly=(tab:WorkspaceTab)=> <Suspense fallback={<p role="status">Загрузка…</p>}><ReadOnlyWorkspace key={tab+':'+activeServerId} tab={tab} server={activeServerId||'hitech'} download={can(authUser,'files:download')}/></Suspense>;
+    if(workspaceTab==='bestiary'&&!can(authUser,'bestiary:edit'))return readonly('bestiary');
+    if(workspaceTab==='recipe'&&!canCreateTemplates)return readonly('recipe');
+    if(workspaceTab==='tasks'&&!canManageTasks)return readonly('tasks');
+    if(workspaceTab==='auctions'&&!canUseAuctions)return readonly('auctions');
+    if(workspaceTab==='cloud'&&!canManageCloudFiles)return readonly('cloud');
+
+    if(bestiaryRoute&&!can(authUser,'tab:bestiary'))return <section className="panel" style={{padding:16}}>
       <h2>{uiPreferences.language==='ru'?'📖 Ссылка на бестиарий':'📖 Bestiary link'}</h2><p role="status">{uiPreferences.language==='ru'?'Нет доступа к личным черновикам. Файл не открыт.':'Draft permission is required. No file was opened.'}</p>
       <button type="button" onClick={()=>changeWorkspaceTab('editor')}>{uiPreferences.language==='ru'?'К крафтам':'Back to recipes'}</button>
     </section>;
-    if (workspaceTab === 'bestiary' && canCreateTemplates && activeServerId) {
+    if (workspaceTab === 'bestiary' && can(authUser,'bestiary:edit') && activeServerId) {
       const ru=uiPreferences.language==='ru';
       if (bestiaryRoute?.kind==='invalid' || (bestiaryRoute?.kind==='valid'&&bestiaryRoute.server!==activeServerId)) return <section className="panel" style={{padding:16}} aria-label="Bestiary link">
         <h2>{ru?'📖 Ссылка на бестиарий':'📖 Bestiary link'}</h2>
@@ -8633,7 +8645,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     }
     if (workspaceTab === 'entities') return <EntitiesPage language={uiPreferences.language} />;
     if (workspaceTab === 'staff') return <Suspense fallback={<p role="status">Загрузка персонала…</p>}><StaffPage key={authUser.email} /></Suspense>;
-    if (workspaceTab === 'commands' && (canCreateTemplates || canEditRecipes)) return <Suspense fallback={<p role="status">Загрузка справочника…</p>}><CommandReferencePage key={authUser.email} canEdit={canEditRecipes} userKey={authUser.email} /></Suspense>;
+    if (workspaceTab === 'commands' && can(authUser,'tab:commands')) return <Suspense fallback={<p role="status">Загрузка справочника…</p>}><CommandReferencePage key={authUser.email} canEdit={can(authUser,'commands:edit')} userKey={authUser.email} /></Suspense>;
     if (workspaceTab === 'recipe') {
       return (
         <DraftsWorkspace
@@ -8975,7 +8987,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         <MobileAppMenu
           appName="CubixRecipes"
           userEmail={authUser.email}
-          userRole={authUser.role}
+          userRole={authUser.is_root_admin?'Владелец':ranks[authUser.role]}
           serverName={activeServerName}
           tabs={workspaceTabs}
           activeTab={workspaceTab}
@@ -9012,7 +9024,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           <div className="user-chip" title={authUser.email}>
             {authUser.avatar_url ? <img src={authUser.avatar_url} alt="" /> : null}
             <span>{authUser.email}</span>
-            <strong>{authUser.role}</strong>
+            <strong>{authUser.is_root_admin?'Владелец':ranks[authUser.role]}</strong>
           </div>
           <label className="language-switch compact-switch"><select aria-label={t('app.language')} disabled={!canManageSettings} value={uiPreferences.language} onChange={(event) => patchUiPreferences({ language: event.target.value as UiLanguage })}><option value="ru">Русский</option><option value="en">English</option></select></label>
           {canOpenSettings ? <button type="button" className="secondary-button" onClick={openLayoutSettings}>{t('app.settings')}</button> : null}
@@ -9238,4 +9250,11 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     </main>
     </IconSurfaceSettingsProvider>
   );
+}
+
+const ReadOnlyWorkspace = lazy(()=>import('../auth/ReadOnlyWorkspace').then(m=>({default:m.ReadOnlyWorkspace})));
+function IdentityReview({user,onDone}:{user:AuthUser;onDone:()=>Promise<void>}) {
+  const [rank,setRank]=useState<UserRole>(user.suggested_role||'default'),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
+  async function review(approve:boolean){setBusy(true);try{await reviewNickname(user.id,approve,rank);await onDone();}catch(e){setMessage(String(e));}finally{setBusy(false);}}
+  return <div className="rank-identity"><small>Проверьте принадлежность ника игроку. Звание из состава предложено автоматически; whitelist, если включён, остаётся в силе.</small><select value={rank} onChange={e=>setRank(e.target.value as UserRole)}>{Object.entries(ranks).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select><button disabled={busy} onClick={()=>void review(true)}>Подтвердить ник и звание</button><button disabled={busy} onClick={()=>void review(false)}>Отклонить</button><span role="status">{message}</span></div>;
 }

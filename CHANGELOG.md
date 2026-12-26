@@ -1,3 +1,9 @@
+# 2026-12-26 — configurable ranks and player registration
+
+- Added ten game ranks and independent root site owner; server-enforced editable permissions and tab visibility.
+- New Google accounts submit nickname/server for manual owner verification; existing accounts and whitelist preserved.
+- Added read-only workspaces, task assignee directory, scoped staff rights and MCP checks. Matrix changes use persistent revision-checked database writes.
+
 ## Staff management
 - Added separate mobile/desktop personnel dossiers, local disciplinary operations, logs, requests, item catalog, email binding and read-only reconciliation by default. Write-back blocked unless separately configured and explicitly confirmed.
 

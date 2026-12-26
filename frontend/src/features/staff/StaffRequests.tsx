@@ -29,7 +29,7 @@ export function StaffRequests({
     <>
       <div className="st-section-head">
         <h2>Заявки</h2>
-        {data.own.length > 0 && (
+        {data.own.length > 0 && api.allows(data,"staff:request") && (
           <button
             className="st-primary"
             onClick={() =>
@@ -77,9 +77,9 @@ export function StaffRequests({
               <small>
                 {r.created.slice(0, 10)} {r.decision}
               </small>
-              {r.status === "pending" &&
+              {r.status === "pending" && api.allows(data,"staff:review") &&
                 (data.root ||
-                  (p && data.managed_servers.includes(p.server))) && (
+                  (p && !data.own.includes(p.id) && data.managed_servers.includes(p.server))) && (
                   <div className="st-chips">
                     {["approved", "rejected"].map((status) => (
                       <button

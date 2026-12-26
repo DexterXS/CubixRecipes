@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from app.auth.permissions import normalize_email, role_has_permission
+from app.auth.permissions import normalize_email, user_has_permission
 
 
 @dataclass
@@ -45,7 +45,7 @@ class AccessControlStore:
         if not config.whitelist_enabled:
             return True
         email = normalize_email(str(user.get('email') or ''))
-        if user.get('is_root_admin') or role_has_permission(user.get('role'), 'roles:manage', email):
+        if user.get('is_root_admin') or user_has_permission(user,'roles:manage') or (user.get('role')=='admin' and (user.get('identity') or {}).get('status')=='legacy'):
             return True
         return email in set(config.whitelist_emails)
 

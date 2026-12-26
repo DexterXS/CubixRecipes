@@ -5,7 +5,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 
-from app.auth.permissions import role_has_permission
+from app.auth.permissions import user_has_permission
 from app.storage.bestiary_drafts import (
     BestiaryDraftStore, DraftConflict, DraftNotFound, DraftStoreError, DraftValidationError, bestiary_store_for_context,
 )
@@ -19,7 +19,7 @@ def _store(request: Request, response: Response) -> BestiaryDraftStore:
     user_id = user.get('id')
     if isinstance(user_id, bool) or not isinstance(user_id, int) or user_id < 1:
         raise HTTPException(status_code=401, detail='Authentication required')
-    if not role_has_permission(user.get('role'), 'templates:create', user.get('email')):
+    if not user_has_permission(user, 'tab:bestiary' if request.method=='GET' else 'bestiary:edit'):
         raise HTTPException(status_code=403, detail='Draft permission required')
     context = getattr(request.state, 'server_context', None)
     try:

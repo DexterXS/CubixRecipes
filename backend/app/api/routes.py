@@ -55,7 +55,7 @@ from app.api.first_party_app import (configured_trial_origins, is_trial_state,
     make_first_party_app_router, make_trial_state_payload, trial_state_is_fresh)
 from app.api.schemas import AccessControlRequest, AuctionPlannerRequest, BatchSearchRequest, CloudFileRequest, CreateFileRequest, CreateRecipeRequest, CustomItemRequest, DebugLogEventRequest, IndexScanRequest, IngredientSearchRequest, ItemCaseAliasManualRequest, ModReplacementRequest, NeiFavoritesRequest, ParseRequest, ProjectSettingsRequest, RecipeDraftPreferencesRequest, RecipeDraftTemplateRequest, DraftAlternativeChoicesRequest, DraftBatchExportRequest, RecipeTaskBoardRequest, RecipeTaskOrderRequest, RecipeTaskPatchRequest, RecipeTaskRequest, RenameCloudFileRequest, ResolveRequest, RoleUpdateRequest, SaveAsRequest, SearchRequest, UiPreferencesRequest, UpdateRecipeRequest, UploadCloudFileRequest
 from app.auth.access_control import AccessControlStore
-from app.auth.permissions import permission_for_request, role_has_permission
+from app.auth.permissions import permission_for_request, user_has_permission, required_tab
 from app.auth.service import AuthService
 from app.auth import frontend_session as front_login
 from app.auth import browser_session as browser_auth
@@ -643,10 +643,10 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
             return _auth_unavailable(transient_lookup=True)
         if user is None:
             return {'authenticated':False, 'user':None, 'access_allowed':False, 'session_status':reason,
-                    **access_control_store.as_dict(), **auth_service.public_config()}
+                    **{'whitelist_enabled':access_control_store.load().whitelist_enabled}, **auth_service.public_config()}
         user_payload = user.as_dict()
         return {'authenticated':True, 'user':user_payload, 'access_allowed':access_control_store.is_allowed(user_payload),
-                'session_status':reason, **access_control_store.as_dict(), **auth_service.public_config()}
+                'session_status':reason, **(access_control_store.as_dict() if user.is_root_admin else {'whitelist_enabled':access_control_store.load().whitelist_enabled}), **auth_service.public_config()}
 
     @router.get('/auth/google/start')
     def google_auth_start(request: Request, choose_account: bool = False, return_app: bool = False, return_front: bool = False, recover_session: bool = False):
@@ -798,7 +798,7 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
             if userinfo_response.status_code >= 400:
                 raise HTTPException(status_code=400, detail=f'Google userinfo failed: {userinfo_response.text[:300]}')
             profile = dict(userinfo_response.json())
-        if profile.get('email_verified') is False or (front and profile.get('email_verified') is not True):
+        if profile.get('email_verified') is not True:
             raise HTTPException(status_code=403, detail='Google account email is not verified')
         user = auth_service.upsert_google_user(profile)
         if front:
@@ -861,12 +861,64 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         _get_request_session(request).clear()
         return {'ok': True}
 
+    @router.post('/auth/identity')
+    def claim_nickname(request: Request, payload: dict):
+        from app.auth.role_policy import claim
+        try:
+            with auth_service._require_session_factory()() as session:
+                return claim(session,request.state.auth_user['id'],payload.get('nickname'),payload.get('server'))
+        except ValueError as exc: raise HTTPException(422,str(exc)) from exc
+
+    @router.get('/admin/rank-policy')
+    def rank_policy(request: Request):
+        from app.auth.role_policy import policy
+        _require_root_admin(request)
+        with auth_service._require_session_factory()() as session: return policy(session)
+
+    @router.put('/admin/rank-policy')
+    def update_rank_policy(request: Request,payload:dict):
+        from app.auth.role_policy import save
+        _require_root_admin(request)
+        try:
+            with auth_service._require_session_factory()() as session: return save(session,payload)
+        except RuntimeError as exc: raise HTTPException(409,str(exc)) from exc
+        except ValueError as exc: raise HTTPException(422,str(exc)) from exc
+
+    @router.post('/admin/users/{user_id}/identity')
+    def review_nickname(user_id:int,request:Request,payload:dict):
+        from app.auth.role_policy import review
+        _require_root_admin(request)
+        if type(payload.get('approve')) is not bool: raise HTTPException(422,'Выберите действие')
+        try:
+            with auth_service._require_session_factory()() as session:
+                return review(session,user_id,payload['approve'],payload.get('role','default'))
+        except ValueError as exc: raise HTTPException(422,str(exc)) from exc
+
     @router.get('/admin/users')
-    def admin_list_users():
-        return {'users': [user.as_dict() for user in auth_service.list_users()]}
+    def admin_list_users(request: Request):
+        _require_root_admin(request)
+        from app.staff import store as staff_domain
+        from app.staff.source import ROLES
+        from app.auth.ranks import RANKS
+        directory=Path(request.state.server_context.admin_data_dir).resolve().parent.parent
+        members={}
+        if (directory/'personnel.sqlite3').is_file():
+            try: members=staff_domain.Store(directory/'personnel.sqlite3').read()['members']
+            except Exception: pass
+        result=[]
+        for user in auth_service.list_users():
+            item=user.as_dict()
+            ident=user.identity or {}
+            server={'hitech':'HiTech','hitech-mobile':'HiTech-Mobile'}.get(ident.get('server'))
+            match=members.get(str(server)+':'+str(ident.get('nickname') or '').casefold())
+            if match and match.get('active') and match.get('source_role') in ROLES:
+                item['suggested_role']=list(RANKS)[1+ROLES.index(match['source_role'])]
+            result.append(item)
+        return {'users':result}
 
     @router.patch('/admin/users/{user_id}/role')
-    def admin_update_user_role(user_id: int, request: RoleUpdateRequest):
+    def admin_update_user_role(user_id: int, request: RoleUpdateRequest, http_request: Request):
+        _require_root_admin(http_request)
         try:
             user = auth_service.set_user_role(user_id, request.role)
         except KeyError as exc:
@@ -880,10 +932,15 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         return access_control_store.as_dict()
 
     @router.put('/admin/access')
-    def admin_update_access_control(request: AccessControlRequest):
+    def admin_update_access_control(request: AccessControlRequest, http_request: Request):
+        _require_root_admin(http_request)
         updated = access_control_store.save(request.model_dump())
         log_service.log('BACKEND', 'INFO', 'AUTH', 'Access control updated', access_control_store.as_dict(updated))
         return {'ok': True, **access_control_store.as_dict(updated)}
+
+    @router.get('/admin/tasks/assignees')
+    def task_assignees(request:Request):
+        return {'users': [{'id':u.id,'email':u.email,'name':u.name,'role':u.role,'is_root_admin':u.is_root_admin} for u in auth_service.list_users() if u.is_root_admin or u.identity and u.identity['status'] in ('legacy','verified')]}
 
     @router.get('/admin/tasks')
     def admin_list_recipe_tasks():
@@ -1783,7 +1840,7 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
     def save_custom_item(request: Request, payload: CustomItemRequest):
         user = request.state.auth_user
         is_global = payload.scope == 'global'
-        if is_global and not role_has_permission(user.get('role'), 'settings:manage', user.get('email')):
+        if is_global and not user_has_permission(user, 'settings:manage'):
             raise HTTPException(status_code=403, detail='Only admins can save global custom items')
         try:
             saved = custom_item_service.save_for_user(payload.model_dump(), user['email'], is_global)
@@ -1794,7 +1851,7 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
     @router.delete('/items/custom/{item_id}')
     def delete_custom_item(item_id: int, request: Request):
         user = request.state.auth_user
-        can_delete_global = role_has_permission(user.get('role'), 'settings:manage', user.get('email'))
+        can_delete_global = user_has_permission(user, 'settings:manage')
         try:
             custom_item_service.delete_for_user(item_id, user['email'], can_delete_global)
         except KeyError as exc:
@@ -1806,7 +1863,7 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
     @router.get('/recipe-drafts/templates')
     def list_recipe_draft_templates(request: Request):
         user = request.state.auth_user
-        can_view_all = role_has_permission(user.get('role'), 'templates:edit', user.get('email'))
+        can_view_all = user_has_permission(user, 'templates:view-all') or user_has_permission(user,'templates:edit')
         return {'templates': recipe_draft_store.list_for_user(user['email'], can_view_all)}
 
     @router.post('/recipe-drafts/templates')
@@ -1820,7 +1877,7 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         return {'ok': True, 'template': template}
 
     def _visible_drafts(user):
-        can_view_all=role_has_permission(user.get('role'),'templates:edit',user.get('email'))
+        can_view_all=user_has_permission(user,'templates:view-all') or user_has_permission(user, 'templates:edit')
         return {r['id']:r for r in recipe_draft_store.list_for_user(user['email'],can_view_all,strict=True)}
 
     @router.get('/recipe-drafts/templates/{draft_id}/alternatives')
@@ -1865,7 +1922,7 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
     @router.delete('/recipe-drafts/templates/{draft_id}')
     def delete_recipe_draft_template(draft_id: str, request: Request):
         user = request.state.auth_user
-        can_delete_all = role_has_permission(user.get('role'), 'templates:edit', user.get('email'))
+        can_delete_all = user_has_permission(user, 'templates:edit')
         try:
             recipe_draft_store.delete_for_user(draft_id, user['email'], can_delete_all)
         except KeyError as exc:
@@ -2165,10 +2222,15 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
             return JSONResponse({'detail':'Authentication required', 'session_status':reason}, status_code=401,
                                 headers={'Cache-Control':'no-store'})
         user_payload = user.as_dict()
+        if path == '/api/auth/identity' and request.method=='POST':
+            request.state.auth_user=user_payload
+            return await call_next(request)
         if not access_control_store.is_allowed(user_payload):
             return JSONResponse({'detail': 'Account is not whitelisted', 'whitelist_enabled': True}, status_code=403)
         permission = permission_for_request(request.method, path)
-        if not role_has_permission(user.role, permission, user.email):
+        tab = required_tab(path,permission)
+        proposal_read = (request.method=='GET' and path.startswith('/api/recipe-drafts/templates') and user_has_permission(user_payload,'templates:create') and user_has_permission(user_payload,'tab:editor'))
+        if (not user_has_permission(user_payload, permission) and not proposal_read) or (tab and not user_has_permission(user_payload,tab)):
             return JSONResponse({'detail': 'Forbidden', 'permission': permission}, status_code=403)
         request.state.auth_user = user_payload
 

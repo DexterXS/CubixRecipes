@@ -1,7 +1,7 @@
 import { type DragEvent, type FormEvent, type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Panel } from '../../components/Panel';
 import { IconSurfaceSettingsHost } from '../icon-settings/IconSurfaceSettingsHost';
-import { createRecipeTask, deleteRecipeTask, listRecipeTasks, listUsers, reorderRecipeTasks, updateRecipeTask, updateRecipeTaskBoardMode } from '../../services/api';
+import { createRecipeTask, deleteRecipeTask, listRecipeTasks, listTaskAssignees, reorderRecipeTasks, updateRecipeTask, updateRecipeTaskBoardMode } from '../../services/api';
 import { AuthUser, RecipeTask, RecipeTaskBoardMode, RecipeTaskPriority, RecipeTaskStatus, RecipeTaskChecklistGroup } from '../../types';
 import { applyTaskTextTemplate, defaultTaskTemplate, loadTaskDefaultTemplate, RecipeTaskDefaultTemplate, saveTaskDefaultTemplate, taskTemplateDateInputValue, taskTemplateEmails } from './taskDefaults';
 import './RecipeTasksBoard.css';
@@ -319,7 +319,7 @@ export function RecipeTasksBoard({ authUser, itemOptions, prefillItem, onOpenRec
     async function loadBoard() {
       setStatusText('Загрузка...');
       try {
-        const [board, userPayload] = await Promise.all([listRecipeTasks(), listUsers()]);
+        const [board, userPayload] = await Promise.all([listRecipeTasks(), listTaskAssignees()]);
         if (!cancelled) {
           setTasks(board.tasks);
           setBoardMode(board.boardMode);

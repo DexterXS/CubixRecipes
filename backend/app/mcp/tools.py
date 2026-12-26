@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from app.auth.permissions import role_has_permission
+from app.auth.permissions import user_has_permission
 from app.services.derived_price_cache import derived_prices_for_context, price_snapshots
 from app.services.derived_recipe_prices import item_token
 from app.services.recipe_service import RecipeService
@@ -144,14 +144,16 @@ class RecipeTools:
             raise ValueError('Unknown tool')
         model,_,readonly = INFO[name]
         args = model.model_validate(raw)
-        if not role_has_permission(self.user['role'],'templates:create',self.user['email']):
+        if not user_has_permission(self.user, 'templates:create'):
             raise PermissionError('Current role does not allow recipe draft access')
         if name in BESTIARY_TOOL_NAMES:
+            if not user_has_permission(self.user,'tab:bestiary') or (not readonly and not user_has_permission(self.user,'bestiary:edit')):raise PermissionError('Bestiary access denied')
             return call_bestiary(self.ctx,self.user['id'],name,args)
+        if name in {'search_resources','get_progression_stages','get_resource_profile','find_similar_resources','annotate_resource'} and not user_has_permission(self.user,'tab:itemdb'):raise PermissionError('Item database access denied')
         if name in {'sync_server_recipe_batch','finalize_server_recipe_snapshot','sync_server_recipe_details',
                     'get_server_recipe_sync_status','list_server_recipes','get_server_recipe'}:
             server=ServerRecipeCatalog(self.ctx)
-            if not readonly and not role_has_permission(self.user['role'],'recipes:edit',self.user['email']):
+            if not readonly and not user_has_permission(self.user, 'recipes:edit'):
                 raise PermissionError('Snapshot imports require recipe administrator access')
             if name=='sync_server_recipe_batch':
                 return server.store.append_batch(args.run_id,args.source,args.observed_at,args.expected_total,args.offset,args.recipes)
@@ -172,7 +174,7 @@ class RecipeTools:
         if name=='get_resource_profile':
             return ResourceCatalog(self.ctx).profile(args.raw)
         if name=='annotate_resource':
-            if not role_has_permission(self.user['role'],'recipes:edit',self.user['email']):
+            if not user_has_permission(self.user, 'resources:edit'):
                 raise PermissionError('Resource annotations require recipe administrator access')
             return ResourceCatalog(self.ctx).annotate(args.model_dump(exclude_unset=True))
         if name=='find_similar_resources':
@@ -217,7 +219,7 @@ class RecipeTools:
                 entries=[e for e in entries if e.meta==ref.meta_value]
             return {'total':len(entries),'items':[e.to_api() for e in entries[:100]]}
         if name=='list_manual_price_changes':
-            if not role_has_permission(self.user['role'],'prices:manage',self.user['email']):
+            if not user_has_permission(self.user, 'prices:manage'):
                 raise PermissionError('Manual price proposals require price administration access')
             snapshot=price_snapshots(self.ctx)[1]
             return {'server_id':self.ctx.server_id,'manual_revision':snapshot['revision'],

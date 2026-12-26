@@ -50,6 +50,20 @@ if create_engine is not None:
         last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)  # type: ignore[misc,operator]
 
 
+    class RankPolicyRecord(Base):
+        __tablename__ = 'auth_rank_policy'
+        id: Mapped[int] = mapped_column(Integer, primary_key=True)
+        revision: Mapped[int] = mapped_column(Integer, nullable=False)
+        body: Mapped[str] = mapped_column(Text, nullable=False)
+
+    class PlayerIdentityRecord(Base):
+        __tablename__ = 'auth_player_identity'
+        user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+        status: Mapped[str] = mapped_column(String(20), nullable=False)
+        nickname: Mapped[str | None] = mapped_column(String(32), nullable=True)
+        server: Mapped[str | None] = mapped_column(String(64), nullable=True)
+        verification_key: Mapped[str | None] = mapped_column(String(128), nullable=True, unique=True)
+
     class FrontendLoginRecord(Base):
         __tablename__ = 'auth_frontend_login'
         state_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -91,6 +105,9 @@ else:
     class UserRecord:  # type: ignore[no-redef]
         pass
 
+
+    class RankPolicyRecord: pass
+    class PlayerIdentityRecord: pass
 
     class FrontendLoginRecord:  # type: ignore[no-redef]
         pass

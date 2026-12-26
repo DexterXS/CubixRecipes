@@ -169,7 +169,7 @@ export interface ItemCatalogResponse {
   summary: Record<string, unknown>;
 }
 
-export type UserRole = 'admin' | 'moderator' | 'default';
+export type UserRole = 'default'|'helper'|'junior_moderator'|'moderator'|'senior_moderator'|'junior_admin'|'admin'|'senior_admin'|'deputy_manager'|'manager';
 export type RecipeTaskStatus = 'planned' | 'in_progress' | 'review' | 'done';
 export type RecipeTaskPriority = 'low' | 'normal' | 'high' | 'urgent';
 export type RecipeTaskBoardMode = 'free' | 'priority' | 'deadline' | 'created';
@@ -193,6 +193,9 @@ export interface AuthUser {
   name?: string | null;
   avatar_url?: string | null;
   role: UserRole;
+  permissions?: string[] | null;
+  suggested_role?: UserRole;
+  identity?: {status: "legacy"|"pending"|"verified"|"rejected"; nickname?: string|null; server?: string|null} | null;
   is_root_admin: boolean;
   created_at?: string | null;
   last_login_at?: string | null;

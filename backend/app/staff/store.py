@@ -18,9 +18,18 @@ def email(x): return str(x or '').strip().lower()
 def valid_email(x): return len(x)<=320 and bool(re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',x))
 def actor(user): return email(user.get('email'))
 def root(user): return bool(user.get('is_root_admin'))
+def permitted(user, permission):
+    from app.auth.permissions import user_has_permission
+    # Legacy test/domain callers have no policy; retain original scoped behavior.
+    return user.get('permissions') is None or user_has_permission(user,permission)
+
 def scope(state,user):
     own=[p['id'] for p in state['members'].values() if p.get('email')==actor(user) and p.get('active')]
-    managed={p['server'] for p in state['members'].values() if p['id'] in own and p.get('manager') and p.get('source_role') in MANAGER_ROLES}
+    ident=user.get('identity') or {}
+    if ident.get('status')=='verified':
+        server={'hitech':'HiTech','hitech-mobile':'HiTech-Mobile'}.get(ident.get('server'))
+        own.extend(p['id'] for p in state['members'].values() if p['id'] not in own and p.get('active') and p['server']==server and p['nick'].casefold()==str(ident.get('nickname','')).casefold() and not p.get('email'))
+    managed={p['server'] for p in state['members'].values() if p['id'] in own and (p.get('manager') or (ident.get('status')=='verified' and not p.get('email'))) and p.get('source_role') in MANAGER_ROLES and permitted(user,'staff:manage')}
     return own,managed
 
 def can_manage(state,user,p): return root(user) or p['server'] in scope(state,user)[1]
@@ -64,7 +73,7 @@ class Store:
 
 def view(s,user):
     own,managed=scope(s,user); visible={p['id'] for p in s['members'].values() if can_read(s,user,p)}
-    return {'revision':s['revision'],'root':root(user),'managed_servers':sorted(managed),'own':own,'members':[public_member(s['members'][k],can_manage(s,user,s['members'][k])) for k in sorted(visible)],'events':[public_event(e,user,s) for e in s['events'].values() if root(user) or e.get('member_id') in visible], 'requests':[r for r in s['requests'].values() if r['member_id'] in visible], 'items':list(s['items'].values()) if visible or root(user) else [], 'settings':s['settings'] if root(user) else None,'sync':s['sync'] if root(user) else None,'audit_count':len(s['audit']) if root(user) else None}
+    return {'permissions':user.get('permissions'),'revision':s['revision'],'root':root(user),'managed_servers':sorted(managed),'own':own,'members':[public_member(s['members'][k],can_manage(s,user,s['members'][k])) for k in sorted(visible)],'events':[public_event(e,user,s) for e in s['events'].values() if root(user) or e.get('member_id') in visible], 'requests':[r for r in s['requests'].values() if r['member_id'] in visible], 'items':list(s['items'].values()) if visible or root(user) else [], 'settings':s['settings'] if root(user) else None,'sync':s['sync'] if root(user) else None,'audit_count':len(s['audit']) if root(user) else None}
 
 def sync_preview(s,payload):
     people,entries=parse_snapshot(payload)
@@ -98,6 +107,8 @@ def apply_sync(s,payload,user,expected):
 
 def action(s,user,payload):
     p=s['members'].get(payload.get('member_id'));kind=payload.get('kind'); reason=str(payload.get('reason') or '').strip(); amount=payload.get('amount',1)
+    right={'warn':'staff:discipline','oral':'staff:discipline','unwarn':'staff:discipline','unoral':'staff:discipline','plus':'staff:days','minus':'staff:days','credit':'staff:balance','debit':'staff:balance','help':'staff:logs','note':'staff:logs','promote':'staff:promote','dismiss':'staff:promote'}.get(kind)
+    if not right or not permitted(user,right): raise Denied('Действие не разрешено для вашей роли')
     if not p or not p['active'] or not can_manage(s,user,p): raise Denied('Нет доступа к сотруднику')
     if kind not in EVENT_KINDS or not reason or len(reason)>2000 or type(amount) is not int or not 1<=amount<=1000000: raise ValueError('Укажите действие, количество и причину')
     # Managers cannot modify their own or peer/higher-ranking disciplinary records; root is explicit override.
@@ -144,6 +155,7 @@ def configure(s,user,payload,writer_ready):
     old=copy.deepcopy(s['settings']);s['settings']={'mode':mode,'write':rights};s['audit'].append({'event':'settings','by':actor(user),'at':now(),'before':old,'after':s['settings']})
 
 def edit_log(s,user,payload):
+    if not permitted(user,'staff:logs'):raise Denied('Нет права редактировать журнал')
     e=s['events'].get(payload.get('event_id'));p=s['members'].get(e.get('member_id')) if e else None
     if not e or not (root(user) or p and can_manage(s,user,p)): raise Denied('Нет доступа к записи')
     desc=str(payload.get('description') or '').strip(); reason=str(payload.get('reason') or '').strip()
@@ -151,6 +163,7 @@ def edit_log(s,user,payload):
     before=copy.deepcopy(e);e['description']=desc;s['audit'].append({'event':e['id'],'by':actor(user),'at':now(),'before':before,'after':copy.deepcopy(e),'reason':reason})
 
 def add_request(s,user,payload):
+    if not permitted(user,'staff:request'):raise Denied('Нет права отправлять заявки')
     p=s['members'].get(payload.get('member_id'));kind=payload.get('kind');desc=str(payload.get('description') or '').strip()
     if not p or not p['active'] or not can_read(s,user,p): raise Denied('Нет доступа')
     if kind not in REQUEST_KINDS or not desc or len(desc)>4000: raise ValueError('Укажите тип и описание')
@@ -166,10 +179,12 @@ def add_request(s,user,payload):
     s['requests'][id]=entry
 
 def review_request(s,user,payload):
+    if not permitted(user,'staff:review'):raise Denied('Нет права рассматривать заявки')
     r=s['requests'].get(payload.get('id'));p=s['members'].get(r['member_id']) if r else None
     if not p or not can_manage(s,user,p) or (not root(user) and p['id'] in scope(s,user)[0]): raise Denied('Нет доступа')
     decision=payload.get('status');reason=str(payload.get('reason') or '').strip()
     if r['status']!='pending' or decision not in ('approved','rejected') or not reason or len(reason)>2000: raise ValueError('Укажите решение и причину')
+    if decision=='approved' and r['kind'] in ('purchase','shop','extra') and not permitted(user,'staff:balance'):raise Denied('Нет права изменять баланс')
     if decision=='approved' and r['kind']=='purchase':
         cost=r.get('cost_dc')
         if type(cost) is not int or cost<1 or p['balance']<cost or p['role'] in MANAGER_ROLES: raise ValueError('Проверьте цену и актуальный баланс сотрудника')

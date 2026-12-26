@@ -310,7 +310,7 @@ class ProjectSettingsRequest(BaseModel):
 
 
 class RoleUpdateRequest(BaseModel):
-    role: Literal['admin', 'moderator', 'default']
+    role: Literal['default','helper','junior_moderator','moderator','senior_moderator','junior_admin','admin','senior_admin','deputy_manager','manager']
 
 
 class AccessControlRequest(BaseModel):

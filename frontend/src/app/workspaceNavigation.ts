@@ -9,6 +9,7 @@ export type WorkspaceNavigationPermissions = {
   canManageTasks: boolean;
   canUseTechnicalPanel: boolean;
   canUseStaff?: boolean;
+  allowedTabs?: string[];
 };
 
 export type WorkspaceNavigationItem = {
@@ -135,6 +136,6 @@ export function buildWorkspaceNavigation(
   ];
 
   return candidates
-    .filter((item) => item.visible)
+    .filter((item) => permissions.allowedTabs ? permissions.allowedTabs.includes(item.id) : item.visible)
     .map(({ visible: _visible, ...item }) => item);
 }

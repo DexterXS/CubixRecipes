@@ -71,6 +71,9 @@ def test_regular_redeploy_preserves_session_and_enforces_account_security(tmp_pa
     monkeypatch.setenv('AUTH_COOKIE_SAMESITE', 'lax')
     auth = AuthService(database_url)
     user = auth.upsert_google_user({'sub': 'test-google-account', 'email': 'fixture@example.com'})
+    from app.auth.role_policy import claim,review
+    with auth._require_session_factory()() as db:
+        claim(db,user.id,'FixtureNick','hitech');review(db,user.id,True,'default')
     # Fixture reproduces the signed cookie the real Google callback writes;
     # every authentication decision below uses the real middleware/database.
     raw_cookie = TimestampSigner(secret).sign(b64encode(json.dumps({
@@ -130,6 +133,9 @@ def test_cold_start_and_missing_configuration_are_not_logout(tmp_path, monkeypat
     monkeypatch.setenv('CUBIXRECIPES_DATA_DIR', str(tmp_path))
     auth = AuthService(database_url)
     user = auth.upsert_google_user({'sub': 'cold-account', 'email': 'cold@example.com'})
+    from app.auth.role_policy import claim,review
+    with auth._require_session_factory()() as db:
+        claim(db,user.id,'FixtureNick','hitech');review(db,user.id,True,'default')
     cookie = TimestampSigner('stable-test-secret').sign(b64encode(
         ('{"user_id":%d}' % user.id).encode()
     )).decode()

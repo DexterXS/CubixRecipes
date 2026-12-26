@@ -73,7 +73,7 @@ export function StaffItems({
                 Правка
               </button>
             )}
-            {i.active && data.own.length > 0 && (
+            {i.active && data.own.length > 0 && api.allows(data,"staff:request") && (
               <button
                 onClick={() =>
                   setModal({

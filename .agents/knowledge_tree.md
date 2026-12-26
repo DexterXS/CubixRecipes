@@ -105,6 +105,13 @@ Last full rebuild: 2026-06-29
   - Reads/writes config JSON; builds recipe scan paths and icon index paths; normalizes persisted desktop/mobile UI icon surface settings under `ui_preferences.icon_surfaces` and `ui_preferences.mobile_icon_surfaces`.
   - Recognizes `CUBIXRECIPES_DATA_DIR`, Railway volume env, and `/data`.
 
+### Configurable game ranks (2026-12-26)
+- `backend/app/auth/ranks.py`: ten site ranks, root identity outside hierarchy, tab and operation catalogue, effective grants; existing default/moderator/admin IDs preserved.
+- `backend/app/auth/role_policy.py`: database-backed CAS role matrix and pending/verified/rejected nickname claims, unique server + normalized nickname for approved identities; existing users retained as legacy. Owner explicitly verifies identity and rank; roster only suggests.
+- `backend/app/auth/database.py`: additive auth_rank_policy and auth_player_identity tables; no column migration. AuthService/browser session calculates grants on each request; middleware, staff actions and MCP enforce live policy. Existing whitelist is retained; root-only policy and identity review.
+- `frontend/src/auth/RankPolicyPanel.tsx`, `IdentityGate.tsx`, `ReadOnlyWorkspace.tsx`: searchable responsive role editor, new account registration, view-only sections. Navigation reads tab grants; staff profile scope remains tied to verified server/nickname or prior explicit email link.
+- APIs: POST /api/auth/identity, GET/PUT /api/admin/rank-policy, POST /api/admin/users/{user_id}/identity, GET /api/admin/tasks/assignees. Tests test_rank_policy.py and RankPolicyPanel.test.tsx.
+
 ### Auth and Access
 - `backend/app/api/first_party_app.py`: optional `/app/` shell uses only configured HTTPS frontend origin and bounded allowlisted static assets; no proxy of API, user credentials or upstream redirects. Signed scoped Google state returns to canonical backend app only.
   - `frontend/src/config/runtime.ts` selects relative API on the trial; Bestiary route and OAuth restore retain `/app/`; no backend-origin service worker.

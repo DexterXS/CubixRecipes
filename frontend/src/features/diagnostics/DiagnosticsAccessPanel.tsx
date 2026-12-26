@@ -1,3 +1,4 @@
+import {RankPolicyPanel} from '../../auth/RankPolicyPanel';
 import type { ReactNode } from 'react';
 
 type DiagnosticsAccessPanelProps = {
@@ -28,13 +29,9 @@ export function DiagnosticsAccessPanel({
       <section className="settings-section">
         <div className="settings-section-title">
           <h3>Доступ по ролям</h3>
-          <span>Справочник текущих ролей сайта.</span>
+          <span>Настройка каждого звания: видимость и действия.</span>
         </div>
-        <div className="permissions-grid">
-          <div><strong>admin</strong><span>файлы, рецепты, настройки, роли, отладка</span></div>
-          <div><strong>moderator</strong><span>создание шаблонов и черновиков</span></div>
-          <div><strong>default</strong><span>только просмотр</span></div>
-        </div>
+        <RankPolicyPanel/>
       </section>
     </div>
   );

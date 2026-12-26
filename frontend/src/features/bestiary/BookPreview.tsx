@@ -7,7 +7,7 @@ import './bookPreview.css';
 
 type IconRenderer = (raw: string) => React.ReactNode;
 type NameResolver = (raw: string) => string | null;
-type Props = { source: string; filename: string; lang: Lang; onEdit: () => void; renderIcon?: IconRenderer; resolveItemName?: NameResolver };
+type Props = { source: string; filename: string; lang: Lang; onEdit?: () => void; renderIcon?: IconRenderer; resolveItemName?: NameResolver };
 type Page = {
   key: string;
   id: string;
@@ -372,7 +372,7 @@ export function BookPreview({ source, filename, lang, onEdit, renderIcon, resolv
     <div className="bookp-tally"><span><strong>{totalEntries}</strong>{ru ? 'записей черновика' : 'draft entries'}</span><span><strong>{book.known}</strong>{ru ? 'команд' : 'commands'}</span>{!!referenceEntries&&<span><strong>{referenceEntries}</strong>{ru?'записей из связей':'reference entries'}</span>}</div>
     {featured ? <div className="bookp-featured"><small>{featured.references ? referenceLabel : (ru ? 'Первая запись' : 'First draft entry')}</small><h3>{displayName(featured)}</h3>
       <button type="button" onClick={() => openEntry(featured)}>{ru ? 'Открыть' : 'Read'} →</button></div>
-      : <div className="bookp-featured"><h3>{ru ? 'Чистая страница' : 'A blank page'}</h3><button type="button" onClick={onEdit}>{ru ? 'Добавить записи' : 'Add entries'}</button></div>}
+      : <div className="bookp-featured"><h3>{ru ? 'Чистая страница' : 'A blank page'}</h3>{onEdit&&<button type="button" onClick={onEdit}>{ru ? 'Добавить записи' : 'Add entries'}</button>}</div>}
   </div>;
   const contents = <nav className="bookp-contents" aria-label={ru ? 'Разделы предпросмотра' : 'Preview sections'}>
     <div className="bookp-overline">{ru ? 'СОДЕРЖАНИЕ' : 'TABLE OF CONTENTS'}</div>
@@ -494,7 +494,7 @@ export function BookPreview({ source, filename, lang, onEdit, renderIcon, resolv
         {context&&<><span aria-hidden="true">›</span><button type="button" onClick={()=>showWorld(context.world)}>{worldPage?.name??context.world}</button></>}
         {category && <><span aria-hidden="true">›</span><button type="button" onClick={backToList} disabled={!selected&&!context}>{context&&category==='articles'?(ru?'Ресурсы мира':'World resources'):context?.biome?(biomePage?.name??context.biome):section?.[ru?2:3]??sectionName}</button></>}
       </nav>
-      <button className="bookp-edit" type="button" onClick={onEdit}>✎ {ru ? 'Редактировать' : 'Edit book'}</button>
+      {onEdit&&<button className="bookp-edit" type="button" onClick={onEdit}>✎ {ru ? 'Редактировать' : 'Edit book'}</button>}
     </header>
     {(selected?.category==='articles'||selected?.spawnRegistry)&&<div className="bookp-article-mode"><button type="button" aria-pressed={gameView} onClick={()=>{setGameView(true);setDetailPage(0);}}>{ru?'🎮 Вид в игре':'🎮 In-game view'}</button><button type="button" aria-pressed={!gameView} onClick={()=>{setGameView(false);setDetailPage(0);}}>{ru?'📚 Удобный просмотр':'📚 Reading view'}</button><small>{gameView?(ru?'Текст и формат мода; перенос строк приблизительный.':'Mod text and formatting; wrapping is approximate.'):(ru?'Удобное оформление сайта.':'Website reading layout.')}</small></div>}
     <div className={'bookp-volume' + (single ? ' bookp-single-volume' : '')}>

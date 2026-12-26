@@ -37,7 +37,7 @@ def issue(factory, user_id: int, previous: str | None = None) -> str:
     return token
 
 
-def lookup(factory, token: str, *, renew: bool = False):
+def lookup(factory, token: str, *, renew: bool = False, project=None):
     """Returns a detached UserRecord, reason and whether to renew the cookie."""
     hashed = _hash(token)
     if not hashed:
@@ -66,8 +66,8 @@ def lookup(factory, token: str, *, renew: bool = False):
                 current = db.get(BrowserSessionRecord, hashed, populate_existing=True)
                 if current is None or current.expires <= now:
                     return None, 'invalid_session', False
-            return user, 'active', True
-        return user, 'active', False
+            return (project(user,db) if project else user), 'active', True
+        return (project(user,db) if project else user), 'active', False
 
 
 def revoke(factory, token: str) -> None:

@@ -8,7 +8,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
-from app.auth.permissions import role_has_permission
+from app.auth.permissions import user_has_permission
 from app.domain.models import MetaMode, Recipe
 from app.parsers.recipe_parser import RecipeParser
 from app.services.recipe_service import RecipeService
@@ -18,7 +18,7 @@ router = APIRouter(prefix='/api/admin/cubixcraft-variants', tags=['cubixcraft'])
 
 def _require_editor(request: Request) -> None:
     user = getattr(request.state, 'auth_user', {}) or {}
-    if not role_has_permission(user.get('role'), 'recipes:edit', user.get('email')):
+    if not user_has_permission(user, 'recipes:edit'):
         raise HTTPException(status_code=403, detail='Recipe edit permission required')
 
 

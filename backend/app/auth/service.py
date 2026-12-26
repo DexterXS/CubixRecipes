@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Callable
 
-from app.auth.database import UserRecord, build_session_factory, utc_now
+from app.auth.database import UserRecord, PlayerIdentityRecord, build_session_factory, utc_now
 from app.auth.permissions import ROOT_ADMIN_EMAIL, is_root_admin_email, normalize_email, normalize_role
 
 DATABASE_ENV_KEYS = (
@@ -32,6 +32,9 @@ class PublicUser:
     created_at: datetime | None = None
     last_login_at: datetime | None = None
 
+    permissions: list[str] | None = None
+    identity: dict[str, Any] | None = None
+
     def as_dict(self) -> dict[str, Any]:
         return {
             'id': self.id,
@@ -39,6 +42,8 @@ class PublicUser:
             'name': self.name,
             'avatar_url': self.avatar_url,
             'role': self.role,
+            'permissions': self.permissions,
+            'identity': self.identity,
             'is_root_admin': self.is_root_admin,
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'last_login_at': self.last_login_at.isoformat() if self.last_login_at else None,
@@ -117,8 +122,14 @@ class AuthService:
             raise RuntimeError(self.configuration_error or 'DATABASE_URL is required for authentication')
         return self._session_factory
 
-    def _to_public_user(self, record: UserRecord) -> PublicUser:
+    def _to_public_user(self, record: UserRecord, session=None) -> PublicUser:
         email = normalize_email(record.email)
+        from app.auth.role_policy import identity, policy
+        from app.auth.ranks import ALL, effective_permissions
+        rank=normalize_role(record.role,email)
+        ident=identity(session,record.id) if session is not None else None
+        grants=sorted(ALL) if is_root_admin_email(email) else (sorted(effective_permissions(rank,policy(session)['roles'][rank])) if session is not None else None)
+        if ident and ident['status'] not in ('legacy','verified') and not is_root_admin_email(email): grants=[]
         return PublicUser(
             id=record.id,
             email=email,
@@ -128,6 +139,7 @@ class AuthService:
             is_root_admin=is_root_admin_email(email),
             created_at=record.created_at,
             last_login_at=record.last_login_at,
+            permissions=grants, identity=ident,
         )
 
     def begin_frontend_login(self, state: str) -> None:
@@ -148,8 +160,7 @@ class AuthService:
 
     def get_browser_user(self, token: str, *, renew: bool = False):
         from app.auth.browser_session import lookup
-        user, reason, renewed = lookup(self._require_session_factory(), token, renew=renew)
-        return (self._to_public_user(user) if user is not None else None), reason, renewed
+        return lookup(self._require_session_factory(),token,renew=renew,project=self._to_public_user)
 
     def revoke_browser_session(self, token: str) -> None:
         from app.auth.browser_session import revoke
@@ -164,7 +175,7 @@ class AuthService:
             if is_root_admin_email(record.email) and record.role != 'admin':
                 record.role = 'admin'
                 session.commit()
-            return self._to_public_user(record)
+            return self._to_public_user(record,session)
 
     def upsert_google_user(self, profile: dict[str, Any]) -> PublicUser:
         session_factory = self._require_session_factory()
@@ -177,6 +188,7 @@ class AuthService:
             record = session.query(UserRecord).filter(UserRecord.google_sub == google_sub).one_or_none()
             if record is None:
                 record = session.query(UserRecord).filter(UserRecord.email == email).one_or_none()
+            new_account=record is None
             if record is None:
                 record = UserRecord(google_sub=google_sub, email=email, role=normalize_role('default', email), created_at=now)
                 session.add(record)
@@ -186,15 +198,17 @@ class AuthService:
             record.avatar_url = profile.get('picture')
             record.last_login_at = now
             record.role = normalize_role(record.role, email)
+            if new_account and not is_root_admin_email(email):
+                session.flush();session.add(PlayerIdentityRecord(user_id=record.id,status='pending'))
             session.commit()
             session.refresh(record)
-            return self._to_public_user(record)
+            return self._to_public_user(record,session)
 
     def list_users(self) -> list[PublicUser]:
         session_factory = self._require_session_factory()
         with session_factory() as session:
             records = session.query(UserRecord).order_by(UserRecord.email.asc()).all()
-            return [self._to_public_user(record) for record in records]
+            return [self._to_public_user(record,session) for record in records]
 
     def set_user_role(self, user_id: int, role: str) -> PublicUser:
         session_factory = self._require_session_factory()
@@ -207,4 +221,4 @@ class AuthService:
             record.role = normalize_role(role, record.email)
             session.commit()
             session.refresh(record)
-            return self._to_public_user(record)
+            return self._to_public_user(record,session)

@@ -1,3 +1,4 @@
+import {IdentityGate} from './IdentityGate';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getCurrentUser, getGoogleLoginUrl, logoutCurrentUser } from '../services/api';
 import { AUTH_RECHECK_EVENT } from '../services/api/client';
@@ -42,7 +43,7 @@ export function AuthGate({children}:AuthGateProps) {
     // Flush locally before revocation, sign-out or switching accounts/roles.
     if(previous&&(!next.authenticated||!next.user||next.access_allowed===false||
       previous.id!==next.user.id||previous.email!==next.user.email||previous.role!==next.user.role||
-      previous.is_root_admin!==next.user.is_root_admin))flushLocalRecovery('auth-session');
+      previous.is_root_admin!==next.user.is_root_admin||JSON.stringify(previous.permissions)!==JSON.stringify(next.user.permissions)))flushLocalRecovery('auth-session');
     authRef.current=next;
     knownSession.current=Boolean(next.authenticated&&next.user);
     knownDurableSession.current=knownSession.current&&next.session_status==='active';
@@ -122,10 +123,12 @@ export function AuthGate({children}:AuthGateProps) {
     window.addEventListener(AUTH_RECHECK_EVENT,recheck);
     return()=>{window.removeEventListener(AUTH_RECHECK_EVENT,recheck);if(timer!==undefined)window.clearTimeout(timer);};
   },[refreshAuth]);
+  useEffect(()=>{const check=()=>{if(document.visibilityState==='visible'&&knownSession.current)void refreshAuth();};const t=window.setInterval(check,60000);document.addEventListener('visibilitychange',check);return()=>{window.clearInterval(t);document.removeEventListener('visibilitychange',check);};},[refreshAuth]);
   if(retry&&!auth?.authenticated){
     return <main className="auth-shell"><div className="auth-panel"><strong>CubixRecipes</strong><span>{recovery==='session'?'Проверяем сохранённую сессию…':'Восстанавливаем соединение…'}</span><button type="button" onClick={()=>void refreshAuth()}>Повторить проверку</button></div></main>;
   }
   if(loading)return <main className="auth-shell"><div className="auth-panel"><strong>CubixRecipes</strong><span>Проверяем сессию…</span></div></main>;
+  if(auth?.authenticated&&auth.user&&!auth.user.is_root_admin&&auth.user.identity&&['pending','rejected'].includes(auth.user.identity.status))return <IdentityGate user={auth.user} refresh={refreshAuth} logout={handleLogout}/>;
   if(auth?.authenticated&&auth.user&&auth.access_allowed===false){
     return <main className="auth-shell"><section className="auth-panel"><div><strong>CubixRecipes</strong><p>Доступ закрыт: ваш аккаунт не добавлен в whitelist.</p></div><div className="inline-hint inline-hint-warning">{auth.user.email}</div><button type="button" onClick={()=>void handleLogout()}>Выйти</button></section></main>;
   }

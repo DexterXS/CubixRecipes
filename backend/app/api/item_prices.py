@@ -13,7 +13,7 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Request
 
-from app.auth.permissions import role_has_permission
+from app.auth.permissions import user_has_permission
 from app.services.item_price_store import ItemPriceStore, PriceRevisionConflict, PriceStoreError, validate_rows
 
 
@@ -36,7 +36,7 @@ def _store(request: Request) -> ItemPriceStore:
 
 def _require_admin(request: Request) -> None:
     user = getattr(getattr(request, 'state', None), 'auth_user', None) or {}
-    if not role_has_permission(user.get('role'), 'prices:manage', user.get('email')):
+    if not user_has_permission(user, 'prices:manage'):
         raise HTTPException(status_code=403, detail='Item prices require administrator access')
 
 

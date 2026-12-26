@@ -100,7 +100,7 @@ class BestiaryDraftApiTests(unittest.TestCase):
         self.assertEqual(self.request().status_code, 401)
         self.assertEqual(self.request('POST', json=self.payload).status_code, 401)
         for method in ('GET', 'POST', 'PUT', 'DELETE'):
-            self.assertEqual(permission_for_request(method, '/api/bestiary-drafts'), 'templates:create')
+            self.assertEqual(permission_for_request(method, '/api/bestiary-drafts'), 'tab:bestiary' if method=='GET' else 'bestiary:edit')
         self.user_id = 4
         self.assertEqual(self.request().status_code, 403)
         self.assertEqual(self.request('POST', json=self.payload).status_code, 403)
