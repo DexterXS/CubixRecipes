@@ -468,6 +468,14 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
     except Exception:
         print('Machines: private legacy initialization failed; existing data untouched', flush=True)
 
+    from app.machines.cleanup import archive_legacy_from_environment
+    try:
+        archived_machines = archive_legacy_from_environment(admin_data_dir, {entry['id'] for entry in server_manager.servers})
+        if archived_machines is not None:
+            print(f'Machines: archived {archived_machines["archived"]} unused imported legacy templates; skipped {archived_machines["skipped"]}', flush=True)
+    except Exception:
+        print('Machines: private legacy cleanup failed; existing data untouched', flush=True)
+
     from app.staff.store import initialize as initialize_personnel
     try:
         personnel_counts = initialize_personnel(admin_data_dir)

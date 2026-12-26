@@ -1,3 +1,9 @@
+# 2026-12-26 — simpler machine workflow
+
+- Split everyday machine recipes from the advanced constructor: choose a machine, enter inputs/output/parameters, save, and retrieve the code/file. Hide technical metadata, backup/import and legacy templates from normal use.
+- Group active documented/custom mechanisms by mod; keep the constructor, imported reference templates and reversible archives accessible separately.
+- Added safe one-time archive cleanup for explicitly selected initial legacy records only; skip edited or referenced records. No hard delete, no game changes.
+
 # 2026-12-26 — Machines workspace
 
 - Added integrated machine template/processing recipe editor: server-scoped searchable catalog, desktop/mobile layout, exact NEI selection, reusable typed slots and 29 documented 1.7.10 adapters (including native Ender IO XML); draft-only unknown mechanisms.

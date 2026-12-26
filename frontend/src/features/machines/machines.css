@@ -124,3 +124,80 @@
   .mach-head .mach-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
   .mach-head .mach-actions button{width:100%;min-width:0;white-space:normal;overflow-wrap:normal}
 }
+/* Beginner-first mode: one main action at each stage. Technical details remain
+   in dedicated disclosures and the constructor, never mixed into recipe entry. */
+.mach-simple-head{margin-bottom:14px;align-items:center}
+.mach-simple-head h1{font-size:clamp(25px,3vw,32px)}
+.mach-simple-head p{margin:2px 0}
+.mach-mode-switch{display:flex;gap:4px;padding:3px;border:1px solid var(--mach-line);border-radius:11px;background:var(--mach-bg)}
+.mach-workspace .mach-mode-switch button{border:0;background:transparent;min-height:40px;padding:9px 16px}
+.mach-workspace .mach-mode-switch button[aria-pressed=true]{background:color-mix(in srgb,var(--mach-accent) 15%,var(--mach-bg));color:var(--mach-accent);font-weight:700}
+.mach-constructor-tools{margin-bottom:12px;align-items:flex-start}
+.mach-more-tools,.mach-advanced-filters,.mach-recipe-advanced,.mach-code-details,.mach-picker-manual{padding:9px 12px;border:1px solid var(--mach-line);border-radius:8px;min-width:0;overflow-wrap:anywhere}
+.mach-more-tools summary,.mach-advanced-filters summary,.mach-recipe-advanced summary,.mach-code-details summary,.mach-picker-manual summary{font-size:13px;font-weight:600;cursor:pointer;color:var(--mach-muted)}
+.mach-more-tools[open] .mach-actions,.mach-advanced-filters[open] .mach-fields,.mach-picker-manual[open] .mach-manual{margin-top:10px}
+.mach-list-title{font-size:17px!important;margin-bottom:12px!important}
+.mach-mod-group{display:grid;gap:6px;padding:5px 0 10px}
+.mach-mod-group h3{margin:3px 4px 1px;color:var(--mach-muted);font-size:12px;font-weight:650}
+.mach-machine-list{gap:0;margin-top:8px;max-height:70vh}
+.mach-workspace .mach-machine-card{padding:11px;min-height:52px}
+.mach-chevron{font-size:20px;color:var(--mach-muted);line-height:1}
+.mach-empty-list,.mach-standard-setup{border:1px dashed var(--mach-line);border-radius:10px;padding:12px;text-align:left;background:var(--mach-bg)}
+.mach-standard-setup{margin-bottom:12px}
+.mach-selected-name h2{margin:4px 0;font-size:clamp(21px,2.4vw,27px)}
+.mach-machine-head{align-items:center;margin-bottom:20px}
+.mach-workspace .mach-add-recipe{font-size:15px;min-height:46px;padding:10px 24px}
+.mach-recipe-section{display:grid;gap:10px}
+.mach-recipe-section h3{margin:0;font-size:16px}
+.mach-recipe-section .mach-recipes{margin:0}
+.mach-recipe-section .mach-recipes>button{min-height:51px;padding:10px 12px}
+.mach-recipe-details-group h4{font-size:13px;color:var(--mach-muted);margin:10px 0 3px}
+.mach-recipe-details-group .mach-recipe-values{margin:4px 0 8px}
+.mach-template-simple{align-items:start}
+.mach-slot-role{padding:10px;border:1px solid var(--mach-line);border-radius:8px;margin-bottom:8px}
+.mach-slot-role .mach-row{align-items:center;gap:5px}
+.mach-slot-role .mach-row strong{font-size:14px}
+.mach-slot-role .mach-row button{min-height:34px;font-size:13px;padding:6px 9px}
+.mach-slot-role .mach-slot-list{margin:7px 0 0;max-height:190px}
+.mach-slot-role .mach-slot-list:empty{display:none}
+.mach-simple-recipe-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.mach-simple-recipe-fields .mach-role-parameter{grid-column:1/-1}
+.mach-simple-recipe-fields .mach-recipe-group{padding:12px;border:1px solid var(--mach-line);border-radius:12px;min-width:0}
+.mach-step-title{display:flex;align-items:center;gap:9px}
+.mach-step-title>span{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:color-mix(in srgb,var(--mach-accent) 14%,var(--mach-bg));font-weight:750;color:var(--mach-accent);flex:none}
+.mach-role-input .mach-step-title>span{color:var(--mach-input);background:color-mix(in srgb,var(--mach-input) 14%,var(--mach-bg))}
+.mach-role-output .mach-step-title>span{color:var(--mach-output);background:color-mix(in srgb,var(--mach-output) 14%,var(--mach-bg))}
+.mach-step-title h3{margin:0;font-size:16px}
+.mach-simple-recipe-fields .mach-value-field{padding:7px 0;border:0;border-top:1px solid var(--mach-line);border-radius:0}
+.mach-simple-recipe-fields .mach-value-field .mach-row{margin-bottom:8px}
+.mach-simple-recipe-fields .mach-stack-picker{min-height:48px}
+.mach-recipe-name{max-width:620px}
+.mach-preview-result{border:1px solid var(--mach-line);border-radius:10px;padding:12px;margin:9px 0;background:color-mix(in srgb,var(--mach-accent) 4%,var(--mach-bg))}
+.mach-preview-result .mach-code-details{margin-top:10px}
+.mach-simple-save{gap:8px;padding:10px 0 7px}
+.mach-simple-save>button{min-height:46px;font-size:15px;padding:10px 24px;flex:0 1 auto}
+.mach-simple-save>button.mach-primary{min-width:180px}
+.mach-recipe-advanced .mach-source{margin:10px 0}
+.mach-picker-manual{margin-top:4px}
+@media(max-width:900px){
+  .mach-simple-head{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+  .mach-mode-switch{width:100%}
+  .mach-workspace .mach-mode-switch button{flex:1}
+  .mach-recipes-mode.mach-show-detail .mach-simple-head{display:none}
+  .mach-list-title{margin:3px 0 10px!important}
+  .mach-machine-list{max-height:none;overflow:visible}
+  .mach-machine-head{display:grid;grid-template-columns:1fr;margin:8px 0 18px}
+  .mach-workspace .mach-add-recipe{width:100%}
+  .mach-simple-recipe-fields{grid-template-columns:1fr;gap:10px}
+  .mach-simple-recipe-fields .mach-role-parameter{grid-column:auto}
+  .mach-simple-save{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}
+  .mach-simple-save>button{width:100%;padding:10px 9px;min-width:0!important;overflow-wrap:normal}
+  .mach-simple-save>button:only-child{grid-column:1/-1}
+  .mach-constructor-tools{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .mach-constructor-tools>*{min-width:0}
+  .mach-recipe-simple-editor{padding:10px;gap:12px}
+  .mach-recipe-editor-head{align-items:flex-start}
+  .mach-recipe-editor-head p{margin:0}
+  .mach-recipe-editor-head h2{font-size:22px}
+  .mach-recipe-section .mach-recipes{max-height:none}
+}

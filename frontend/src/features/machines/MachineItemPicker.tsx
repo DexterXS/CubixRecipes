@@ -21,9 +21,9 @@ export function MachineItemPicker({catalog,renderIcon,onPick,onClose}:Props){
         {!results.length&&<p className="mach-muted">В каталоге выбранного сервера ничего не найдено.</p>}
         {results.length>limit&&<button type="button" onClick={()=>setLimit(n=>n+60)}>Показать ещё</button>}
       </div>
-      <div className="mach-manual">
+      <details className="mach-picker-manual"><summary>Ввести ID вручную</summary><div className="mach-manual">
         <label className="mach-field"><span>Точный ID вручную (если нет в каталоге)</span><input value={manual} onChange={e=>{setManual(e.target.value);setError('')}} placeholder="mod:item:meta" onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();if(manual.trim())pick(manual.startsWith('<')?manual:`<${manual}>`)}}}/></label><button type="button" disabled={!manual.trim()} onClick={()=>pick(manual.startsWith('<')?manual:`<${manual}>`)}>Выбрать ID</button>
-      </div>
+      </div></details>
       {error&&<p role="alert" className="mach-error">{error}</p>}
     </section>
   </div>;

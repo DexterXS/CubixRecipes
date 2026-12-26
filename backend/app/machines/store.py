@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import re
 import tempfile
 from typing import Any
 from uuid import uuid4
@@ -79,6 +80,17 @@ def _new_id(rows: list[dict]) -> str:
         candidate=uuid4().hex
         if candidate not in taken:
             return candidate
+
+
+def validate_legacy_cleanup_ids(value: Any) -> list[str]:
+    """Accept only the deterministic ID form emitted by the legacy importer."""
+    if not isinstance(value,list) or not 1<=len(value)<=MAX_TEMPLATES:
+        raise MachineValidationError('Invalid legacy cleanup selection')
+    if any(not isinstance(x,str) or not re.fullmatch(r'legacy_[0-9a-f]{24}',x) for x in value):
+        raise MachineValidationError('Invalid legacy cleanup ID')
+    if len(set(value))!=len(value):
+        raise MachineValidationError('Duplicate legacy cleanup ID')
+    return list(value)
 
 
 class MachineCatalogStore:
@@ -205,6 +217,41 @@ class MachineCatalogStore:
                 result={'schemaVersion':1,'revision':revision(expected+1),'updatedAt':_now(),'templates':templates,'recipes':recipes}
                 self._write(result)
                 return result
+        except OSError as exc:
+            raise MachineStoreError('Постоянное хранилище механизмов недоступно') from exc
+
+    def archive_initial_legacy(self, ids: Any) -> dict[str,int]:
+        """Private, idempotent maintenance: only selected unused version-1 imports.
+
+        The selection is never exposed as a public CRUD action. Check the
+        latest catalog, all requested identities and recipe references in one
+        locked transaction. Any edit or explicit restoration increments the
+        template version and protects it against an obsolete cleanup request.
+        """
+        selected=set(validate_legacy_cleanup_ids(ids))
+        try:
+            with _file_lock(self.path):
+                current=self._read()
+                templates=current['templates'];recipes=current['recipes']
+                if not selected <= {t['id'] for t in templates}:
+                    # Fail the entire run rather than retaining a stale
+                    # selection for a record that might be imported later.
+                    raise MachineValidationError('Legacy cleanup selection is not present in the catalog')
+                attached={r['templateId'] for r in recipes}
+                archived=0
+                updated=[]
+                for t in templates:
+                    if (t['id'] in selected and t['revision']==1 and t['status']=='active'
+                        and t['adapter']['kind']=='legacy' and t['id'] not in attached):
+                        updated.append({**t,'status':'archived','revision':2})
+                        archived+=1
+                    else:
+                        updated.append(t)
+                if archived:
+                    ts,rs=validate_records(updated,recipes)
+                    self._write({**current,'templates':ts,'recipes':rs,
+                                 'revision':revision(current['revision']+1),'updatedAt':_now()})
+                return {'requested':len(selected),'archived':archived,'skipped':len(selected)-archived}
         except OSError as exc:
             raise MachineStoreError('Постоянное хранилище механизмов недоступно') from exc
 

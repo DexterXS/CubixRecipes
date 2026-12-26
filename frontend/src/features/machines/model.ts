@@ -68,10 +68,15 @@ export function itemSearch(items:readonly MachineCatalogItem[],query:string,max=
   const words=q.split(/\s+/).filter(Boolean);
   return items.filter(v=>!words.length||words.every(word=>(v.searchText+' '+v.raw+' '+v.title).toLocaleLowerCase().includes(word))).slice(0,max);
 }
+const MOD_LABELS:Record<string,string>={enderio:'Ender IO',thermalexpansion:'Thermal Expansion',immersiveengineering:'Immersive Engineering',minecraft:'Minecraft',ic2:'IC2',tconstruct:"Tinkers’ Construct"};
+export function modTitle(id:string):string{return MOD_LABELS[id.toLowerCase()]??id;}
+export function missingRecipeSlots(template:MachineTemplate,values:Record<string,MachineValue>):MachineSlot[]{
+  return template.slots.filter(s=>s.role!=='display'&&s.required&&(values[s.id]===undefined||values[s.id]===null||values[s.id]===''||(Array.isArray(values[s.id])&&!(values[s.id] as MachineValue[]).length)));
+}
 export function filterTemplates(templates:MachineTemplate[],query:string,mod:string,status:string,kind:string):MachineTemplate[]{
   const words=normalizeSearch(query).split(/\s+/).filter(Boolean);
   return templates.filter(t=>(!mod||mod===t.modId)&&(status==='all'||status===t.status)&&(!kind||kind===t.adapter.kind)
-    && words.every(q=>`${t.name} ${t.modId} ${t.description} ${t.adapter.operationId??''}`.toLocaleLowerCase().includes(q)))
+    && words.every(q=>`${t.name} ${t.modId} ${modTitle(t.modId)} ${t.description} ${t.adapter.operationId??''}`.toLocaleLowerCase().includes(q)))
     .sort((a,b)=>a.modId.localeCompare(b.modId)||a.name.localeCompare(b.name,'ru'));
 }
 export function matchingRecipes(recipes:MachineRecipe[],template:MachineTemplate,query:string,includeArchived:boolean):MachineRecipe[]{
