@@ -6,13 +6,14 @@ RANKS = {
     'deputy_manager':'Ст. админ · Зам. управляющего', 'manager':'Ст. админ · Управляющий',
 }
 TABS = {
-    'editor':'Крафты', 'itemdb':'База предметов', 'entities':'Сущности',
+    'editor':'Крафты', 'machines':'Механизмы', 'itemdb':'База предметов', 'entities':'Сущности',
     'bestiary':'Бестиарий', 'commands':'Команды', 'staff':'Управление персоналом',
     'recipe':'Черновики', 'auctions':'Аукционы', 'tasks':'Задачи',
     'cloud':'Файлы', 'technical':'Техраздел',
 }
 GROUPS = {
     'editor':{'templates:create':'Предлагать крафты (личные черновики)', 'recipes:edit':'Редактировать рецепты', 'files:add':'Сохранять в файлы','nei-favorites:manage':'Личный избранный NEI'},
+    'machines':{'machines:edit':'Создавать и редактировать механизмы и рецепты'},
     'itemdb':{'resources:edit':'Редактировать свойства и этапы', 'prices:manage':'Управлять ценами'},
     'entities':{},
     'bestiary':{'bestiary:edit':'Редактировать личные книги'},

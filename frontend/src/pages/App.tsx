@@ -566,6 +566,7 @@ function localDraftStorageKey(email: string): string {
 
 const StaffPage=lazy(()=>import('../features/staff/StaffPage').then(module=>({default:module.StaffPage})));
 const CommandReferencePage=lazy(()=>import('../features/command-reference/CommandReferencePage').then(module=>({default:module.CommandReferencePage})));
+const MachineWorkspace=lazy(()=>import('../features/machines/MachineWorkspace').then(module=>({default:module.MachineWorkspace})));
 const BestiaryPage=lazy(()=>import('../features/bestiary/BestiaryPage').then(module=>({default:module.BestiaryPage})));
 
 function serverLocalDraftStorageKey(email: string, serverId: string | undefined, sharedCraftDraft: boolean): string {
@@ -927,6 +928,7 @@ function normalizeLocalDraftState(value: unknown): LocalDraftState | null {
       : value.workspaceTab === 'bestiary' ? 'bestiary'
       : value.workspaceTab === 'commands' ? 'commands'
       : value.workspaceTab === 'staff' ? 'staff'
+      : value.workspaceTab === 'machines' ? 'machines'
       : value.workspaceTab === 'recipe'
       ? 'recipe'
       : value.workspaceTab === 'tasks'
@@ -1858,6 +1860,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     canManageTasks,
     canUseTechnicalPanel,
     canUseStaff: true,
+    canUseMachines: can(authUser,'tab:machines'),
     allowedTabs: authUser.permissions ? authUser.permissions.filter(p=>p.startsWith('tab:')).map(p=>p.slice(4)) : undefined
   });
 
@@ -8482,6 +8485,10 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     }
     if (workspaceTab === 'entities') return <EntitiesPage language={uiPreferences.language} />;
     if (workspaceTab === 'staff') return <Suspense fallback={<p role="status">Загрузка персонала…</p>}><StaffPage key={authUser.email} /></Suspense>;
+    if (workspaceTab === 'machines') {
+      if (!activeServerId) return <section className="panel" style={{padding:16}}>Выберите сервер для работы с механизмами.</section>;
+      return <Suspense fallback={<p role="status">Загрузка механизмов…</p>}><MachineWorkspace key={JSON.stringify([activeServerId,authUser.email])} serverId={activeServerId} canEdit={can(authUser,'machines:edit')} catalog={taskItemOptions} renderIcon={renderCraftItemIcon} resolveItemName={resolveBestiaryItemName} language={uiPreferences.language}/></Suspense>;
+    }
     if (workspaceTab === 'commands' && can(authUser,'tab:commands')) return <Suspense fallback={<p role="status">Загрузка справочника…</p>}><CommandReferencePage key={authUser.email} canEdit={can(authUser,'commands:edit')} userKey={authUser.email} /></Suspense>;
     if (workspaceTab === 'recipe') {
       return (

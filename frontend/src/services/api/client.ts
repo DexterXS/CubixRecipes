@@ -7,8 +7,10 @@ export class ApiConflictError extends Error {}
 export class ApiAuthenticationError extends Error {}
 export const AUTH_RECHECK_EVENT = 'cubixrecipes:recheck-auth';
 
-function isItemPricesRequest(path: string): boolean {
-  return /\/item-prices(?:\/|\?|$)/i.test(path);
+function sensitivePayloadLabel(path: string): string | null {
+  if (/\/machines(?:\/|\?|$)/i.test(path)) return '[machines payload redacted]';
+  if (/\/item-prices(?:\/|\?|$)/i.test(path)) return '[item-prices payload redacted]';
+  return null;
 }
 
 export async function readErrorMessage(response: Response): Promise<string> {
@@ -49,9 +51,8 @@ export function buildRequestHeaders(customHeaders?: HeadersInit): Record<string,
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const startedAt = performance.now();
-  const payloadPreview = isItemPricesRequest(path)
-    ? '[item-prices payload redacted]'
-    : typeof init?.body === 'string' ? init.body.slice(0, 600) : undefined;
+  const redaction = sensitivePayloadLabel(path);
+  const payloadPreview = redaction ?? (typeof init?.body === 'string' ? init.body.slice(0, 600) : undefined);
   logFrontendEvent({
     level: 'INFO',
     category: 'API',
@@ -98,7 +99,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
   const contentType = response.headers.get('content-type') ?? '';
   if (!contentType.toLowerCase().includes('application/json')) {
-    const preview = (await response.text()).slice(0, 120);
+    const preview = redaction ?? (await response.text()).slice(0, 120);
     const message = `API returned non-JSON response for ${path}. Check VITE_API_BASE and backend /api routing. Preview: ${preview}`;
     logFrontendEvent({
       level: 'ERROR',
@@ -110,8 +111,8 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   const data = await response.json() as T;
-  const responseDetails = isItemPricesRequest(path)
-    ? { durationMs, status: response.status, response: '[item-prices payload redacted]' }
+  const responseDetails = redaction
+    ? { durationMs, status: response.status, response: redaction }
     : { durationMs, status: response.status, response: data };
   logFrontendEvent({
     level: 'INFO',

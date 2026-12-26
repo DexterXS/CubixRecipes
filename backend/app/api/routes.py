@@ -460,6 +460,14 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
     except (ReferenceUnavailable, OSError):
         print('Command reference: private append failed; existing data untouched', flush=True)
 
+    from app.machines.bootstrap import initialize_legacy_seed
+    try:
+        imported_machines = initialize_legacy_seed(admin_data_dir, {entry['id'] for entry in server_manager.servers})
+        if imported_machines is not None:
+            print(f'Machines: initialized {imported_machines} private legacy templates (review only)', flush=True)
+    except Exception:
+        print('Machines: private legacy initialization failed; existing data untouched', flush=True)
+
     from app.staff.store import initialize as initialize_personnel
     try:
         personnel_counts = initialize_personnel(admin_data_dir)
@@ -2380,6 +2388,8 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         return {'ok': True}
 
     app.include_router(router)
+    from app.api.machines import router as machines_router
+    app.include_router(machines_router)
     app.include_router(make_first_party_app_router(_public_request_origin))
     from app.mcp.router import make_mcp_router
     app.include_router(make_mcp_router(server_manager, auth_service, access_control_store, admin_data_dir,

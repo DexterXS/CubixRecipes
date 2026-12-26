@@ -18,6 +18,13 @@ Last full rebuild: 2026-06-29
 - Project automation scripts: `scripts/*`, plus owner-specific scripts under `backend/scripts/`, `frontend/scripts/`, or `.agents/scripts/` when needed.
 - Static/catalog data: root `itempanel.csv`, `itempanel.json`, `oredict.txt`, `mods_json/*.json`, `itempanel_icons/`, `frontend/public/itempanel.csv`, `frontend/public/itempanel-atlas.json`, `frontend/public/itempanel-atlas.png`.
 
+## Machines workspace
+- backend/app/machines/model.py, store.py: strict declarative template/recipe model, server-scoped atomic revisioned JSON catalog (machine_catalog.json), stale recipe binding, archive and merge; no game mutation.
+- backend/app/machines/adapter_registry.py, adapters.py, adapter_values.py: documented 1.7.10 operation definitions and typed ZenScript rendering; documented signatures (including native Ender IO XML), exact legacy IDs and energy-safe NBT; custom_draft.py produces only unverified typed review text. Adapter metadata documents prior-script evidence vs reference documentation, not live server verification.
+- backend/app/machines/legacy_import.py, bootstrap.py: bounded private CraftGenerator JSON-tree conversion to review-only templates; explicit server+digest private seed, no overwrite or public source data.
+- backend/app/api/machines.py: authenticated selected-server routes and preview, tab:machines / machines:edit; mounted from routes and protected by middleware.
+- frontend/src/features/machines/: lazy responsive list, template and recipe editors, typed fields, shared NEI item/icon options, import/export. Navigation and role gates use existing workspace/auth architecture. See [Machine workspace](../docs/MACHINE_WORKSPACE.md).
+
 ## Command Reference (staff)
 - The private migration script imports the original HTML and optional log text into a JSON catalog; do not commit the generated staff command records or source-specific migration rules to the public repository. One-time checksum-verified private bootstrap loads backend-only environment chunks into persistent storage without overwriting existing state. Subsequent private append-only updates are validated atomically, applied once by content digest and reject existing syntax/ID conflicts, preserving user edits. Raw examples are grouped, not executable templates.
 - `backend/app/storage/command_reference.py` validates the schema, rejects duplicate syntax/scope and stale revisions, and atomically persists the single shared staff catalog at the global admin-data root `command_reference.json`, independent of the selected server and all game/recipe mutations.

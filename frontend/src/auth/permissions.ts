@@ -16,7 +16,7 @@ export function can(user: AuthUser | null | undefined, permission: string): bool
     if(['recipe','bestiary','commands'].includes(tab))return user.role!=='default';
     return user.role==='admin';
   }
-  if(permission==='commands:edit'||permission==='resources:edit'||permission==='auctions:edit')return user.role==='admin';
+  if(permission==='machines:edit'||permission==='commands:edit'||permission==='resources:edit'||permission==='auctions:edit')return user.role==='admin';
   if(permission==='bestiary:edit'||permission==='mcp:use')return user.role!=='default';
   return rolePermissions[user.role]?.has(permission) ?? false;
 }

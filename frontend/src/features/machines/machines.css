@@ -1,0 +1,126 @@
+.mach-workspace{
+  --mach-bg:var(--panel-bg,#fff);--mach-line:var(--border-color,#d7dde6);
+  --mach-text:var(--text-color,#1f2937);--mach-muted:var(--muted-color,#617087);--mach-accent:#146c72;
+  --mach-input:#3975b6;--mach-output:#18845c;--mach-param:#9966bb;--mach-display:#7b8799;
+  width:100%;max-width:1450px;margin:0 auto;padding:18px 24px 44px;color:var(--mach-text);min-width:0;
+}
+.theme-dark .mach-workspace{--mach-bg:#161d26;--mach-line:#334155;--mach-text:#e5e7eb;--mach-muted:#a2afc1;--mach-accent:#83d6d3;--mach-input:#90bdf0;--mach-output:#86dcb6;--mach-param:#daa7ef;--mach-display:#a0a9b5}
+.mach-workspace *{box-sizing:border-box}
+.mach-workspace h1{font-size:clamp(25px,3vw,34px);line-height:1.15;letter-spacing:-.03em;margin:4px 0 7px}
+.mach-workspace h2{font-size:21px;margin:3px 0 7px;line-height:1.25;overflow-wrap:anywhere}
+.mach-workspace h3{font-size:16px;margin:6px 0}
+.mach-workspace p{line-height:1.5;margin:6px 0 10px;overflow-wrap:anywhere}
+.mach-muted{color:var(--mach-muted);font-size:13px}
+.mach-eyebrow{font-size:11px;font-weight:700;color:var(--mach-accent);letter-spacing:.07em;margin:0!important}
+.mach-head,.mach-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;min-width:0}
+.mach-head{margin-bottom:14px}
+.mach-head>div:first-child,.mach-row>div:first-child{min-width:0}
+.mach-actions,.mach-editor-footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.mach-workspace button{font:inherit;background:var(--mach-bg);color:var(--mach-text);border:1px solid var(--mach-line);border-radius:8px;padding:8px 11px;min-height:38px;cursor:pointer;line-height:1.25;max-width:100%;overflow-wrap:anywhere}
+.mach-workspace button:hover,.mach-workspace button.selected,.mach-workspace button[aria-pressed=true]{border-color:var(--mach-accent);color:var(--mach-accent)}
+.mach-workspace button:disabled{opacity:.55;cursor:not-allowed}
+.mach-workspace button:focus-visible,.mach-workspace input:focus-visible,.mach-workspace select:focus-visible,.mach-workspace textarea:focus-visible{outline:2px solid var(--mach-accent);outline-offset:1px}
+.mach-workspace .mach-primary{background:var(--mach-accent);border-color:var(--mach-accent);color:white;font-weight:650}
+.theme-dark .mach-workspace .mach-primary{color:#102a2a}
+.mach-workspace .mach-primary:hover{color:white;filter:brightness(.93)}
+.theme-dark .mach-workspace .mach-primary:hover{color:#102a2a}
+.mach-workspace .mach-danger{color:#b64949}
+.theme-dark .mach-workspace .mach-danger{color:#ffaaa6}
+.mach-field{display:flex;flex-direction:column;min-width:0;gap:5px;font-size:12px;color:var(--mach-muted);font-weight:550;flex:1}
+.mach-workspace input:not([type=checkbox]):not([type=file]),.mach-workspace select,.mach-workspace textarea{min-width:0;width:100%;font:inherit;font-size:14px;border:1px solid var(--mach-line);border-radius:8px;background:var(--mach-bg);color:var(--mach-text);padding:8px 10px;min-height:38px}
+.mach-workspace textarea{resize:vertical;min-height:58px}
+.mach-check{display:flex;align-items:center;gap:6px;font-size:13px;min-height:38px;color:var(--mach-text)}
+.mach-check input{width:18px;height:18px;accent-color:var(--mach-accent);flex-shrink:0}
+.mach-fields{display:grid;gap:10px;min-width:0}
+.mach-fields.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.mach-fields>.span-all{grid-column:1/-1}
+.mach-summary{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.mach-summary>span{display:flex;align-items:center;gap:6px;border:1px solid var(--mach-line);border-radius:8px;background:var(--mach-bg);padding:8px 12px;font-size:12px;color:var(--mach-muted)}
+.mach-summary strong{font-size:19px;color:var(--mach-text)}
+.mach-workspace-grid{display:grid;grid-template-columns:minmax(235px,315px) minmax(0,1fr);gap:12px;align-items:start;min-width:0}
+.mach-list-pane,.mach-detail-pane,.mach-inspector,.mach-editor{border:1px solid var(--mach-line);border-radius:12px;background:var(--mach-bg);padding:14px;min-width:0}
+.mach-filters{display:grid;gap:8px}
+.mach-filters .mach-row{gap:7px;align-items:end;flex-wrap:nowrap}
+.mach-machine-list{display:grid;gap:7px;max-height:68vh;overflow:auto;overscroll-behavior:contain}
+.mach-workspace .mach-machine-card{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;width:100%;min-width:0;padding:10px}
+.mach-machine-card>div{flex:1;min-width:0;display:grid;gap:4px}
+.mach-machine-card strong,.mach-machine-card small,.mach-recipe-card strong,.mach-recipe-card small{overflow-wrap:anywhere}
+.mach-workspace small{font-size:11px;color:var(--mach-muted);display:block;line-height:1.35}
+.mach-badge{align-self:start;display:inline-block;font-size:11px;padding:3px 6px;border-radius:4px;background:color-mix(in srgb,var(--mach-display) 14%,var(--mach-bg));color:var(--mach-text);line-height:1.35;overflow-wrap:anywhere}
+.mach-badge.kind-verified{background:color-mix(in srgb,var(--mach-output) 14%,var(--mach-bg));color:var(--mach-output)}
+.mach-badge.kind-legacy{color:var(--mach-text);background:color-mix(in srgb,#d99926 23%,var(--mach-bg))}
+.mach-workspace .selected{box-shadow:inset 0 0 0 1px var(--mach-accent)}
+.mach-source{border-block:1px solid var(--mach-line);margin:12px 0;padding:9px 0;font-size:13px}
+.mach-source summary{font-weight:650;cursor:pointer}
+.mach-source li,.mach-source code{overflow-wrap:anywhere}
+.mach-workspace pre{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;border:1px solid var(--mach-line);background:color-mix(in srgb,var(--mach-muted) 6%,var(--mach-bg));border-radius:8px;padding:10px;max-height:350px;overflow:auto;font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}
+.mach-empty{min-height:240px;padding:28px;display:grid;align-content:center;text-align:center;color:var(--mach-muted)}
+.mach-mobile-back{display:none}
+.mach-canvas-wrap{max-width:min(100%,680px);margin:10px auto 0}
+.mach-canvas{position:relative;width:100%;max-height:410px;min-height:125px;isolation:isolate;border:1px solid var(--mach-line);border-radius:12px;background-color:color-mix(in srgb,var(--mach-bg) 92%,var(--mach-muted));background-image:radial-gradient(var(--mach-line) 1px,transparent 1px);background-size:16px 16px}
+.mach-links{position:absolute;inset:0;width:100%;height:100%;color:var(--mach-muted);z-index:0;pointer-events:none}
+.mach-workspace .mach-slot{position:absolute;transform:translate(-50%,-50%);width:clamp(31px,5vw,39px);height:clamp(31px,5vw,39px);min-height:0;padding:2px;border-radius:7px;background:var(--mach-bg);border:2px solid var(--mach-display);display:grid;place-items:center;z-index:1;line-height:1}
+.mach-workspace .mach-slot--input{border-color:var(--mach-input);color:var(--mach-input)}
+.mach-workspace .mach-slot--output{border-color:var(--mach-output);color:var(--mach-output)}
+.mach-workspace .mach-slot--parameter{border-color:var(--mach-param);color:var(--mach-param)}
+.mach-workspace .mach-slot.selected{z-index:3;box-shadow:0 0 0 2px var(--mach-accent)}
+.mach-workspace .mach-slot small{position:absolute;top:100%;font-size:9px;padding:2px;background:var(--mach-bg);color:var(--mach-text);max-width:86px;min-width:30px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}
+.mach-canvas-empty{position:absolute;inset:20px;display:grid;place-items:center;color:var(--mach-muted);text-align:center;pointer-events:none}
+.mach-legend{display:flex;justify-content:center;flex-wrap:wrap;gap:6px 14px;padding-top:10px;font-size:11px}
+.mach-legend span:nth-child(1){color:var(--mach-input)}.mach-legend span:nth-child(2){color:var(--mach-output)}.mach-legend span:nth-child(3){color:var(--mach-param)}.mach-legend span:nth-child(4){color:var(--mach-display)}
+.mach-icon{display:inline-grid;width:32px;height:32px;align-content:center;justify-content:center;flex:none;overflow:hidden;position:relative;vertical-align:middle}
+.mach-icon .item-sprite{display:inline-block;image-rendering:pixelated}
+.mach-recipes,.mach-slot-list{display:grid;gap:6px;margin:10px 0;max-height:340px;overflow:auto}
+.mach-workspace .mach-recipe-card,.mach-workspace .mach-slot-list>button{width:100%;text-align:left;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.mach-workspace .mach-slot-list>button{font-size:13px}
+.mach-workspace .mach-slot-list>button small{flex:0 1 36%;overflow-wrap:anywhere}
+.mach-recipe-detail{margin-top:12px;border:1px solid var(--mach-line);padding:10px;border-radius:8px}
+.mach-recipe-values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0}
+.mach-recipe-values>div{border:1px solid var(--mach-line);padding:8px;border-radius:6px;min-width:0;overflow-wrap:anywhere}
+.mach-recipe-values dt{font-size:12px;color:var(--mach-muted)}
+.mach-recipe-values dd{font-weight:600;margin:4px 0 0;font-size:13px}
+.mach-editor{display:grid;gap:12px;max-width:1200px;margin:0 auto}
+.mach-template-grid,.mach-recipe-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(240px,1fr);gap:14px;align-items:start}
+.mach-template-grid>section,.mach-recipe-grid>section{min-width:0}
+.mach-layout-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mach-layout-head h3{flex:1;min-width:125px}
+.mach-layout-head label{font-size:12px;color:var(--mach-muted);display:flex;align-items:center;gap:6px}
+.mach-workspace .mach-layout-head input{width:78px}
+.mach-inspector h3{overflow-wrap:anywhere}
+.mach-directions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.mach-editor-footer{justify-content:flex-end;position:sticky;bottom:0;padding:10px 0 4px;background:var(--mach-bg);border-top:1px solid var(--mach-line);z-index:4}
+.mach-warning,.mach-error,.mach-good{padding:9px 12px;border:1px solid var(--mach-line);border-left:3px solid #d99926;background:color-mix(in srgb,#d99926 8%,var(--mach-bg));border-radius:7px;font-size:13px;overflow-wrap:anywhere}
+.mach-error{border-left-color:#c94c4c;background:color-mix(in srgb,#c94c4c 8%,var(--mach-bg))}
+.mach-good{border-left-color:var(--mach-output);background:color-mix(in srgb,var(--mach-output) 8%,var(--mach-bg))}
+.mach-error p,.mach-warning p{margin:4px 0}
+.mach-recipe-fields,.mach-recipe-group,.mach-list-values{display:grid;gap:8px}
+.mach-value-field{border:1px solid var(--mach-line);border-radius:8px;padding:9px;min-width:0}
+.mach-value-field .mach-row{align-items:center;gap:5px;margin-bottom:6px}
+.mach-value-field strong{overflow-wrap:anywhere;font-size:13px}
+.mach-stack{display:flex;align-items:flex-end;gap:6px;min-width:0}
+.mach-workspace .mach-stack-picker{display:flex;gap:7px;align-items:center;flex:1;text-align:left;min-width:0;overflow-wrap:anywhere}
+.mach-stack-picker>span:last-child{flex:1;min-width:0;overflow-wrap:anywhere}
+.mach-count{width:66px;flex:0 0 66px;min-width:0;display:grid;gap:4px;font-size:11px;color:var(--mach-muted)}
+.mach-list-value{display:grid;grid-template-columns:minmax(0,1fr) minmax(50px,75px) auto;gap:6px}
+.mach-list-value>input:first-child:nth-last-child(2){grid-column:span 2}
+.mach-overlay{position:fixed;inset:0;background:#0007;z-index:1400;display:grid;place-items:center;padding:12px}
+.mach-picker{display:flex;flex-direction:column;width:min(720px,100%);max-height:min(820px,calc(100dvh - 24px));overflow:auto;padding:16px;gap:10px;color:var(--mach-text);background:var(--mach-bg);border:1px solid var(--mach-line);border-radius:14px;box-shadow:0 8px 32px #0003}
+.mach-picker-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;min-height:80px;overflow:auto}
+.mach-workspace .mach-item-result{display:flex;align-items:center;gap:8px;text-align:left;min-width:0}
+.mach-item-result span:last-child{min-width:0;overflow-wrap:anywhere;flex:1}
+.mach-manual{display:flex;gap:8px;align-items:flex-end}
+.mach-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(max-width:900px){.mach-workspace{padding:12px 10px 38px}.mach-workspace-grid{grid-template-columns:1fr}.mach-detail-pane{display:none}.mach-show-detail .mach-list-pane{display:none}.mach-show-detail .mach-detail-pane{display:block}.mach-show-detail .mach-summary{display:none}.mach-workspace .mach-mobile-back{display:block;margin-bottom:10px}.mach-machine-list{max-height:none;overflow:visible}.mach-template-grid,.mach-recipe-grid{grid-template-columns:1fr}.mach-slot-list{max-height:180px}.mach-workspace button,.mach-workspace input:not([type=checkbox]):not([type=file]),.mach-workspace select{min-height:44px}.mach-workspace .mach-slot{min-height:0;width:36px;height:36px}.mach-editor-footer{bottom:env(safe-area-inset-bottom,0px)}.mach-editor-footer button{flex:1}.mach-canvas{max-height:270px}.mach-picker{max-height:calc(100dvh - 18px);padding:10px}.mach-picker-results{grid-template-columns:1fr}.mach-picker-results .mach-item-result{min-height:50px}.mach-source pre{max-height:180px}.mach-recipes{max-height:240px}.mach-editor,.mach-detail-pane,.mach-list-pane{padding:10px}.mach-head .mach-actions{width:100%}.mach-head .mach-actions button{flex:1}}
+@media(max-width:420px){.mach-fields.two{grid-template-columns:repeat(2,minmax(0,1fr))}.mach-template-grid .mach-fields.two,.mach-recipe-values{grid-template-columns:1fr}.mach-recipe-group .mach-fields.two{grid-template-columns:1fr}.mach-summary span{font-size:11px;padding:7px}.mach-summary strong{font-size:16px}.mach-manual{flex-wrap:wrap}.mach-manual .mach-field{flex-basis:100%}.mach-list-pane,.mach-detail-pane{padding:8px}.mach-workspace .mach-slot{width:32px;height:32px}.mach-stack{flex-wrap:wrap}.mach-stack-picker{min-width:110px!important}}
+/* Imported grids may hold 81+ slots. Keep the visual overview compact while
+   preserving large, accessible field controls in the adjacent list/inspector. */
+.mach-workspace .mach-canvas-dense .mach-slot{width:24px;height:24px;padding:1px;border-width:1px;font-size:12px}
+.mach-canvas-dense .mach-slot small{display:none}
+.mach-canvas-dense .mach-slot.selected small{display:block}
+.mach-canvas-dense .mach-slot .mach-icon{width:20px;height:20px;transform:scale(.62)}
+.mach-dense-note{text-align:center;margin:8px 0 0!important}
+@media(max-width:900px){.mach-workspace .mach-canvas-dense .mach-slot{width:18px;height:18px;font-size:10px;border-radius:4px;padding:0}.mach-canvas-dense .mach-slot .mach-icon{width:16px;height:16px;transform:scale(.5)}}
+@media(max-width:480px){
+  .mach-head .mach-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  .mach-head .mach-actions button{width:100%;min-width:0;white-space:normal;overflow-wrap:normal}
+}

@@ -1011,6 +1011,40 @@ test('Bestiary opens separately from Entities through desktop and phone navigati
   expect(await screen.findByRole('heading', {name:'Мастерская бестиария'})).toBeTruthy();
 });
 
+test('Machines opens from desktop and phone navigation, restores the tab, and respects revoked visibility', async () => {
+  const original=globalThis.fetch;
+  const calls=vi.fn(async (url:RequestInfo|URL,init?:RequestInit)=>{
+    const path=String(url);
+    const headers=new Headers({'content-type':'application/json'});
+    if(path.startsWith('/api/machines/adapters'))return {ok:true,status:200,headers,json:async()=>({templates:[]})} as Response;
+    if(path.startsWith('/api/machines'))return {ok:true,status:200,headers,json:async()=>({schemaVersion:1,revision:0,updatedAt:null,templates:[],recipes:[]})} as Response;
+    return original(url,init);
+  });
+  vi.stubGlobal('fetch',calls);
+  window.localStorage.setItem('active_server_id','hitech');
+  const user={...defaultUser,permissions:['view','tab:editor','tab:machines']};
+  const first=render(<App authUser={user} onLogout={vi.fn()} activeServerId="hitech"/>);
+  fireEvent.click(screen.getByTestId('workspace-tab-machines'));
+  expect(await screen.findByRole('heading',{name:'Механизмы'})).toBeTruthy();
+  await waitFor(()=>expect(calls.mock.calls.some(([url])=>String(url).startsWith('/api/machines'))).toBe(true));
+  expect(calls.mock.calls.filter(([url])=>String(url).startsWith('/api/machines')).every(([,init])=>new Headers(init?.headers).get('X-Server-Id')==='hitech')).toBe(true);
+  fireEvent.click(screen.getByTestId('workspace-tab-editor'));
+  fireEvent.click(screen.getByLabelText('mobile-app-menu'));
+  fireEvent.click(within(screen.getByLabelText('mobile-app-navigation')).getByRole('button',{name:'Механизмы'}));
+  expect(await screen.findByRole('heading',{name:'Механизмы'})).toBeTruthy();
+  fireEvent(window,new Event('pagehide'));
+  expect(findLocalDraftPayload()?.state.workspaceTab).toBe('machines');
+  first.unmount();
+  const resumed=render(<App authUser={user} onLogout={vi.fn()} activeServerId="hitech"/>);
+  expect(await screen.findByRole('heading',{name:'Механизмы'})).toBeTruthy();
+  resumed.unmount();
+  calls.mockClear();
+  render(<App authUser={{...user,permissions:['view','tab:editor']}} onLogout={vi.fn()} activeServerId="hitech"/>);
+  await waitFor(()=>expect(screen.getByTestId('workspace-tab-editor').className).toContain('active'));
+  expect(screen.queryByTestId('workspace-tab-machines')).toBeFalsy();
+  expect(calls.mock.calls.some(([url])=>String(url).startsWith('/api/machines'))).toBe(false);
+});
+
 test('Entities replaces CubixRPG and is read-only, navigable from desktop and phone menu', async () => {
   render(<App authUser={defaultUser} onLogout={vi.fn()} activeServerId="hitech" />);
   fireEvent.click(screen.getByTestId('workspace-tab-entities'));

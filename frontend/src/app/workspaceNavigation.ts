@@ -1,6 +1,6 @@
 import type { UiLanguage } from '../types';
 
-export type WorkspaceTab = 'editor' | 'itemdb' | 'entities' | 'bestiary' | 'commands' | 'staff' | 'recipe' | 'auctions' | 'tasks' | 'technical' | 'cloud';
+export type WorkspaceTab = 'editor' | 'machines' | 'itemdb' | 'entities' | 'bestiary' | 'commands' | 'staff' | 'recipe' | 'auctions' | 'tasks' | 'technical' | 'cloud';
 
 export type WorkspaceNavigationPermissions = {
   canCreateTemplates: boolean;
@@ -9,6 +9,7 @@ export type WorkspaceNavigationPermissions = {
   canManageTasks: boolean;
   canUseTechnicalPanel: boolean;
   canUseStaff?: boolean;
+  canUseMachines?: boolean;
   allowedTabs?: string[];
 };
 
@@ -26,6 +27,7 @@ type WorkspaceNavigationCandidate = WorkspaceNavigationItem & {
 const labels = {
   ru: {
     recipes: 'Крафты',
+    machines: 'Механизмы', machinesDescription: 'Конструктор и рецепты',
     itemdb: 'База предметов',
     entities: 'Сущности',
     bestiary: '📖 Бестиарий', bestiaryDescription: 'Книга, добыча и статьи',
@@ -47,6 +49,7 @@ const labels = {
   },
   en: {
     recipes: 'Recipes',
+    machines: 'Machines', machinesDescription: 'Designer and recipes',
     itemdb: 'Item Database',
     entities: 'Entities',
     bestiary: '📖 Bestiary', bestiaryDescription: 'Field guide, loot and articles',
@@ -81,6 +84,7 @@ export function buildWorkspaceNavigation(
       description: text.recipesDescription,
       visible: true
     },
+    { id: 'machines', label: text.machines, area: 'recipes', description: text.machinesDescription, visible: !!permissions.canUseMachines },
     {
       id: 'itemdb',
       label: text.itemdb,

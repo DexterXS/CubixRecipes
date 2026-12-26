@@ -1,3 +1,9 @@
+# 2026-12-26 — Machines workspace
+
+- Added integrated machine template/processing recipe editor: server-scoped searchable catalog, desktop/mobile layout, exact NEI selection, reusable typed slots and 29 documented 1.7.10 adapters (including native Ender IO XML); draft-only unknown mechanisms.
+- Import legacy CraftGenerator pages into inert review templates and merge JSON without overwriting existing IDs; version-pinned recipes, archive, revision conflict protection, separate rank grants.
+- One-time private migration, validated script preview/export, exact old-input replacement for supported Thermal operations; no game commands or recipe-file writes. Energy NBT is normalized at script-generation boundaries.
+
 # 2026-12-26 — private command catalog updates
 
 - Added validated, idempotent append-only private updates to the existing catalog without modifying existing cards or exposing command data in source.
