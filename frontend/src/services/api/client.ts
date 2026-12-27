@@ -8,6 +8,7 @@ export class ApiAuthenticationError extends Error {}
 export const AUTH_RECHECK_EVENT = 'cubixrecipes:recheck-auth';
 
 function sensitivePayloadLabel(path: string): string | null {
+  if (/\/nicks(?:\/|\?|$)/i.test(path)) return '[nicks payload redacted]';
   if (/\/machines(?:\/|\?|$)/i.test(path)) return '[machines payload redacted]';
   if (/\/item-prices(?:\/|\?|$)/i.test(path)) return '[item-prices payload redacted]';
   return null;
@@ -52,11 +53,12 @@ export function buildRequestHeaders(customHeaders?: HeadersInit): Record<string,
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const startedAt = performance.now();
   const redaction = sensitivePayloadLabel(path);
+  const logPath = /\/nicks(?:\/|\?|$)/i.test(path) ? path.split('?')[0] : path;
   const payloadPreview = redaction ?? (typeof init?.body === 'string' ? init.body.slice(0, 600) : undefined);
   logFrontendEvent({
     level: 'INFO',
     category: 'API',
-    message: `${init?.method ?? 'GET'} ${path} request`,
+    message: `${init?.method ?? 'GET'} ${logPath} request`,
     details: { payload: payloadPreview },
     verbose_only: true
   });
@@ -71,7 +73,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     logFrontendEvent({
       level: 'ERROR',
       category: 'API',
-      message: `${init?.method ?? 'GET'} ${path} network failure`,
+      message: `${init?.method ?? 'GET'} ${logPath} network failure`,
       details: { durationMs, payload: payloadPreview, error: error instanceof Error ? error.message : String(error) }
     });
     throw new Error(message);
@@ -83,7 +85,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     logFrontendEvent({
       level: 'ERROR',
       category: 'API',
-      message: `${init?.method ?? 'GET'} ${path} failed`,
+      message: `${init?.method ?? 'GET'} ${logPath} failed`,
       details: { status: response.status, durationMs, payload: payloadPreview }
     });
     if (response.status === 401) {
@@ -100,7 +102,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const contentType = response.headers.get('content-type') ?? '';
   if (!contentType.toLowerCase().includes('application/json')) {
     const preview = redaction ?? (await response.text()).slice(0, 120);
-    const message = `API returned non-JSON response for ${path}. Check VITE_API_BASE and backend /api routing. Preview: ${preview}`;
+    const message = `API returned non-JSON response for ${logPath}. Check VITE_API_BASE and backend /api routing. Preview: ${preview}`;
     logFrontendEvent({
       level: 'ERROR',
       category: 'API',
@@ -117,7 +119,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   logFrontendEvent({
     level: 'INFO',
     category: 'API',
-    message: `${init?.method ?? 'GET'} ${path} succeeded`,
+    message: `${init?.method ?? 'GET'} ${logPath} succeeded`,
     details: responseDetails,
     verbose_only: true
   });

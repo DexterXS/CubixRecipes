@@ -1,3 +1,8 @@
+# 2026-12-27 — приватный справочник ников
+
+- Добавлены фильтры NickSync (в том числе реальный вход с даты вайпа по МСК), курсорные страницы и полный TXT с учётом фильтров.
+- Права чтения и экспорта независимы, доступ по умолчанию закрыт. Серверный токен вводится в техразделе, хранится зашифрованным и не возвращается клиенту. Игровые данные не меняются.
+
 # 2026-12-26 — distinguish machine ingredient cost from output count
 
 - In the exact Avaritia 1.7.10 compressor contract, present the separate numeric consumption argument beside the input item rather than as an ambiguous generic parameter; preserve the output stack count independently.

@@ -50,6 +50,13 @@ if create_engine is not None:
         last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)  # type: ignore[misc,operator]
 
 
+    class NickConnectionRecord(Base):
+        # Global integration, distinct from server-scoped game tables.
+        __tablename__ = 'nick_sync_connection'
+        id: Mapped[int] = mapped_column(Integer, primary_key=True)
+        enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+        sealed: Mapped[str | None] = mapped_column(Text, nullable=True)
+
     class RankPolicyRecord(Base):
         __tablename__ = 'auth_rank_policy'
         id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -106,6 +113,7 @@ else:
         pass
 
 
+    class NickConnectionRecord: pass
     class RankPolicyRecord: pass
     class PlayerIdentityRecord: pass
 

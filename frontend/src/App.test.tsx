@@ -1156,7 +1156,8 @@ test('technical workspace uses side navigation sections', async () => {
   expect(screen.queryByLabelText('debug-section-raw')).toBeNull();
   expect(screen.queryByLabelText('debug-section-runtime')).toBeNull();
   expect(screen.queryByLabelText('debug-section-recipe')).toBeNull();
-  expect(within(screen.getByLabelText('debug-navigation')).getAllByRole('button')).toHaveLength(7);
+  expect(screen.getByLabelText('debug-section-nickSettings')).toBeTruthy();
+  expect(within(screen.getByLabelText('debug-navigation')).getAllByRole('button')).toHaveLength(8);
 });
 
 test('icon settings opens the mobile profile on phone viewport', async () => {
@@ -3244,4 +3245,35 @@ test('ordinary 1×3 server recipe displays square 3×3 and only a padded-cell pl
   const square=mockRecipeDraftTemplates.find(x=>x.recipe.grid_h===3)!;
   expect(square.recipe.grid_w).toBe(3);
   expect(square.recipe.matrix.map((row:any[])=>row.map(cell=>cell.raw))).toEqual([['<minecraft:obsidian:*>','<minecraft:stick>','<minecraft:obsidian:*>'],[null,null,null],[null,null,'<minecraft:stick>']]);
+});
+
+test('Nick directory opens on desktop and phone, restores navigation and stops fetching after tab revocation',async()=>{
+  const original=globalThis.fetch;
+  const calls=vi.fn(async(url:RequestInfo|URL,init?:RequestInit)=>{
+    if(/^\/api\/nicks(?:\?|$)/.test(String(url)))return {ok:true,status:200,headers:new Headers({'content-type':'application/json'}),json:async()=>({items:[],count:0,has_more:false,next_cursor:null,total_matching:0})} as Response;
+    return original(url,init);
+  });
+  vi.stubGlobal('fetch',calls);
+  window.localStorage.setItem('active_server_id','hitech');
+  const user={...defaultUser,permissions:['view','tab:editor','tab:nicks']};
+  const isDirectory=(url:unknown)=>/^\/api\/nicks(?:\?|$)/.test(String(url));
+  const first=render(<App authUser={user} onLogout={vi.fn()} activeServerId="hitech"/>);
+  fireEvent.click(screen.getByTestId('workspace-tab-nicks'));
+  await waitFor(()=>expect(calls.mock.calls.some(([url])=>isDirectory(url))).toBe(true));
+  expect(screen.queryByLabelText('debug-section-nickSettings')).toBeNull();
+  fireEvent.click(screen.getByTestId('workspace-tab-editor'));
+  fireEvent.click(screen.getByLabelText('mobile-app-menu'));
+  fireEvent.click(within(screen.getByLabelText('mobile-app-navigation')).getByRole('button',{name:'Ники'}));
+  await waitFor(()=>expect(screen.getByTestId('workspace-tab-nicks').className).toContain('active'));
+  fireEvent(window,new Event('pagehide'));
+  expect(findLocalDraftPayload()?.state.workspaceTab).toBe('nicks');
+  first.unmount();
+  const resumed=render(<App authUser={user} onLogout={vi.fn()} activeServerId="hitech"/>);
+  await waitFor(()=>expect(screen.getByTestId('workspace-tab-nicks').className).toContain('active'));
+  resumed.unmount();
+  calls.mockClear();
+  render(<App authUser={{...user,permissions:['view','tab:editor','nicks:export']}} onLogout={vi.fn()} activeServerId="hitech"/>);
+  await waitFor(()=>expect(screen.getByTestId('workspace-tab-editor').className).toContain('active'));
+  expect(screen.queryByTestId('workspace-tab-nicks')).toBeNull();
+  expect(calls.mock.calls.some(([url])=>isDirectory(url))).toBe(false);
 });

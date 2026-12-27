@@ -85,7 +85,7 @@ import { logFrontendEvent } from '../services/debugLog';
 import { createAtlasLookup, hasBackendZipRegistry } from '../services/atlas/atlasLookup';
 import { resolveAtlasPageUrl } from '../services/atlas/atlasPageUrlResolver';
 import { buildModIconCandidates } from '../services/atlas/modIconMatching';
-import { can } from '../auth/permissions';
+import { can, canManageNickSettings } from '../auth/permissions';
 import { AccessControlSettings, AppTab, AuthUser, CellValue, CustomItem, DensityMode, DisplayMode, EditorMode, ItemCaseAliasReport, ItemCatalogEntry, ItemPanelAtlas, ModIconAdminStatus, ModIconAtlasManifest, NeiFavoritesProfile, OreDictGroupsResponse, PanelId, PanelLayoutItem, ProjectSettings, RecipeDraftTemplate, RecipeView, ThemeMode, UiLanguage, UiPreferences, UiScale, UserRole, WorkspaceLayout, ZsCloudBackup, ZsCloudFile } from '../types';
 import type { AtlasV2Index } from '../services/atlas/types';
 import { formatFileSize } from '../utils/formatFileSize';
@@ -565,6 +565,8 @@ function localDraftStorageKey(email: string): string {
   return `${LOCAL_DRAFT_STORAGE_PREFIX}:${localDraftUserHash(email)}`;
 }
 
+const NickDirectory=lazy(()=>import('../features/nicks/NickDirectory'));
+const NickSettings=lazy(()=>import('../features/nicks/NickSettings'));
 const StaffPage=lazy(()=>import('../features/staff/StaffPage').then(module=>({default:module.StaffPage})));
 const CommandReferencePage=lazy(()=>import('../features/command-reference/CommandReferencePage').then(module=>({default:module.CommandReferencePage})));
 const MachineWorkspace=lazy(()=>import('../features/machines/MachineWorkspace').then(module=>({default:module.MachineWorkspace})));
@@ -929,6 +931,7 @@ function normalizeLocalDraftState(value: unknown): LocalDraftState | null {
       : value.workspaceTab === 'bestiary' ? 'bestiary'
       : value.workspaceTab === 'commands' ? 'commands'
       : value.workspaceTab === 'staff' ? 'staff'
+      : value.workspaceTab === 'nicks' ? 'nicks'
       : value.workspaceTab === 'machines' ? 'machines'
       : value.workspaceTab === 'recipe'
       ? 'recipe'
@@ -1827,6 +1830,8 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   const canManageTasks = can(authUser, 'tasks:manage');
   const canUseAuctions = can(authUser,'auctions:edit');
   const canUseTechnicalPanel = can(authUser,'tab:technical');
+  const canUseNicks=can(authUser,'tab:nicks');
+  const canConfigureNicks=canManageNickSettings(authUser);
   useEffect(() => {
     if (!canManagePrices) return;
     const openPrices = () => { changeWorkspaceTab('technical'); setDebugSection('itemPrices'); };
@@ -1871,8 +1876,9 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     canManageTasks,
     canUseTechnicalPanel,
     canUseStaff: true,
+    canUseNicks,
     canUseMachines: can(authUser,'tab:machines'),
-    allowedTabs: authUser.permissions ? authUser.permissions.filter(p=>p.startsWith('tab:')).map(p=>p.slice(4)) : undefined
+    allowedTabs: authUser.permissions ? [...authUser.permissions.filter(p=>p.startsWith('tab:')).map(p=>p.slice(4)), ...(authUser.is_root_admin?['nicks']:[])] : undefined
   });
 
   function logAppDebug(category: DebugCategory, message: string, details?: HotkeyDebugDetails, level: HotkeyDebugLevel = 'info') {
@@ -8254,6 +8260,8 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     // The sample is computed only for the live icon settings; the historical
     // 64-variant experiment is no longer part of the production workspace.
     switch (debugSection) {
+      case 'nickSettings':
+        return canConfigureNicks ? <Suspense fallback={<p role="status">Загрузка подключения…</p>}><NickSettings key={authUser.email}/></Suspense> : null;
       case 'modIcons':
         return canManageModIcons ? <CatalogMaintenancePanel atlases={renderModIconsPanel} aliases={renderItemCaseAliasPanel} ore={renderOreDictPriorityPanel} onImport={()=>setIsWipeUpdateOpen(true)}/> : null;
       case 'iconSettings': {
@@ -8497,6 +8505,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   function renderTechnicalWorkspace() {
     const sections: TechnicalPanelSection[] = [
       {id:'access',label:'Доступ',description:'Пользователи и права',visible:canManageRoles},
+      {id:'nickSettings',label:'Ники · подключение',description:'Источник и доступ к статистике',visible:canConfigureNicks},
       {id:'itemPrices',label:'Минимальные цены',description:'Импорт и изменения',visible:canManagePrices},
       {id:'mcp',label:'MCP для ИИ',description:'Ключи и подключение',visible:can(authUser,'mcp:use')&&canCreateTemplates},
       {id:'modIcons',label:'Каталог',description:'Импорт, атласы, ID',visible:canManageModIcons},
@@ -8546,6 +8555,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       </Suspense>;
     }
     if (workspaceTab === 'entities') return <EntitiesPage language={uiPreferences.language} />;
+    if (workspaceTab === 'nicks' && canUseNicks) return <Suspense fallback={<p role="status">Загрузка списка игроков…</p>}><NickDirectory key={authUser.email} canExport={can(authUser,'nicks:export')}/></Suspense>;
     if (workspaceTab === 'staff') return <Suspense fallback={<p role="status">Загрузка персонала…</p>}><StaffPage key={authUser.email} /></Suspense>;
     if (workspaceTab === 'machines') {
       if (!activeServerId) return <section className="panel" style={{padding:16}}>Выберите сервер для работы с механизмами.</section>;

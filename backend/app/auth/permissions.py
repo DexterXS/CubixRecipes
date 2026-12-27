@@ -42,6 +42,9 @@ def user_has_permission(user: dict, permission: str) -> bool:
 
 def permission_for_request(method: str, path: str) -> str:
     read = method.upper() == 'GET'
+    if path == '/api/nicks/settings':return 'settings:manage'
+    if path == '/api/nicks/export.txt':return 'nicks:export'
+    if path == '/api/nicks':return 'tab:nicks'
     if path == '/api/auth/identity': return 'identity:claim'
     if path.startswith(('/api/admin/users','/api/admin/access','/api/admin/rank-policy')): return 'roles:manage'
     if path.startswith('/api/personnel'): return 'tab:staff'
@@ -84,5 +87,6 @@ def permission_for_request(method: str, path: str) -> str:
 def required_tab(path,permission):
     if path.startswith('/api/admin/zs-cloud') and permission=='files:download':return 'tab:cloud'
     if path.startswith('/api/recipe-drafts/templates') and permission=='files:download':return 'tab:recipe'
-    mapping={'machines:edit':'machines','commands:edit':'commands','bestiary:edit':'bestiary','auctions:edit':'auctions','tasks:manage':'tasks','resources:edit':'itemdb','files:manage':'cloud','mod-icons:manage':'technical','debug:manage':'technical','mcp:use':'technical'}
+    if path == '/api/nicks/settings':return 'tab:technical'
+    mapping={'nicks:export':'nicks','machines:edit':'machines','commands:edit':'commands','bestiary:edit':'bestiary','auctions:edit':'auctions','tasks:manage':'tasks','resources:edit':'itemdb','files:manage':'cloud','mod-icons:manage':'technical','debug:manage':'technical','mcp:use':'technical'}
     return 'tab:'+mapping[permission] if permission in mapping else None

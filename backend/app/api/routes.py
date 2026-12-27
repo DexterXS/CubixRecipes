@@ -2263,7 +2263,7 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         request.state.auth_user = user_payload
 
         # Extract X-Server-Id header or query params and bind the appropriate server context
-        if not path.startswith('/api/servers'):
+        if not path.startswith('/api/servers') and path not in {'/api/nicks','/api/nicks/settings','/api/nicks/export.txt'}:
             server_id = request.headers.get("X-Server-Id") or request.query_params.get("server") or request.query_params.get("server_id")
             if not server_id:
                 if server_manager.servers:
@@ -2398,6 +2398,8 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
     app.include_router(router)
     from app.api.machines import router as machines_router
     app.include_router(machines_router)
+    from app.api.nicks import make_nicks_router
+    app.include_router(make_nicks_router(auth_service))
     app.include_router(make_first_party_app_router(_public_request_origin))
     from app.mcp.router import make_mcp_router
     app.include_router(make_mcp_router(server_manager, auth_service, access_control_store, admin_data_dir,

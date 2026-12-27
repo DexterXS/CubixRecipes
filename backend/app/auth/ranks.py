@@ -6,12 +6,13 @@ RANKS = {
     'deputy_manager':'Ст. админ · Зам. управляющего', 'manager':'Ст. админ · Управляющий',
 }
 TABS = {
-    'editor':'Крафты', 'machines':'Механизмы', 'itemdb':'База предметов', 'entities':'Сущности',
+    'nicks':'Ники', 'editor':'Крафты', 'machines':'Механизмы', 'itemdb':'База предметов', 'entities':'Сущности',
     'bestiary':'Бестиарий', 'commands':'Команды', 'staff':'Управление персоналом',
     'recipe':'Черновики', 'auctions':'Аукционы', 'tasks':'Задачи',
     'cloud':'Файлы', 'technical':'Техраздел',
 }
 GROUPS = {
+    'nicks':{'nicks:export':'Выгружать полный список ников в TXT'},
     'editor':{'templates:create':'Предлагать крафты (личные черновики)', 'recipes:edit':'Редактировать рецепты', 'files:add':'Сохранять в файлы','nei-favorites:manage':'Личный избранный NEI'},
     'machines':{'machines:edit':'Создавать и редактировать механизмы и рецепты'},
     'itemdb':{'resources:edit':'Редактировать свойства и этапы', 'prices:manage':'Управлять ценами'},
@@ -32,7 +33,7 @@ EDITABLE=ALL-ROOT_ONLY-{'view'}
 BASIC={'view','tab:editor','tab:itemdb','tab:entities'}
 STAFF=BASIC|{'tab:staff','staff:request'}
 DRAFT=STAFF|{'tab:recipe','tab:bestiary','tab:commands','templates:create','bestiary:edit','nei-favorites:manage','mcp:use','tab:technical'}
-ADMIN=ALL-ROOT_ONLY
+ADMIN=ALL-ROOT_ONLY-{'tab:nicks','nicks:export'}  # opt-in, even for existing admin ranks
 DEFAULTS={
     'default':BASIC, 'helper':STAFF, 'junior_moderator':DRAFT,
     'moderator':DRAFT, 'senior_moderator':DRAFT,

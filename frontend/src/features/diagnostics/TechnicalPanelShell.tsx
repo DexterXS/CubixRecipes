@@ -3,7 +3,7 @@ import './TechnicalPanelShell.css';
 
 export type DiagnosticsSectionId =
   | 'overview' | 'modIcons' | 'iconSettings' | 'access'
-  | 'itemPrices' | 'mcp' | 'modReplacement';
+  | 'itemPrices' | 'mcp' | 'modReplacement' | 'nickSettings';
 
 export type TechnicalPanelSection = {
   id: DiagnosticsSectionId;
@@ -21,11 +21,11 @@ type TechnicalPanelShellProps = {
 };
 
 const sectionGroups: readonly { label:string; ids: readonly DiagnosticsSectionId[] }[] = [
-  {label:'Управление',ids:['access','itemPrices','mcp']},
+  {label:'Управление',ids:['access','itemPrices','mcp','nickSettings']},
   {label:'Каталог и оформление',ids:['modIcons','iconSettings','modReplacement']},
   {label:'Диагностика',ids:['overview']}
 ];
-const icons:Record<DiagnosticsSectionId,string>={overview:'◉',access:'🔐',itemPrices:'💰',mcp:'🤖',modIcons:'🖼',iconSettings:'⚙',modReplacement:'⇄'};
+const icons:Record<DiagnosticsSectionId,string>={overview:'◉',access:'🔐',itemPrices:'💰',mcp:'🤖',modIcons:'🖼',iconSettings:'⚙',modReplacement:'⇄',nickSettings:'▤'};
 
 export function TechnicalPanelShell({
   title, sections, activeSection, children, onSelectSection

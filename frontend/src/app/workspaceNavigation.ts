@@ -1,6 +1,6 @@
 import type { UiLanguage } from '../types';
 
-export type WorkspaceTab = 'editor' | 'machines' | 'itemdb' | 'entities' | 'bestiary' | 'commands' | 'staff' | 'recipe' | 'auctions' | 'tasks' | 'technical' | 'cloud';
+export type WorkspaceTab = 'editor' | 'machines' | 'itemdb' | 'entities' | 'bestiary' | 'commands' | 'staff' | 'nicks' | 'recipe' | 'auctions' | 'tasks' | 'technical' | 'cloud';
 
 export type WorkspaceNavigationPermissions = {
   canCreateTemplates: boolean;
@@ -9,6 +9,7 @@ export type WorkspaceNavigationPermissions = {
   canManageTasks: boolean;
   canUseTechnicalPanel: boolean;
   canUseStaff?: boolean;
+  canUseNicks?: boolean;
   canUseMachines?: boolean;
   allowedTabs?: string[];
 };
@@ -33,6 +34,7 @@ const labels = {
     bestiary: '📖 Бестиарий', bestiaryDescription: 'Книга, добыча и статьи',
     commands: 'Команды', commandsDescription: 'Справочник и примеры',
     staff: 'Управление персоналом', staffDescription: 'Состав и досье',
+    nicks: 'Ники', nicksDescription: 'Игроки и посещения после вайпа',
     drafts: 'Черновики',
     auctions: 'Аукционы',
     tasks: 'Задачи',
@@ -55,6 +57,7 @@ const labels = {
     bestiary: '📖 Bestiary', bestiaryDescription: 'Field guide, loot and articles',
     commands: 'Commands', commandsDescription: 'Reference and examples',
     staff: 'Staff Management', staffDescription: 'Roster and dossiers',
+    nicks: 'Nicknames', nicksDescription: 'Players and visits after wipe',
     drafts: 'Drafts',
     auctions: 'Auctions',
     tasks: 'Tasks',
@@ -101,6 +104,7 @@ export function buildWorkspaceNavigation(
     },
     { id: 'bestiary', label: text.bestiary, area: 'files', description: text.bestiaryDescription, visible: permissions.canCreateTemplates },
     { id: 'staff', label: text.staff, area: 'tasks', description: text.staffDescription, visible: !!permissions.canUseStaff },
+    { id: 'nicks', label: text.nicks, area: 'tasks', description: text.nicksDescription, visible: !!permissions.canUseNicks },
     { id: 'commands', label: text.commands, area: 'files', description: text.commandsDescription, visible: permissions.canCreateTemplates || permissions.canEditRecipes },
     {
       id: 'recipe',
