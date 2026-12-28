@@ -408,4 +408,10 @@ def test_actual_archive_middleware_immutable_receipt_and_scope(env,monkeypatch):
     assert [r['data']['id'] for r in mine.json()['rows']]==[1] and 'private-fixture-file' not in mine.text
     assert staff.post(prefix+'/archive/history',headers=h('hitech-mobile'),json=query).json()['rows']==[]
     assert staff.post(prefix+'/archive/history',headers=h('hitech'),json={**query,'server':'HiTech-Mobile'}).json()['rows']==[]
+    monkeypatch.setenv('STAFF_TELEGRAM_MIGRATION_ENABLED','false')
+    confirmed=anon.post(prefix+'/archive/receipt',headers=token,json={'archive_id':archive_id});assert confirmed.status_code==200,confirmed.text
+    assert confirmed.json()['accepted'] and confirmed.json()['counts']=={'report':3}
+    assert anon.post(prefix+'/archive/receipt',headers={'X-Staff-Bot-Secret':'invalid'},json={'archive_id':archive_id}).status_code==401
+    assert anon.post(prefix+'/archive/begin',headers=token,json=payload).status_code==503
+    assert anon.post(prefix+'/source/credential-transfer',headers=token,json={}).status_code==503
     assert db.read()==before

@@ -630,9 +630,12 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
         except Exception as e:errors(e)
     @router.post('/archive/receipt')
     def archive_receipt(request:Request,response:Response,payload:dict):
-        require_secret(request,migration=True)
+        # Active startup checks the previously accepted archive after the
+        # migration gate is closed; staging and credentials remain disabled.
+        migration=migration_enabled()
+        require_secret(request,migration=migration)
         response.headers['Cache-Control']='no-store'
-        try:return archive_db().receipt(payload.get('archive_id'))
+        try:return archive_db().receipt(payload.get('archive_id'),accepted_only=not migration)
         except Exception as e:errors(e)
     @router.get('/archive/status')
     def archive_status(request:Request,response:Response):
@@ -700,7 +703,10 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
             count=limit(payload.get('limit'),25,100);filters=read_filters(payload)
             query=payload.get('query','')
             if not isinstance(query,str) or len(query)>200:raise ValueError('Некорректный поиск')
-            terms=query.casefold().split();detail=payload.get('report_id')
+            terms=query.casefold().split();detail=payload.get('report_id');site_exact=payload.get('site_id')
+            if site_exact is not None and (not isinstance(site_exact,str) or not re.fullmatch(r'[A-Za-z0-9:_-]{1,160}',site_exact) or detail is not None):
+                raise ValueError('Некорректный идентификатор заявки')
+            exact=detail is not None or site_exact is not None
             if detail is not None and (type(detail) is not int or not 1<=detail<=2**53-1):raise ValueError('Некорректный номер')
             cursor=payload.get('cursor') or {'source':'live'}
             if not isinstance(cursor,dict) or cursor.get('source') not in ('live','archive'):raise ValueError('Некорректная страница')
@@ -714,13 +720,15 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
             ids,_,_,_=linked_scope(database,s,claims()) if can_review else ({mid:link for mid in own},None,None,None)
             rows=[];next_cursor=None
             def archived_rows(*,rid=None,after=None,cap=100,skip=True):
-                req={**payload,'table':'report','server':selected,'order':'desc','limit':cap,'after':after}
+                base=payload if skip else {k:v for k,v in payload.items() if k not in ('kind','status','target_nick','nick','rule','first','last','query','site_id')}
+                req={**base,'table':'report','server':selected,'order':'desc','limit':cap,'after':after}
                 if rid is not None:req['report_id']=rid
                 else:req.pop('report_id',None)
                 return archive_read_user(database,user,link,req,service=True,skip_report_ids=dedup if skip else ())
-            def normalized(r,number,*,with_files=False):
+            def normalized(r,number,*,with_files=False,with_count=False):
                 p=s['members'][r['member_id']];d=r.get('details') or {};files=[]
                 legacy=r.get('legacy_report_id')
+                attachment_count=r.get('attachment_count',0)
                 if with_files:
                     evidence=read_evidence(database,user,selected,r['id'])['attachments']
                     files=[{'kind':a['kind'],'file':a['file_id'],'caption':a['caption']} for a in evidence]
@@ -729,10 +737,14 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
                         if old:
                             try:files=json.loads(old[0]['data'].get('files') or '[]')
                             except (ValueError,TypeError):files=[]
-                return {'id':number,'display_number':number,'site_id':r['id'],'user':(ids.get(p['id']) or {}).get('telegram_id'),
+                elif with_count and legacy and not attachment_count:
+                    old=archived_rows(rid=legacy,cap=1,skip=False)['rows']
+                    if old:attachment_count=old[0]['data'].get('attachment_refs_count',0)
+                return {'id':number,'display_number':number,'site_id':r['id'],'member_id':p['id'],'details':d,'user':(ids.get(p['id']) or {}).get('telegram_id'),
                     'nick':p['nick'],'server':p['server'],'kind':r['kind'],'status':r['status'],'coins':r.get('cost_dc',0),
-                    'created':r['created'],'target_nick':d.get('target_nick',''),'rule':d.get('rule',''),'description':r['description'],
-                    'files':json.dumps(files,ensure_ascii=False),'attachment_count':len(files) if with_files else r.get('attachment_count',0),'source':'site'}
+                    'created':r['created'],'target_nick':d.get('player_nick') or d.get('target_nick') or d.get('shop_name') or '',
+                    'rule':d.get('rule_point') or d.get('rule') or d.get('section_name') or '', 'description':r['description'],
+                    'files':json.dumps(files,ensure_ascii=False),'attachment_count':len(files) if with_files else attachment_count,'source':'site'}
             def number_for(r):
                 if type(r.get('legacy_report_id')) is int:return r['legacy_report_id']
                 with database.transaction() as c:
@@ -744,8 +756,8 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
                     c.execute('INSERT INTO staff_tg_report_numbers VALUES(?,?)',(r['id'],number))
                     return number
             candidates=[]
-            if cursor['source']=='live' or detail is not None:
-                exact_site=None
+            if cursor['source']=='live' or exact:
+                exact_site=site_exact
                 if detail is not None:
                     with database.reader() as c:
                         row=c.execute('SELECT request_id FROM staff_tg_report_numbers WHERE number=?',(detail,)).fetchone()
@@ -754,17 +766,18 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
                 if cursor['source']=='live' and edge!=(None,None) and not all(isinstance(v,str) for v in edge):raise ValueError('Некорректная страница')
                 for r in s['requests'].values():
                     if r['member_id'] not in visible:continue
+                    if site_exact is not None and r['id']!=site_exact:continue
                     if detail is not None and r.get('legacy_report_id')!=detail and r['id']!=exact_site:continue
-                    if detail is None and edge!=(None,None) and (r['created'],r['id'])>=edge:continue
+                    if not exact and edge!=(None,None) and (r['created'],r['id'])>=edge:continue
                     # Search/filter without allocating global report rows.
                     view=normalized(r,0)
                     if match_filters(view,filters) and all(t in canonical(view).decode().casefold() for t in terms):candidates.append(r)
                 candidates=heapq.nlargest(count+1,candidates,key=lambda r:(r['created'],r['id']))
-                for r in candidates[:count]:rows.append(normalized(r,number_for(r),with_files=detail is not None))
+                for r in candidates[:count]:rows.append(normalized(r,number_for(r),with_files=exact,with_count=True))
                 if len(candidates)>count:
                     last=candidates[count-1];next_cursor={'source':'live','created':last['created'],'site_id':last['id']}
-                elif len(rows)>=count and detail is None:next_cursor={'source':'archive'}
-            if next_cursor is None and len(rows)<count and (detail is None or not rows):
+                elif len(rows)>=count and not exact:next_cursor={'source':'archive'}
+            if site_exact is None and next_cursor is None and len(rows)<count and (detail is None or not rows):
                 archive=archived_rows(rid=detail,after=cursor.get('after') if cursor['source']=='archive' else None,cap=count-len(rows))
                 for item in archive['rows']:
                     r=item['data'];r['source']='archive';r['display_number']=r.get('id')

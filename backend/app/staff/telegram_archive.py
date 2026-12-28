@@ -348,9 +348,11 @@ class ArchiveStore:
                 self._scope_relations(c,key)
                 c.execute("UPDATE archive_batches SET state='accepted',accepted_at=?,accepted_by=? WHERE archive_id=?",(int(time.time()),user_id,key))
             return self._status(c,self._batch(c,key))
-    def receipt(self,key):
+    def receipt(self,key,*,accepted_only=False):
         with self.connect() as c:
-            b=self._batch(c,key); info=self._status(c,b)
+            b=self._batch(c,key)
+            if accepted_only and b['state']!='accepted':raise domain.Denied('Архив не принят')
+            info=self._status(c,b)
             if b['state']=='accepted' and self._verify(c,b)!=b['attachment_refs_count']:raise domain.Conflict('Количество ссылок не совпало')
             return {'archive_id':key,'accepted':b['state']=='accepted','state':b['state'],
                 'manifest_sha256':b['manifest_sha256'],'source_sha256':b['source_sha256'],

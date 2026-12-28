@@ -76,6 +76,12 @@ class ArchiveTests(TestCase):
         self.assertTrue(receipt['accepted']);self.assertEqual(receipt['counts'],{k:len(v) for k,v in rows.items()})
         self.assertEqual(receipt['manifest_sha256'],h);self.assertEqual(receipt['source_sha256'],m['source_sha256'])
         self.assertEqual(receipt['attachment_refs_count'],2);self.assertFalse(receipt['media_binaries_copied'])
+        with patch.dict(os.environ,{'STAFF_TELEGRAM_MIGRATION_ENABLED':'false'}):
+            active=self.post('/archive/receipt',{'archive_id':key})
+            self.assertEqual(active.status_code,200,active.text);self.assertEqual(active.json(),receipt)
+            self.assertEqual(self.post('/archive/receipt',{'archive_id':key},{'X-Staff-Bot-Secret':'invalid'}).status_code,401)
+            self.assertEqual(self.post('/archive/begin',{'archive_id':key,'manifest':m}).status_code,503)
+            self.assertEqual(self.post('/source/credential-preview').status_code,503)
         self.assertEqual(self.db.personnel.read(),before)
         scoped={'archive_id':key,'table':'report','server_id':'hitech','telegram_id':91}
         personal=self.post('/archive/read',scoped);self.assertEqual(personal.status_code,200,personal.text)
@@ -122,6 +128,10 @@ class ArchiveTests(TestCase):
         self.assertEqual(self.post('/archive/chunk',{'archive_id':key,'table':'report','offset':0,'rows':[altered]}).status_code,200)
         self.assertEqual(self.post('/archive/chunk',{'archive_id':key,'table':'report','offset':0,'rows':rows['report'][:1]}).status_code,409)
         self.assertEqual(self.post('/archive/receipt',{'archive_id':key}).json()['accepted'],False)
+        with patch.dict(os.environ,{'STAFF_TELEGRAM_MIGRATION_ENABLED':'false'}):
+            self.assertEqual(self.post('/archive/receipt',{'archive_id':key}).status_code,403)
+            with patch.dict(os.environ,{'STAFF_TELEGRAM_BRIDGE_ENABLED':'false'}):
+                self.assertEqual(self.post('/archive/receipt',{'archive_id':key}).status_code,503)
     def test_credential_transfer_encrypted_idempotent_and_preview_read_only(self):
         self.activate()
         private=rsa.generate_private_key(public_exponent=65537,key_size=2048).private_bytes(serialization.Encoding.PEM,serialization.PrivateFormat.PKCS8,serialization.NoEncryption()).decode()
@@ -167,8 +177,18 @@ class ArchiveTests(TestCase):
         h=hashlib.sha256(canonical(m)).hexdigest()
         self.assertEqual(self.post('/archive/accept',{'archive_id':key,'manifest_sha256':h,'confirm':True},self.headers).status_code,200)
         body={'telegram_id':91,'server_id':'hitech','revision':self.db.personnel.read()['revision'],'idempotency_key':'evidence:unified','op':'request',
-              'value':{'member_id':'HiTech:example','kind':'proof','description':'New file','attachments':[{'kind':'photo','file_id':'file_fixture_1','caption':'caption'}]}}
+              'value':{'member_id':'HiTech:example','kind':'proof','description':'New file','details':{'player_nick':'NewTarget','rule_point':'4.2'},'attachments':[{'kind':'photo','file_id':'file_fixture_1','caption':'caption'}]}}
         one=self.post('/change',body);self.assertEqual(one.status_code,200,one.text)
+        rid=one.json()['result_id']
+        exact=self.post('/reports/read',{'telegram_id':91,'server_id':'hitech','site_id':rid})
+        self.assertEqual(exact.status_code,200,exact.text)
+        report=exact.json()['rows'][0]
+        self.assertEqual(report['member_id'],'HiTech:example')
+        self.assertEqual(report['target_nick'],'NewTarget');self.assertEqual(report['rule'],'4.2')
+        self.assertEqual(report['details']['player_nick'],'NewTarget')
+        self.assertEqual(json.loads(report['files'])[0]['file'],'file_fixture_1')
+        self.assertEqual(self.post('/reports/read',{'telegram_id':93,'server_id':'hitech-mobile','site_id':rid}).json()['rows'],[])
+        self.assertEqual(len(self.post('/reports/read',{'telegram_id':91,'server_id':'hitech','kind':'proof','target_nick':'NewTarget','rule':'4.2'}).json()['rows']),1)
         args={'telegram_id':91,'server_id':'hitech','kind':'proof','limit':1}
         first=self.post('/reports/read',args)
         self.assertEqual(first.status_code,200,first.text);page=first.json()
