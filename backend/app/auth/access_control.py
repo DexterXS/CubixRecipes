@@ -18,8 +18,9 @@ class AccessControlConfig:
 
 
 class AccessControlStore:
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, admission=None) -> None:
         self.path = path
+        self.admission=admission
         self._lock = RLock()
 
     def load(self) -> AccessControlConfig:
@@ -59,7 +60,26 @@ class AccessControlStore:
             'whitelist_emails': list(current.whitelist_emails),
         }
 
-    def is_allowed(self, user: dict[str, Any]) -> bool:
+    def admission_mode(self):
+        return self.admission.mode() if self.admission is not None else 'manual'
+
+    def refresh_admission(self):
+        return self.admission.refresh_if_due() if self.admission is not None else 'manual'
+
+    def decision(self,user:dict[str,Any]):
+        mode=self.admission_mode()
+        if user.get('is_root_admin'):return {'allowed':True,'mode':mode,'reason':None}
+        if mode=='google_sheet':
+            allowed,reason=self.admission.decision(user)
+            # If switching concurrently, fail closed for this request.
+            return {'allowed':allowed is True,'mode':mode,'reason':reason or ('personnel_sheet_unavailable' if allowed is not True else None)}
+        allowed=self._manual_allowed(user)
+        return {'allowed':allowed,'mode':'manual','reason':None if allowed else 'manual_whitelist'}
+
+    def is_allowed(self,user:dict[str,Any])->bool:
+        return self.decision(user)['allowed']
+
+    def _manual_allowed(self, user: dict[str, Any]) -> bool:
         config = self.load()
         if not config.whitelist_enabled:
             return True

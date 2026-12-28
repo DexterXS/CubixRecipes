@@ -1,4 +1,6 @@
 import {IdentityGate} from './IdentityGate';
+import {TelegramEnrollment,TelegramRegistrationIntro,TelegramReturn} from './TelegramRegistration';
+import {restoreTelegramRegistration,rememberTelegramRegistration,finishTelegramRegistration} from './telegramRegistrationRoute';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getCurrentUser, getGoogleLoginUrl, logoutCurrentUser } from '../services/api';
 import { AUTH_RECHECK_EVENT } from '../services/api/client';
@@ -31,6 +33,7 @@ function persistAuth(auth:AuthMeResponse):void {
 export function AuthGate({children}:AuthGateProps) {
   // The cache signals that a denial may be surprising; it does not identify
   // the user for a private workspace. Verify the real cookie on every reload.
+  const [registration,setRegistration]=useState(restoreTelegramRegistration);
   const [auth,setAuth]=useState<AuthMeResponse|null>(null);
   const authRef=useRef(auth);
   const knownSession=useRef(Boolean(readCachedAuth()));
@@ -141,6 +144,11 @@ export function AuthGate({children}:AuthGateProps) {
     return <main className="auth-shell"><div className="auth-panel"><strong>CubixRecipes</strong><span>{recovery==='session'?'Проверяем сохранённую сессию…':'Восстанавливаем соединение…'}</span><button type="button" onClick={()=>void refreshAuth()}>Повторить проверку</button></div></main>;
   }
   if(loading)return <main className="auth-shell"><div className="auth-panel"><strong>CubixRecipes</strong><span>Проверяем сессию…</span></div></main>;
+  if(auth?.authenticated&&auth.user&&auth.access_allowed===false&&(auth.admission_mode==='google_sheet'||['not_in_personnel_sheet','personnel_sheet_unavailable'].includes(auth.access_denied_reason||''))){
+    const unavailable=auth.access_denied_reason==='personnel_sheet_unavailable';
+    return <main className="auth-shell"><section className="auth-panel telegram-registration-panel"><strong>CubixRecipes</strong><h2 role="alert">{unavailable?'Не удалось проверить доступ к таблице персонала':'У вас нет доступа к таблице персонала'}</h2><p>{unavailable?'Список доступа временно недоступен. Попробуйте позже или обратитесь к владельцу.':'Войдите с Google-аккаунтом, которому предоставлен доступ к таблице персонала, или обратитесь к владельцу.'}</p><small>{auth.user.email}</small><button type="button" onClick={()=>void refreshAuth()}>Проверить доступ</button><button type="button" className="ghost-button" onClick={()=>void handleLogout()}>Сменить Google-аккаунт</button>{registration&&<TelegramReturn username={auth.telegram_bot_username}/>}</section></main>;
+  }
+  if(registration&&auth?.authenticated&&auth.user)return <TelegramEnrollment key={auth.user.id} user={auth.user} botUsername={auth.telegram_bot_username} accessAllowed={auth.access_allowed!==false} refresh={async()=>{await refreshAuth();}} logout={handleLogout} exit={()=>{finishTelegramRegistration();setRegistration(false);}}/>;
   if(auth?.authenticated&&auth.user&&!auth.user.is_root_admin&&auth.user.identity&&['pending','rejected'].includes(auth.user.identity.status))return <IdentityGate user={auth.user} refresh={async()=>{await refreshAuth();}} logout={handleLogout}/>;
   if(auth?.authenticated&&auth.user&&auth.access_allowed===false){
     return <main className="auth-shell"><section className="auth-panel"><div><strong>CubixRecipes</strong><p>Доступ закрыт: ваш аккаунт не добавлен в whitelist.</p></div><div className="inline-hint inline-hint-warning">{auth.user.email}</div><button type="button" onClick={()=>void handleLogout()}>Выйти</button></section></main>;
@@ -150,9 +158,10 @@ export function AuthGate({children}:AuthGateProps) {
       {recovery==='session'?'Проверяем сессию после обновления…':'Связь с сервером временно недоступна. Локальная работа сохранена.'} <button type="button" className="ghost-button" onClick={()=>void refreshAuth()}>Повторить проверку</button>
     </div>}</>;
   }
-  const signIn=(choose=false)=>{rememberBestiaryRouteForLogin();window.location.href=getGoogleLoginUrl(choose);};
+  const signIn=(choose=false)=>{rememberBestiaryRouteForLogin();rememberTelegramRegistration(registration);window.location.href=getGoogleLoginUrl(choose);};
   const sessionMessage=auth?.session_status==='expired_session'?'Срок предыдущей сессии истёк.':auth?.session_status==='invalid_legacy_session'?'Предыдущая cookie больше не подтверждается сервером.':auth?.session_status==='invalid_session'?'Предыдущая сессия завершена или недействительна.':auth?.session_status==='missing_identity'?'Аккаунт предыдущей сессии больше не доступен.':null;
-  return <main className="auth-shell"><section className="auth-panel"><div><strong>CubixRecipes</strong><p>Для доступа к облаку нужна действующая сессия Google.</p>{sessionMessage&&<p>{sessionMessage}</p>}</div><button type="button" onClick={()=>signIn()}>Войти с Google</button><button type="button" className="ghost-button" onClick={()=>signIn(true)}>Выбрать другой аккаунт</button>
+  return <main className="auth-shell"><section className="auth-panel"><div><strong>CubixRecipes</strong>{registration?<TelegramRegistrationIntro/>:<p>Для доступа к облаку нужна действующая сессия Google.</p>}{sessionMessage&&<p>{sessionMessage}</p>}</div><button type="button" onClick={()=>signIn()}>Войти с Google</button><button type="button" className="ghost-button" onClick={()=>signIn(true)}>Выбрать другой аккаунт</button>
+    {registration&&<><TelegramReturn username={auth?.telegram_bot_username}/><button type="button" className="ghost-button" onClick={()=>{finishTelegramRegistration();setRegistration(false);}}>Отменить регистрацию Telegram</button></>}
     {usesFrontendProxy() && <p>Обычный вход сначала проверит, сохранилась ли ваша прежняя сессия. Если она ещё действительна, повторный вход в Google не потребуется.</p>}
   </section></main>;
 }

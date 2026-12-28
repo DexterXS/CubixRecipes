@@ -414,6 +414,9 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
         require_secret(request)
         database=db();now=now_ts();token=None
         try:
+            # One existing hourly wake also refreshes the admission snapshot
+            # when selected; no resident worker and no protected data on error.
+            admission_status=getattr(access_control_store,'refresh_admission',lambda:'manual')()
             token,status=database.tick_lease(now)
             result={'status':status,'changed':0,'conflicts':0}
             if token:
@@ -429,6 +432,7 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
             with database.reader() as c:s=state_read(c)
             recipients,reviewers=authorized_recipients(database,s,claims())
             result['notifications_enqueued']=database.materialize(recipients,now,reviewers)
+            result['admission_status']=admission_status
             return result
         except Exception as e:errors(e)
     @router.post('/notifications/pull')

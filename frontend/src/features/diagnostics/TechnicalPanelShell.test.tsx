@@ -57,7 +57,7 @@ describe('compact technical navigation',()=>{
    fireEvent.click(within(nav).getByText('Права ролей'));
    expect(field.closest('section')?.getAttribute('data-tech-active')).toBe('true');expect(scroll.scrollTop).toBe(0);
    fireEvent.change(field,{target:{value:'unsaved rank'}});
-   fireEvent.click(within(nav).getByText('Whitelist'));fireEvent.click(within(nav).getByText('Права ролей'));
+   fireEvent.click(within(nav).getByText('Допуск'));fireEvent.click(within(nav).getByText('Права ролей'));
    expect(field.value).toBe('unsaved rank');
  });
 });

@@ -528,9 +528,11 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
 
     debug_service = DebugService(config_service_base) # Keep global debug service or delegate
 
-    access_control_store = AccessControlStore(admin_data_dir / 'access_control.json')
-    service = RecipeService(storage, parser)
+    from app.auth.google_admission import GoogleAdmissionStore,AuthDatabaseMode
     auth_service = AuthService(root_admin_email=os.environ.get('ROOT_ADMIN_EMAIL', 'root.user76@gmail.com'))
+    google_admission=GoogleAdmissionStore(admin_data_dir/'admission_policy.sqlite3',admin_data_dir/'staff_reader_private.sqlite3',mode_store=AuthDatabaseMode(auth_service))
+    access_control_store = AccessControlStore(admin_data_dir / 'access_control.json',google_admission)
+    service = RecipeService(storage, parser)
 
 
     default_ctx = server_manager.get_context(server_manager.servers[0]['id'])
@@ -664,10 +666,20 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
             # Temporary DB error must not delete either cookie or be mistaken
             # for a verified logout by the frontend.
             return _auth_unavailable(transient_lookup=True)
+        bot_username=(os.environ.get('STAFF_TELEGRAM_BOT_USERNAME') or '').strip().lstrip('@')
+        bot_username=bot_username if re.fullmatch(r'[A-Za-z0-9_]{5,32}',bot_username) else None
         if user is None:
-            return {'authenticated':False, 'user':None, 'access_allowed':False, 'session_status':reason,
+            return {'telegram_bot_username':bot_username,'admission_mode':access_control_store.admission_mode(),'authenticated':False, 'user':None, 'access_allowed':False, 'session_status':reason,
                     **{'whitelist_enabled':access_control_store.load().whitelist_enabled}, **auth_service.public_config()}
         user_payload = user.as_dict()
+        admission=access_control_store.decision(user_payload)
+        if admission['mode']=='google_sheet' and not admission['allowed']:
+            # Account identification is permitted; avoid resolving protected
+            # workspace/server permissions for an unadmitted OAuth identity.
+            user_payload={**user_payload,'permissions':[]}
+            return {'authenticated':True,'user':user_payload,'access_allowed':False,'admission_mode':'google_sheet',
+                    'access_denied_reason':admission['reason'],'telegram_bot_username':bot_username,'session_status':reason,
+                    'whitelist_enabled':access_control_store.load().whitelist_enabled,**auth_service.public_config()}
         from app.auth.hybrid_access import resolve_user
         ids=[s['id'] for s in server_manager.servers]
         selected=request.headers.get('X-Server-Id') or (ids[0] if ids else None)
@@ -675,7 +687,9 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         if user_payload.get('access_mode') not in (None,'legacy'):
             user_payload=resolve_user(auth_service,admin_data_dir,user_payload,selected,server_ids=ids,include_server_access=True)
             user_payload.pop('_staff_permissions_by_server',None)
-        return {'authenticated':True, 'user':user_payload, 'access_allowed':access_control_store.is_allowed(user_payload),
+        if admission['mode']=='manual':admission=access_control_store.decision(user_payload)
+        return {'authenticated':True, 'user':user_payload, 'access_allowed':admission['allowed'],
+                'admission_mode':admission['mode'],'access_denied_reason':admission['reason'],'telegram_bot_username':bot_username,
                 'session_status':reason, **(access_control_store.as_dict() if user.is_root_admin else {'whitelist_enabled':access_control_store.load().whitelist_enabled}), **auth_service.public_config()}
 
     @router.get('/auth/google/start')
@@ -830,7 +844,9 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
             profile = dict(userinfo_response.json())
         if profile.get('email_verified') is not True:
             raise HTTPException(status_code=403, detail='Google account email is not verified')
-        user = auth_service.upsert_google_user(profile)
+        try:user = auth_service.upsert_google_user(profile)
+        except ValueError:
+            raise HTTPException(403,'Этот Google-аккаунт не совпадает с зарегистрированной учётной записью. Обратитесь к владельцу для восстановления доступа.') from None
         if front:
             try:
                 ticket = auth_service.issue_frontend_login(state, user.id)
@@ -963,15 +979,39 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         return {'ok': True, 'user': user.as_dict()}
 
     @router.get('/admin/access')
-    def admin_access_control():
+    def admin_access_control(request:Request):
+        _require_root_admin(request)
         return access_control_store.as_dict()
 
     @router.put('/admin/access')
     def admin_update_access_control(request: AccessControlRequest, http_request: Request):
         _require_root_admin(http_request)
         updated = access_control_store.save(request.model_dump())
-        log_service.log('BACKEND', 'INFO', 'AUTH', 'Access control updated', access_control_store.as_dict(updated))
+        log_service.log('BACKEND', 'INFO', 'AUTH', 'Access control updated', {'whitelist_enabled':updated.whitelist_enabled,'whitelist_count':len(updated.whitelist_emails)})
         return {'ok': True, **access_control_store.as_dict(updated)}
+
+    def _admission_summary(result):
+        manual=access_control_store.load()
+        return {**result,'manual':{'whitelist_enabled':manual.whitelist_enabled,'whitelist_count':len(manual.whitelist_emails)}}
+
+    @router.get('/admin/admission-policy')
+    def owner_admission_status(request:Request,response:Response):
+        _require_root_admin(request);response.headers['Cache-Control']='no-store'
+        return _admission_summary(google_admission.status())
+
+    @router.post('/admin/admission-policy/preview')
+    def owner_admission_preview(request:Request,response:Response):
+        _require_root_admin(request);response.headers['Cache-Control']='no-store'
+        return _admission_summary(google_admission.preview())
+
+    @router.put('/admin/admission-policy')
+    def owner_admission_apply(request:Request,response:Response,payload:dict):
+        from app.auth.google_admission import AdmissionUnavailable
+        _require_root_admin(request);response.headers['Cache-Control']='no-store'
+        try:return _admission_summary(google_admission.apply(payload))
+        except AdmissionUnavailable as exc:raise HTTPException(409,str(exc)) from None
+        except ValueError as exc:raise HTTPException(422,str(exc)) from None
+        except Exception:raise HTTPException(503,'Настройки допуска недоступны') from None
 
     @router.get('/admin/tasks/assignees')
     def task_assignees(request:Request):
@@ -2262,10 +2302,15 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
             return JSONResponse({'detail':'Authentication required', 'session_status':reason}, status_code=401,
                                 headers={'Cache-Control':'no-store'})
         user_payload = user.as_dict()
-        if path == '/api/auth/identity' and request.method=='POST':
+        admission=await run_in_threadpool(access_control_store.decision,user_payload)
+        if path == '/api/auth/identity' and request.method=='POST' and (admission['mode']=='manual' or admission['allowed']):
             request.state.auth_user=user_payload
             return await call_next(request)
-        if not access_control_store.is_allowed(user_payload):
+        if not admission['allowed']:
+            if admission['mode']=='google_sheet':
+                from app.auth.google_admission import DENIED_MSG,UNAVAILABLE_MSG
+                text=UNAVAILABLE_MSG if admission['reason']=='personnel_sheet_unavailable' else DENIED_MSG
+                return JSONResponse({'detail':text,'admission_mode':'google_sheet','access_denied_reason':admission['reason']},status_code=403,headers={'Cache-Control':'no-store'})
             return JSONResponse({'detail': 'Account is not whitelisted', 'whitelist_enabled': True}, status_code=403)
         # Resolve the selected target before authorizing an opt-in account. Never
         # use its legacy/global role or a permission union across server contexts.

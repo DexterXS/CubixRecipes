@@ -16,3 +16,12 @@ export function weeklyCrystalTop(end:string|undefined,signal:AbortSignal){return
 export function businessError(error:unknown){return error instanceof BusinessError?error.message:'Не удалось связаться с сайтом. Повторите запрос.';}
 
 export function businessAdminSummary(signal:AbortSignal){return post<BusinessAdminSummary>('history',{section:'admin_summary'},signal);}
+
+export type BusinessQueue='salary_tasks'|'discipline_tasks'|'attendance_issues';
+export type BusinessTask={id:string;member_id:string;nick:string;server:string;kind?:string;status:string;version:number;week_start:string;week_end:string;online_ms?:number|null;suggested_dc?:number|null;amount_dc?:number|null;edit_reason?:string;can_accept?:boolean;days?:{day:string;ms:number}[];can_close?:boolean;message?:string;};
+export type BusinessTaskList={rows:BusinessTask[];total:number;next_offset?:number|null;revision?:number;};
+export type BusinessOperation='salary_edit'|'salary_approve'|'discipline_accept'|'discipline_decline'|'attendance_close';
+export type BusinessTaskChange={op:BusinessOperation;task_id:string;version:number;amount_dc?:number;reason?:string};
+export type BusinessTaskResult={task?:BusinessTask;status?:string;revision:number;duplicate:boolean;};
+export function businessTasks(section:BusinessQueue,signal:AbortSignal,options:{offset?:number;task_id?:string}={}){return post<BusinessTaskList>('history',{section,...(section==='attendance_issues'?{}:{status:'pending',limit:20,...options})},signal);}
+export function manageBusinessTask(payload:BusinessTaskChange,signal:AbortSignal){return post<BusinessTaskResult>('manage',payload,signal);}

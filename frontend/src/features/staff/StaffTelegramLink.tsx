@@ -31,13 +31,16 @@ function statusError(code: number) {
 
 // Link challenges are credentials. Do not use the normal API request helper,
 // which records request/response previews for diagnostics.
-async function linkRequest<T>(action: "start" | "status" | "revoke", signal: AbortSignal): Promise<T> {
+async function linkRequest<T>(action: "start" | "status" | "revoke", signal: AbortSignal,registrationServer?:"hitech"|"hitech-mobile"): Promise<T> {
   const post = action !== "status";
   const response = await fetch(apiPath(endpoint + action), {
     method: post ? "POST" : "GET",
     credentials: "include",
     cache: "no-store",
-    headers: buildRequestHeaders(post ? { "Content-Type": "application/json" } : undefined),
+    // The registration screen is outside the workspace/server gate. The fresh
+    // authenticated user's explicitly selected supported server is scoped only
+    // to this self-link request; backend independently verifies actual rights.
+    headers: registrationServer?{"X-Server-Id":registrationServer,...(post?{"Content-Type":"application/json"}:{})}:buildRequestHeaders(post ? { "Content-Type": "application/json" } : undefined),
     signal,
     ...(post
       ? { body: action === "start" ? JSON.stringify({ notifications_enabled: true }) : "{}" }
@@ -69,8 +72,8 @@ function duration(seconds: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-export function StaffTelegramLink() {
-  const [expanded, setExpanded] = useState(false);
+export function StaffTelegramLink({registrationServer,registrationBotUsername}:{registrationServer?:"hitech"|"hitech-mobile";registrationBotUsername?:string|null}={}) {
+  const [expanded, setExpanded] = useState(!!registrationServer);
   const [status, setStatus] = useState<LinkStatus | null>(null);
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [busy, setBusy] = useState(false);
@@ -108,7 +111,7 @@ export function StaffTelegramLink() {
       active.current = controller;
       pending.current = true;
       try {
-        const next = validStatus(await linkRequest<LinkStatus>("status", controller.signal));
+        const next = validStatus(await linkRequest<LinkStatus>("status", controller.signal,registrationServer));
         if (controller.signal.aborted) return;
         setStatus(next);
         if (next.available === false) setChallenge(null);
@@ -125,7 +128,7 @@ export function StaffTelegramLink() {
     }
     const controller = begin();
     try {
-      const next = validStatus(await linkRequest<LinkStatus>("status", controller.signal));
+      const next = validStatus(await linkRequest<LinkStatus>("status", controller.signal,registrationServer));
       if (controller.signal.aborted) return;
       setStatus(next);
       if (next.linked || next.available === false) setChallenge(null);
@@ -183,7 +186,7 @@ export function StaffTelegramLink() {
     setNotice("");
     setChallenge(null);
     try {
-      const next = await linkRequest<Challenge>("start", controller.signal);
+      const next = await linkRequest<Challenge>("start", controller.signal,registrationServer);
       if (controller.signal.aborted) return;
       if (!next || typeof next.code !== "string" || !next.code.trim() ||
           typeof next.expires_at !== "number" || !Number.isFinite(next.expires_at) || next.expires_at * 1000 <= Date.now()) {
@@ -204,10 +207,10 @@ export function StaffTelegramLink() {
     setNotice("");
     setChallenge(null);
     try {
-      await linkRequest<unknown>("revoke", controller.signal);
+      await linkRequest<unknown>("revoke", controller.signal,registrationServer);
       if (controller.signal.aborted) return;
       // Do not infer completion from an unverified response; fetch own current state.
-      const next = validStatus(await linkRequest<LinkStatus>("status", controller.signal));
+      const next = validStatus(await linkRequest<LinkStatus>("status", controller.signal,registrationServer));
       if (controller.signal.aborted) return;
       setStatus(next);
       setRevokeConfirm(false);
@@ -221,7 +224,8 @@ export function StaffTelegramLink() {
   }
 
   const seconds = challenge ? remaining(challenge.expires_at, now) : 0;
-  const officialBot = botLink(challenge?.bot_username || status?.bot_username);
+  const officialBot = botLink(challenge?.bot_username || status?.bot_username || registrationBotUsername);
+  const deepLink=registrationServer&&officialBot&&challenge&&seconds>0&&/^[A-Za-z0-9_-]{20,59}$/.test(challenge.code)?officialBot+'?start=link_'+encodeURIComponent(challenge.code):null;
   return (
     <section className="st-telegram" aria-label="Подключение Telegram">
       <button className="st-telegram-toggle" type="button" aria-expanded={expanded} onClick={toggle}>
@@ -253,9 +257,10 @@ export function StaffTelegramLink() {
           </div>
         </>}
         {status && !status.linked && status.available !== false && challenge && seconds > 0 && <>
-          <p>Откройте {officialBot
+          {deepLink&&<a className="telegram-registration-return" href={deepLink} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Подключить в Telegram</a>}
+          <p>{deepLink?"Если кнопка не открыла бота, вручную отправьте команду в ":"Откройте "}{officialBot
             ? <a href={officialBot} target="_blank" rel="noopener noreferrer">личный чат рабочего бота</a>
-            : "личный чат рабочего Telegram-бота CubixWorld"} и отправьте ему команду:</p>
+            : "личный чат рабочего Telegram-бота CubixWorld"}{deepLink?":":" и отправьте ему команду:"}</p>
           <div className="st-telegram-code">
             <code>/link {challenge.code}</code>
             <small>Действует ещё {duration(seconds)}</small>
@@ -269,7 +274,7 @@ export function StaffTelegramLink() {
           <p className="st-telegram-linked"><strong>Ваш Telegram подключён</strong><br/>
             <small>{status.notifications_enabled ? "Служебные уведомления включены." : "Служебные уведомления отключены."}</small>
           </p>
-          {revokeConfirm ? <div className="st-telegram-confirm">
+          {registrationServer?(officialBot?<a className="telegram-registration-return" href={officialBot} rel="noopener noreferrer" target="_blank">Вернуться в Telegram-бот</a>:<p>Вернитесь в личный чат рабочего Telegram-бота.</p>):revokeConfirm ? <div className="st-telegram-confirm">
             <p>Отключить Telegram от вашего аккаунта? Служебные уведомления больше не будут приходить через эту привязку.</p>
             <div className="st-telegram-actions">
               <button type="button" disabled={busy} className="st-telegram-danger" onClick={() => void revoke()}>Да, отключить</button>

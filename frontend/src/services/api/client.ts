@@ -9,7 +9,7 @@ export const AUTH_RECHECK_EVENT = 'cubixrecipes:recheck-auth';
 
 function sensitivePayloadLabel(path: string): string | null {
   if (/\/admin\/(?:users|account-access)(?:\/|\?|$)/i.test(path)) return '[account access payload redacted]';
-  if (/\/auth\/me(?:\?|$)/i.test(path)) return '[account session payload redacted]';
+  if (/\/auth\/(?:me|identity)(?:\?|$)/i.test(path)) return '[account session payload redacted]';
   if (/\/nicks(?:\/|\?|$)/i.test(path)) return '[nicks payload redacted]';
   if (/\/machines(?:\/|\?|$)/i.test(path)) return '[machines payload redacted]';
   if (/\/item-prices(?:\/|\?|$)/i.test(path)) return '[item-prices payload redacted]';

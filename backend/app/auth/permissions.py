@@ -46,7 +46,7 @@ def permission_for_request(method: str, path: str) -> str:
     if path == '/api/nicks/export.txt':return 'nicks:export'
     if path == '/api/nicks':return 'tab:nicks'
     if path == '/api/auth/identity': return 'identity:claim'
-    if path.startswith(('/api/admin/users','/api/admin/access','/api/admin/rank-policy')): return 'roles:manage'
+    if path.startswith(('/api/admin/users','/api/admin/access','/api/admin/rank-policy','/api/admin/admission-policy')): return 'roles:manage'
     if path.startswith('/api/personnel'): return 'tab:staff'
     if path.startswith('/api/admin/auction-planner'): return 'tab:auctions' if read else 'auctions:edit'
     if path == '/api/admin/tasks/assignees':return 'tasks:manage'

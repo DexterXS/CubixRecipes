@@ -389,7 +389,7 @@ export function StaffPage({ serverId, catalog, renderIcon }: StaffPageProps = {}
               <StaffTelegramArchiveHistory data={data} serverId={serverId} />
             </>
           )}
-          {tab === "stats" && <StaffBusinessPanel data={data} events={events} filters={filters} serverId={serverId} />}
+          {tab === "stats" && <StaffBusinessPanel data={data} events={events} filters={filters} serverId={serverId} onChanged={()=>void refresh()} />}
           {tab === "requests" && (
             <StaffRequests data={data} f={f} setF={setF} setModal={setModal} />
           )}

@@ -448,6 +448,12 @@ beforeEach(() => {
       mockNeiFavorites = JSON.parse(String(init.body ?? '{}'));
       return Promise.resolve({ ok: true, headers: new Headers({ 'content-type': 'application/json' }), json: async () => ({ ok: true, ...mockNeiFavorites }) }) as Promise<Response>;
     }
+    if (url === '/api/admin/admission-policy' && (!init?.method || init.method === 'GET')) {
+      return Promise.resolve({
+        ok: true, headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ mode:'manual', google:{configured:false,valid:false,checked_at:null,expires_at:null,allowed_count:null,ignored_count:null,status:'unconfigured'}, manual:{whitelist_enabled:false,whitelist_count:0} })
+      }) as Promise<Response>;
+    }
     if (url === '/api/admin/access' && (!init?.method || init.method === 'GET')) {
       return Promise.resolve({
         ok: true,
@@ -2023,7 +2029,7 @@ test('local .zs source generation strips live energy NBT from legacy editor stat
   });
 });
 
-test('admin can enable whitelist mode', async () => {
+test('owner can enable the existing manual whitelist mode', async () => {
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
 
   fireEvent.click(screen.getByRole('button', { name: 'Техраздел' }));
@@ -2038,6 +2044,16 @@ test('admin can enable whitelist mode', async () => {
     expect(body.whitelist_enabled).toBe(true);
     expect(body.whitelist_emails).toEqual(['viewer@example.com']);
   });
+});
+
+test('a role-only admin cannot fetch or edit the private admission settings', async () => {
+  render(<App authUser={{ ...adminUser, id:44, email:'role-admin@example.com', is_root_admin:false }} onLogout={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Техраздел' }));
+  fireEvent.click(screen.getByLabelText('debug-section-access'));
+  await screen.findByText(/Управление источником допуска и белым списком доступно только владельцу/);
+  expect(screen.queryByLabelText('whitelist-emails')).toBeNull();
+  const calls = vi.mocked(global.fetch).mock.calls.filter(([url]) => url === '/api/admin/access' || String(url).startsWith('/api/admin/admission-policy'));
+  expect(calls).toHaveLength(0);
 });
 
 test('admin can upload itempanel csv from wipe update modal', async () => {

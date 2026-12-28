@@ -2043,7 +2043,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   async function refreshAccessControl() {
-    if (!canManageRoles) return;
+    if (!authUser.is_root_admin) return;
     setAccessStatus('Загружаю whitelist...');
     try {
       const payload = await getAccessControlSettings();
@@ -2056,7 +2056,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   async function saveAccessControl(nextEnabled = accessControl.whitelist_enabled) {
-    if (!canManageRoles) return;
+    if (!authUser.is_root_admin) return;
     const emails = accessWhitelistDraft.split(/[\n,]/).map((item) => item.trim()).filter(Boolean);
     setAccessStatus('Сохраняю whitelist...');
     try {
@@ -2573,17 +2573,18 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }, [isHotkeyDebugActive, hotkeyDebugEvents.length]);
 
   useEffect(() => {
-    if (canManageRoles) {
-      void refreshAdminUsers();
-      void refreshAccessControl();
-    } else {
+    if (canManageRoles) void refreshAdminUsers();
+    else {
       setAdminUsers([]);
       setAdminUsersStatus('');
+    }
+    if (authUser.is_root_admin) void refreshAccessControl();
+    else {
       setAccessControl({ whitelist_enabled: false, whitelist_emails: [] });
       setAccessWhitelistDraft('');
       setAccessStatus('');
     }
-  }, [canManageRoles]);
+  }, [canManageRoles, authUser.is_root_admin]);
 
   useEffect(() => {
     if (workspaceTab === 'technical' && canManageModIcons) {
@@ -8228,6 +8229,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   function renderAccessControlContent() {
+    if (!authUser.is_root_admin) return null;
     return (
       <div className="access-control-panel">
         <div className="admin-users-toolbar">
@@ -8312,7 +8314,9 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           <DiagnosticsAccessPanel
             navRequest={navTechnicalRequest?.section==='access'?navTechnicalRequest:undefined}
             usersContent={canManageRoles ? renderAdminUsersContent() : <div className="inline-hint inline-hint-warning">Управление ролями доступно только администраторам.</div>}
-            whitelistContent={canManageRoles ? renderAccessControlContent() : null}
+            isOwner={authUser.is_root_admin}
+            onManualRefresh={refreshAccessControl}
+            whitelistContent={authUser.is_root_admin ? renderAccessControlContent() : null}
           />
         );
       case 'modReplacement':

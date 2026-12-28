@@ -220,6 +220,9 @@ export interface AuthMeResponse {
   root_admin_email: string;
   configuration_error?: string | null;
   access_allowed?: boolean;
+  admission_mode?: 'manual'|'google_sheet';
+  access_denied_reason?: 'not_in_personnel_sheet'|'personnel_sheet_unavailable'|'manual'|string|null;
+  telegram_bot_username?: string|null;
   whitelist_enabled?: boolean;
   whitelist_emails?: string[];
   user: AuthUser | null;

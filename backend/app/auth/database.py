@@ -57,6 +57,13 @@ if create_engine is not None:
         enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
         sealed: Mapped[str | None] = mapped_column(Text, nullable=True)
 
+    class AdmissionModeRecord(Base):
+        # Authoritative admission mode in the independent auth database,
+        # not in the file cache that can be lost/recreated on another volume.
+        __tablename__ = 'auth_admission_mode'
+        id: Mapped[int] = mapped_column(Integer, primary_key=True)
+        mode: Mapped[str] = mapped_column(String(32), nullable=False)
+
     class RankPolicyRecord(Base):
         __tablename__ = 'auth_rank_policy'
         id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -131,6 +138,7 @@ else:
 
     class NickConnectionRecord: pass
     class RankPolicyRecord: pass
+    class AdmissionModeRecord: pass
     class AccountAccessRecord: pass
     class AccountAccessAuditRecord: pass
     class PlayerIdentityRecord: pass

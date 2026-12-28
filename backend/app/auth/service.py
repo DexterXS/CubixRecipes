@@ -193,9 +193,18 @@ class AuthService:
             raise ValueError('Google profile does not include sub/email')
         now = utc_now()
         with session_factory() as session:
-            record = session.query(UserRecord).filter(UserRecord.google_sub == google_sub).one_or_none()
+            record = session.query(UserRecord).filter(UserRecord.google_sub == google_sub).with_for_update().one_or_none()
             if record is None:
-                record = session.query(UserRecord).filter(UserRecord.email == email).one_or_none()
+                record = session.query(UserRecord).filter(UserRecord.email == email).with_for_update().one_or_none()
+                if record is not None:
+                    # An address may be recycled by a Workspace administrator.
+                    # Never inherit an established account's roles, nickname,
+                    # sessions or staff bindings via a different Google sub.
+                    if str(record.google_sub or '').strip() or profile.get('email_verified') is not True:
+                        raise ValueError('Different Google account for registered email')
+            elif record.email!=email:
+                occupied=session.query(UserRecord).filter(UserRecord.email==email,UserRecord.id!=record.id).one_or_none()
+                if occupied is not None:raise ValueError('Registered email belongs to another account')
             new_account=record is None
             if record is None:
                 record = UserRecord(google_sub=google_sub, email=email, role=normalize_role('default', email), created_at=now)

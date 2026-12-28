@@ -51,7 +51,7 @@ type ViewSpec={section:DiagnosticsSectionId;view?:string;action?:'wipe';label:st
 const subviews:ViewSpec[]=[
  {section:'access',view:'users',label:'Аккаунты и доступ',keys:'персонал пользователь ник регистрация подтверждение почта индивидуальные права сервер'},
  {section:'access',view:'roles',label:'Права ролей',keys:'матрица разрешения звание видимость вкладок доступ'},
- {section:'access',view:'whitelist',label:'Белый список · Whitelist',keys:'допуск список почта whitelist вайтлист'},
+ {section:'access',view:'whitelist',label:'Допуск на сайт',keys:'допуск список почта whitelist вайтлист google drive таблица состава белый список'},
  {section:'modIcons',view:'atlases',label:'Атласы',keys:'атласы иконки загрузить zip png текстуры'},
  {section:'modIcons',view:'aliases',label:'Регистр ID',keys:'название id регистр букв алиас ошибки предметов'},
  {section:'modIcons',view:'ore',label:'OreDict',keys:'ордикт словарь руд ore dictionary приоритет модов группы'},
