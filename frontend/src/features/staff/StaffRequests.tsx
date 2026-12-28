@@ -4,7 +4,7 @@ import type { Data, StaffRequest } from "./api";
 import { reqLabels, statusLabels } from "./model";
 import type { Filters } from "./model";
 import type { Modal } from "./StaffDialog";
-import { activeOwn, canReview, cannotApprove, requestDetailEntries } from "./staffRequestsModel";
+import { activeOwn, requestProfiles, canReview, cannotApprove, requestDetailEntries } from "./staffRequestsModel";
 import "./staff-requests.css";
 
 export function RequestSummary({ request, data, compact = false }: {request: StaffRequest; data: Data; compact?: boolean}) {
@@ -51,8 +51,8 @@ export function StaffRequests({
 }) {
   const [kind, setKind] = useState("");
   const [status, setStatus] = useState("");
-  const members = activeOwn(data);
-  const canCreate = members.length > 0 && api.allows(data, "staff:request");
+  const members = requestProfiles(data);
+  const canCreate = members.length > 0;
   const pending = data.requests.filter(r => r.status === "pending").length;
   const query = f.q.toLowerCase().trim();
   const shown = data.requests
@@ -84,7 +84,7 @@ export function StaffRequests({
       </div>
       {!canCreate && (
         <div className="st-req-info">
-          {members.length ? "У вас нет права создавать заявки." : "Для создания заявки нужен активный привязанный профиль сотрудника."}
+          {activeOwn(data).length ? "У вас нет права создавать заявки." : "Для создания заявки нужен активный привязанный профиль сотрудника."}
         </div>
       )}
       <div className="st-req-filters">

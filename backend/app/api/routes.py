@@ -668,6 +668,13 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
             return {'authenticated':False, 'user':None, 'access_allowed':False, 'session_status':reason,
                     **{'whitelist_enabled':access_control_store.load().whitelist_enabled}, **auth_service.public_config()}
         user_payload = user.as_dict()
+        from app.auth.hybrid_access import resolve_user
+        ids=[s['id'] for s in server_manager.servers]
+        selected=request.headers.get('X-Server-Id') or (ids[0] if ids else None)
+        if selected not in ids:selected=None
+        if user_payload.get('access_mode') not in (None,'legacy'):
+            user_payload=resolve_user(auth_service,admin_data_dir,user_payload,selected,server_ids=ids,include_server_access=True)
+            user_payload.pop('_staff_permissions_by_server',None)
         return {'authenticated':True, 'user':user_payload, 'access_allowed':access_control_store.is_allowed(user_payload),
                 'session_status':reason, **(access_control_store.as_dict() if user.is_root_admin else {'whitelist_enabled':access_control_store.load().whitelist_enabled}), **auth_service.public_config()}
 
@@ -2228,13 +2235,18 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         finally:
             active_request.reset(token)
 
+    from app.api.staff_telegram import SERVICE_PATHS as TELEGRAM_SERVICE_PATHS, make_staff_telegram_router
+
     @app.middleware('http')
     async def require_authenticated_api(request: Request, call_next):
         path = request.url.path
         if request.method.upper() == 'OPTIONS':
             return await call_next(request)
         # Exact MCP transport path authenticates its own revocable bearer key.
-        if path == '/api/mcp' or not path.startswith('/api') or _is_public_api_path(path):
+        # Exact Telegram machine paths authenticate via the dedicated bridge
+        # secret and explicit activation gate. Browser link/migration/preview
+        # routes deliberately do not bypass the normal authenticated API.
+        if path == '/api/mcp' or path in TELEGRAM_SERVICE_PATHS or not path.startswith('/api') or _is_public_api_path(path):
             return await call_next(request)
         if not auth_service.is_configured:
             # Cold starts can recover even when the first client retries a
@@ -2255,6 +2267,21 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
             return await call_next(request)
         if not access_control_store.is_allowed(user_payload):
             return JSONResponse({'detail': 'Account is not whitelisted', 'whitelist_enabled': True}, status_code=403)
+        # Resolve the selected target before authorizing an opt-in account. Never
+        # use its legacy/global role or a permission union across server contexts.
+        ids=[s['id'] for s in server_manager.servers]
+        selected_id=request.headers.get('X-Server-Id') or request.query_params.get('server') or request.query_params.get('server_id') or (ids[0] if ids else None)
+        if user_payload.get('access_mode') not in (None,'legacy'):
+            if selected_id not in ids and not path.startswith('/api/servers'):
+                return JSONResponse({'detail':'Configured server not found'},status_code=404)
+            from app.auth.hybrid_access import resolve_user
+            user_payload=await run_in_threadpool(lambda:resolve_user(auth_service,admin_data_dir,user_payload,selected_id if selected_id in ids else None,server_ids=ids))
+            # Legacy Item Intelligence uses global DB record IDs and unscoped
+            # archive queries, unlike selected-server ResourceCatalog. Explicit
+            # global grants are required rather than pretending it is isolated.
+            if path.startswith('/api/item-intelligence'):
+                if not user_has_permission(user_payload,'archive:intelligence:read') or (request.method!='GET' and not user_has_permission(user_payload,'archive:intelligence:edit')):
+                    return JSONResponse({'detail':'Forbidden','permission':'archive:intelligence:read' if request.method=='GET' else 'archive:intelligence:edit'},status_code=403)
         permission = permission_for_request(request.method, path)
         tab = required_tab(path,permission)
         proposal_read = (request.method=='GET' and path.startswith('/api/recipe-drafts/templates') and user_has_permission(user_payload,'templates:create') and user_has_permission(user_payload,'tab:editor'))
@@ -2264,7 +2291,7 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
 
         # Extract X-Server-Id header or query params and bind the appropriate server context
         if not path.startswith('/api/servers') and path not in {'/api/nicks','/api/nicks/settings','/api/nicks/export.txt'}:
-            server_id = request.headers.get("X-Server-Id") or request.query_params.get("server") or request.query_params.get("server_id")
+            server_id = selected_id
             if not server_id:
                 if server_manager.servers:
                     server_id = server_manager.servers[0]["id"]
@@ -2403,6 +2430,9 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
     from app.api.staff_bindings import make_staff_binding_router
     app.include_router(make_staff_binding_router(auth_service))
     app.state.staff_verified_identities = auth_service.verified_staff_identities
+    from app.api.account_access import make_account_access_router
+    app.include_router(make_account_access_router(auth_service,server_manager,admin_data_dir,access_control_store))
+    app.include_router(make_staff_telegram_router(auth_service,access_control_store,Path(admin_data_dir),verified_lookup=auth_service.verified_staff_identities))
     app.include_router(make_first_party_app_router(_public_request_origin))
     from app.mcp.router import make_mcp_router
     app.include_router(make_mcp_router(server_manager, auth_service, access_control_store, admin_data_dir,

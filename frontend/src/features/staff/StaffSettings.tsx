@@ -14,6 +14,7 @@ import {
 import type { Filters } from "./model";
 import { Select, Dates, Avatar, Kpi, Timeline } from "./StaffControls";
 import type { Modal } from "./StaffDialog";
+import { StaffDirectSourcePreview } from "./StaffDirectSourcePreview";
 export function StaffSettings({
   data,
   draft,
@@ -129,6 +130,7 @@ export function StaffSettings({
           Сохранить настройки
         </button>
       </div>
+      {data.root && <StaffDirectSourcePreview disabled={busy} />}
       {diff && (
         <div className="st-block">
           <h2>Предпросмотр сверки</h2>

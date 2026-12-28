@@ -63,11 +63,42 @@ INFO = {
 }
 
 
-def descriptors():
+def scoped_tool_allowed(user,name,args=None):
+    """Match opted-in MCP capability to the same selected-server UI rights.
+    Legacy keys preserve their established behaviour until root opts in.
+    Draft construction remains available through the intentionally shared proposal
+    permission; explicit recipe/resource inspection and bulk export stay scoped.
+    """
+    if not user or user.get('is_root_admin') or user.get('access_mode') in (None,'legacy'):
+        return True
+    needed=set()
+    if name=='export_drafts':
+        needed.update({'files:download','tab:recipe'})
+    if name in {'list_recipes','find_recipes','find_usages','get_recipe','find_uncatalogued_crafts',
+                'sync_server_recipe_batch','finalize_server_recipe_snapshot','sync_server_recipe_details',
+                'get_server_recipe_sync_status','list_server_recipes','get_server_recipe',
+                'review_recipe_design'}:
+        needed.add('tab:editor')
+    if name in {'get_recipe_design_rules','review_recipe_design','search_resources','get_progression_stages',
+                'get_resource_profile','find_similar_resources','annotate_resource'}:
+        needed.add('tab:itemdb')
+    if name in {'list_recipes','find_uncatalogued_crafts'} and args is not None and getattr(args,'stage',None) is not None:
+        needed.add('tab:itemdb')
+    if name in BESTIARY_TOOL_NAMES:
+        needed.add('tab:bestiary')
+        if not INFO[name][2]:needed.add('bestiary:edit')
+    if name in {'sync_server_recipe_batch','finalize_server_recipe_snapshot','sync_server_recipe_details'}:
+        needed.add('recipes:edit')
+    if name=='annotate_resource':needed.add('resources:edit')
+    if name=='list_manual_price_changes':needed.add('prices:manage')
+    return all(user_has_permission(user,p) for p in needed)
+
+
+def descriptors(user=None):
     return [{'name': name, 'description': desc, 'inputSchema': model.model_json_schema(),
              'annotations':{'readOnlyHint': ro,'destructiveHint':name=='delete_draft',
                             'idempotentHint':ro or name in {'sync_server_recipe_batch','finalize_server_recipe_snapshot','sync_server_recipe_details'},'openWorldHint':False}}
-            for name,(model,desc,ro) in INFO.items()]
+            for name,(model,desc,ro) in INFO.items() if scoped_tool_allowed(user,name)]
 
 
 class RecipeTools:
@@ -146,6 +177,8 @@ class RecipeTools:
         args = model.model_validate(raw)
         if not user_has_permission(self.user, 'templates:create'):
             raise PermissionError('Current role does not allow recipe draft access')
+        if not scoped_tool_allowed(self.user,name,args):
+            raise PermissionError('Tool access denied by selected server permission policy')
         if name in BESTIARY_TOOL_NAMES:
             if not user_has_permission(self.user,'tab:bestiary') or (not readonly and not user_has_permission(self.user,'bestiary:edit')):raise PermissionError('Bestiary access denied')
             return call_bestiary(self.ctx,self.user['id'],name,args)

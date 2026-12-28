@@ -16,12 +16,12 @@ export function DiagnosticsAccessPanel({
   const [active,setActive]=useState<"users"|"whitelist"|"roles">("users");
   useEffect(()=>{if(navRequest?.view&&['users','whitelist','roles'].includes(navRequest.view))setActive(navRequest.view as "users"|"whitelist"|"roles");},[navRequest?.revision]);
   return (
-    <div className="debug-section-grid">
-      <TechnicalSubnav label="Разделы управления доступом" items={[{id:"users",label:"Персонал"},{id:"roles",label:"Права ролей"},{id:"whitelist",label:"Whitelist"}]} active={active} onSelect={setActive}/>
+    <div className="debug-section-grid ac-access-shell">
+      <TechnicalSubnav label="Разделы управления доступом" items={[{id:"users",label:"Аккаунты и доступ"},{id:"roles",label:"Права ролей"},{id:"whitelist",label:"Whitelist"}]} active={active} onSelect={setActive}/>
       <section className="settings-section" data-tech-active={active==="users"}>
         <div className="settings-section-title">
-          <h3>Персонал</h3>
-          <span>Роли пользователей и доступ по Google почте.</span>
+          <h3>Аккаунты и доступ</h3>
+          <span>Просмотр аккаунтов, подтверждение ников и индивидуальные права на серверах.</span>
         </div>
         {usersContent}
       </section>

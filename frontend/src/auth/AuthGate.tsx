@@ -6,9 +6,11 @@ import { rememberBestiaryRouteForLogin } from '../features/bestiary/routes';
 import { usesFrontendProxy } from '../config/runtime';
 import { flushLocalRecovery } from '../app/recovery';
 import { AuthMeResponse, AuthUser } from '../types';
+import { selectedGrantFingerprint } from './serverAccess';
 
 const AUTH_SESSION_CACHE_KEY = 'cubixrecipes:auth-session-v1';
-interface AuthGateProps { children: (user: AuthUser, onLogout: () => Promise<void>) => JSX.Element; }
+export type VerifySession = () => Promise<AuthMeResponse|null>;
+interface AuthGateProps { children: (user: AuthUser, onLogout: () => Promise<void>, verifySession:VerifySession) => JSX.Element; }
 function readCachedAuth(): AuthMeResponse | null {
   try {
     const parsed=JSON.parse(window.sessionStorage.getItem(AUTH_SESSION_CACHE_KEY)??'null') as AuthMeResponse|null;
@@ -18,7 +20,11 @@ function readCachedAuth(): AuthMeResponse | null {
 }
 function persistAuth(auth:AuthMeResponse):void {
   try {
-    if(auth.authenticated&&auth.user)window.sessionStorage.setItem(AUTH_SESSION_CACHE_KEY,JSON.stringify(auth));
+    if(auth.authenticated&&auth.user){
+      // Only a prior-session indication is cached, never per-server privileges.
+      const {server_access: _serverAccess,...user}=auth.user;
+      window.sessionStorage.setItem(AUTH_SESSION_CACHE_KEY,JSON.stringify({...auth,user}));
+    }
     else window.sessionStorage.removeItem(AUTH_SESSION_CACHE_KEY);
   }catch{/* Cache is never a credential or substitute for API authorization. */}
 }
@@ -35,7 +41,7 @@ export function AuthGate({children}:AuthGateProps) {
   const denialProbe=useRef(0);
   const mounted=useRef(false);
   const epoch=useRef(0);
-  const inFlight=useRef<Promise<void>|null>(null);
+  const inFlight=useRef<Promise<AuthMeResponse|null>|null>(null);
   const lastCheck=useRef(0);
   const signedOut=useRef(false);
   const publish=useCallback((next:AuthMeResponse)=>{
@@ -43,7 +49,7 @@ export function AuthGate({children}:AuthGateProps) {
     // Flush locally before revocation, sign-out or switching accounts/roles.
     if(previous&&(!next.authenticated||!next.user||next.access_allowed===false||
       previous.id!==next.user.id||previous.email!==next.user.email||previous.role!==next.user.role||
-      previous.is_root_admin!==next.user.is_root_admin||JSON.stringify(previous.permissions)!==JSON.stringify(next.user.permissions)))flushLocalRecovery('auth-session');
+      previous.is_root_admin!==next.user.is_root_admin||selectedGrantFingerprint(previous,window.localStorage.getItem('active_server_id'))!==selectedGrantFingerprint(next.user,window.localStorage.getItem('active_server_id'))))flushLocalRecovery('auth-session');
     authRef.current=next;
     knownSession.current=Boolean(next.authenticated&&next.user);
     knownDurableSession.current=knownSession.current&&next.session_status==='active';
@@ -52,18 +58,18 @@ export function AuthGate({children}:AuthGateProps) {
     persistAuth(next);
   },[]);
   const refreshAuth=useCallback(()=>{
-    if(signedOut.current)return Promise.resolve();
+    if(signedOut.current)return Promise.resolve(null);
     if(inFlight.current)return inFlight.current;
     const generation=epoch.current;
     lastCheck.current=Date.now();
-    const task=(async()=>{
+    const task=(async():Promise<AuthMeResponse|null>=>{
       try{
         const next=await getCurrentUser();
-        if(!mounted.current||generation!==epoch.current)return;
+        if(!mounted.current||generation!==epoch.current)return null;
         // A deployment may temporarily have no database connection or auth
         // configuration. This is not a verified logout; never clear recovery.
         if(next.auth_retryable||!next.auth_configured){
-          denialProbe.current=0;setRecovery('connection');setRetry(n=>n+1);return;
+          denialProbe.current=0;setRecovery('connection');setRetry(n=>n+1);return null;
         }
         // Confirm a surprising loss of a previously working session once. A
         // second definitive denial is real, not something a cached user can override.
@@ -74,11 +80,12 @@ export function AuthGate({children}:AuthGateProps) {
         // old schema. New definitive revoked/expired/missing results still win.
         const limit=knownDurableSession.current&&!next.session_status?5:1;
         if(denied&&knownSession.current&&denialProbe.current<limit){
-          denialProbe.current++;setRecovery('session');setRetry(n=>n+1);return;
+          denialProbe.current++;setRecovery('session');setRetry(n=>n+1);return null;
         }
-        denialProbe.current=0;setRetry(0);setRecovery(null);publish(next);
+        denialProbe.current=0;setRetry(0);setRecovery(null);publish(next);return next;
       }catch{
         if(mounted.current&&generation===epoch.current){denialProbe.current=0;setRecovery('connection');setRetry(n=>n+1);}
+        return null;
       }finally{
         if(mounted.current&&generation===epoch.current)setLoading(false);
       }
@@ -87,6 +94,12 @@ export function AuthGate({children}:AuthGateProps) {
     void task.finally(()=>{if(inFlight.current===task)inFlight.current=null;});
     return task;
   },[publish]);
+  const verifyForServer=useCallback(async():Promise<AuthMeResponse|null>=>{
+    // A mobile transition must not reuse a session probe that began before the
+    // user chose the destination. Wait for it, then fetch a new no-store map.
+    if(inFlight.current)await inFlight.current;
+    return refreshAuth();
+  },[refreshAuth]);
   async function handleLogout(){
     try{
       // Do not leave an in-flight account check capable of restoring a logged-out user.
@@ -128,12 +141,12 @@ export function AuthGate({children}:AuthGateProps) {
     return <main className="auth-shell"><div className="auth-panel"><strong>CubixRecipes</strong><span>{recovery==='session'?'Проверяем сохранённую сессию…':'Восстанавливаем соединение…'}</span><button type="button" onClick={()=>void refreshAuth()}>Повторить проверку</button></div></main>;
   }
   if(loading)return <main className="auth-shell"><div className="auth-panel"><strong>CubixRecipes</strong><span>Проверяем сессию…</span></div></main>;
-  if(auth?.authenticated&&auth.user&&!auth.user.is_root_admin&&auth.user.identity&&['pending','rejected'].includes(auth.user.identity.status))return <IdentityGate user={auth.user} refresh={refreshAuth} logout={handleLogout}/>;
+  if(auth?.authenticated&&auth.user&&!auth.user.is_root_admin&&auth.user.identity&&['pending','rejected'].includes(auth.user.identity.status))return <IdentityGate user={auth.user} refresh={async()=>{await refreshAuth();}} logout={handleLogout}/>;
   if(auth?.authenticated&&auth.user&&auth.access_allowed===false){
     return <main className="auth-shell"><section className="auth-panel"><div><strong>CubixRecipes</strong><p>Доступ закрыт: ваш аккаунт не добавлен в whitelist.</p></div><div className="inline-hint inline-hint-warning">{auth.user.email}</div><button type="button" onClick={()=>void handleLogout()}>Выйти</button></section></main>;
   }
   if(auth?.authenticated&&auth.user){
-    return <>{children(auth.user,handleLogout)}{recovery&&<div className="inline-status inline-status-warning" role="status" style={{position:'fixed',top:8,left:'50%',transform:'translateX(-50%)',zIndex:99999,maxWidth:'min(94vw,640px)',padding:10,borderRadius:8,background:'var(--panel,#182236)',color:'var(--text,#eee)'}}>
+    return <>{children(auth.user,handleLogout,verifyForServer)}{recovery&&<div className="inline-status inline-status-warning" role="status" style={{position:'fixed',top:8,left:'50%',transform:'translateX(-50%)',zIndex:99999,maxWidth:'min(94vw,640px)',padding:10,borderRadius:8,background:'var(--panel,#182236)',color:'var(--text,#eee)'}}>
       {recovery==='session'?'Проверяем сессию после обновления…':'Связь с сервером временно недоступна. Локальная работа сохранена.'} <button type="button" className="ghost-button" onClick={()=>void refreshAuth()}>Повторить проверку</button>
     </div>}</>;
   }

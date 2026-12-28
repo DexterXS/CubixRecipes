@@ -10,7 +10,7 @@ import { semanticLabel, semanticTag, semanticSource, modDomainLabel, modFamilyLa
 import { ApiConflictError } from '../../services/api/client';
 import './ResourceCatalogPage.css';
 
-type Props = { serverId: string; canEdit?: boolean; canManagePrices?: boolean; onArchive: () => void; onOpenPrices?: () => void; onOpenRecipe?: (uid: string) => void };
+type Props = { serverId: string; canEdit?: boolean; canManagePrices?: boolean; onArchive?: () => void; onOpenPrices?: () => void; onOpenRecipe?: (uid: string) => void };
 const PAGE_SIZE = 100;
 const unknown = 'Неизвестно';
 const textOrUnknown = (value: string | null | undefined) => value?.trim() || unknown;
@@ -250,7 +250,7 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
       <div><h1>🧩 База ресурсов</h1><p>Предметы, цены и свойства для создания крафтов · {serverId}</p></div>
       <div className="resource-header-actions">
         {canManagePrices && onOpenPrices && <button className="resource-quiet" onClick={onOpenPrices} type="button">💰 Мин. цены</button>}
-        <button className="resource-quiet" type="button" onClick={onArchive}>🗄️ Архив production</button>
+        {onArchive && <button className="resource-quiet" type="button" onClick={onArchive}>🗄️ Архив production</button>}
       </div>
     </header>
     {result && <div className="resource-coverage"><span>📦 {number(result.coverage.catalog_items)} предметов</span><span>🏷️ {number(result.coverage.tagged_items)} с ярлыками (вкл. моды)</span><span>Цены сервера · по рецептам сайта</span>{result.coverage.fields?.research!==undefined&&<span>📚 С источниками: {number(result.coverage.fields.research)} / {number(result.coverage.catalog_items)}</span>}

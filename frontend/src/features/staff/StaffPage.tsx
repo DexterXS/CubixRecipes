@@ -30,6 +30,7 @@ import { StaffRoster } from "./StaffRoster";
 import { StaffStats } from "./StaffStats";
 import { StaffRequests } from "./StaffRequests";
 import { StaffItems } from "./StaffItems";
+import { StaffTelegramLink } from "./StaffTelegramLink";
 import { NavIcon } from "../navigation/NavIcon";
 
 type Tab = "roster" | "logs" | "stats" | "requests" | "items" | "settings";
@@ -315,6 +316,9 @@ export function StaffPage({ serverId, catalog, renderIcon }: StaffPageProps = {}
           </button>
         ))}
       </nav>
+      {(data.root || data.own.length > 0 || data.managed_servers.length > 0) && (
+        <StaffTelegramLink />
+      )}
       {busy && (
         <div role="status" className="st-loading">
           Обработка…

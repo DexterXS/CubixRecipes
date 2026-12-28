@@ -187,6 +187,14 @@ export interface RecipeTaskChecklistGroup {
   items: RecipeTaskChecklistItem[];
 }
 
+export type AccountAccessMode = 'legacy' | 'auto' | 'manual';
+export type ServerAccessStatus = 'legacy' | 'manual' | 'auto' | 'unresolved' | 'conflict' | 'pending' | 'invalid';
+export interface ServerAccessGrant {
+  role: UserRole;
+  permissions: string[];
+  status: ServerAccessStatus;
+}
+
 export interface AuthUser {
   id: number;
   email: string;
@@ -195,6 +203,9 @@ export interface AuthUser {
   role: UserRole;
   permissions?: string[] | null;
   suggested_role?: UserRole;
+  access_mode?: AccountAccessMode | null;
+  access_server?: string | null;
+  server_access?: Record<string, ServerAccessGrant>;
   identity?: {status: "legacy"|"pending"|"verified"|"rejected"; nickname?: string|null; server?: string|null} | null;
   is_root_admin: boolean;
   created_at?: string | null;

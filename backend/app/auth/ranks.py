@@ -15,7 +15,7 @@ GROUPS = {
     'nicks':{'nicks:export':'Выгружать полный список ников в TXT'},
     'editor':{'templates:create':'Предлагать крафты (личные черновики)', 'recipes:edit':'Редактировать рецепты', 'files:add':'Сохранять в файлы','nei-favorites:manage':'Личный избранный NEI'},
     'machines':{'machines:edit':'Создавать и редактировать механизмы и рецепты'},
-    'itemdb':{'resources:edit':'Редактировать свойства и этапы', 'prices:manage':'Управлять ценами'},
+    'itemdb':{'resources:edit':'Редактировать свойства и этапы', 'prices:manage':'Управлять ценами','archive:intelligence:read':'Читать общий архив Item Intelligence','archive:intelligence:edit':'Изменять общий архив Item Intelligence'},
     'entities':{},
     'bestiary':{'bestiary:edit':'Редактировать личные книги'},
     'commands':{'commands:edit':'Редактировать справочник'},
@@ -33,7 +33,7 @@ EDITABLE=ALL-ROOT_ONLY-{'view'}
 BASIC={'view','tab:editor','tab:itemdb','tab:entities'}
 STAFF=BASIC|{'tab:staff','staff:request'}
 DRAFT=STAFF|{'tab:recipe','tab:bestiary','tab:commands','templates:create','bestiary:edit','nei-favorites:manage','mcp:use','tab:technical'}
-ADMIN=ALL-ROOT_ONLY-{'tab:nicks','nicks:export'}  # opt-in, even for existing admin ranks
+ADMIN=ALL-ROOT_ONLY-{'tab:nicks','nicks:export','archive:intelligence:read','archive:intelligence:edit'}  # opt-in, even for existing admin ranks
 DEFAULTS={
     'default':BASIC, 'helper':STAFF, 'junior_moderator':DRAFT,
     'moderator':DRAFT, 'senior_moderator':DRAFT,

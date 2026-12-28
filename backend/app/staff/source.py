@@ -64,20 +64,58 @@ def parse_snapshot(payload):
         people[id]={'id':id,'server':server,'nick':nick,'role':role,'started':started,'warnings':w,'oral':o,'plus':count(r[7],True),'minus':count(r[8],True),'balance':count(r[0]),'active':True,'row':rownum,'raw':{f:r['BCDEFGHIJK'.index(c)] for f,c in COLS.items()}}
     if sections!=set(SERVERS.values()) or headers!=sections or {p['server'] for p in people.values()}!=sections: raise SourceError('Не распознаны оба раздела состава; обновление отменено')
     if len(logs)<5 or tuple(clean(x) for x in logs[4][:6])!=LOG_HEADERS: raise SourceError('Изменились заголовки журнала')
-    entries={}; repeated=set()
+    entries={}; repeated=set(); by_nick={}
+    for p in people.values(): by_nick.setdefault(p['nick'].casefold(),[]).append(p['id'])
     for rownum,row in enumerate(logs[8:],9):
         r=(list(row)+['']*6)[:6]; num,when,nick,kind,desc,admin=map(clean,r)
         if not any(x.strip('—- ') for x in (when,nick,kind,desc,admin)): continue
         if not nick or not kind: continue
-        matches=[p['id'] for p in people.values() if p['nick'].casefold()==nick.casefold()]
+        matches=by_nick.get(nick.casefold(),[])
         ident='sheet:'+hashlib.sha256(json.dumps([num,when,nick,kind,desc,admin],ensure_ascii=False).encode()).hexdigest()[:32]
         if ident in entries: repeated.add(ident); continue
         entries[ident]={'id':ident,'member_id':matches[0] if len(matches)==1 else None,'nick':nick,'day':day(r[1]),'date_label':day(r[1]) or when,'kind':kind,'description':desc,'actor':admin,'source':'sheet','number':num,'row':rownum,'raw':r}
     return people,entries
 
-def configured(): return bool(os.environ.get('STAFF_SHEET_BRIDGE_URL') and os.environ.get('STAFF_SHEET_BRIDGE_TOKEN'))
+def direct_configured():
+    return bool(os.environ.get('STAFF_SHEET_READ_CREDENTIALS') and os.environ.get('STAFF_SHEET_ID'))
+
+def direct_enabled():
+    return os.environ.get('STAFF_SHEET_DIRECT_ENABLED','').casefold()=='true'
+
+def configured():
+    if direct_enabled():return direct_configured()
+    return bool(os.environ.get('STAFF_SHEET_BRIDGE_URL') and os.environ.get('STAFF_SHEET_BRIDGE_TOKEN'))
+
+def read_direct_snapshot():
+    """Site-owned reader, same authorized ranges, read-only OAuth scope.
+    Never use a write credential or fallback to the bot if direct auth fails.
+    """
+    if not direct_configured(): raise SourceError('Источник только для чтения ещё не подключён')
+    try:
+        from google.auth.transport.requests import AuthorizedSession
+        from google.oauth2.service_account import Credentials
+        info=json.loads(os.environ['STAFF_SHEET_READ_CREDENTIALS'])
+        credentials=Credentials.from_service_account_info(info,scopes=['https://www.googleapis.com/auth/spreadsheets.readonly'])
+        url='https://sheets.googleapis.com/v4/spreadsheets/'+quote(os.environ['STAFF_SHEET_ID'],safe='')+'/values'
+        with AuthorizedSession(credentials) as session:
+            def read(r):
+                response=session.get(url+'/'+quote(r,safe=''),params={'valueRenderOption':'FORMULA'},timeout=20)
+                response.raise_for_status()
+                result=response.json().get('values',[])
+                if not isinstance(result,list):raise ValueError()
+                return result
+            roster=redact_roster(read("'Состав'!B:K"))
+            logs=read("'Логи'!B:G")
+        return {'roster':roster,'logs':logs}
+    except Exception:
+        # No exception body or credential data in user response/logs.
+        raise SourceError('Не удалось прочитать Google-таблицу напрямую; локальные данные не изменены') from None
+
 def read_snapshot():
+    if direct_enabled():return read_direct_snapshot()
     if not configured(): raise SourceError('Источник ещё не подключён')
+    # Transitional compatibility until the direct read is verified and the legacy
+    # bot snapshot URL/token are removed from Railway. Never used after direct setup.
     url=os.environ['STAFF_SHEET_BRIDGE_URL']; token=os.environ['STAFF_SHEET_BRIDGE_TOKEN']
     if not url.startswith('https://'): raise SourceError('Не защищённый адрес источника')
     try:

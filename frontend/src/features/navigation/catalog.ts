@@ -49,7 +49,7 @@ const techMeta:Record<DiagnosticsSectionId,{icon:string;keys:string}>={
 };
 type ViewSpec={section:DiagnosticsSectionId;view?:string;action?:'wipe';label:string;keys:string};
 const subviews:ViewSpec[]=[
- {section:'access',view:'users',label:'Персонал · учётные записи',keys:'пользователь ник регистрация подтверждение почта'},
+ {section:'access',view:'users',label:'Аккаунты и доступ',keys:'персонал пользователь ник регистрация подтверждение почта индивидуальные права сервер'},
  {section:'access',view:'roles',label:'Права ролей',keys:'матрица разрешения звание видимость вкладок доступ'},
  {section:'access',view:'whitelist',label:'Белый список · Whitelist',keys:'допуск список почта whitelist вайтлист'},
  {section:'modIcons',view:'atlases',label:'Атласы',keys:'атласы иконки загрузить zip png текстуры'},

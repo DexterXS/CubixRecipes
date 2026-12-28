@@ -1,0 +1,71 @@
+/* Private Telegram self-link; follows the existing staff workspace theme. */
+.staff-page .st-telegram {
+  margin: 0 0 12px;
+  min-width: 0;
+  border: 1px solid var(--st-line);
+  border-radius: 10px;
+  background: var(--st-bg);
+}
+.staff-page .st-telegram-toggle {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  border: 0;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 9px 13px;
+  border-radius: 10px;
+}
+.staff-page .st-telegram-icon {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--st-soft);
+  color: var(--st-accent);
+  flex: 0 0 auto;
+}
+.staff-page .st-telegram-title { min-width: 0; display: grid; gap: 2px; flex: 1 1 auto; }
+.staff-page .st-telegram-title strong { font-size: 13px; }
+.staff-page .st-telegram-title small { font-size: 11px; }
+.staff-page .st-telegram-state { color: var(--st-accent); font-size: 11px; font-weight: 650; }
+.staff-page .st-telegram-chevron { color: var(--st-muted); font-weight: 700; font-size: 19px; flex: 0 0 auto; }
+.staff-page .st-telegram-body {
+  padding: 11px 14px 14px;
+  border-top: 1px solid var(--st-line);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.staff-page .st-telegram-body p { margin: 0 0 10px; }
+.staff-page .st-telegram-body a { color: var(--st-accent); font-weight: 650; }
+.staff-page .st-telegram-actions { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+.staff-page .st-telegram-actions button { min-height: 38px; max-width: 100%; }
+.staff-page .st-telegram-code {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 15px;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--st-sub);
+  border: 1px solid var(--st-line);
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 8px;
+}
+.staff-page .st-telegram-code code {
+  max-width: 100%; font-size: clamp(14px, 3vw, 17px);
+  font-weight: 650; user-select: all; overflow-wrap: anywhere;
+}
+.staff-page .st-telegram-security { display: block; margin: 0 0 10px; }
+.staff-page .st-telegram-confirm { border: 1px solid var(--st-line); padding: 10px; border-radius: 8px; }
+.staff-page .st-telegram-danger { color: var(--st-red); border-color: var(--st-red); }
+@media (max-width: 590px) {
+  .staff-page .st-telegram-toggle { padding: 8px 10px; gap: 8px; }
+  .staff-page .st-telegram-body { padding: 10px; }
+  .staff-page .st-telegram-actions button { flex: 1 1 125px; min-height: 42px; }
+  .staff-page .st-telegram-state { font-size: 10px; }
+}
+.staff-page .st-telegram-unavailable { border-left: 3px solid var(--st-accent); padding: 8px 10px; background: var(--st-sub); border-radius: 6px; }

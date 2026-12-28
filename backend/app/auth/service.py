@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Callable
 
-from app.auth.database import UserRecord, PlayerIdentityRecord, build_session_factory, utc_now
+from app.auth.database import UserRecord, PlayerIdentityRecord, AccountAccessRecord, build_session_factory, utc_now
 from app.auth.permissions import ROOT_ADMIN_EMAIL, is_root_admin_email, normalize_email, normalize_role
 
 DATABASE_ENV_KEYS = (
@@ -34,6 +34,7 @@ class PublicUser:
 
     permissions: list[str] | None = None
     identity: dict[str, Any] | None = None
+    access_mode: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -44,6 +45,7 @@ class PublicUser:
             'role': self.role,
             'permissions': self.permissions,
             'identity': self.identity,
+            'access_mode': self.access_mode,
             'is_root_admin': self.is_root_admin,
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'last_login_at': self.last_login_at.isoformat() if self.last_login_at else None,
@@ -130,6 +132,12 @@ class AuthService:
         ident=identity(session,record.id) if session is not None else None
         grants=sorted(ALL) if is_root_admin_email(email) else (sorted(effective_permissions(rank,policy(session)['roles'][rank])) if session is not None else None)
         if ident and ident['status'] not in ('legacy','verified') and not is_root_admin_email(email): grants=[]
+        access_mode=None
+        if session is not None and not is_root_admin_email(email):
+            access=session.get(AccountAccessRecord,record.id)
+            if access is not None:
+                from app.auth.hybrid_access import record_mode
+                access_mode=record_mode(access)
         return PublicUser(
             id=record.id,
             email=email,
@@ -139,7 +147,7 @@ class AuthService:
             is_root_admin=is_root_admin_email(email),
             created_at=record.created_at,
             last_login_at=record.last_login_at,
-            permissions=grants, identity=ident,
+            permissions=grants, identity=ident, access_mode=access_mode,
         )
 
     def begin_frontend_login(self, state: str) -> None:

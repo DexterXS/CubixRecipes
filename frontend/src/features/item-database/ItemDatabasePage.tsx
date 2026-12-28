@@ -79,6 +79,7 @@ export interface ItemDatabasePageProps {
   activeServerId: string;
   canEdit?: boolean;
   canManagePrices?: boolean;
+  canUseArchive?: boolean;
 }
 
 type LoadIndexOptions = {
@@ -89,12 +90,12 @@ function itemDatabaseIndexKey(serverId: string, query: string, modFilter: string
   return `${serverId}\u0000${query}\u0000${modFilter}`;
 }
 
-export function ItemDatabasePage({ activeServerId, canEdit, canManagePrices }: ItemDatabasePageProps) {
+export function ItemDatabasePage({ activeServerId, canEdit, canManagePrices, canUseArchive=true }: ItemDatabasePageProps) {
   const [archive, setArchive] = useState(false);
-  return archive
+  return archive && canUseArchive
     ? <CatalogView key="archive-production" activeServerId={activeServerId} archive onSwitch={() => setArchive(false)} />
     : <ResourceCatalogPage serverId={activeServerId} canEdit={canEdit} canManagePrices={canManagePrices}
-        onArchive={() => setArchive(true)} onOpenPrices={() => {
+        onArchive={canUseArchive ? () => setArchive(true) : undefined} onOpenPrices={() => {
           setSpecialWorkspace(null);
           window.dispatchEvent(new CustomEvent('cubixrecipes:open-item-prices'));
         }} onOpenRecipe={uid => {

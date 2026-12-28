@@ -21,10 +21,11 @@ function productCategory(kind: StaffProductKind): Category {
 }
 const memberServer=(server:string)=>server.toLowerCase().replace(/[^a-z0-9]/g,"");
 function purchaseMember(data:Data,item:Item):string|undefined {
-  if(staffProductKind(item.kind)!=="nei")return data.own[0];
+  const match=staffProductKind(item.kind)==="nei";
   return data.own.find(id=>{
     const member=data.members.find(m=>m.id===id);
-    return member&&memberServer(member.server)===memberServer(item.server_id||"");
+    return member&&member.active&&api.allows(data,"staff:request",member.server)
+      &&(!match||memberServer(member.server)===memberServer(item.server_id||""));
   });
 }
 type Props = {
@@ -110,9 +111,9 @@ export function StaffItems({ data, setModal, renderIcon=()=>null, catalog, serve
             {kind==="nei"&&item.price_source==="cubix"&&typeof item.cubix_price==="number"&&<small className="staff-price-source">{staffPriceText(item.cubix_price)} кубиксов ÷ 2</small>}
             {(kind!=="nei"||item.price_source!=="cubix")&&<small className="staff-price-source">Ручная цена</small>}
           </div>
-          {(data.root||(memberId&&item.active&&api.allows(data,"staff:request")))&&<div className="staff-card-actions">
+          {(data.root||(memberId&&item.active))&&<div className="staff-card-actions">
             {data.root&&<button type="button" onClick={()=>setModal({type:"item",title:"Редактировать товар",value:{...item,kind}})}>Правка</button>}
-            {item.active&&memberId&&api.allows(data,"staff:request")&&<button type="button" className="st-primary" onClick={()=>setModal({
+            {item.active&&memberId&&<button type="button" className="st-primary" onClick={()=>setModal({
               type:"request",title:"Заявка на покупку",
               value:{member_id:memberId,kind:"purchase",item_id:item.id,quantity:1,description:"Покупка: "+item.name}
             })}>Заявка</button>}

@@ -102,6 +102,15 @@ describe("Personnel request creation",()=>{
     expect(dcTotalIsWhole(1.000000001,1)).toBe(false);
     expect(dcTotalIsWhole(.1,10)).toBe(true);
   });
+  it("never uses the selected server grant for a denied second-server profile",()=>{
+    const mobile={...own,id:"mobile:mine",nick:"Vlad Mobile",server:"HiTech-Mobile"};
+    const scoped={...sample,own:[own.id,mobile.id],members:[own,mobile],server_permissions:{"HiTech":["tab:staff","staff:request"],"HiTech-Mobile":["tab:staff"]}};
+    render(<Harness data={scoped}/>);
+    fireEvent.click(button("+ Новая заявка"));
+    expect(screen.getByText(/От Vlad · HiTech/)).toBeTruthy();
+    expect(screen.queryByLabelText("Профиль сотрудника")).toBeNull();
+    expect(requestError(scoped,{member_id:mobile.id,kind:"weekly",description:"Forged"})).toContain("Нет права");
+  });
   it("cleans stale details and item fields when changing type",()=>{
     expect(requestPayload({kind:"weekly",member_id:own.id,description:" Test ",details:{period_start:"2026-12-10",player_nick:"Other"},item_id:"fraction",quantity:4})).toEqual(
       {kind:"weekly",member_id:own.id,description:"Test",details:{period_start:"2026-12-10"}});

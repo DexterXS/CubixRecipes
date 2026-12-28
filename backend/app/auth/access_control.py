@@ -64,7 +64,7 @@ class AccessControlStore:
         if not config.whitelist_enabled:
             return True
         email = normalize_email(str(user.get('email') or ''))
-        if user.get('is_root_admin') or user_has_permission(user,'roles:manage') or (user.get('role')=='admin' and (user.get('identity') or {}).get('status')=='legacy'):
+        if user.get('is_root_admin') or user_has_permission(user,'roles:manage') or (user.get('access_mode') in (None,'legacy') and user.get('role')=='admin' and (user.get('identity') or {}).get('status')=='legacy'):
             return True
         return email in set(config.whitelist_emails)
 

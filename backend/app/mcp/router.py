@@ -91,6 +91,8 @@ def make_mcp_router(server_manager,auth_service,access_store,admin_dir,serialize
         if not user or normalize_email(user.email)!=saved['email']:
             raise HTTPException(401,'Account not found')
         user=user.as_dict()
+        from app.auth.hybrid_access import resolve_user
+        user=resolve_user(auth_service,admin_dir,user,saved['server'],server_ids=[s['id'] for s in getattr(server_manager,'servers',[{'id':saved['server']}])])
         if not access_store.is_allowed(user) or not user_has_permission(user, 'mcp:use') or not user_has_permission(user, 'templates:create'):
             raise HTTPException(403,'MCP recipe access denied')
         if any(v and v!=saved['server'] for v in (request.headers.get('X-Server-Id'),request.query_params.get('server'),request.query_params.get('server_id'))):
@@ -138,7 +140,7 @@ def make_mcp_router(server_manager,auth_service,access_store,admin_dir,serialize
         elif method=='ping':
             result={}
         elif method=='tools/list':
-            result={'tools':descriptors()}
+            result={'tools':descriptors(user)}
         elif method=='tools/call':
             try:
                 name=params.get('name')

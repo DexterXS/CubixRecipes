@@ -90,8 +90,11 @@ const normalizeServer = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]
 export function activeOwn(data: Data): Member[] {
   return data.members.filter((m) => data.own.includes(m.id) && m.active);
 }
+export function requestProfiles(data: Data): Member[] {
+  return activeOwn(data).filter(m=>api.allows(data,"staff:request",m.server));
+}
 export function selectOwn(data: Data, memberId: unknown) {
-  return activeOwn(data).find((m) => m.id === memberId);
+  return requestProfiles(data).find((m) => m.id === memberId);
 }
 type RequestItem = Item & { server_id?: string | null; kind?: string };
 export function itemsFor(data: Data, m: Member): RequestItem[] {
@@ -143,9 +146,10 @@ const validDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v)
   && new Date(v + "T00:00:00Z").toISOString().slice(0, 10) === v;
 
 export function requestError(data: Data | null, v: Record<string, unknown>): string {
-  if (!data || !api.allows(data, "staff:request")) return "Нет права отправлять заявки.";
-  const m = selectOwn(data, v.member_id);
+  if (!data) return "Нет права отправлять заявки.";
+  const m = activeOwn(data).find(p=>p.id===v.member_id);
   if (!m) return "Выберите активный привязанный профиль сотрудника.";
+  if (!api.allows(data,"staff:request",m.server)) return "Нет права отправлять заявки.";
   const kind = String(v.kind || "");
   if (!requestDefinitions[kind]) return "Выберите тип заявки.";
   const desc = String(v.description || "").trim();
@@ -187,13 +191,13 @@ export function requestPayload(v: Record<string, unknown>) {
 export function canReview(data: Data, r: StaffRequest): boolean {
   const m = data.members.find((p) => p.id === r.member_id);
   return (
-    r.status === "pending" && api.allows(data, "staff:review") &&
+    r.status === "pending" && api.allows(data, "staff:review", m?.server) &&
     (data.root || !!m && !data.own.includes(m.id) && data.managed_servers.includes(m.server))
   );
 }
 export function cannotApprove(data: Data, r: StaffRequest): string {
   if (!canReview(data, r)) return "Нет права рассматривать эту заявку.";
-  if (["purchase", "shop", "extra"].includes(r.kind) && !api.allows(data, "staff:balance"))
+  if (["purchase", "shop", "extra"].includes(r.kind) && !api.allows(data, "staff:balance", data.members.find(m=>m.id===r.member_id)?.server))
     return "Для одобрения этой заявки нужно право изменения баланса.";
   if (r.kind === "purchase") {
     const m = data.members.find((p) => p.id === r.member_id);

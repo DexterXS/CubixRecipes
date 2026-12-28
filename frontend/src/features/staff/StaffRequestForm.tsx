@@ -2,7 +2,7 @@ import type { Data } from "./api";
 import type { Modal } from "./StaffDialog";
 import { reqLabels } from "./model";
 import {
-  activeOwn, dcTotal, dcTotalIsWhole, dcTotalLabel, MAX_DC, detailValues, itemsFor, isService, purchaseUnavailable,
+  requestProfiles, dcTotal, dcTotalIsWhole, dcTotalLabel, MAX_DC, detailValues, itemsFor, isService, purchaseUnavailable,
   requestDefinitions, requestKinds, selectOwn,
 } from "./staffRequestsModel";
 
@@ -16,7 +16,7 @@ export function StaffRequestForm({
   setModal: (next:Modal|null)=>void;
 }) {
   if (!data) return <p className="st-req-info">Данные сотрудника пока не загружены.</p>;
-  const members = activeOwn(data);
+  const members = requestProfiles(data);
   const member = selectOwn(data,modal.value.member_id);
   const kind = String(modal.value.kind || "");
   const definition = requestDefinitions[kind];

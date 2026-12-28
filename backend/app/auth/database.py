@@ -63,6 +63,22 @@ if create_engine is not None:
         revision: Mapped[int] = mapped_column(Integer, nullable=False)
         body: Mapped[str] = mapped_column(Text, nullable=False)
 
+    class AccountAccessRecord(Base):  # type: ignore[misc,valid-type]
+        __tablename__ = 'auth_account_access'
+        user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+        revision: Mapped[int] = mapped_column(Integer, nullable=False)
+        body: Mapped[str] = mapped_column(Text, nullable=False)
+
+    class AccountAccessAuditRecord(Base):  # type: ignore[misc,valid-type]
+        __tablename__ = 'auth_account_access_audit'
+        id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+        user_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+        revision: Mapped[int] = mapped_column(Integer, nullable=False)
+        actor: Mapped[str] = mapped_column(String(320), nullable=False)
+        at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+        before: Mapped[str] = mapped_column(Text, nullable=False)
+        after: Mapped[str] = mapped_column(Text, nullable=False)
+
     class PlayerIdentityRecord(Base):
         __tablename__ = 'auth_player_identity'
         user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -115,6 +131,8 @@ else:
 
     class NickConnectionRecord: pass
     class RankPolicyRecord: pass
+    class AccountAccessRecord: pass
+    class AccountAccessAuditRecord: pass
     class PlayerIdentityRecord: pass
 
     class FrontendLoginRecord:  # type: ignore[no-redef]

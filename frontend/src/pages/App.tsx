@@ -1,4 +1,5 @@
 import {ranks} from '../auth/ranks';
+import { AccountAccessPanel } from '../auth/AccountAccessPanel';
 import {reviewNickname} from '../services/api/auth';
 import { type CSSProperties, type DragEvent, type MouseEvent, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { RECOVERY_FLUSH_EVENT } from '../app/recovery';
@@ -77,7 +78,7 @@ import { CatalogMaintenancePanel } from '../features/diagnostics/CatalogMaintena
 import { type DebugEventCategory, type DebugEventDetails, type DebugEventItem, type DebugEventLevel } from '../features/diagnostics/DebugEventsList';
 import { apiPath, getBackendTargetHint, getItemPanelFallbackToFirstMetaEnabled } from '../config/runtime';
 import { createTranslator, getPanelLabel, getTabLabel } from '../i18n';
-import { ApiAuthenticationError, ApiConflictError, cleanModIconArchive, createRecipeTask, createRecipeTemplate, deleteCustomItem, deleteModIconArchive, deleteRecipeDraftTemplate, deleteZsCloudFile, downloadZsCloudBackup, downloadZsCloudFile, generateItemCaseAliasReport, generateModIconAtlases, getAccessControlSettings, getAtlasV2Index, getItemCaseAliasReport, getItemCatalog, getItemCatalogVersion, getItemPanelAtlas, getItemPanelMergedCsvUrl, getModIconAdminStatus, getModIconArchiveDownloadUrl, getModIconAtlasManifest, getNeiFavorites, getProjectSettings, getOreDictGroups, getRecipeDraftPreferences, getRecipeByUid, listCustomItems, listMinimumItemPrices, listRecipeDraftTemplates, listRecipeTasks, listUsers, listZsCloudBackups, listZsCloudFiles, mergeItemPanelFiles, parseText, renameZsCloudFile, resolveItemRaw, saveCustomItem, saveManualItemCaseAlias, saveNeiFavorites, saveRecipeAs, saveRecipeDraftPreferences, saveRecipeDraftTemplate, searchRecipesByOutput, searchRecipesByOutputs, searchRecipesUsingItem, updateAccessControlSettings, updateProjectSettings, updateProjectUiPreferences, updateRecipe, updateUserRole, uploadItemCaseAliasFmlLog, uploadItemPanelCsv, uploadItemPanelJson, uploadModIconArchive, uploadOreDictFile, uploadZsCloudFile, scanModReplacement, replaceModItems, listServers, type RecipeTaskPayload, type RecipeDraftPreferences, type ItemPricesResponse, type ItemPricesDiff } from '../services/api';
+import { ApiAuthenticationError, ApiConflictError, cleanModIconArchive, createRecipeTask, createRecipeTemplate, deleteCustomItem, deleteModIconArchive, deleteRecipeDraftTemplate, deleteZsCloudFile, downloadZsCloudBackup, downloadZsCloudFile, generateItemCaseAliasReport, generateModIconAtlases, getAccessControlSettings, getAtlasV2Index, getItemCaseAliasReport, getItemCatalog, getItemCatalogVersion, getItemPanelAtlas, getItemPanelMergedCsvUrl, getModIconAdminStatus, getModIconArchiveDownloadUrl, getModIconAtlasManifest, getNeiFavorites, getProjectSettings, getOreDictGroups, getRecipeDraftPreferences, getRecipeByUid, listCustomItems, listMinimumItemPrices, listRecipeDraftTemplates, listRecipeTasks, listUsers, listZsCloudBackups, listZsCloudFiles, mergeItemPanelFiles, parseText, renameZsCloudFile, resolveItemRaw, saveCustomItem, saveManualItemCaseAlias, saveNeiFavorites, saveRecipeAs, saveRecipeDraftPreferences, saveRecipeDraftTemplate, searchRecipesByOutput, searchRecipesByOutputs, searchRecipesUsingItem, updateAccessControlSettings, updateProjectSettings, updateProjectUiPreferences, updateRecipe, uploadItemCaseAliasFmlLog, uploadItemPanelCsv, uploadItemPanelJson, uploadModIconArchive, uploadOreDictFile, uploadZsCloudFile, scanModReplacement, replaceModItems, listServers, type RecipeTaskPayload, type RecipeDraftPreferences, type ItemPricesResponse, type ItemPricesDiff } from '../services/api';
 import { buildItemAssetCacheScope, readCachedItemPanelAtlas, releaseCachedItemPanelAtlas, writeCachedItemPanelAtlas } from '../services/itemAssetCache';
 import { buildBootstrapCacheScope, hydrateCachedItemPanelCatalog, hydrateCachedNeiFavorites, readCachedNeiFavorites, writeCachedItemPanelCatalog, writeCachedNeiFavorites } from '../services/bootstrapCache';
 import { clearCachedModIconAtlas, getModIconAtlasRevision, readCachedModIconAtlas, releaseCachedModIconAtlas, writeCachedModIconAtlas } from '../services/modIconAssetCache';
@@ -2023,17 +2024,6 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       const payload = await listUsers();
       setAdminUsers(payload.users);
       setAdminUsersStatus(`Users: ${payload.users.length}`);
-    } catch (error) {
-      setAdminUsersStatus(error instanceof Error ? error.message : String(error));
-    }
-  }
-
-  async function changeAdminUserRole(userId: number, role: UserRole) {
-    setAdminUsersStatus('Saving role...');
-    try {
-      const payload = await updateUserRole(userId, role);
-      setAdminUsers((current) => current.map((user) => user.id === payload.user.id ? payload.user : user));
-      setAdminUsersStatus('Role saved');
     } catch (error) {
       setAdminUsersStatus(error instanceof Error ? error.message : String(error));
     }
@@ -8196,35 +8186,14 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   function renderAdminUsersContent() {
-    return (
-      <>
-          <div className="admin-users-toolbar">
-            <button type="button" className="secondary-button" onClick={() => void refreshAdminUsers()}>Обновить</button>
-            <span>{adminUsersStatus}</span>
-          </div>
-          <div className="admin-users-list">
-            {adminUsers.map((user) => (
-              <div key={user.id} className="admin-user-row">
-                <div className="user-chip" title={user.email}>
-                  {user.avatar_url ? <img src={user.avatar_url} alt="" /> : null}
-                  <span>{user.email}</span>
-                  {user.is_root_admin ? <strong>Владелец</strong> : null}
-                  {user.identity?.nickname&&<small>{user.identity.nickname} · {user.identity.server} · {user.identity.status==='verified'?'Подтверждён':user.identity.status==='pending'?'Ожидает проверки':'Отклонён'}</small>}
-                </div>
-                <select
-                  aria-label={`role-${user.email}`}
-                  value={user.role}
-                  disabled={user.is_root_admin||user.identity?.status==='pending'}
-                  onChange={(event) => void changeAdminUserRole(user.id, event.target.value as UserRole)}
-                >
-                  {Object.entries(ranks).map(([id,label])=><option key={id} value={id}>{label}</option>)}
-                </select>
-                {user.identity?.status==='pending'&&user.identity.nickname&&<IdentityReview user={user} onDone={async()=>{await Promise.all([refreshAdminUsers(),refreshAccessControl()]);}}/>}
-              </div>
-            ))}
-          </div>
-      </>
-    );
+    return <AccountAccessPanel
+      users={adminUsers}
+      status={adminUsersStatus}
+      isOwner={authUser.is_root_admin}
+      onRefresh={refreshAdminUsers}
+      onSaved={refreshAdminUsers}
+      renderIdentityReview={(user) => <IdentityReview user={user} onDone={async()=>{await Promise.all([refreshAdminUsers(),refreshAccessControl()]);}}/>}
+    />;
   }
 
   function renderAccessControlContent() {
@@ -8260,7 +8229,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     if (!canManageRoles) return null;
     return (
       <div className="workspace-panel-shell panel-admin-users">
-        <Panel title="Персонал" subtitle="Роли и доступ по Google почте">
+        <Panel title="Аккаунты и доступ" subtitle="Права аккаунтов и игровых серверов">
           {renderAdminUsersContent()}
           {renderAccessControlContent()}
         </Panel>

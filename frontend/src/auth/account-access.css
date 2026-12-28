@@ -1,0 +1,198 @@
+/* Account access is scoped to the technical workspace. No global role-list styles. */
+.account-access {
+  --ac-line: var(--border, #465063);
+  --ac-panel: var(--panel, #192230);
+  --ac-text: var(--text, inherit);
+  --ac-accent: var(--accent, #719fff);
+  display: grid;
+  grid-template-columns: minmax(0, 315px) minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  min-width: 0;
+  color: var(--ac-text);
+}
+.account-access * { box-sizing: border-box; }
+.account-access p { margin: 5px 0; line-height: 1.45; overflow-wrap: anywhere; }
+.account-access h4 { margin: 0 0 6px; font-size: 15px; }
+.account-access small { font-size: 12px; opacity: .8; overflow-wrap: anywhere; }
+.account-access button { min-height: 40px; }
+.account-access select,
+.account-access input[type="search"] {
+  width: 100%; min-width: 0; border: 1px solid var(--ac-line);
+  border-radius: 8px; background: var(--ac-panel); color: inherit;
+  padding: 8px 10px; min-height: 42px; font: inherit; font-size: 13px;
+}
+.account-access label:not(.ac-check) { display: grid; gap: 5px; min-width: 0; }
+.account-access label > span { font-size: 12px; opacity: .85; }
+.account-access .ac-list-panel,
+.account-access .ac-detail-panel,
+.account-access .ac-surface {
+  min-width: 0;
+  border: 1px solid var(--ac-line);
+  background: color-mix(in srgb, var(--ac-panel) 92%, transparent);
+  border-radius: 12px;
+  padding: 12px;
+}
+.account-access .ac-list-heading,
+.account-access .ac-mode-head,
+.account-access .ac-server-summary,
+.account-access .ac-bottom {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 8px; min-width: 0;
+}
+.account-access .ac-list-heading > div,
+.account-access .ac-mode-head > div,
+.account-access .ac-account-heading > div,
+.account-access .ac-effective-role { display: grid; gap: 3px; min-width: 0; }
+.account-access .ac-list-heading strong { font-size: 16px; }
+.account-access .ac-list-heading .ac-refresh { font-size: 12px; white-space: nowrap; padding: 6px 9px; }
+.account-access .ac-list-filters {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; margin: 10px 0;
+}
+.account-access .ac-user-list { display: grid; gap: 6px; max-height: 70vh; overflow-y: auto; min-width: 0; }
+.account-access .ac-user-card {
+  display: grid; grid-template-columns: 38px minmax(0,1fr) auto; align-items: center;
+  text-align: left; gap: 9px; width: 100%; min-height: 66px; padding: 9px;
+  border: 1px solid var(--ac-line); border-radius: 10px;
+  color: inherit; background: transparent; cursor: pointer; font: inherit;
+}
+.account-access .ac-user-card:hover,
+.account-access .ac-user-card[aria-pressed="true"] { border-color: var(--ac-accent); background: color-mix(in srgb,var(--ac-accent) 9%,transparent); }
+.account-access .ac-avatar {
+  width: 38px; height: 38px; border-radius: 9px;
+  display: grid; place-items: center; color: var(--ac-accent);
+  background: color-mix(in srgb,var(--ac-accent) 15%,transparent);
+  font-size: 14px; font-weight: 750; overflow: hidden;
+}
+.account-access .ac-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.account-access .ac-user-info { display: grid; gap: 4px; min-width: 0; }
+.account-access .ac-user-info strong,
+.account-access .ac-account-heading strong { overflow-wrap: anywhere; }
+.account-access .ac-user-meta { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; font-size: 11px; }
+.account-access .ac-tag {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 3px 7px; border-radius: 999px;
+  font-size: 11px; line-height: 1.3; font-weight: 650;
+  background: color-mix(in srgb,var(--ac-accent) 12%,transparent);
+  white-space: normal; color: inherit; max-width: 100%; overflow-wrap: anywhere;
+}
+.account-access .ac-status-pending { color: #e7ae54; background: #e7ae5419; }
+.account-access .ac-status-verified,.account-access .ac-allow { color: #53bb94; }
+.account-access .ac-status-rejected,.account-access .ac-deny { color: #e17f87; }
+.account-access .ac-status-owner { color: var(--ac-accent); }
+.account-access .ac-chevron { font-size: 20px; opacity: .65; }
+.account-access .ac-back { display: none; }
+.account-access .ac-account-heading {
+  display: grid; grid-template-columns: 48px minmax(0,1fr); align-items: center;
+  gap: 10px; padding-bottom: 10px;
+}
+.account-access .ac-account-heading .ac-avatar { width: 48px; height: 48px; font-size: 17px; }
+.account-access .ac-account-heading strong { font-size: 18px; }
+.account-access .ac-account-heading .ac-tag { justify-self: start; }
+.account-access .ac-identity,.account-access .ac-roster-info { opacity: .82; font-size: 12px; }
+.account-access .ac-verification { margin: 10px 0; }
+.account-access .ac-access-editor { display: grid; gap: 10px; min-width: 0; }
+.account-access .ac-mode-head strong { font-size: 16px; }
+.account-access .ac-mode-select { margin-top: 10px; }
+.account-access .ac-info {
+  border: 1px solid color-mix(in srgb, var(--ac-accent) 40%, var(--ac-line));
+  border-radius: 8px; background: color-mix(in srgb,var(--ac-accent) 7%,transparent);
+  padding: 8px 10px; font-size: 13px;
+}
+.account-access .ac-legacy { display: grid; gap: 8px; }
+.account-access .ac-scope-nav {
+  display: flex; flex-wrap: wrap; gap: 5px; min-width: 0;
+}
+.account-access .ac-scope-nav button {
+  flex: 1 1 110px; background: transparent; color: inherit; border: 1px solid var(--ac-line);
+  border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.account-access .ac-scope-nav button[aria-pressed="true"] { border-color: var(--ac-accent); background: color-mix(in srgb, var(--ac-accent) 14%, transparent); }
+.account-access .ac-server-summary { margin-bottom: 6px; }
+.account-access .ac-effective-role strong { font-size: 14px; }
+.account-access .ac-matrix { display: grid; gap: 8px; margin-top: 10px; min-width: 0; }
+.account-access .ac-matrix-toolbar { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 8px; }
+.account-access .ac-check { min-height: 42px; display: flex; gap: 6px; align-items: center; font-size: 12px; cursor: pointer; }
+.account-access .ac-check input { flex: 0 0 18px; width: 18px; height: 18px; accent-color: var(--ac-accent); }
+.account-access .ac-permission-group { border: 1px solid var(--ac-line); border-radius: 9px; min-width: 0; }
+.account-access summary { cursor: pointer; padding: 10px; font-weight: 650; overflow-wrap: anywhere; }
+.account-access .ac-permission-group summary span { display: block; font-size: 11px; font-weight: normal; opacity: .72; margin-left: 14px; }
+.account-access .ac-permission-rows { padding: 0 10px 3px; }
+.account-access .ac-permission-row {
+  display: grid; grid-template-columns: minmax(0,1fr) minmax(105px,145px);
+  align-items: center; gap: 9px; padding: 7px 0; border-top: 1px solid var(--ac-line);
+}
+.account-access .ac-permission-label { display: grid; gap: 4px; min-width: 0; }
+.account-access .ac-permission-label strong { font-size: 13px; overflow-wrap: anywhere; }
+.account-access .ac-permission-label small { font-size: 11px; }
+.account-access .ac-permission-row select { min-height: 36px; font-size: 12px; padding: 6px; }
+.account-access .ac-edit-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.account-access .ac-edit-actions button { flex: 1 1 160px; }
+.account-access .ac-preview { display: grid; gap: 7px; border-color: color-mix(in srgb,var(--ac-accent) 55%,var(--ac-line)); }
+.account-access .ac-difference-server { display: grid; gap: 5px; padding: 9px 0; border-bottom: 1px solid var(--ac-line); }
+.account-access .ac-difference-counts { display: flex; flex-wrap: wrap; gap: 12px; font-size: 13px; font-weight: 650; }
+.account-access .ac-difference-server ul { margin: 0; padding: 0; list-style: none; font-size: 13px; overflow-wrap: anywhere; }
+.account-access .ac-difference-server li { padding: 4px 0; }
+.account-access .ac-confirm { width: 100%; }
+.account-access .ac-bottom span { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 12px; }
+.account-access .ac-audit summary { padding: 0; }
+.account-access .ac-audit > div { display: grid; gap: 3px; border-top: 1px solid var(--ac-line); padding: 8px 0; margin-top: 6px; }
+.account-access .ac-unselected,
+.account-access .ac-empty { border: 1px dashed var(--ac-line); border-radius: 10px; padding: 16px; text-align: center; }
+.account-access button:focus-visible,
+.account-access input:focus-visible,
+.account-access select:focus-visible,
+.account-access summary:focus-visible { outline: 2px solid var(--ac-accent); outline-offset: 2px; }
+@media (max-width: 1000px) {
+  .account-access { grid-template-columns: minmax(0,1fr); gap: 9px; }
+  .account-access .ac-list-panel { padding: 0; border: 0; background: transparent; }
+  .account-access .ac-detail-panel { display: none; padding: 0; border: 0; background: transparent; }
+  .account-access.ac-has-selection .ac-list-panel { display: none; }
+  .account-access.ac-has-selection .ac-detail-panel { display: block; }
+  .account-access .ac-back { display: block; margin-bottom: 10px; width: fit-content; }
+  .account-access .ac-user-list { max-height: none; overflow-y: visible; }
+  .account-access .ac-list-filters { grid-template-columns: minmax(0,1fr) minmax(90px, .7fr); }
+}
+@media (max-width: 500px) {
+  .account-access .ac-surface { padding: 9px; }
+  .account-access .ac-mode-head strong { font-size: 14px; }
+  .account-access .ac-mode-head button { width: 100%; }
+  .account-access .ac-matrix-toolbar { grid-template-columns: minmax(0,1fr); gap: 3px; }
+  .account-access .ac-check { min-height: 32px; }
+  .account-access .ac-permission-row { grid-template-columns: minmax(0,1fr) minmax(90px,110px); gap: 6px; }
+  .account-access .ac-permission-row select { padding: 4px; font-size: 11px; }
+  .account-access .ac-scope-nav button { flex-basis: 80px; padding: 6px 5px; font-size: 12px; }
+  .account-access .ac-bottom button { width: 100%; }
+}
+.account-access .ac-whitelist-warning {
+  border: 1px solid #d78350;
+  border-radius: 9px;
+  padding: 10px;
+  background: color-mix(in srgb, #d78350 10%, transparent);
+}
+.account-access .ac-whitelist-warning .ac-check {
+  align-items: flex-start;
+  line-height: 1.4;
+  padding-top: 5px;
+}
+
+/* The technical subnavigation gains a longer account label; all three options
+   must remain visible at 320px, without horizontal scrolling or see-through. */
+@media (max-width: 1280px), (pointer: coarse), (hover: none) {
+  .debug-content .ac-access-shell > .technical-subnav {
+    display: grid;
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    gap: 4px;
+    background: var(--panel,#121c2d);
+    overflow-x: hidden;
+  }
+  .debug-content .ac-access-shell > .technical-subnav button {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    padding: 6px 4px;
+  }
+}
+@media (max-width: 390px) {
+  .debug-content .ac-access-shell > .technical-subnav button { font-size: 11px; }
+}

@@ -8,6 +8,8 @@ export class ApiAuthenticationError extends Error {}
 export const AUTH_RECHECK_EVENT = 'cubixrecipes:recheck-auth';
 
 function sensitivePayloadLabel(path: string): string | null {
+  if (/\/admin\/(?:users|account-access)(?:\/|\?|$)/i.test(path)) return '[account access payload redacted]';
+  if (/\/auth\/me(?:\?|$)/i.test(path)) return '[account session payload redacted]';
   if (/\/nicks(?:\/|\?|$)/i.test(path)) return '[nicks payload redacted]';
   if (/\/machines(?:\/|\?|$)/i.test(path)) return '[machines payload redacted]';
   if (/\/item-prices(?:\/|\?|$)/i.test(path)) return '[item-prices payload redacted]';
@@ -28,7 +30,12 @@ export async function readErrorMessage(response: Response): Promise<string> {
   return message;
 }
 
-export function buildRequestHeaders(customHeaders?: HeadersInit): Record<string, string> {
+let scopedRequestContext: { server: string | null } | null = null;
+/** Tab-local confirmed scope, separate from cross-tab shared localStorage. */
+export function setScopedRequestServer(enabled:boolean,server:string|null=null) {
+  scopedRequestContext=enabled?{server}:null;
+}
+export function buildRequestHeaders(customHeaders?: HeadersInit, allowUnselected=false): Record<string, string> {
   const headers: Record<string, string> = {};
   if (customHeaders) {
     if (customHeaders instanceof Headers) {
@@ -43,17 +50,30 @@ export function buildRequestHeaders(customHeaders?: HeadersInit): Record<string,
       Object.assign(headers, customHeaders);
     }
   }
-  const activeServerId = window.localStorage.getItem('active_server_id');
-  if (activeServerId) {
-    headers['X-Server-Id'] = activeServerId;
+  if(scopedRequestContext){
+    const pinned=scopedRequestContext.server;
+    const explicitKeys=Object.keys(headers).filter(k=>k.toLowerCase()==='x-server-id');
+    if(!pinned&&!allowUnselected)throw new Error('Сервер не подтверждён. Выберите сервер заново.');
+    if(explicitKeys.some(k=>headers[k]!==pinned))throw new Error('Сервер запроса изменился. Откройте раздел заново.');
+    for(const k of explicitKeys)delete headers[k];
+    if(pinned)headers['X-Server-Id']=pinned;
+  }else{
+    const activeServerId = window.localStorage.getItem('active_server_id');
+    const explicit=Object.keys(headers).some(k=>k.toLowerCase()==='x-server-id');
+    if (activeServerId&&!explicit) headers['X-Server-Id'] = activeServerId;
   }
   return headers;
 }
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const startedAt = performance.now();
+  const allowUnselected=/\/auth\//.test(path)||(/\/servers(?:\?|$)/.test(path)&&(init?.method??'GET')==='GET');
+  const headers = buildRequestHeaders(init?.headers,allowUnselected);
   const redaction = sensitivePayloadLabel(path);
-  const logPath = /\/nicks(?:\/|\?|$)/i.test(path) ? path.split('?')[0] : path;
+  const accountRoute=/\/admin\/(?:users|account-access)(?:\/|\?|$)/i.test(path);
+  const logPath = accountRoute
+    ? path.replace(/(\/admin\/(?:users|account-access))(?:\/[^?]*)?(?:\?.*)?$/i,'$1/[redacted]')
+    : /\/(?:nicks|auth\/me)(?:\/|\?|$)/i.test(path) ? path.split('?')[0] : path;
   const payloadPreview = redaction ?? (typeof init?.body === 'string' ? init.body.slice(0, 600) : undefined);
   logFrontendEvent({
     level: 'INFO',
@@ -65,16 +85,15 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
   let response: Response;
   try {
-    const headers = buildRequestHeaders(init?.headers);
     response = await fetch(path, { credentials: 'include', ...init, headers });
   } catch (error) {
     const durationMs = Math.round((performance.now() - startedAt) * 100) / 100;
-    const message = buildBackendUnavailableMessage(path);
+    const message = buildBackendUnavailableMessage(accountRoute?logPath:path);
     logFrontendEvent({
       level: 'ERROR',
       category: 'API',
       message: `${init?.method ?? 'GET'} ${logPath} network failure`,
-      details: { durationMs, payload: payloadPreview, error: error instanceof Error ? error.message : String(error) }
+      details: { durationMs, payload: payloadPreview, error: accountRoute ? redaction : error instanceof Error ? error.message : String(error) }
     });
     throw new Error(message);
   }
