@@ -1,22 +1,7 @@
-import type { ReactNode } from "react";
 import * as api from "./api";
-import type { Data, Member, Event, Settings, Preview } from "./api";
-import {
-  actionLabels,
-  clean,
-  fieldLabels,
-  hours,
-  initialFilters,
-  reqLabels,
-  roleOptions,
-  statusLabels,
-} from "./model";
-import type { Filters } from "./model";
-import { Select, Dates, Avatar, Kpi, Timeline } from "./StaffControls";
-import type { Modal } from "./StaffDialog";
-import { StaffDirectSourcePreview } from "./StaffDirectSourcePreview";
-import StaffTelegramMigration from "./StaffTelegramMigration";
-import {StaffTelegramArchiveReview} from "./StaffTelegramArchive";
+import type { Data, Settings, Preview } from "./api";
+import {clean,fieldLabels} from "./model";
+import "./staff-integration-tools.css";
 export function StaffSettings({
   data,
   draft,
@@ -42,7 +27,7 @@ export function StaffSettings({
 }) {
   return (
     <>
-      <div className="st-block">
+      <div className="st-block st-sync-settings">
         <div className="st-section-head">
           <h2>Синхронизация</h2>
           <span className="st-pill">
@@ -50,8 +35,7 @@ export function StaffSettings({
           </span>
         </div>
         <p>
-          Последняя сверка: {data.sync?.at || "ещё не проводилась"}. Изменения в
-          локальных досье не записываются автоматически в оригинал.
+          Последняя сверка: {data.sync?.at || "ещё не проводилась"}. Локальные изменения не записываются автоматически.
         </p>
         <div className="st-modes">
           {(["sheet_to_site", "site_only", "site_to_sheet"] as const).map(
@@ -85,43 +69,20 @@ export function StaffSettings({
                         ? "Только сайт"
                         : "Сайт → таблица"}
                   </strong>
-                  <p>
-                    {mode === "sheet_to_site"
-                      ? "Рекомендуется · сверка полей, история сохраняется"
-                      : mode === "site_only"
-                        ? "Без чтения и записи Google Sheets"
-                        : "Только после предпросмотра, явного разрешения и подтверждения"}
-                  </p>
+
                 </div>
               </label>
             ),
           )}
         </div>
-        <h3>Разрешения на запись в основную таблицу</h3>
-        <p className="st-muted">
-          По умолчанию всё выключено.{" "}
-          {data.writer_ready
-            ? "Подключение записи настроено."
-            : "Отдельное подключение с правом записи не настроено. Запись заблокирована."}
-        </p>
-        <div className="st-perms">
-          {api.writeFields.map((f) => (
-            <label className="st-check" key={f}>
-              <input
-                type="checkbox"
-                checked={draft.write[f]}
-                disabled={draft.mode !== "site_to_sheet" || !data.writer_ready}
-                onChange={(e) =>
-                  setDraft({
-                    ...draft,
-                    write: { ...draft.write, [f]: e.target.checked },
-                  })
-                }
-              />
-              {fieldLabels[f]}
-            </label>
-          ))}
-        </div>
+        <p className="st-sync-mode-note">{draft.mode==='sheet_to_site'?'Рекомендуется · чтение и локальная сверка, история сохраняется.':draft.mode==='site_only'?'Без чтения и записи Google Sheets.':'Запись только после предпросмотра, явного разрешения и подтверждения.'}</p>
+        {draft.mode==='site_to_sheet'?<div className="st-sync-write-options">
+          <h3>Разрешения на запись в основную таблицу</h3>
+          <p className="st-muted">По умолчанию всё выключено. {data.writer_ready?'Подключение записи настроено.':'Отдельное подключение с правом записи не настроено. Запись заблокирована.'}</p>
+          <div className="st-perms">
+            {api.writeFields.map(f=><label className="st-check" key={f}><input type="checkbox" checked={draft.write[f]} disabled={!data.writer_ready} onChange={(e)=>setDraft({...draft,write:{...draft.write,[f]:e.target.checked}})}/>{fieldLabels[f]}</label>)}
+          </div>
+        </div>:<p className="st-sync-write-hint">Запись в таблицу отключена. {!data.writer_ready&&'Отдельное подключение с правом записи не настроено.'}</p>}
         <button
           className="st-primary"
           disabled={
@@ -132,9 +93,6 @@ export function StaffSettings({
           Сохранить настройки
         </button>
       </div>
-      {data.root && <StaffDirectSourcePreview disabled={busy} />}
-      {data.root && <StaffTelegramMigration disabled={busy} />}
-      {data.root && <StaffTelegramArchiveReview disabled={busy} />}
       {diff && (
         <div className="st-block">
           <h2>Предпросмотр сверки</h2>
@@ -188,15 +146,7 @@ export function StaffSettings({
           </div>
         </div>
       )}
-      <div className="st-block">
-        <h2>Защита данных</h2>
-        <p>
-          Локальные события сохраняются при сверке. Привязка сотрудника
-          осуществляется только владельцем. Доступ руководителя ограничен его
-          сервером. Записи оригинала не удаляются, формулы не изменяются.
-        </p>
-        <small>Записей аудита: {data.audit_count ?? 0}</small>
-      </div>
+      <p className="st-settings-security">История сохраняется, оригинал не удаляется. Доступ ограничен сервером · Аудит: {data.audit_count ?? 0}</p>
     </>
   );
 }

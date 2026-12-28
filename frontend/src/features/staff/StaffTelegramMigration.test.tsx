@@ -2,6 +2,7 @@ import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
 import {cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
 import StaffTelegramMigration from "./StaffTelegramMigration";
 import {StaffPage} from "./StaffPage";
+import StaffIntegrationTools from "./StaffIntegrationTools";
 import * as staff from "./api";
 import type {Data} from "./api";
 
@@ -51,9 +52,12 @@ beforeEach(()=>{
 afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.restoreAllMocks();});
 
 describe("Owner-reviewed staged Telegram migration",()=>{
-  it("uses the actual root StaffPage Settings entry without making any automatic reads or writes",async()=>{
+  it("removes legacy migration from routine settings and retains the collapsed root tools",async()=>{
     render(<StaffPage/>);
     fireEvent.click(await screen.findByRole("button",{name:"Настройки"}));
+    expect(screen.queryByRole("heading",{name:"Старые привязки Telegram"})).toBeNull();
+    cleanup();render(<StaffIntegrationTools isRoot/>);
+    fireEvent.click(screen.getByRole("button",{name:/Старые привязки Telegram Исторические/}));
     expect(await screen.findByRole("heading",{name:"Старые привязки Telegram"})).toBeTruthy();
     expect(mockCalls()).toHaveLength(0);
     cleanup();

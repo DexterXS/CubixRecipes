@@ -11,7 +11,7 @@ change any account permissions or personnel records.
    source control, the frontend, screenshots, or chat.
 2. Keep `STAFF_SHEET_DIRECT_ENABLED` unset/false. The established source
    (`STAFF_SHEET_BRIDGE_URL` / `STAFF_SHEET_BRIDGE_TOKEN`) continues unchanged.
-3. As the site owner, open Personnel → Settings → Direct table reading,
+3. As the site owner, open Техраздел → Диагностика → Персонал → Прямое чтение таблицы,
    choose **Проверить прямое чтение таблицы**. This performs validation only;
    compare counts for each server and the log count against the intended source.
 4. Only after a successful verified preview, set
@@ -32,7 +32,7 @@ change any account permissions or personnel records.
    migration, explicitly set `STAFF_TELEGRAM_MIGRATION_ENABLED=true`. The
    authenticated bot migration client may stage batches at
    `/api/personnel/telegram/migration/stage`; a successful stage changes no
-   staff records. The owner opens Personnel → Settings → **Старые привязки
+   staff records. The owner opens Техраздел → Диагностика → Персонал → **Старые привязки
    Telegram**, loads the staged batches and reviews each account, chooses only
    confirmed candidates, requests a fresh preview and explicitly confirms.
    The UI calls GET `/migration/staged`, POST `/migration/staged/preview` and
@@ -71,7 +71,7 @@ automation as a side effect of validating credentials or deploying code.
   the bot sends an exhaustive immutable SQLite manifest and bounded chunks to
   `/api/personnel/telegram/archive/{begin,chunk,seal}` using the trusted shared
   bot secret. Retries are exact; a differing chunk or missing rows cannot seal.
-- The owner opens Personnel → Settings → **Полный архив Telegram** and compares
+- The owner opens Техраздел → Диагностика → Персонал → **Полный архив Telegram** and compares
   the expected/received row counts for every table, the source SHA-256, and
   manifest SHA-256. A sealed archive was independently rehashed by the server.
   The owner explicitly confirms only a verified exact manifest. The receipt

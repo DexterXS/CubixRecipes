@@ -3396,3 +3396,31 @@ test('custom role without technical tab retains existing settings capability but
   expect(within(dialog).getByLabelText('icon-settings-enabled')).toBeTruthy();
   expect(screen.queryByTestId('workspace-tab-technical')).toBeNull();
 });
+
+test('owner maintenance moved out of routine Staff settings, global search opens only requested technical tool',async()=>{
+  const original=globalThis.fetch;
+  const privateCalls:string[]=[];
+  globalThis.fetch=vi.fn((input:RequestInfo|URL,init?:RequestInit)=>{
+    const path=new URL(String(input),'https://local.test').pathname;
+    if(path==='/api/personnel')return Promise.resolve(new Response(JSON.stringify({revision:1,root:true,managed_servers:[],own:[],members:[],events:[],requests:[],items:[],settings:{mode:'sheet_to_site',write:{role:false,started:false,discipline:false,plus:false,minus:false,balance:false,logs:false}},sync:null,source_ready:true,writer_ready:false}),{status:200,headers:{'Content-Type':'application/json'}}));
+    if(path==='/api/personnel/telegram/archive/status'){privateCalls.push(path);return Promise.resolve(new Response(JSON.stringify({archives:[],migration_enabled:false}),{status:200,headers:{'Content-Type':'application/json'}}));}
+    if(path.includes('/api/personnel/telegram/')&&!path.endsWith('/link/status'))privateCalls.push(path);
+    return original(input,init);
+  });
+  try{
+    render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId='hitech'/>);
+    selectDesktopWorkspace('staff');const nav=await screen.findByRole('navigation',{name:'Персонал'});fireEvent.click(within(nav).getByRole('button',{name:'Настройки'}));
+    expect(screen.getByRole('heading',{name:'Синхронизация'})).toBeTruthy();expect(screen.queryByRole('heading',{name:'Прямое чтение таблицы'})).toBeNull();expect(screen.queryByRole('heading',{name:'Старые привязки Telegram'})).toBeNull();expect(screen.queryByRole('heading',{name:'Полный архив Telegram'})).toBeNull();expect(screen.queryByRole('heading',{name:'Защита данных'})).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:'Поиск по приложению'}));fireEvent.change(screen.getByRole('textbox',{name:'Найти раздел или настройку'}),{target:{value:'полный архив telegram'}});fireEvent.keyDown(screen.getByRole('textbox',{name:'Найти раздел или настройку'}),{key:'Enter'});
+    await screen.findByRole('button',{name:'Загрузить архивы'});expect(screen.getByLabelText('Интеграции персонала')).toBeTruthy();expect(screen.queryByRole('button',{name:'Проверить прямое чтение таблицы'})).toBeNull();expect(privateCalls).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button',{name:'Загрузить архивы'}));await screen.findByText('Приём архива отключён');expect(privateCalls).toEqual(['/api/personnel/telegram/archive/status']);
+    const diag=screen.getByRole('navigation',{name:'Диагностика'});fireEvent.click(within(diag).getByRole('button',{name:'Состояние'}));fireEvent.click(within(diag).getByRole('button',{name:'Персонал'}));expect(await screen.findByRole('button',{name:/Полный архив Telegram Контрольные/})).toBeTruthy();expect(screen.queryByRole('button',{name:'Загрузить архивы'})).toBeNull();
+  }finally{globalThis.fetch=original;}
+});
+test('nonroot technical admin cannot see or search owner-only Staff maintenance',async()=>{
+  render(<App authUser={{...adminUser,is_root_admin:false}} onLogout={vi.fn()} activeServerId='hitech'/>);
+  selectDesktopWorkspace('technical');fireEvent.click(screen.getByLabelText('debug-section-overview'));
+  expect(within(screen.getByRole('navigation',{name:'Диагностика'})).queryByRole('button',{name:'Персонал'})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Поиск по приложению'}));fireEvent.change(screen.getByRole('textbox',{name:'Найти раздел или настройку'}),{target:{value:'полный архив telegram'}});
+  expect(screen.getByText('Ничего не найдено')).toBeTruthy();expect(screen.queryByLabelText('Интеграции персонала')).toBeNull();
+});

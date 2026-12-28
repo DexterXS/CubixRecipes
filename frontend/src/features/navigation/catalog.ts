@@ -62,6 +62,10 @@ const subviews:ViewSpec[]=[
  {section:'overview',view:'status',label:'Состояние сайта',keys:'health статус диагностика отчет сервер'},
  {section:'overview',view:'logs',label:'Журнал событий',keys:'логи лог журнал ошибок debug отладка события'},
  {section:'overview',view:'debug',label:'Режим отладки',keys:'debug лог журнал диагностика категории уровни фильтры включить'},
+ {section:'overview',view:'staff-integration',label:'Интеграции персонала',keys:'служебные инструменты персонал telegram телеграмм подключение миграция архив'},
+ {section:'overview',view:'staff-source',label:'Прямое чтение таблицы',keys:'проверка google sheets состав синхронизация подключение персонал'},
+ {section:'overview',view:'staff-migration',label:'Старые привязки Telegram',keys:'телеграмм бот миграция перенос пакеты подтверждение'},
+ {section:'overview',view:'staff-archive',label:'Полный архив Telegram',keys:'телеграмм бот архив квитанция контрольная сумма перенос история'},
 ];
 const settings=[
  {control:'ui-scale',label:'Масштаб интерфейса',keys:'размер элементов масштаб шрифт экран',admin:true},
@@ -72,7 +76,7 @@ const settings=[
  {control:'nei-favorite-hotkey',label:'Горячая клавиша избранного NEI',keys:'избранное кнопка сочетание hotkey закладки',admin:false},
  {control:'nei-hidden-patterns',label:'Скрытые предметы NEI',keys:'скрыть фильтр исключить blacklist шаблон предмет',admin:false},
 ];
-export function buildNavigationSearch(tabs:NavTab[],sections:TechnicalPanelSection[],rights:{canOpenSettings:boolean;canManageSettings:boolean;canUseNeiFavorites:boolean;canUseDebug:boolean},language:NavigationLanguage='ru'):NavigationEntry[]{
+export function buildNavigationSearch(tabs:NavTab[],sections:TechnicalPanelSection[],rights:{canOpenSettings:boolean;canManageSettings:boolean;canUseNeiFavorites:boolean;canUseDebug:boolean;isRoot?:boolean},language:NavigationLanguage='ru'):NavigationEntry[]{
  const visible=new Set(tabs.map(t=>t.id));
  const entries=groupNavigation(tabs,language).flatMap(g=>g.tabs.map(t=>({id:'tab:'+t.id,label:t.label.replace(/^📖\s*/,''),
     path:g.label,keywords:(t.description||'')+' '+(tabMeta[t.id]?.keys||''),icon:navIcon(t.id),destination:{tab:t.id as WorkspaceTab}})));
@@ -80,7 +84,7 @@ export function buildNavigationSearch(tabs:NavTab[],sections:TechnicalPanelSecti
  if(visible.has('technical')){
   for(const s of sections.filter(s=>s.visible)){
    result.push({id:'tech:'+s.id,label:s.label,path:'Техраздел',keywords:s.description+' '+techMeta[s.id].keys,icon:techMeta[s.id].icon,destination:{tab:'technical',section:s.id}});
-   for(const v of subviews.filter(x=>x.section===s.id&&(x.view!=='logs'||rights.canUseDebug)&&(!['debug','controls'].includes(x.view||'')||rights.canManageSettings))){
+   for(const v of subviews.filter(x=>x.section===s.id&&(x.view!=='logs'||rights.canUseDebug)&&(!['debug','controls'].includes(x.view||'')||rights.canManageSettings)&&(!x.view?.startsWith('staff-')||rights.isRoot===true))){
     result.push({id:'sub:'+s.id+':'+(v.view||v.action),label:v.label,path:'Техраздел › '+s.label,keywords:v.keys,icon:techMeta[s.id].icon,destination:{tab:'technical',section:s.id,view:v.view,action:v.action}});
    }
   }

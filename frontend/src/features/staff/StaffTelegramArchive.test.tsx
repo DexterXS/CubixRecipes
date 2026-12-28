@@ -29,9 +29,9 @@ afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.restoreAllMocks();});
 async function openHistory(){fireEvent.click(screen.getByRole('button',{name:'Открыть историю Telegram'}));fireEvent.click(screen.getByRole('button',{name:'Загрузить историю'}));await screen.findByLabelText('Раздел истории');}
 async function loadArchive(){fireEvent.click(screen.getByRole('button',{name:'Загрузить архивы'}));await screen.findByLabelText('Архив');}
 describe('Telegram full history archive',()=>{
-  it('uses actual Staff settings root entry and keeps the existing binding workflow',async()=>{
+  it('leaves routine Staff settings clean and preserves history in the journal',async()=>{
     render(<StaffPage serverId='hitech'/>);fireEvent.click(await screen.findByRole('button',{name:'Настройки'}));
-    expect(screen.getByRole('heading',{name:'Полный архив Telegram'})).toBeTruthy();expect(screen.getByRole('heading',{name:'Старые привязки Telegram'})).toBeTruthy();expect(requests('/status')).toHaveLength(0);
+    expect(screen.queryByRole('heading',{name:'Полный архив Telegram'})).toBeNull();expect(screen.queryByRole('heading',{name:'Старые привязки Telegram'})).toBeNull();expect(requests('/status')).toHaveLength(0);
     cleanup();vi.mocked(staff.load).mockResolvedValue(own);render(<StaffPage serverId='hitech'/>);fireEvent.click(await screen.findByRole('button',{name:'Журнал'}));expect(screen.getByRole('heading',{name:'История Telegram'})).toBeTruthy();expect(screen.queryByRole('button',{name:'Настройки'})).toBeNull();
   });
   it('shows complete counts/hash and requires explicit owner confirmation for exact receipt',async()=>{

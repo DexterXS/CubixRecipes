@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { MobileAppMenu } from './MobileAppMenu';
@@ -82,4 +82,13 @@ test('mobile navigation enters item database and returns to the selected app wor
   fireEvent.click(screen.getByText('Крафты'));
   await waitFor(() => expect(window.location.search).toBe(''));
   expect(onSelectTab).toHaveBeenCalledWith('editor');
+});
+
+test('always expands every authorized group with clear headings and one current page',()=>{
+ const onSelectTab=vi.fn();const tabs=[{id:'editor',label:'Крафты'},{id:'machines',label:'Механизмы'},{id:'itemdb',label:'База предметов'},{id:'staff',label:'Персонал'},{id:'auctions',label:'Аукционы'},{id:'tasks',label:'Задачи'},{id:'technical',label:'Техраздел'}];
+ const view=render(<MobileAppMenu appName='CubixRecipes' userEmail='user@example.test' userRole='admin' tabs={tabs} activeTab='staff' onSelectTab={onSelectTab} language='ru' canManageSettings canOpenSettings onLanguageChange={vi.fn()} onOpenSettings={vi.fn()} onLogout={vi.fn()}/>);
+ fireEvent.click(screen.getByLabelText('mobile-app-menu'));const panel=screen.getByLabelText('mobile-app-navigation');expect(panel.querySelectorAll('.mobile-nav-group')).toHaveLength(5);expect(panel.querySelectorAll('.mobile-nav-group details,.mobile-nav-group summary')).toHaveLength(0);
+ const menu=within(panel);for(const tab of tabs)expect(menu.getByRole('button',{name:tab.label})).toBeTruthy();expect(panel.querySelectorAll('[aria-current=page]')).toHaveLength(1);expect(menu.getByRole('button',{name:'Персонал'}).getAttribute('aria-current')).toBe('page');
+ fireEvent.click(menu.getByRole('button',{name:'Механизмы'}));expect(onSelectTab).toHaveBeenCalledWith('machines');expect(screen.queryByLabelText('mobile-app-navigation')).toBeNull();
+ view.rerender(<MobileAppMenu appName='CubixRecipes' userEmail='user@example.test' userRole='default' tabs={tabs.filter(t=>t.id==='editor'||t.id==='itemdb')} activeTab='editor' onSelectTab={onSelectTab} language='ru' canManageSettings={false} canOpenSettings={false} onLanguageChange={vi.fn()} onOpenSettings={vi.fn()} onLogout={vi.fn()}/>);fireEvent.click(screen.getByLabelText('mobile-app-menu'));expect(screen.queryByRole('button',{name:'Техраздел'})).toBeNull();expect(screen.queryByRole('button',{name:'Аукционы'})).toBeNull();expect(screen.getByLabelText('mobile-app-navigation').querySelectorAll('.mobile-nav-group')).toHaveLength(2);
 });

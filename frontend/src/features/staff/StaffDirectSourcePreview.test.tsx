@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { StaffDirectSourcePreview } from "./StaffDirectSourcePreview";
 import { StaffSettings } from "./StaffSettings";
+import StaffIntegrationTools from "./StaffIntegrationTools";
 import type { Data, Settings } from "./api";
 import { writeFields } from "./api";
 
@@ -49,13 +50,17 @@ describe("Staff direct read-only preview",()=>{
     await screen.findByRole("alert");
     expect(screen.queryByText("SECRET_PROFILE")).toBeNull();
   });
-  it("is mounted in existing StaffSettings only for root",()=>{
+  it("leaves routine StaffSettings clean and mounts only on explicit owner technical action",()=>{
     const draft:Settings={mode:"sheet_to_site",write:Object.fromEntries(writeFields.map(f=>[f,false])) as Settings["write"]};
     const data:Data={revision:1,root:false,managed_servers:[],own:[],members:[],events:[],requests:[],items:[],settings:draft,sync:null,source_ready:true};
     const props={draft,setDraft:vi.fn(),busy:false,change:vi.fn(),diff:null,setDiff:vi.fn(),confirm:false,setConfirm:vi.fn(),syncApply:vi.fn()};
     const view=render(<StaffSettings data={data} {...props}/>);
     expect(screen.queryByRole("button",{name:"Проверить прямое чтение таблицы"})).toBeNull();
     view.rerender(<StaffSettings data={{...data,root:true}} {...props}/>);
+    expect(screen.queryByRole("button",{name:"Проверить прямое чтение таблицы"})).toBeNull();
+    cleanup();render(<StaffIntegrationTools isRoot/>);
+    expect(screen.queryByRole("button",{name:"Проверить прямое чтение таблицы"})).toBeNull();
+    fireEvent.click(screen.getByRole("button",{name:/Прямое чтение таблицы Проверка/}));
     expect(screen.getByRole("button",{name:"Проверить прямое чтение таблицы"})).toBeTruthy();
     expect(mockFetch()).not.toHaveBeenCalled();
   });

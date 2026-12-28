@@ -43,3 +43,12 @@ test('technical preference search relocates debug/gear for permitted users and f
  const restricted=buildNavigationSearch(tabs,s.map(x=>({...x,visible:x.id==='overview'})),{...access,canManageSettings:false,canUseDebug:false});
  expect(restricted.some(e=>e.id==='sub:overview:debug'||e.id==='sub:iconSettings:controls')).toBe(false);
 });
+
+test('staff maintenance appears only for root and only within authorized technical search',()=>{
+ const root=buildNavigationSearch(tabs,sections,{...access,isRoot:true});
+ expect(searchNavigation(root,'прямое чтение таблицы')[0].destination).toMatchObject({tab:'technical',section:'overview',view:'staff-source'});
+ expect(searchNavigation(root,'полный архив telegram')[0].destination).toMatchObject({tab:'technical',section:'overview',view:'staff-archive'});
+ expect(searchNavigation(root,'старые привязки telegram')[0].destination).toMatchObject({tab:'technical',section:'overview',view:'staff-migration'});
+ const other=buildNavigationSearch(tabs,sections,{...access,isRoot:false});expect(other.some(e=>e.id.startsWith('sub:overview:staff-'))).toBe(false);
+ const revoked=buildNavigationSearch(tabs.filter(t=>t.id!=='technical'),sections,{...access,isRoot:true});expect(revoked.some(e=>e.id.startsWith('sub:overview:staff-'))).toBe(false);
+});

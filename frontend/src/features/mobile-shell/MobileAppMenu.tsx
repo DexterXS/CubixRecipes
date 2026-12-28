@@ -109,19 +109,15 @@ export function MobileAppMenu({
 
           {onNavigate&&<div className="mobile-menu-search"><NavigationSearch entries={searchEntries} onNavigate={choose} onQueryChange={setQuery}/></div>}
           <div className="mobile-nav-stack" hidden={!!query.trim()}>
-            {groups.map(g=>{
-              const active=g.tabs.find(t=>t.id===displayed);
-              if(g.tabs.length===1){const tab=g.tabs[0];return <div className="mobile-nav-group" key={g.id}><button type="button" className={'workspace-popover-item mobile-menu-tab '+(tab.id===displayed?'active':'')} aria-label={tab.label} aria-current={tab.id===displayed?'page':undefined} onClick={()=>handleSelectTab(tab.id)}><NavIcon name={navIcon(tab.id)}/><span><b>{tab.label.replace(/^📖\s*/,'')}</b></span></button></div>}
-              return <details key={g.id+':'+displayed} className="mobile-nav-group" open={!!active}>
-                <summary aria-label={g.label+' · разделы'}><NavIcon name={g.icon}/><span>{g.label}</span>{active&&<small className="mobile-active-label">{('· '+active.label.replace(/^📖\s*/,''))}</small>}<NavIcon name="chevron" className="workspace-chevron"/></summary>
-                {g.tabs.map(tab=><button type="button" key={tab.id}
-                    className={'workspace-popover-item mobile-menu-tab '+(tab.id===displayed?'active':'')} aria-label={tab.label} aria-current={tab.id===displayed?'page':undefined} onClick={()=>handleSelectTab(tab.id)}>
-                    <NavIcon name={navIcon(tab.id)}/><span><b>{tab.label.replace(/^📖\s*/,'')}</b></span></button>)}
-              </details>
-            })}
+            {groups.map(g=><section className="mobile-nav-group" key={g.id} aria-label={g.id==='system'?(language==='ru'?'Инструменты':'Tools'):g.label}>
+              <div className="mobile-nav-group-heading"><NavIcon name={g.icon}/><span>{g.id==='system'?(language==='ru'?'Инструменты':'Tools'):g.label}</span></div>
+              <div className="mobile-nav-items">{g.tabs.map(tab=><button type="button" key={tab.id}
+                className={'workspace-popover-item mobile-menu-tab '+(tab.id===displayed?'active':'')} aria-label={tab.label} aria-current={tab.id===displayed?'page':undefined} onClick={()=>handleSelectTab(tab.id)}>
+                <NavIcon name={navIcon(tab.id)}/><span><b>{tab.label.replace(/^📖\s*/,'')}</b></span></button>)}</div>
+            </section>)}
           </div>
           <section className="mobile-menu-section" hidden={!!query.trim()}>
-            <span className="mobile-menu-section-title">Сервер</span>
+            <span className="mobile-menu-section-title">Подключение</span>
             <div className="mobile-menu-items">
               <div className="mobile-menu-info">
                 <span>Активный сервер</span>

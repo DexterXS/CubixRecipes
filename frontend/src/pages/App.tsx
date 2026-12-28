@@ -571,6 +571,7 @@ function localDraftStorageKey(email: string): string {
 const NickDirectory=lazy(()=>import('../features/nicks/NickDirectory'));
 const NickSettings=lazy(()=>import('../features/nicks/NickSettings'));
 const StaffPage=lazy(()=>import('../features/staff/StaffPage').then(module=>({default:module.StaffPage})));
+const StaffIntegrationTools=lazy(()=>import('../features/staff/StaffIntegrationTools'));
 const CommandReferencePage=lazy(()=>import('../features/command-reference/CommandReferencePage').then(module=>({default:module.CommandReferencePage})));
 const MachineWorkspace=lazy(()=>import('../features/machines/MachineWorkspace').then(module=>({default:module.MachineWorkspace})));
 const BestiaryPage=lazy(()=>import('../features/bestiary/BestiaryPage').then(module=>({default:module.BestiaryPage})));
@@ -1896,7 +1897,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       {id:'modReplacement',label:'Замена мода',description:'Массовая замена в файлах',visible:canEditRecipes},
       {id:'overview',label:'Диагностика',description:'Состояние и журнал',visible:true}
     ];
-  const navigationEntries=buildNavigationSearch(workspaceTabs,technicalSections,{canOpenSettings,canManageSettings,canUseNeiFavorites,canUseDebug},uiPreferences.language);
+  const navigationEntries=buildNavigationSearch(workspaceTabs,technicalSections,{canOpenSettings,canManageSettings,canUseNeiFavorites,canUseDebug,isRoot:!!authUser.is_root_admin},uiPreferences.language);
   function navigateGlobal(destination:NavigationDestination){
     // Re-check the current catalog: stale/search-selected destinations may
     // have lost permission between query render and click. This changes UI only.
@@ -8318,6 +8319,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       default:
         return <DiagnosticsConsolePanel
           navRequest={navTechnicalRequest?.section==='overview'?navTechnicalRequest:undefined}
+          staff={authUser.is_root_admin?(request)=><Suspense fallback={<p role="status">Загрузка служебных инструментов…</p>}><StaffIntegrationTools key={authUser.email} isRoot={!!authUser.is_root_admin} navRequest={request}/></Suspense>:undefined}
           status={<DiagnosticsOverviewPanel status={status} backendAvailable={backendAvailable}
             lastApiStatus={lastApiStatus} lastParseResult={lastParseResult} debugActive={isHotkeyDebugActive}
             textureLoadState={textureLoadState} iconsResolved={iconsResolved} iconTotal={iconTotal}
