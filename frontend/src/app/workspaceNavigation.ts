@@ -147,3 +147,21 @@ export function buildWorkspaceNavigation(
     .filter((item) => permissions.allowedTabs ? permissions.allowedTabs.includes(item.id) : item.visible)
     .map(({ visible: _visible, ...item }) => item);
 }
+
+/** Only hide the duplicate entry; keep the authorized tab and its permission token.
+ * Standalone read-only and draft-only roles must retain their route. */
+export function hasIntegratedDraftDuplicate(tabs:readonly {id:string}[],canCreateTemplates:boolean):boolean {
+  return canCreateTemplates&&tabs.some(t=>t.id==='editor')&&tabs.some(t=>t.id==='recipe');
+}
+/** One visible crafting entry, with the original accessible route as its ID. */
+export function visibleWorkspaceNavigation(tabs:WorkspaceNavigationItem[],language:UiLanguage):WorkspaceNavigationItem[]{
+  const editor=tabs.some(t=>t.id==='editor'),draft=tabs.some(t=>t.id==='recipe');
+  const text=labels[language];
+  return tabs.filter(t=>!(editor&&t.id==='recipe')).map(t=>t.id==='recipe'?{...t,label:text.recipes}:t.id==='editor'&&draft?{...t,description:language==='ru'?'Редактор, NEI и черновики':'Editor, NEI and drafts'}:t);
+}
+export function displayedWorkspaceTab(tabs:readonly {id:string}[],active:WorkspaceTab):WorkspaceTab{
+  return active==='recipe'&&tabs.some(t=>t.id==='editor')?'editor':active;
+}
+export function readLegacyDraftRoute(search:string):boolean {
+  const value=new URLSearchParams(search).get('workspace');return value==='recipe'||value==='drafts';
+}

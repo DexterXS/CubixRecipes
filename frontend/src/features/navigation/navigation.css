@@ -47,3 +47,6 @@
 }
 .mobile-nav-stack[hidden],.mobile-app-menu-panel .mobile-menu-section[hidden]{display:none}
 .workspace-nav-popover{overflow-y:auto;overscroll-behavior:contain}
+
+/* Separate craft subview only for accounts with a distinct read-only draft route. */
+.craft-subnavigation{display:flex;gap:6px;min-width:0;margin:6px 0 10px;padding:4px;border:1px solid var(--border,#465063);border-radius:8px;align-self:start;max-width:320px}.craft-subnavigation button{flex:1 1 0;min-width:0;min-height:36px;border-radius:6px;white-space:nowrap}.craft-subnavigation button[aria-pressed=true]{background:var(--accent,#486cc9);color:white}@media(max-width:1024px){.craft-subnavigation{max-width:none;flex:none;margin:4px 0 6px;padding:3px}.craft-subnavigation button{min-height:34px}}

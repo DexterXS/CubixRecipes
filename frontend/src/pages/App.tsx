@@ -6,7 +6,7 @@ import { RECOVERY_FLUSH_EVENT } from '../app/recovery';
 import { AppWorkspaceNav } from '../app/AppWorkspaceNav';
 import { setSpecialWorkspace } from '../app/specialWorkspace';
 import { ServerContextChip } from '../app/ServerContextChip';
-import { buildWorkspaceNavigation, type WorkspaceTab } from '../app/workspaceNavigation';
+import { hasIntegratedDraftDuplicate,visibleWorkspaceNavigation,displayedWorkspaceTab,readLegacyDraftRoute,buildWorkspaceNavigation, type WorkspaceTab } from '../app/workspaceNavigation';
 import { Panel } from '../components/Panel';
 import { WorkbenchGrid } from '../components/WorkbenchGrid';
 import { isValidCubeIngredient } from '../components/CubeIngredientEditor';
@@ -1614,8 +1614,10 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   const iconSurfaceStyle = useIconSurfaceCssVars(uiPreferences.icon_surfaces, uiPreferences.mobile_icon_surfaces);
   const [iconSettingsProfile, setIconSettingsProfile] = useState<IconSettingsProfile>(() => initialIconSettingsProfile());
   const [bestiaryRoute, setBestiaryRoute] = useState(()=>readBestiaryRoute(window.location.search));
-  const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>(()=>
-    bestiaryRoute && can(authUser,'templates:create') ? 'bestiary' : restoredDraft?.workspaceTab ?? 'editor');
+  const initialWorkspaceTab:WorkspaceTab=bestiaryRoute&&can(authUser,'templates:create')?'bestiary':readLegacyDraftRoute(window.location.search)&&can(authUser,'tab:recipe')?'recipe':restoredDraft?.workspaceTab??'editor';
+  const initialDraftRedirect=initialWorkspaceTab==='recipe'&&can(authUser,'tab:editor')&&can(authUser,'tab:recipe')&&can(authUser,'templates:create');
+  const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>(()=>initialDraftRedirect?'editor':initialWorkspaceTab);
+  const [draftFocusRequest,setDraftFocusRequest]=useState(()=>initialDraftRedirect?1:0);
   const finishBestiaryLink=()=>{removeBestiaryRoute();setBestiaryRoute(null);};
   const [itemPanelTranslations, setItemPanelTranslations] = useState<ItemPanelTranslations>({
     byKey: new Map(),
@@ -1887,6 +1889,14 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     allowedTabs: authUser.permissions ? [...authUser.permissions.filter(p=>p.startsWith('tab:')).map(p=>p.slice(4)), ...(authUser.is_root_admin?['nicks']:[])] : undefined
   });
 
+  // Keep the authorized workspace list for access, export and old saved routes.
+  // Only the duplicate menu entry is hidden when the editor already has full drafts.
+  const hideStandaloneDrafts=hasIntegratedDraftDuplicate(workspaceTabs,canCreateTemplates);
+  const displayWorkspaceTabs=visibleWorkspaceNavigation(workspaceTabs,uiPreferences.language);
+  const hasEditorTab=workspaceTabs.some(t=>t.id==='editor'),hasDraftTab=workspaceTabs.some(t=>t.id==='recipe');
+  const canDownloadDrafts=hasDraftTab&&can(authUser,'files:download');
+  const showCraftSubnav=hasEditorTab&&hasDraftTab&&!hideStandaloneDrafts&&(workspaceTab==='editor'||workspaceTab==='recipe');
+  const displayedTab=displayedWorkspaceTab(workspaceTabs,workspaceTab);
   const technicalSections: TechnicalPanelSection[] = [
       {id:'access',label:'Доступ',description:'Пользователи и права',visible:canManageRoles},
       {id:'nickSettings',label:'Ники · подключение',description:'Источник и доступ к статистике',visible:canConfigureNicks},
@@ -1897,7 +1907,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       {id:'modReplacement',label:'Замена мода',description:'Массовая замена в файлах',visible:canEditRecipes},
       {id:'overview',label:'Диагностика',description:'Состояние и журнал',visible:true}
     ];
-  const navigationEntries=buildNavigationSearch(workspaceTabs,technicalSections,{canOpenSettings,canManageSettings,canUseNeiFavorites,canUseDebug,isRoot:!!authUser.is_root_admin},uiPreferences.language);
+  const navigationEntries=buildNavigationSearch(displayWorkspaceTabs,technicalSections,{canOpenSettings,canManageSettings,canUseNeiFavorites,canUseDebug,isRoot:!!authUser.is_root_admin,integratedDrafts:hideStandaloneDrafts,standaloneDrafts:hasDraftTab&&!hideStandaloneDrafts},uiPreferences.language);
   function navigateGlobal(destination:NavigationDestination){
     // Re-check the current catalog: stale/search-selected destinations may
     // have lost permission between query render and click. This changes UI only.
@@ -1906,6 +1916,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       openLayoutSettings();setSettingsFocus(destination.control);return;
     }
     if(!workspaceTabs.some(t=>t.id===destination.tab))return;
+    if(destination.tab==='editor'&&destination.view==='drafts'&&hideStandaloneDrafts){changeWorkspaceTab('recipe');return;}
     changeWorkspaceTab(destination.tab);
     if(destination.section&&technicalSections.some(s=>s.id===destination.section&&s.visible)){
       const section=destination.section;
@@ -2752,10 +2763,26 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }, []);
 
   useEffect(() => {
+    if(workspaceTab==='recipe'&&hideStandaloneDrafts){changeWorkspaceTab('recipe');return;}
     if (!workspaceTabs.some((tab) => tab.id === workspaceTab)) {
       if(workspaceTabs.length)changeWorkspaceTab(workspaceTabs[0].id);
     }
-  }, [workspaceTab, workspaceTabs.map(t=>t.id).join(',')]);
+  }, [workspaceTab, workspaceTabs.map(t=>t.id).join(','),hideStandaloneDrafts]);
+
+  // Compatibility for explicitly saved old ?workspace=recipe / drafts links.
+  // Initial route selection was handled above; popstate handles revisiting an
+  // older URL. Never create access to a tab that the account doesn't have.
+  useEffect(()=>{
+    const handleLegacyDraftRoute=(activate:boolean)=>{
+      if(!readLegacyDraftRoute(window.location.search))return;
+      if(activate&&workspaceTabs.some(t=>t.id==='recipe')&&!bestiaryRoute)changeWorkspaceTab('recipe');
+      const url=new URL(window.location.href);url.searchParams.delete('workspace');
+      window.history.replaceState(window.history.state,'',url.toString());
+    };
+    handleLegacyDraftRoute(false);
+    const onPop=()=>handleLegacyDraftRoute(true);window.addEventListener('popstate',onPop);
+    return()=>window.removeEventListener('popstate',onPop);
+  },[workspaceTabs.map(t=>t.id).join(','),hideStandaloneDrafts,workspaceTab,bestiaryRoute]);
 
   useEffect(() => {
     const handlePointerMove = (event: PointerEvent) => {
@@ -4945,6 +4972,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
 
   function changeWorkspaceTab(nextTab: WorkspaceTab) {
     if(!workspaceTabs.some(t=>t.id===nextTab))return;
+    if(nextTab==='recipe'&&hideStandaloneDrafts){nextTab='editor';setDraftFocusRequest(current=>current+1);}
     if(nextTab==='itemdb')setSpecialWorkspace('itemdb');
     if (nextTab !== 'bestiary' && bestiaryRoute) finishBestiaryLink();
     if (nextTab !== workspaceTab) cancelMobilePlacementSession('workspace-tab-changed');
@@ -6240,7 +6268,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   async function handleDraftBatchExport(selection: DraftCloudSelection) {
-    if (!canManageCloudFiles) {
+    if (!canManageCloudFiles||!canDownloadDrafts) {
       setStatus('Нет прав для добавления рецептов в облако.');
       return;
     }
@@ -6271,6 +6299,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   async function handleDraftBatchDownload(selection: DraftCloudSelection) {
+    if(!canDownloadDrafts){setStatus('Нет прав на экспорт черновиков.');return;}
     const templates = resolveDraftBatch(draftSourceTemplates, selection);
     if (hasPendingDraftAlternatives(templates)) {
       setStatus('Дождитесь сохранения отметок альтернативных крафтов.');
@@ -8588,7 +8617,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           onRetryDraftSync={() => setDraftSyncAttempt(attempt=>attempt+1)}
           displayMode={uiPreferences.display_mode}
           animationsEnabled={areAnimationsEnabled}
-          canManageCloudFiles={canManageCloudFiles}
+          canManageCloudFiles={canManageCloudFiles&&canDownloadDrafts}
           resolveCellTitle={resolveCellTitle}
           renderDraftCatalogIcon={renderDraftCatalogIcon}
           renderCraftItemIcon={renderCraftItemIcon}
@@ -8607,7 +8636,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           onDraftAlternativeUpdated={handleDraftAlternativeUpdated}
           onDraftAlternativePending={handleDraftAlternativePending}
           onExportDrafts={handleDraftBatchExport}
-          onDownloadDrafts={handleDraftBatchDownload}
+          onDownloadDrafts={canDownloadDrafts?handleDraftBatchDownload:undefined}
           onItemHover={updateHoveredItemRaw}
         />
       );
@@ -8666,7 +8695,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       heldItemRaw,
       displayMode: uiPreferences.display_mode,
       animationsEnabled: areAnimationsEnabled,
-      canManageCloudFiles,
+      canManageCloudFiles:canManageCloudFiles&&canDownloadDrafts,
       resolveCellTitle,
       renderDraftCatalogIcon,
       renderCraftItemIcon,
@@ -8685,13 +8714,14 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       onDraftAlternativeUpdated: handleDraftAlternativeUpdated,
       onDraftAlternativePending: handleDraftAlternativePending,
       onExportDrafts: handleDraftBatchExport,
-      onDownloadDrafts: handleDraftBatchDownload,
+      onDownloadDrafts: canDownloadDrafts?handleDraftBatchDownload:undefined,
       onItemHover: updateHoveredItemRaw
     };
     const craftsWorkspace = (
       <CraftsWorkspace
         mode="editor"
         editorFocusRevision={editorFocusRevision}
+        draftFocusRequest={draftFocusRequest} onDraftFocusHandled={request=>setDraftFocusRequest(current=>current===request?0:current)}
         favoritesPanel={canUseNeiFavorites ? renderNeiFavoritesPanel() : null}
         recipeBuilder={renderRecipeBuilderPanel()}
         recipeFiles={renderRecipeFilesPanel()}
@@ -8903,10 +8933,10 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           userEmail={authUser.email}
           userRole={authUser.is_root_admin?'Владелец':ranks[authUser.role]}
           serverName={activeServerName}
-          tabs={workspaceTabs}
+          tabs={displayWorkspaceTabs}
           searchEntries={navigationEntries}
           onNavigate={navigateGlobal}
-          activeTab={workspaceTab}
+          activeTab={displayedTab}
           onSelectTab={(tabId) => changeWorkspaceTab(tabId as WorkspaceTab)}
           onResetServer={onResetServer}
           language={uiPreferences.language}
@@ -8935,7 +8965,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           <strong>CubixRecipes</strong>
           {activeServerId ? <ServerContextChip serverName={activeServerName} onResetServer={onResetServer} /> : null}
         </div>
-        <AppWorkspaceNav tabs={workspaceTabs} activeTab={workspaceTab} onSelectTab={changeWorkspaceTab} language={uiPreferences.language} searchEntries={navigationEntries} onNavigate={navigateGlobal} />
+        <AppWorkspaceNav tabs={displayWorkspaceTabs} activeTab={displayedTab} onSelectTab={changeWorkspaceTab} language={uiPreferences.language} searchEntries={navigationEntries} onNavigate={navigateGlobal} />
         <div className="utility-actions">
           <div className="user-chip" title={authUser.email}>
             {authUser.avatar_url ? <img src={authUser.avatar_url} alt="" /> : null}
@@ -8948,6 +8978,10 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         </div>
       </div>
 
+      {showCraftSubnav&&<nav aria-label={uiPreferences.language==='ru'?'Разделы крафтов':'Recipe sections'} className="craft-subnavigation">
+        <button type="button" aria-pressed={workspaceTab==='editor'} onClick={()=>changeWorkspaceTab('editor')}>{uiPreferences.language==='ru'?'Редактор':'Editor'}</button>
+        <button type="button" aria-pressed={workspaceTab==='recipe'} onClick={()=>changeWorkspaceTab('recipe')}>{uiPreferences.language==='ru'?'Черновики':'Drafts'}</button>
+      </nav>}
       {renderWorkspace()}
 
       {heldItemRaw ? (

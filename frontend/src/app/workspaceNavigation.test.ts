@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { buildWorkspaceNavigation } from './workspaceNavigation';
+import { buildWorkspaceNavigation,hasIntegratedDraftDuplicate,visibleWorkspaceNavigation,displayedWorkspaceTab,readLegacyDraftRoute } from './workspaceNavigation';
 
 const allPermissions = {
   canCreateTemplates: true,
@@ -57,4 +57,10 @@ describe('buildWorkspaceNavigation', () => {
       }
     ]);
   });
+});
+
+test('dedup is display-only for full editor access and preserves custom standalone routes',()=>{
+ const tabs=buildWorkspaceNavigation('ru',allPermissions);expect(hasIntegratedDraftDuplicate(tabs,true)).toBe(true);expect(visibleWorkspaceNavigation(tabs,'ru').some(t=>t.id==='recipe')).toBe(false);expect(tabs.some(t=>t.id==='recipe')).toBe(true);
+ expect(hasIntegratedDraftDuplicate(tabs,false)).toBe(false);const only=buildWorkspaceNavigation('ru',{...allPermissions,allowedTabs:['recipe']});expect(hasIntegratedDraftDuplicate(only,true)).toBe(false);expect(visibleWorkspaceNavigation(only,'ru').map(t=>[t.id,t.label])).toEqual([['recipe','Крафты']]);expect(displayedWorkspaceTab(tabs,'recipe')).toBe('editor');expect(displayedWorkspaceTab(only,'recipe')).toBe('recipe');
+ expect(readLegacyDraftRoute('?workspace=recipe')).toBe(true);expect(readLegacyDraftRoute('?workspace=drafts')).toBe(true);expect(readLegacyDraftRoute('?workspace=itemdb')).toBe(false);
 });

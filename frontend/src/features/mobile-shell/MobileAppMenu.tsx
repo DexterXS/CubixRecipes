@@ -71,7 +71,7 @@ export function MobileAppMenu({
   };
 
   function choose(destination:NavigationDestination){
-    if('tab'in destination&&!destination.section){handleSelectTab(destination.tab);return;}
+    if('tab'in destination&&!destination.section&&!destination.view&&!destination.action){handleSelectTab(destination.tab);return;}
     if(specialWorkspace)setSpecialWorkspace(null);
     setOpen(false);setQuery('');onNavigate?.(destination);
   }

@@ -25,6 +25,8 @@ interface MobileCraftsWorkspaceProps {
   placementScopeKey?: string;
   english?: boolean;
   editorFocusRevision?: number;
+  draftFocusRequest?:number;
+  onDraftFocusHandled?:(request:number)=>void;
 }
 
 type AuxiliaryTab = Exclude<MobileCraftsTab, 'craft'>;
@@ -64,7 +66,8 @@ export function MobileCraftsWorkspace({
   onReleaseHeldItem,
   placementScopeKey = 'default',
   english = false,
-  editorFocusRevision = 0
+  editorFocusRevision = 0,
+  draftFocusRequest=0,onDraftFocusHandled
 }: MobileCraftsWorkspaceProps) {
   const { height } = useMobileViewport();
   const [activeTab, setActiveTab] = useState<MobileCraftsTab>('craft');
@@ -141,6 +144,11 @@ export function MobileCraftsWorkspace({
     cancelSession();
     setActiveTab('craft');
   }, [editorFocusRevision, cancelSession]);
+
+  useEffect(()=>{
+    if(!draftFocusRequest||!showDrafts)return;
+    cancelSession();setActiveTab('drafts');onDraftFocusHandled?.(draftFocusRequest);
+  },[draftFocusRequest,showDrafts,cancelSession,onDraftFocusHandled]);
 
   useEffect(() => {
     if (activeTab === 'favorites' && !showFavorites) setActiveTab('craft');

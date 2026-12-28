@@ -6,10 +6,10 @@ export type NavigationDestination={tab:WorkspaceTab;section?:DiagnosticsSectionI
 export type NavigationEntry={id:string;label:string;path:string;keywords:string;icon:string;destination:NavigationDestination};
 export type NavigationLanguage='ru'|'en';
 const GROUPS=[
-  {id:'crafts',ru:'Создание',en:'Crafts',icon:'crafts',tabs:['editor','machines']},
+  {id:'crafts',ru:'Создание',en:'Crafts',icon:'crafts',tabs:['editor','recipe','machines']},
   {id:'catalog',ru:'Справочники',en:'Reference',icon:'catalog',tabs:['itemdb','entities','bestiary','commands']},
   {id:'server',ru:'Сервер',en:'Server',icon:'server',tabs:['staff','nicks','auctions']},
-  {id:'work',ru:'Рабочее',en:'Workspace',icon:'folder',tabs:['recipe','tasks','cloud']},
+  {id:'work',ru:'Рабочее',en:'Workspace',icon:'folder',tabs:['tasks','cloud']},
   {id:'system',ru:'Система',en:'System',icon:'technical',tabs:['technical']},
 ] as const;
 export function groupNavigation<T extends NavTab>(tabs:T[],lang:NavigationLanguage='ru'){
@@ -31,7 +31,7 @@ const tabMeta:Record<string,{icon:string;keys:string}>={
  staff:{icon:'staff',keys:'персонал сотрудник состав досье варн выговор устник лог повышение онлайн'},
  nicks:{icon:'nicks',keys:'ники никнейм игроки ник имя пользователи посещение вайп вход список txt выгрузить экспорт'},
  auctions:{icon:'auctions',keys:'аукцион лот продажа расписание план ставки'},
- recipe:{icon:'drafts',keys:'черновики предложения шаблоны заготовки модерация крафтов'},
+ recipe:{icon:'crafts',keys:'черновики предложения шаблоны заготовки модерация крафтов'},
  tasks:{icon:'tasks',keys:'задачи работа задания доска'},
  cloud:{icon:'folder',keys:'файлы облако скрипт zs загрузка скачивание zen script'},
  technical:{icon:'technical',keys:'техраздел инструменты админ администрирование настройки подключение'},
@@ -76,11 +76,12 @@ const settings=[
  {control:'nei-favorite-hotkey',label:'Горячая клавиша избранного NEI',keys:'избранное кнопка сочетание hotkey закладки',admin:false},
  {control:'nei-hidden-patterns',label:'Скрытые предметы NEI',keys:'скрыть фильтр исключить blacklist шаблон предмет',admin:false},
 ];
-export function buildNavigationSearch(tabs:NavTab[],sections:TechnicalPanelSection[],rights:{canOpenSettings:boolean;canManageSettings:boolean;canUseNeiFavorites:boolean;canUseDebug:boolean;isRoot?:boolean},language:NavigationLanguage='ru'):NavigationEntry[]{
+export function buildNavigationSearch(tabs:NavTab[],sections:TechnicalPanelSection[],rights:{canOpenSettings:boolean;canManageSettings:boolean;canUseNeiFavorites:boolean;canUseDebug:boolean;isRoot?:boolean;integratedDrafts?:boolean;standaloneDrafts?:boolean},language:NavigationLanguage='ru'):NavigationEntry[]{
  const visible=new Set(tabs.map(t=>t.id));
  const entries=groupNavigation(tabs,language).flatMap(g=>g.tabs.map(t=>({id:'tab:'+t.id,label:t.label.replace(/^📖\s*/,''),
     path:g.label,keywords:(t.description||'')+' '+(tabMeta[t.id]?.keys||''),icon:navIcon(t.id),destination:{tab:t.id as WorkspaceTab}})));
  const result:NavigationEntry[]=[...entries];
+ if((rights.integratedDrafts||rights.standaloneDrafts||visible.has('recipe'))&&(visible.has('editor')||visible.has('recipe')))result.push({id:'crafts:drafts',label:language==='ru'?'Черновики':'Drafts',path:language==='ru'?'Создание › Крафты':'Crafts › Recipes',keywords:'черновики шаблоны заготовки сохраненные рецепты drafts предложения альтернативы',icon:'drafts',destination:rights.integratedDrafts&&visible.has('editor')?{tab:'editor',view:'drafts'}:{tab:'recipe',view:'drafts'}});
  if(visible.has('technical')){
   for(const s of sections.filter(s=>s.visible)){
    result.push({id:'tech:'+s.id,label:s.label,path:'Техраздел',keywords:s.description+' '+techMeta[s.id].keys,icon:techMeta[s.id].icon,destination:{tab:'technical',section:s.id}});

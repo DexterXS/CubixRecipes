@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import {useEffect,useRef,type ReactNode} from 'react';
 import { MobileCraftsWorkspace } from './mobile/MobileCraftsWorkspace';
 import { useMobileViewport } from './mobile/useMobileViewport';
 import type { MobilePlacementSignal } from './mobile/useMobileItemPlacement';
@@ -20,6 +20,8 @@ interface CraftsWorkspaceProps {
   placementScopeKey?: string;
   mobileEnglish?: boolean;
   editorFocusRevision?: number;
+  draftFocusRequest?:number;
+  onDraftFocusHandled?:(request:number)=>void;
 }
 
 /**
@@ -42,15 +44,27 @@ export function CraftsWorkspace({
   onReleaseHeldItem,
   placementScopeKey,
   mobileEnglish = false,
-  editorFocusRevision
+  editorFocusRevision,
+  draftFocusRequest=0,onDraftFocusHandled
 }: CraftsWorkspaceProps) {
   const { isMobile } = useMobileViewport();
+  const draftsRef=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if(isMobile||!draftFocusRequest||!draftItemsPanel)return;
+    const timer=window.setTimeout(()=>{
+      const region=draftsRef.current;
+      const search=region?.querySelector<HTMLInputElement>('[aria-label="draft-item-search"]');
+      if(search){search.focus({preventScroll:true});region?.scrollIntoView?.({block:'nearest',behavior:'smooth'});onDraftFocusHandled?.(draftFocusRequest);}
+    },0);
+    return ()=>window.clearTimeout(timer);
+  },[isMobile,draftFocusRequest,!!draftItemsPanel,onDraftFocusHandled]);
 
   if (isMobile) {
     return (
       <MobileCraftsWorkspace
         mode={mode}
         editorFocusRevision={editorFocusRevision}
+        draftFocusRequest={draftFocusRequest} onDraftFocusHandled={onDraftFocusHandled}
         favoritesPanel={favoritesPanel}
         recipeBuilder={recipeBuilder}
         recipeFiles={recipeFiles}
@@ -73,7 +87,7 @@ export function CraftsWorkspace({
     <div className="workspace-layout workspace-layout-crafts">
       <div className="crafts-side-column crafts-left-column">
         <div className="crafts-region crafts-favorites-region">{favoritesPanel}</div>
-        {draftItemsPanel ? <div className="crafts-region crafts-drafts-region">{draftItemsPanel}</div> : null}
+        {draftItemsPanel ? <div ref={draftsRef} className="crafts-region crafts-drafts-region">{draftItemsPanel}</div> : null}
       </div>
       <div className="crafts-region crafts-center-region">
         {recipeBuilder}

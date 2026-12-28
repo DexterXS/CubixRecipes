@@ -33,6 +33,10 @@ const defaultUser: AuthUser = {
 };
 
 function selectDesktopWorkspace(id:string) {
+  if(id==='recipe'&&!screen.queryByTestId('workspace-tab-recipe')){
+    fireEvent.click(screen.getByRole('button',{name:'Поиск по приложению'}));
+    const input=screen.getByRole('textbox',{name:'Найти раздел или настройку'});fireEvent.change(input,{target:{value:'черновики'}});fireEvent.keyDown(input,{key:'Enter'});return;
+  }
   const button=screen.getByTestId('workspace-tab-'+id);
   const group=button.closest('.workspace-nav-group');
   const menu=button.closest('.workspace-nav-popover');
@@ -911,7 +915,8 @@ test('renders the cleaned static workspace for admins', async () => {
   expect(screen.getByTestId('workspace-tab-editor')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Крафты — быстрый режим' })).toBeFalsy();
   expect(screen.queryByTestId('workspace-tab-cubixcraft')).toBeFalsy();
-  expect(screen.getByTestId('workspace-tab-recipe')).toBeTruthy();
+  expect(screen.queryByTestId('workspace-tab-recipe')).toBeNull();
+  expect(screen.getByLabelText('draft-item-search')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Техраздел' })).toBeTruthy();
   expect(screen.getByTestId('workspace-tab-cloud')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Иконки модов' })).toBeFalsy();
@@ -1496,7 +1501,8 @@ test('cloud storage can switch volatile scripts_dir to persistent volume path', 
 
 test('shows drafts for moderators but keeps debug/admin settings hidden from viewers', () => {
   render(<App authUser={moderatorUser} onLogout={vi.fn()} />);
-  expect(screen.getByTestId('workspace-tab-recipe')).toBeTruthy();
+  expect(screen.queryByTestId('workspace-tab-recipe')).toBeNull();
+  expect(screen.getByLabelText('draft-item-search')).toBeTruthy();
   expect(screen.queryByTestId('workspace-tab-tasks')).toBeFalsy();
   expect(screen.queryByRole('button', { name: 'Техраздел' })).toBeFalsy();
   expect(screen.queryByTestId('workspace-tab-cloud')).toBeFalsy();
@@ -3423,4 +3429,41 @@ test('nonroot technical admin cannot see or search owner-only Staff maintenance'
   expect(within(screen.getByRole('navigation',{name:'Диагностика'})).queryByRole('button',{name:'Персонал'})).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'Поиск по приложению'}));fireEvent.change(screen.getByRole('textbox',{name:'Найти раздел или настройку'}),{target:{value:'полный архив telegram'}});
   expect(screen.getByText('Ничего не найдено')).toBeTruthy();expect(screen.queryByLabelText('Интеграции персонала')).toBeNull();
+});
+
+
+test('conditional draft menu dedup keeps actual integrated controls and unsaved craft, search focuses draft region',async()=>{
+  render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId='hitech'/>);
+  expect(screen.queryByTestId('workspace-tab-recipe')).toBeNull();expect(screen.getByLabelText('draft-item-search')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('cell-0-0'),{target:{value:'<minecraft:stone>'}});
+  const before=(screen.getByLabelText('cell-0-0') as HTMLInputElement).value;
+  selectDesktopWorkspace('recipe');
+  expect(screen.getByTestId('workspace-tab-editor').className).toContain('active');await waitFor(()=>expect(document.activeElement).toBe(screen.getByLabelText('draft-item-search')));
+  expect((screen.getByLabelText('cell-0-0') as HTMLInputElement).value).toBe(before);
+  expect(screen.getByLabelText('draft-multiselect-toggle')).toBeTruthy();expect(screen.getByLabelText('Источник черновиков')).toBeTruthy();
+});
+test('custom draft-only and read-only roles retain standalone entry and backend visibility rights',async()=>{
+  const raw='<minecraft:planks>';mockRecipeDraftTemplates=[{id:'viewer-draft',outputRaw:raw,name:'Read-only fixture',sourceText:'recipes.addShaped(<minecraft:planks>, [[<minecraft:stone>]]);',createdByEmail:defaultUser.email,createdAt:1770000000000,updatedAt:1770000000000,recipe:{recipe_uid:'viewer-draft',recipe_type:'ct_shaped',binding_mode:'soft',name:null,output:{raw},output_resolution:null,grid_w:1,grid_h:1,source:{kind:'local_draft',path:'draft:fixture'},matrix:[[{raw:'<minecraft:stone>'}]]}}];
+  const viewer={...defaultUser,permissions:['view','tab:recipe']};const readOnly=render(<App authUser={viewer} onLogout={vi.fn()} activeServerId='hitech'/>);expect(screen.getByTestId('workspace-tab-recipe').getAttribute('aria-label')).toBe('Крафты');expect(screen.queryByTestId('workspace-tab-editor')).toBeNull();expect(await screen.findByRole('heading',{name:'Только просмотр'})).toBeTruthy();expect(await screen.findByText('Read-only fixture')).toBeTruthy();readOnly.unmount();
+  const creator={...moderatorUser,permissions:['view','tab:recipe','templates:create']};render(<App authUser={creator} onLogout={vi.fn()} activeServerId='hitech'/>);expect(screen.getByTestId('workspace-tab-recipe').getAttribute('aria-label')).toBe('Крафты');expect(screen.queryByTestId('workspace-tab-editor')).toBeNull();expect(await screen.findByLabelText('draft-item-search')).toBeTruthy();expect(screen.queryByRole('heading',{name:'Только просмотр'})).toBeNull();
+});
+test('role with both tabs but no templates:create retains unique readonly draft route',async()=>{
+  render(<App authUser={{...defaultUser,permissions:['view','tab:editor','tab:recipe']}} onLogout={vi.fn()} activeServerId='hitech'/>);
+  expect(screen.queryByTestId('workspace-tab-recipe')).toBeNull();expect(screen.getByRole('navigation',{name:'Разделы крафтов'})).toBeTruthy();selectDesktopWorkspace('recipe');expect(await screen.findByRole('heading',{name:'Только просмотр'})).toBeTruthy();expect(screen.getByTestId('workspace-tab-editor').className).toContain('active');fireEvent.click(within(screen.getByRole('navigation',{name:'Разделы крафтов'})).getByRole('button',{name:'Редактор'}));expect(screen.getByLabelText('cell-0-0')).toBeTruthy();
+});
+test('legacy URL and stored recipe workspace redirect to integrated draft focus without changing permissions',async()=>{
+  window.history.replaceState({},'','/?workspace=recipe');
+  let view=render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId='hitech'/>);
+  expect(screen.getByTestId('workspace-tab-editor').className).toContain('active');expect(screen.queryByTestId('workspace-tab-recipe')).toBeNull();await waitFor(()=>expect(document.activeElement).toBe(screen.getByLabelText('draft-item-search')));expect(window.location.search).toBe('');
+  fireEvent(window,new Event('pagehide'));let key='';for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k?.startsWith('cubixrecipes:local-draft:v1:'))key=k;}
+  expect(key).not.toBe('');view.unmount();const payload=JSON.parse(localStorage.getItem(key)!);payload.state.workspaceTab='recipe';const raw=JSON.stringify(payload.state);let hash=2166136261;for(let i=0;i<raw.length;i++){hash^=raw.charCodeAt(i);hash=Math.imul(hash,16777619);}payload.craftHash=(hash>>>0).toString(16).padStart(8,'0');localStorage.setItem(key,JSON.stringify(payload));
+  view=render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId='hitech'/>);expect(screen.getByTestId('workspace-tab-editor').className).toContain('active');await waitFor(()=>expect(document.activeElement).toBe(screen.getByLabelText('draft-item-search')));
+  view.unmount();window.history.replaceState({},'','/?workspace=recipe');render(<App authUser={{...defaultUser,permissions:['view','tab:editor']}} onLogout={vi.fn()} activeServerId='hitech'/>);expect(screen.queryByTestId('workspace-tab-recipe')).toBeNull();expect(screen.queryByLabelText('draft-item-search')).toBeNull();
+});
+
+test('readonly draft export respects the existing scoped permission and exact backend revision',async()=>{
+  const raw='<minecraft:planks>';mockRecipeDraftTemplates=[{id:'viewer-export',outputRaw:raw,name:'Export fixture',sourceText:'recipes.addShaped(<minecraft:planks>, [[<minecraft:stone>]]);',createdByEmail:defaultUser.email,createdAt:1770000000000,updatedAt:1770000000010,recipe:{recipe_uid:'viewer-export',recipe_type:'ct_shaped',binding_mode:'soft',name:null,output:{raw},output_resolution:null,grid_w:1,grid_h:1,source:{kind:'local_draft',path:'draft:fixture'},matrix:[[{raw:'<minecraft:stone>'}]]}}];
+  const denied=render(<App authUser={{...defaultUser,permissions:['view','tab:recipe']}} onLogout={vi.fn()} activeServerId='hitech'/>);await screen.findByText('Export fixture');expect(screen.queryByRole('button',{name:'Скачать .zs'})).toBeNull();denied.unmount();
+  render(<App authUser={{...defaultUser,permissions:['view','tab:recipe','files:download']}} onLogout={vi.fn()} activeServerId='hitech'/>);await screen.findByText('Export fixture');expect(screen.queryByTestId('workspace-tab-editor')).toBeNull();fireEvent.click(screen.getByRole('button',{name:'Скачать .zs'}));
+  const fetchCalls=(globalThis.fetch as unknown as ReturnType<typeof vi.fn>);await waitFor(()=>expect(fetchCalls.mock.calls.some(([url,init])=>url==='/api/recipe-drafts/templates/export'&&init?.method==='POST')).toBe(true));const call=fetchCalls.mock.calls.find(([url])=>url==='/api/recipe-drafts/templates/export');expect(JSON.parse(String(call?.[1]?.body)).drafts).toEqual([{id:'viewer-export',expected_updated_at:1770000000010}]);await waitFor(()=>expect(URL.createObjectURL).toHaveBeenCalled());
 });

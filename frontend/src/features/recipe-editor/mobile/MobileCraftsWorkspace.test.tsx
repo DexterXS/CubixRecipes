@@ -205,3 +205,9 @@ test('restores a previously scrolled pane after a browser clears its hidden offs
   expect(catalog.scrollTop).toBe(137);
   expect(catalog.scrollLeft).toBe(11);
 });
+
+test('embedded draft deep link activates the bottom page once and preserves the existing editor',()=>{
+ const complete=vi.fn();const view=(request:number,editorFocusRevision=0)=><MobileCraftsWorkspace mode="editor" recipeBuilder={<div data-testid="existing-editor">Editor</div>} recipeFiles={<div>Files</div>} neiPanel={<div>NEI panel</div>} draftItemsPanel={<div>Drafts list</div>} editorFocusRevision={editorFocusRevision} draftFocusRequest={request} onDraftFocusHandled={complete}/>;
+ const mounted=render(view(1));const editor=screen.getByTestId('existing-editor');expect(isTabOpen('drafts')).toBe(true);expect(complete).toHaveBeenCalledWith(1);
+ mounted.rerender(view(0));expect(isTabOpen('drafts')).toBe(true);mounted.rerender(view(0,1));expect(isTabOpen('drafts')).toBe(false);expect(screen.getByTestId('existing-editor')).toBe(editor);expect(complete).toHaveBeenCalledTimes(1);
+});

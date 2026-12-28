@@ -58,7 +58,7 @@ export function AppWorkspaceNav({ tabs, activeTab, onSelectTab,language='ru',sea
   };
   function choose(destination:NavigationDestination){
     setOpen(null);
-    if('tab'in destination&&!destination.section){handleSelect(destination.tab);return;}
+    if('tab'in destination&&!destination.section&&!destination.view&&!destination.action){handleSelect(destination.tab);return;}
     if(specialWorkspace)setSpecialWorkspace(null);
     onNavigate?.(destination);
   }

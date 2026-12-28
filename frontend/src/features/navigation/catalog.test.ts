@@ -52,3 +52,11 @@ test('staff maintenance appears only for root and only within authorized technic
  const other=buildNavigationSearch(tabs,sections,{...access,isRoot:false});expect(other.some(e=>e.id.startsWith('sub:overview:staff-'))).toBe(false);
  const revoked=buildNavigationSearch(tabs.filter(t=>t.id!=='technical'),sections,{...access,isRoot:true});expect(revoked.some(e=>e.id.startsWith('sub:overview:staff-'))).toBe(false);
 });
+
+test('embedded draft search uses authorized editor and never exposes a denied route',()=>{
+ const display=tabs.filter(t=>t.id!=='recipe');const index=buildNavigationSearch(display,sections,{...access,integratedDrafts:true});
+ expect(searchNavigation(index,'черновики')[0].destination).toEqual({tab:'editor',view:'drafts'});
+ expect(index.some(e=>e.id==='tab:recipe')).toBe(false);
+ const denied=buildNavigationSearch(display.filter(t=>t.id!=='editor'),sections,{...access,integratedDrafts:true});expect(denied.some(e=>e.id==='crafts:drafts')).toBe(false);
+ const fallback=buildNavigationSearch(tabs,sections,access);expect(searchNavigation(fallback,'черновики')[0].destination).toMatchObject({tab:'recipe'});const standalone=buildNavigationSearch(display,sections,{...access,standaloneDrafts:true});expect(searchNavigation(standalone,'черновики')[0].destination).toEqual({tab:'recipe',view:'drafts'});
+});

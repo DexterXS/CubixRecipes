@@ -2,6 +2,9 @@ import { useMemo, useState } from "react";
 import type { AccessView, Override, Overrides, PermissionEntry } from "./accountAccessModel";
 import { permissionName, serverIds } from "./accountAccessModel";
 
+const craftPermission=(p:PermissionEntry)=>p.tab==='editor'||p.tab==='recipe'||p.key==='tab:editor'||p.key==='tab:recipe';
+const displayPermission=(p:PermissionEntry)=>p.key==='tab:editor'?'Редактор крафтов':p.key==='tab:recipe'?'Черновики':p.label;
+
 export function AccountPermissionMatrix({ view, selected, values, editable, onChange }: {
   view: AccessView; selected: string; values: Overrides; editable: boolean;
   onChange: (permission: string, value: "" | Override) => void;
@@ -14,8 +17,8 @@ export function AccountPermissionMatrix({ view, selected, values, editable, onCh
     const needle = query.trim().toLocaleLowerCase("ru");
     for (const permission of view.permissions) {
       if (permission.scope !== scope || (showOnlyOverrides && !values[permission.key])) continue;
-      if (needle && !`${permission.key} ${permission.label} ${permission.tab || ""}`.toLocaleLowerCase("ru").includes(needle)) continue;
-      const group = permission.tab ? permissionName(view, `tab:${permission.tab}`) : scope === "global" ? "Общие права" : "Без группы";
+      if (needle && !`${permission.key} ${permission.label} ${displayPermission(permission)} ${permission.tab || ""} ${craftPermission(permission)?"Крафты":""}`.toLocaleLowerCase("ru").includes(needle)) continue;
+      const group = craftPermission(permission)?"Крафты":permission.tab ? permissionName(view, `tab:${permission.tab}`) : scope === "global" ? "Общие права" : "Без группы";
       result.set(group, [...(result.get(group) || []), permission]);
     }
     return [...result];
@@ -42,11 +45,11 @@ export function AccountPermissionMatrix({ view, selected, values, editable, onCh
               return (
                 <div key={permission.key} className="ac-permission-row">
                   <div className="ac-permission-label">
-                    <strong>{permission.label}</strong>
+                    <strong>{displayPermission(permission)}</strong>
                     <small>{effective(permission.key)}{permission.critical ? " · Критическое право" : ""}</small>
                   </div>
                   {editable && !protectedRole ? (
-                    <select aria-label={permission.label} value={values[permission.key] || ""} onChange={(e) => onChange(permission.key, e.target.value as "" | Override)}>
+                    <select aria-label={displayPermission(permission)} value={values[permission.key] || ""} onChange={(e) => onChange(permission.key, e.target.value as "" | Override)}>
                       <option value="">{scope === "global" || permission.critical ? "Не задано" : "По званию"}</option>
                       <option value="allow">Разрешить</option>
                       <option value="deny">Запретить</option>
