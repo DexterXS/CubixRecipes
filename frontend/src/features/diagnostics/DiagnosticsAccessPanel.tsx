@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState,useEffect } from 'react';
 import { TechnicalSubnav } from './TechnicalSubnav';
 import {RankPolicyPanel} from '../../auth/RankPolicyPanel';
 import type { ReactNode } from 'react';
@@ -6,13 +6,15 @@ import type { ReactNode } from 'react';
 type DiagnosticsAccessPanelProps = {
   usersContent: ReactNode;
   whitelistContent: ReactNode;
+  navRequest?:{view?:string;revision:number};
 };
 
 export function DiagnosticsAccessPanel({
   usersContent,
-  whitelistContent
+  whitelistContent,navRequest
 }: DiagnosticsAccessPanelProps) {
   const [active,setActive]=useState<"users"|"whitelist"|"roles">("users");
+  useEffect(()=>{if(navRequest?.view&&['users','whitelist','roles'].includes(navRequest.view))setActive(navRequest.view as "users"|"whitelist"|"roles");},[navRequest?.revision]);
   return (
     <div className="debug-section-grid">
       <TechnicalSubnav label="Разделы управления доступом" items={[{id:"users",label:"Персонал"},{id:"roles",label:"Права ролей"},{id:"whitelist",label:"Whitelist"}]} active={active} onSelect={setActive}/>

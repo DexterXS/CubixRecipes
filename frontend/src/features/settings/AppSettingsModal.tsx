@@ -6,6 +6,7 @@ type BooleanRecord = Record<string, boolean>;
 
 type AppSettingsModalProps = {
   open: boolean;
+  focusControl?:string;
   uiPreferences: UiPreferences;
   canManageSettings: boolean;
   canUseNeiFavorites: boolean;
@@ -34,6 +35,7 @@ const neiPageSizeOptions = [16, 32, 64, 96, 128, 256, 512];
 
 export function AppSettingsModal({
   open,
+  focusControl,
   uiPreferences,
   canManageSettings,
   canUseNeiFavorites,
@@ -107,6 +109,12 @@ export function AppSettingsModal({
       previousFocusRef.current = null;
     };
   }, [open]);
+
+  useEffect(()=>{
+    if(!open||!focusControl)return;
+    const field=Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('[aria-label]')||[]).find(el=>el.getAttribute('aria-label')===focusControl);
+    if(field){field.focus({preventScroll:true});field.scrollIntoView?.({block:'center',behavior:'smooth'});}
+  },[open,focusControl]);
 
   if (!open) {
     return null;

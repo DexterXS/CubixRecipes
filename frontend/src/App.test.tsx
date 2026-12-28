@@ -32,6 +32,18 @@ const defaultUser: AuthUser = {
   is_root_admin: false
 };
 
+function selectDesktopWorkspace(id:string) {
+  const button=screen.getByTestId('workspace-tab-'+id);
+  const group=button.closest('.workspace-nav-group');
+  const menu=button.closest('.workspace-nav-popover');
+  if(menu?.hasAttribute('hidden')){
+    const trigger=group?.querySelector<HTMLButtonElement>('.workspace-group-trigger');
+    if(!trigger)throw new Error('Workspace group trigger missing');
+    fireEvent.click(trigger);
+  }
+  fireEvent.click(button);
+}
+
 let mockRecipeDraftTemplates: any[] = [];
 let mockRecipeDraftListStatus=200;
 let mockDraftExportRemovals=0;
@@ -895,12 +907,12 @@ test('resource catalogue opens the exact recipe after confirmation and respects 
 test('renders the cleaned static workspace for admins', async () => {
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
 
-  expect(screen.getByRole('button', { name: 'Крафты' })).toBeTruthy();
+  expect(screen.getByTestId('workspace-tab-editor')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Крафты — быстрый режим' })).toBeFalsy();
   expect(screen.queryByTestId('workspace-tab-cubixcraft')).toBeFalsy();
-  expect(screen.getByRole('button', { name: 'Черновики' })).toBeTruthy();
+  expect(screen.getByTestId('workspace-tab-recipe')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Техраздел' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Файлы' })).toBeTruthy();
+  expect(screen.getByTestId('workspace-tab-cloud')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Иконки модов' })).toBeFalsy();
   expect(screen.queryByRole('button', { name: 'Отладка' })).toBeFalsy();
   expect(screen.queryByRole('button', { name: 'Предметы' })).toBeFalsy();
@@ -997,13 +1009,13 @@ test('Bestiary opens separately from Entities through desktop and phone navigati
     return original(url,init);
   }));
   render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId="hitech" />);
-  fireEvent.click(screen.getByTestId('workspace-tab-bestiary'));
+  selectDesktopWorkspace('bestiary');
   expect(await screen.findByRole('heading', { name: 'Мастерская бестиария' })).toBeTruthy();
   expect(await screen.findByLabelText('Просмотр бестиария')).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:'✎ Редактировать'}));
   fireEvent.click(screen.getByRole('button', {name:/Статьи.*0/}));
   expect(screen.getByRole('heading', {name:'Создать статью'})).toBeTruthy();
-  fireEvent.click(screen.getByTestId('workspace-tab-entities'));
+  selectDesktopWorkspace('entities');
   expect(screen.getByRole('heading', {name:'Сущности'})).toBeTruthy();
   fireEvent.click(screen.getByLabelText('mobile-app-menu'));
   const mobile = screen.getByLabelText('mobile-app-navigation');
@@ -1024,11 +1036,11 @@ test('Machines opens from desktop and phone navigation, restores the tab, and re
   window.localStorage.setItem('active_server_id','hitech');
   const user={...defaultUser,permissions:['view','tab:editor','tab:machines']};
   const first=render(<App authUser={user} onLogout={vi.fn()} activeServerId="hitech"/>);
-  fireEvent.click(screen.getByTestId('workspace-tab-machines'));
+  selectDesktopWorkspace('machines');
   expect(await screen.findByRole('heading',{name:'Механизмы'})).toBeTruthy();
   await waitFor(()=>expect(calls.mock.calls.some(([url])=>String(url).startsWith('/api/machines'))).toBe(true));
   expect(calls.mock.calls.filter(([url])=>String(url).startsWith('/api/machines')).every(([,init])=>new Headers(init?.headers).get('X-Server-Id')==='hitech')).toBe(true);
-  fireEvent.click(screen.getByTestId('workspace-tab-editor'));
+  selectDesktopWorkspace('editor');
   fireEvent.click(screen.getByLabelText('mobile-app-menu'));
   fireEvent.click(within(screen.getByLabelText('mobile-app-navigation')).getByRole('button',{name:'Механизмы'}));
   expect(await screen.findByRole('heading',{name:'Механизмы'})).toBeTruthy();
@@ -1071,7 +1083,7 @@ test('Machines identity uses current-server exact catalog and atlas, never the p
   const user={...defaultUser,permissions:['view','tab:editor','tab:machines']};
   window.localStorage.setItem('active_server_id',pc);
   const view=render(<App authUser={user} onLogout={vi.fn()} activeServerId={pc}/>);
-  fireEvent.click(screen.getByTestId('workspace-tab-machines'));
+  selectDesktopWorkspace('machines');
   await waitFor(()=>expect(view.container.querySelector('.mach-machine-card')?.textContent).toContain('Компрессор ПК'));
   await waitFor(()=>expect(view.container.querySelector('.mach-machine-card .machine-identity-atlas-icon')).not.toBeNull());
   expect((view.container.querySelector('.mach-machine-card .machine-identity-atlas-icon') as HTMLElement).style.backgroundImage).toContain('server=machine-pc-fixture');
@@ -1107,7 +1119,7 @@ test('Machines uses existing ZIP atlas when primary is empty and V2 registry is 
   const user={...defaultUser,permissions:['view','tab:editor','tab:machines']};
   window.localStorage.setItem('active_server_id',pc);
   render(<App authUser={user} onLogout={vi.fn()} activeServerId={pc}/>);
-  fireEvent.click(screen.getByTestId('workspace-tab-machines'));
+  selectDesktopWorkspace('machines');
   const card=await screen.findByRole('button',{name:/Компрессор.*рецептов/});
   await waitFor(()=>expect(card.querySelector('.machine-identity-atlas-icon')).not.toBeNull());
   const sprite=card.querySelector('.machine-identity-atlas-icon') as HTMLElement;
@@ -1118,7 +1130,7 @@ test('Machines uses existing ZIP atlas when primary is empty and V2 registry is 
 
 test('Entities replaces CubixRPG and is read-only, navigable from desktop and phone menu', async () => {
   render(<App authUser={defaultUser} onLogout={vi.fn()} activeServerId="hitech" />);
-  fireEvent.click(screen.getByTestId('workspace-tab-entities'));
+  selectDesktopWorkspace('entities');
   expect(screen.getByRole('heading', { name: 'Сущности' })).toBeTruthy();
   expect(screen.getAllByRole('article')).toHaveLength(17);
   expect(screen.queryByTestId('workspace-tab-cubixrpg')).toBeFalsy();
@@ -1127,7 +1139,7 @@ test('Entities replaces CubixRPG and is read-only, navigable from desktop and ph
   expect(screen.getByText('DraconicEvolution.EnderDragon')).toBeTruthy();
   expect(screen.getAllByRole('article')).toHaveLength(7);
   expect(screen.queryByText('Создать рецепт')).toBeFalsy();
-  fireEvent.click(screen.getByTestId('workspace-tab-editor'));
+  selectDesktopWorkspace('editor');
   expect(screen.getByText('Создать рецепт')).toBeTruthy();
   fireEvent.click(screen.getByLabelText('mobile-app-menu'));
   const menu = screen.getByLabelText('mobile-app-navigation');
@@ -1139,7 +1151,7 @@ test('Entities replaces CubixRPG and is read-only, navigable from desktop and ph
 test('technical workspace uses side navigation sections', async () => {
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
 
-  fireEvent.click(screen.getByTestId('workspace-tab-technical'));
+  selectDesktopWorkspace('technical');
 
   expect(screen.getByLabelText('debug-workspace')).toBeTruthy();
   expect(screen.getByLabelText('debug-navigation')).toBeTruthy();
@@ -1165,7 +1177,7 @@ test('icon settings opens the mobile profile on phone viewport', async () => {
   Object.defineProperty(window, 'innerHeight', { configurable: true, value: 780 });
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
 
-  fireEvent.click(screen.getByTestId('workspace-tab-technical'));
+  selectDesktopWorkspace('technical');
   fireEvent.click(screen.getByLabelText('debug-section-iconSettings'));
 
   expect(screen.getByLabelText('icon-settings-profile-mobile').className).toContain('active');
@@ -1295,7 +1307,7 @@ test('admin mod icons tab shows archive and atlas status', async () => {
 test('wipe update modal exposes csv icons atlas json and merge steps', async () => {
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
 
-  fireEvent.click(screen.getByTestId('workspace-tab-technical'));
+  selectDesktopWorkspace('technical');
   fireEvent.click(screen.getByLabelText('debug-section-modIcons'));
   fireEvent.click(await screen.findByRole('button', { name: 'Обновление вайпа' }));
 
@@ -1408,7 +1420,7 @@ test('energy items lose live energy NBT when placed into the craft grid', async 
 test('technical panel shows item case aliases and saves manual values', async () => {
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
 
-  fireEvent.click(screen.getByTestId('workspace-tab-technical'));
+  selectDesktopWorkspace('technical');
   fireEvent.click(screen.getByLabelText('debug-section-modIcons'));
   fireEvent.click(within(screen.getByLabelText('Инструменты каталога')).getByRole('button',{name:'Регистр ID'}));
 
@@ -1439,11 +1451,11 @@ test('technical panel shows item case aliases and saves manual values', async ()
 test('NEI insertion applies item case aliases before writing the recipe output', async () => {
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
 
-  fireEvent.click(screen.getByTestId('workspace-tab-technical'));
+  selectDesktopWorkspace('technical');
   fireEvent.click(screen.getByLabelText('debug-section-modIcons'));
   fireEvent.click(within(screen.getByLabelText('Инструменты каталога')).getByRole('button',{name:'Регистр ID'}));
   expect(await screen.findByText('ExampleMod:Item')).toBeTruthy();
-  fireEvent.click(screen.getByTestId('workspace-tab-editor'));
+  selectDesktopWorkspace('editor');
 
   fireEvent.change(await screen.findByLabelText('nei-search'), { target: { value: 'examplemod' } });
   fireEvent.doubleClick(await screen.findByLabelText('nei-item-<examplemod:item>'));
@@ -1456,7 +1468,7 @@ test('NEI insertion applies item case aliases before writing the recipe output',
 test('cloud storage shows files and root backup only after Ctrl+B', async () => {
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
 
-  fireEvent.click(screen.getByRole('button', { name: 'Файлы' }));
+  selectDesktopWorkspace('cloud');
 
   expect(await screen.findByText('test.zs')).toBeTruthy();
   expect(screen.queryByText('ROOT backup')).toBeFalsy();
@@ -1469,7 +1481,7 @@ test('cloud storage shows files and root backup only after Ctrl+B', async () => 
 test('cloud storage can switch volatile scripts_dir to persistent volume path', async () => {
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
 
-  fireEvent.click(screen.getByTestId('workspace-tab-cloud'));
+  selectDesktopWorkspace('cloud');
   expect(await screen.findByText('scripts')).toBeTruthy();
   fireEvent.click(screen.getByLabelText('use-persistent-scripts-dir'));
 
@@ -1483,17 +1495,17 @@ test('cloud storage can switch volatile scripts_dir to persistent volume path', 
 
 test('shows drafts for moderators but keeps debug/admin settings hidden from viewers', () => {
   render(<App authUser={moderatorUser} onLogout={vi.fn()} />);
-  expect(screen.getByRole('button', { name: 'Черновики' })).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Задачи' })).toBeFalsy();
+  expect(screen.getByTestId('workspace-tab-recipe')).toBeTruthy();
+  expect(screen.queryByTestId('workspace-tab-tasks')).toBeFalsy();
   expect(screen.queryByRole('button', { name: 'Техраздел' })).toBeFalsy();
-  expect(screen.queryByRole('button', { name: 'Файлы' })).toBeFalsy();
+  expect(screen.queryByTestId('workspace-tab-cloud')).toBeFalsy();
   cleanup();
 
   render(<App authUser={defaultUser} onLogout={vi.fn()} />);
-  expect(screen.queryByRole('button', { name: 'Черновики' })).toBeFalsy();
-  expect(screen.queryByRole('button', { name: 'Задачи' })).toBeFalsy();
+  expect(screen.queryByTestId('workspace-tab-recipe')).toBeFalsy();
+  expect(screen.queryByTestId('workspace-tab-tasks')).toBeFalsy();
   expect(screen.queryByRole('button', { name: 'Техраздел' })).toBeFalsy();
-  expect(screen.queryByRole('button', { name: 'Файлы' })).toBeFalsy();
+  expect(screen.queryByTestId('workspace-tab-cloud')).toBeFalsy();
   expect(screen.queryByRole('button', { name: 'Настройки' })).toBeFalsy();
 });
 
@@ -1673,7 +1685,7 @@ test('moderator NEI hidden patterns remove matching item variants from the panel
 test('admin can create compact expandable recipe task cards', async () => {
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
 
-  fireEvent.click(await screen.findByRole('button', { name: 'Задачи' }));
+  selectDesktopWorkspace('tasks');
   const board = await screen.findByLabelText('recipe-tasks-board');
   const panel = board.closest('.panel') as HTMLElement;
   const taskPanel = within(panel);
@@ -1756,14 +1768,14 @@ test('admin can start a recipe task from the NEI context menu', async () => {
 test('admin can create a recipe task from the NEI default template without leaving the editor', async () => {
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
 
-  fireEvent.click(screen.getByTestId('workspace-tab-tasks'));
+  selectDesktopWorkspace('tasks');
   const board = await screen.findByLabelText('recipe-tasks-board');
   const taskPanel = within(board.closest('.panel') as HTMLElement);
   fireEvent.click(taskPanel.getByRole('button', { name: 'Шаблон задач' }));
   fireEvent.click(taskPanel.getByLabelText('Ставить задачи по умолчанию'));
   fireEvent.click(taskPanel.getByRole('button', { name: 'Сохранить шаблон' }));
 
-  fireEvent.click(screen.getByTestId('workspace-tab-editor'));
+  selectDesktopWorkspace('editor');
   fireEvent.click(await screen.findByTestId('nei-mod-examplemod'));
   const item = await screen.findByLabelText('nei-item-<examplemod:item>');
   fireEvent.contextMenu(item, { clientX: 120, clientY: 80 });
@@ -1800,7 +1812,7 @@ test('opening a missing task recipe starts a blank craft with the task item as o
   }];
 
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Задачи' }));
+  selectDesktopWorkspace('tasks');
   const card = await screen.findByLabelText('task-card-task-missing-recipe');
   fireEvent.click(card);
   fireEvent.click(await screen.findByRole('button', { name: 'Открыть рецепт' }));
@@ -1835,7 +1847,7 @@ test('admin can clear all done recipe tasks from the done column', async () => {
 
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
 
-  fireEvent.click(await screen.findByRole('button', { name: 'Задачи' }));
+  selectDesktopWorkspace('tasks');
   expect(await screen.findByLabelText('task-card-task-done-1')).toBeTruthy();
 
   const doneColumn = screen.getByLabelText('task-column-done');
@@ -2021,7 +2033,7 @@ test('admin can enable whitelist mode', async () => {
 test('admin can upload itempanel csv from wipe update modal', async () => {
   const { container } = render(<App authUser={adminUser} onLogout={vi.fn()} />);
 
-  fireEvent.click(screen.getByTestId('workspace-tab-technical'));
+  selectDesktopWorkspace('technical');
   fireEvent.click(screen.getByLabelText('debug-section-modIcons'));
   fireEvent.click(await screen.findByRole('button', { name: 'Обновление вайпа' }));
   const csvInputs = [...container.querySelectorAll('input[type="file"]')] as HTMLInputElement[];
@@ -2239,7 +2251,7 @@ test('saved recipe draft templates can be browsed, previewed, opened, and remove
   fireEvent.click(screen.getByLabelText('save-draft-template'));
   await waitFor(() => expect(mockRecipeDraftTemplates.length).toBe(1));
 
-  fireEvent.click(screen.getByRole('button', { name: 'Черновики' }));
+  selectDesktopWorkspace('recipe');
   const draftItem = await screen.findByLabelText('draft-item-<minecraft:planks>');
   expect(draftItem.className).toContain('has-drafts');
   fireEvent.click(draftItem);
@@ -2261,7 +2273,7 @@ test('saved recipe draft templates can be browsed, previewed, opened, and remove
   expect(screen.getByLabelText('draft-item-<minecraft:planks>')).toBeTruthy();
   expect(screen.getByLabelText(/^draft-template-<minecraft:planks>-/)).toBeTruthy();
 
-  fireEvent.click(screen.getByRole('button', { name: 'Черновики' }));
+  selectDesktopWorkspace('recipe');
   const reopenedTemplate = await screen.findByLabelText(/^draft-template-<minecraft:planks>-/);
   fireEvent.contextMenu(reopenedTemplate, { clientX: 120, clientY: 80 });
   fireEvent.click(screen.getByLabelText('delete-draft-template'));
@@ -2333,7 +2345,7 @@ test('draft workspace supports primary recipes and multi-selection for batch exp
   ];
 
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Черновики' }));
+  selectDesktopWorkspace('recipe');
 
   const planksItem = await screen.findByLabelText('draft-item-<minecraft:planks>');
   fireEvent.click(planksItem);
@@ -2414,7 +2426,7 @@ test('draft selection keeps NBT variants separate and uses the exact variant tit
   ];
 
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Черновики' }));
+  selectDesktopWorkspace('recipe');
   fireEvent.click(await screen.findByLabelText(`draft-item-${exactRaw}`));
 
   const templateList = await screen.findByLabelText('draft-template-list');
@@ -2473,7 +2485,7 @@ test('draft titles resolve the exact NBT variant when catalog item casing differ
   ];
 
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Черновики' }));
+  selectDesktopWorkspace('recipe');
   fireEvent.click(await screen.findByLabelText(`draft-item-${exactRaw}`));
 
   const templateList = await screen.findByLabelText('draft-template-list');
@@ -2518,7 +2530,7 @@ test('admin can browse recipe draft templates created by moderators', async () =
 
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
 
-  fireEvent.click(await screen.findByRole('button', { name: 'Черновики' }));
+  selectDesktopWorkspace('recipe');
   fireEvent.click(await screen.findByLabelText('draft-item-<minecraft:planks>'));
   const template = await screen.findByLabelText('draft-template-<minecraft:planks>-moderator-template-1');
 
@@ -2594,13 +2606,13 @@ test('draft item list can be grouped by author without combinations and duplicat
 
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
 
-  fireEvent.click(await screen.findByRole('button', { name: 'Черновики' }));
+  selectDesktopWorkspace('recipe');
 
   const groupSelect = screen.getByLabelText('draft-item-group');
   fireEvent.change(groupSelect, { target: { value: 'author' } });
 
-  expect(screen.getByRole('button', { name: /moderator@example.com · .*Источник неизвестен/ })).toBeTruthy();
-  expect(screen.getByRole('button', { name: /root.user76@gmail.com · .*Источник неизвестен/ })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: /moderator@example.com · .*Источник неизвестен/ })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: /root.user76@gmail.com · .*Источник неизвестен/ })).toBeTruthy();
   expect(screen.queryByRole('button', { name: /,/ })).toBeFalsy();
 
   const groups = screen.getAllByRole('button', { name: /moderator@example\.com|root\.user76@gmail\.com/ });
@@ -2624,7 +2636,7 @@ test('draft source groups separate same output and MCP filter scopes preview, se
     make('manual-stick','<minecraft:stick>','recipes.addShaped(<minecraft:stick>, [[<minecraft:planks>]]);','manual')
   ];
   render(<App authUser={adminUser} onLogout={vi.fn()}/>);
-  fireEvent.click(await screen.findByRole('button',{name:'Черновики'}));
+  selectDesktopWorkspace('recipe');
   const sourceFilter=within(screen.getByRole('group',{name:'Источник черновиков'}));
   fireEvent.click(await screen.findByLabelText('draft-item-<minecraft:stick>'));
   fireEvent.click(screen.getByLabelText(`draft-item-${raw}`),{ctrlKey:true});
@@ -3059,7 +3071,7 @@ test('manual minimum price opens from NEI menu and saves a site-only proposal', 
 
 test('ordinary tasks support emoji, checklist groups, fullscreen editor and nested tasks without a recipe', async () => {
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Задачи' }));
+  selectDesktopWorkspace('tasks');
   const board = await screen.findByLabelText('recipe-tasks-board');
   const panel = within(board.closest('.panel') as HTMLElement);
   fireEvent.click(panel.getByRole('button', { name: 'Новая задача' }));
@@ -3258,10 +3270,10 @@ test('Nick directory opens on desktop and phone, restores navigation and stops f
   const user={...defaultUser,permissions:['view','tab:editor','tab:nicks']};
   const isDirectory=(url:unknown)=>/^\/api\/nicks(?:\?|$)/.test(String(url));
   const first=render(<App authUser={user} onLogout={vi.fn()} activeServerId="hitech"/>);
-  fireEvent.click(screen.getByTestId('workspace-tab-nicks'));
+  selectDesktopWorkspace('nicks');
   await waitFor(()=>expect(calls.mock.calls.some(([url])=>isDirectory(url))).toBe(true));
   expect(screen.queryByLabelText('debug-section-nickSettings')).toBeNull();
-  fireEvent.click(screen.getByTestId('workspace-tab-editor'));
+  selectDesktopWorkspace('editor');
   fireEvent.click(screen.getByLabelText('mobile-app-menu'));
   fireEvent.click(within(screen.getByLabelText('mobile-app-navigation')).getByRole('button',{name:'Ники'}));
   await waitFor(()=>expect(screen.getByTestId('workspace-tab-nicks').className).toContain('active'));
@@ -3276,4 +3288,33 @@ test('Nick directory opens on desktop and phone, restores navigation and stops f
   await waitFor(()=>expect(screen.getByTestId('workspace-tab-editor').className).toContain('active'));
   expect(screen.queryByTestId('workspace-tab-nicks')).toBeNull();
   expect(calls.mock.calls.some(([url])=>isDirectory(url))).toBe(false);
+});
+
+test('global desktop search opens nested catalog tools and opens a setting without changing it',async()=>{
+  render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId="hitech"/>);
+  fireEvent.click(screen.getByRole('button',{name:'Поиск по приложению'}));
+  const box=screen.getByRole('textbox',{name:'Найти раздел или настройку'});
+  fireEvent.change(box,{target:{value:'оредикт'}});
+  // Russian synonym resolves actual submenu, not just its parent.
+  fireEvent.change(box,{target:{value:'словарь руд'}});
+  fireEvent.click(within(screen.getByRole('region',{name:'Результаты поиска'})).getByRole('button',{name:/OreDict/}));
+  await waitFor(()=>expect(screen.getByText('Группы с несколькими вариантами')).toBeTruthy());
+  fireEvent.click(screen.getByRole('button',{name:'Поиск по приложению'}));
+  fireEvent.change(screen.getByRole('textbox',{name:'Найти раздел или настройку'}),{target:{value:'масштаб'}});
+  fireEvent.keyDown(screen.getByRole('textbox',{name:'Найти раздел или настройку'}),{key:'Enter'});
+  await waitFor(()=>expect(screen.getByRole('dialog',{name:'Настройки'})).toBeTruthy());
+  expect(document.activeElement).toBe(screen.getByLabelText('ui-scale'));
+});
+test('mobile global search opens accessible real tab and hides restricted targets',async()=>{
+  const user={...defaultUser,permissions:['view','tab:editor','tab:nicks']};
+  render(<App authUser={user} onLogout={vi.fn()} activeServerId="hitech"/>);
+  fireEvent.click(screen.getByLabelText('mobile-app-menu'));
+  const mobile=within(screen.getByLabelText('mobile-app-navigation'));
+  const input=mobile.getByRole('textbox',{name:'Найти раздел или настройку'});
+  fireEvent.change(input,{target:{value:'токен'}});
+  expect(mobile.getByText('Ничего не найдено')).toBeTruthy();
+  fireEvent.change(input,{target:{value:'никнейм'}});
+  fireEvent.click(mobile.getByRole('button',{name:/Ники/}));
+  await waitFor(()=>expect(screen.getByTestId('workspace-tab-nicks').className).toContain('active'));
+  expect(screen.queryByLabelText('mobile-app-navigation')).toBeNull();
 });

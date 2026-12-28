@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import './TechnicalPanelShell.css';
+import {NavIcon} from '../navigation/NavIcon';
 
 export type DiagnosticsSectionId =
   | 'overview' | 'modIcons' | 'iconSettings' | 'access'
@@ -25,7 +26,7 @@ const sectionGroups: readonly { label:string; ids: readonly DiagnosticsSectionId
   {label:'Каталог и оформление',ids:['modIcons','iconSettings','modReplacement']},
   {label:'Диагностика',ids:['overview']}
 ];
-const icons:Record<DiagnosticsSectionId,string>={overview:'◉',access:'🔐',itemPrices:'💰',mcp:'🤖',modIcons:'🖼',iconSettings:'⚙',modReplacement:'⇄',nickSettings:'▤'};
+const icons:Record<DiagnosticsSectionId,string>={overview:'diagnostics',access:'staff',itemPrices:'prices',mcp:'mcp',modIcons:'itemdb',iconSettings:'image',modReplacement:'machines',nickSettings:'nicks'};
 
 export function TechnicalPanelShell({
   title, sections, activeSection, children, onSelectSection
@@ -62,7 +63,7 @@ export function TechnicalPanelShell({
       style={{order:visible.indexOf(section)}}
       className={`debug-nav-button ${activeSection===section.id?'active':''}`.trim()}
       aria-label={`debug-section-${section.id}`} aria-current={activeSection===section.id?'page':undefined}
-      onClick={()=>choose(section.id)}><span className="debug-nav-icon" aria-hidden="true">{icons[section.id]}</span>
+      onClick={()=>choose(section.id)}><span className="debug-nav-icon" aria-hidden="true"><NavIcon name={icons[section.id]}/></span>
       <span className="debug-nav-copy"><span>{section.label}</span><small>{section.description}</small></span></button>;
   }
   return <div className={`debug-shell${menuOpen?' debug-menu-open':''}`} aria-label="debug-workspace">

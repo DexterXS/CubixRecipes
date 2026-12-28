@@ -1,9 +1,14 @@
-import { useState } from 'react';
+import { useState,useEffect,useRef } from 'react';
+import {groupNavigation,navIcon,type NavigationEntry,type NavigationDestination} from '../navigation/catalog';
+import {NavIcon} from '../navigation/NavIcon';
+import {NavigationSearch} from '../navigation/NavigationSearch';
+import '../navigation/navigation.css';
 import { setSpecialWorkspace, useSpecialWorkspace } from '../../app/specialWorkspace';
 
 export interface MobileAppMenuTab {
   id: string;
   label: string;
+  description?:string;
 }
 
 interface MobileAppMenuProps {
@@ -14,6 +19,8 @@ interface MobileAppMenuProps {
   tabs: MobileAppMenuTab[];
   activeTab: string;
   onSelectTab: (tabId: string) => void;
+  searchEntries?:NavigationEntry[];
+  onNavigate?:(destination:NavigationDestination)=>void;
   onResetServer?: () => void;
   language: 'ru' | 'en';
   canManageSettings: boolean;
@@ -31,6 +38,7 @@ export function MobileAppMenu({
   tabs,
   activeTab,
   onSelectTab,
+  searchEntries=[],onNavigate,
   onResetServer,
   language,
   canManageSettings,
@@ -39,8 +47,17 @@ export function MobileAppMenu({
   onOpenSettings,
   onLogout
 }: MobileAppMenuProps) {
-  const [open, setOpen] = useState(false);
+  const [open,setOpen]=useState(false);
+  const [query,setQuery]=useState('');
+  const buttonRef=useRef<HTMLButtonElement>(null);
+  const groups=groupNavigation(tabs,language);
+  useEffect(()=>{
+    if(!open)return;
+    const fn=(e:KeyboardEvent)=>{if(e.key==='Escape'){setOpen(false);buttonRef.current?.focus()}};
+    document.addEventListener('keydown',fn);return()=>document.removeEventListener('keydown',fn);
+  },[open]);
   const specialWorkspace = useSpecialWorkspace();
+  const displayed=specialWorkspace||activeTab;
 
   const handleSelectTab = (tabId: string) => {
     if (tabId === 'itemdb') {
@@ -53,11 +70,17 @@ export function MobileAppMenu({
     setOpen(false);
   };
 
+  function choose(destination:NavigationDestination){
+    if('tab'in destination&&!destination.section){handleSelectTab(destination.tab);return;}
+    if(specialWorkspace)setSpecialWorkspace(null);
+    setOpen(false);setQuery('');onNavigate?.(destination);
+  }
+  useEffect(()=>{if(!open)setQuery('')},[open]);
   return (
     <div className={`mobile-app-menu ${open ? 'is-open' : ''}`.trim()}>
       <button
         type="button"
-        className="mobile-app-menu-button"
+        className="mobile-app-menu-button" ref={buttonRef}
         aria-label="mobile-app-menu"
         aria-expanded={open}
         onClick={() => setOpen(true)}
@@ -81,31 +104,23 @@ export function MobileAppMenu({
               <strong>{appName}</strong>
               <span>{userEmail}</span>
             </div>
-            <button type="button" className="ghost-button" onClick={() => setOpen(false)}>x</button>
+            <button type="button" className="ghost-button" aria-label="Закрыть меню" onClick={() => setOpen(false)}><NavIcon name="close"/></button>
           </div>
 
-          <section className="mobile-menu-section">
-            <span className="mobile-menu-section-title">Разделы</span>
-            <div className="mobile-menu-items">
-              {tabs.map((tab) => {
-                const active = tab.id === 'itemdb'
-                  ? specialWorkspace === tab.id
-                  : (!specialWorkspace && activeTab === tab.id);
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    className={`mobile-menu-item ${active ? 'active' : ''}`.trim()}
-                    onClick={() => handleSelectTab(tab.id)}
-                  >
-                    <span>{tab.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          <section className="mobile-menu-section">
+          {onNavigate&&<div className="mobile-menu-search"><NavigationSearch entries={searchEntries} onNavigate={choose} onQueryChange={setQuery}/></div>}
+          <div className="mobile-nav-stack" hidden={!!query.trim()}>
+            {groups.map(g=>{
+              const active=g.tabs.find(t=>t.id===displayed);
+              if(g.tabs.length===1){const tab=g.tabs[0];return <div className="mobile-nav-group" key={g.id}><button type="button" className={'workspace-popover-item mobile-menu-tab '+(tab.id===displayed?'active':'')} aria-label={tab.label} aria-current={tab.id===displayed?'page':undefined} onClick={()=>handleSelectTab(tab.id)}><NavIcon name={navIcon(tab.id)}/><span><b>{tab.label.replace(/^📖\s*/,'')}</b></span></button></div>}
+              return <details key={g.id+':'+displayed} className="mobile-nav-group" open={!!active}>
+                <summary aria-label={g.label+' · разделы'}><NavIcon name={g.icon}/><span>{g.label}</span>{active&&<small className="mobile-active-label">{('· '+active.label.replace(/^📖\s*/,''))}</small>}<NavIcon name="chevron" className="workspace-chevron"/></summary>
+                {g.tabs.map(tab=><button type="button" key={tab.id}
+                    className={'workspace-popover-item mobile-menu-tab '+(tab.id===displayed?'active':'')} aria-label={tab.label} aria-current={tab.id===displayed?'page':undefined} onClick={()=>handleSelectTab(tab.id)}>
+                    <NavIcon name={navIcon(tab.id)}/><span><b>{tab.label.replace(/^📖\s*/,'')}</b></span></button>)}
+              </details>
+            })}
+          </div>
+          <section className="mobile-menu-section" hidden={!!query.trim()}>
             <span className="mobile-menu-section-title">Сервер</span>
             <div className="mobile-menu-items">
               <div className="mobile-menu-info">
@@ -120,7 +135,7 @@ export function MobileAppMenu({
             </div>
           </section>
 
-          <section className="mobile-menu-section">
+          <section className="mobile-menu-section" hidden={!!query.trim()}>
             <span className="mobile-menu-section-title">Система</span>
             <div className="mobile-menu-items">
               <div className="mobile-menu-info">

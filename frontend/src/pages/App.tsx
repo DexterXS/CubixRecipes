@@ -86,6 +86,7 @@ import { createAtlasLookup, hasBackendZipRegistry } from '../services/atlas/atla
 import { resolveAtlasPageUrl } from '../services/atlas/atlasPageUrlResolver';
 import { buildModIconCandidates } from '../services/atlas/modIconMatching';
 import { can, canManageNickSettings } from '../auth/permissions';
+import {buildNavigationSearch,type NavigationDestination} from '../features/navigation/catalog';
 import { AccessControlSettings, AppTab, AuthUser, CellValue, CustomItem, DensityMode, DisplayMode, EditorMode, ItemCaseAliasReport, ItemCatalogEntry, ItemPanelAtlas, ModIconAdminStatus, ModIconAtlasManifest, NeiFavoritesProfile, OreDictGroupsResponse, PanelId, PanelLayoutItem, ProjectSettings, RecipeDraftTemplate, RecipeView, ThemeMode, UiLanguage, UiPreferences, UiScale, UserRole, WorkspaceLayout, ZsCloudBackup, ZsCloudFile } from '../types';
 import type { AtlasV2Index } from '../services/atlas/types';
 import { formatFileSize } from '../utils/formatFileSize';
@@ -1568,6 +1569,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   const [outputRaw, setOutputRaw] = useState(restoredDraft?.outputRaw ?? defaultRecipe.output.raw);
   const [craftBodyTemplate, setCraftBodyTemplate] = useState<CraftBodyTemplate | null>(() => loadCraftBodyTemplate());
   const [isLayoutSettingsOpen, setIsLayoutSettingsOpen] = useState(false);
+  const [settingsFocus,setSettingsFocus]=useState<string|undefined>();
   const [isCraftEditorOpen, setIsCraftEditorOpen] = useState(false);
   const [isNbtEditorOpen, setIsNbtEditorOpen] = useState(false);
   const [isLocalSaveModalOpen, setIsLocalSaveModalOpen] = useState(false);
@@ -1698,6 +1700,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   const [debugFilters, setDebugFilters] = useState<DebugFilters>(() => loadBooleanRecord(DEBUG_FILTERS_STORAGE_KEY, defaultDebugFilters));
   const [debugLevelFilters, setDebugLevelFilters] = useState<DebugLevelFilters>(() => loadBooleanRecord(DEBUG_LEVEL_FILTERS_STORAGE_KEY, defaultDebugLevelFilters));
   const [debugSection, setDebugSection] = useState<DebugSection>('overview');
+  const [navTechnicalRequest,setNavTechnicalRequest]=useState<{section:DebugSection;view?:string;revision:number}>();
   const [itemPrices, setItemPrices] = useState<ItemPricesResponse>({ revision: 0, updated_at: null, prices: [] });
   const [itemPricesStatus, setItemPricesStatus] = useState('');
   const [itemPricesLoadedServer, setItemPricesLoadedServer] = useState<string | null>(null);
@@ -1880,6 +1883,35 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     canUseMachines: can(authUser,'tab:machines'),
     allowedTabs: authUser.permissions ? [...authUser.permissions.filter(p=>p.startsWith('tab:')).map(p=>p.slice(4)), ...(authUser.is_root_admin?['nicks']:[])] : undefined
   });
+
+  const technicalSections: TechnicalPanelSection[] = [
+      {id:'access',label:'Доступ',description:'Пользователи и права',visible:canManageRoles},
+      {id:'nickSettings',label:'Ники · подключение',description:'Источник и доступ к статистике',visible:canConfigureNicks},
+      {id:'itemPrices',label:'Минимальные цены',description:'Импорт и изменения',visible:canManagePrices},
+      {id:'mcp',label:'MCP для ИИ',description:'Ключи и подключение',visible:can(authUser,'mcp:use')&&canCreateTemplates},
+      {id:'modIcons',label:'Каталог',description:'Импорт, атласы, ID',visible:canManageModIcons},
+      {id:'iconSettings',label:'Иконки',description:'Профили ПК и телефона',visible:canManageSettings},
+      {id:'modReplacement',label:'Замена мода',description:'Массовая замена в файлах',visible:canEditRecipes},
+      {id:'overview',label:'Диагностика',description:'Состояние и журнал',visible:true}
+    ];
+  const navigationEntries=buildNavigationSearch(workspaceTabs,technicalSections,{canOpenSettings,canManageSettings,canUseNeiFavorites,canUseDebug},uiPreferences.language);
+  function navigateGlobal(destination:NavigationDestination){
+    // Re-check the current catalog: stale/search-selected destinations may
+    // have lost permission between query render and click. This changes UI only.
+    if(!navigationEntries.some(entry=>JSON.stringify(entry.destination)===JSON.stringify(destination)))return;
+    if('settings'in destination){
+      openLayoutSettings();setSettingsFocus(destination.control);return;
+    }
+    if(!workspaceTabs.some(t=>t.id===destination.tab))return;
+    changeWorkspaceTab(destination.tab);
+    if(destination.section&&technicalSections.some(s=>s.id===destination.section&&s.visible)){
+      const section=destination.section;
+      setDebugSection(section);
+      if(section==='iconSettings'&&(destination.view==='desktop'||destination.view==='mobile'))setIconSettingsProfile(destination.view);
+      setNavTechnicalRequest(previous=>({section,view:destination.view,revision:(previous?.revision||0)+1}));
+      if(destination.action==='wipe'&&section==='modIcons'&&canManageModIcons)setIsWipeUpdateOpen(true);
+    }
+  }
 
   function logAppDebug(category: DebugCategory, message: string, details?: HotkeyDebugDetails, level: HotkeyDebugLevel = 'info') {
     if (!hotkeyDebugActiveRef.current) {
@@ -4905,6 +4937,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
 
   function openLayoutSettings() {
     cancelMobilePlacementSession('settings-opened');
+    setSettingsFocus(undefined);
     setIsLayoutSettingsOpen(true);
   }
 
@@ -8263,7 +8296,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       case 'nickSettings':
         return canConfigureNicks ? <Suspense fallback={<p role="status">Загрузка подключения…</p>}><NickSettings key={authUser.email}/></Suspense> : null;
       case 'modIcons':
-        return canManageModIcons ? <CatalogMaintenancePanel atlases={renderModIconsPanel} aliases={renderItemCaseAliasPanel} ore={renderOreDictPriorityPanel} onImport={()=>setIsWipeUpdateOpen(true)}/> : null;
+        return canManageModIcons ? <CatalogMaintenancePanel navRequest={navTechnicalRequest?.section==='modIcons'?navTechnicalRequest:undefined} atlases={renderModIconsPanel} aliases={renderItemCaseAliasPanel} ore={renderOreDictPriorityPanel} onImport={()=>setIsWipeUpdateOpen(true)}/> : null;
       case 'iconSettings': {
         if(!canManageSettings)return null;
         const raw=outputRaw||visibleNeiRawItems[0]||'<minecraft:planks>';
@@ -8277,6 +8310,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       case 'access':
         return (
           <DiagnosticsAccessPanel
+            navRequest={navTechnicalRequest?.section==='access'?navTechnicalRequest:undefined}
             usersContent={canManageRoles ? renderAdminUsersContent() : <div className="inline-hint inline-hint-warning">Управление ролями доступно только администраторам.</div>}
             whitelistContent={canManageRoles ? renderAccessControlContent() : null}
           />
@@ -8313,6 +8347,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         );
       default:
         return <DiagnosticsConsolePanel
+          navRequest={navTechnicalRequest?.section==='overview'?navTechnicalRequest:undefined}
           status={<DiagnosticsOverviewPanel status={status} backendAvailable={backendAvailable}
             lastApiStatus={lastApiStatus} lastParseResult={lastParseResult} debugActive={isHotkeyDebugActive}
             textureLoadState={textureLoadState} iconsResolved={iconsResolved} iconTotal={iconTotal}
@@ -8503,23 +8538,14 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   }
 
   function renderTechnicalWorkspace() {
-    const sections: TechnicalPanelSection[] = [
-      {id:'access',label:'Доступ',description:'Пользователи и права',visible:canManageRoles},
-      {id:'nickSettings',label:'Ники · подключение',description:'Источник и доступ к статистике',visible:canConfigureNicks},
-      {id:'itemPrices',label:'Минимальные цены',description:'Импорт и изменения',visible:canManagePrices},
-      {id:'mcp',label:'MCP для ИИ',description:'Ключи и подключение',visible:can(authUser,'mcp:use')&&canCreateTemplates},
-      {id:'modIcons',label:'Каталог',description:'Импорт, атласы, ID',visible:canManageModIcons},
-      {id:'iconSettings',label:'Иконки',description:'Профили ПК и телефона',visible:canManageSettings},
-      {id:'modReplacement',label:'Замена мода',description:'Массовая замена в файлах',visible:canEditRecipes},
-      {id:'overview',label:'Диагностика',description:'Состояние и журнал',visible:true}
-    ];
+
 
     return (
       <TechnicalPanelShell
         title="Техническая панель"
-        sections={sections}
+        sections={technicalSections}
         activeSection={debugSection}
-        onSelectSection={setDebugSection}
+        onSelectSection={(section)=>{setNavTechnicalRequest(undefined);setDebugSection(section)}}
       >
         {renderDebugSectionContent()}
       </TechnicalPanelShell>
@@ -8906,6 +8932,8 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           userRole={authUser.is_root_admin?'Владелец':ranks[authUser.role]}
           serverName={activeServerName}
           tabs={workspaceTabs}
+          searchEntries={navigationEntries}
+          onNavigate={navigateGlobal}
           activeTab={workspaceTab}
           onSelectTab={(tabId) => changeWorkspaceTab(tabId as WorkspaceTab)}
           onResetServer={onResetServer}
@@ -8935,7 +8963,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           <strong>CubixRecipes</strong>
           {activeServerId ? <ServerContextChip serverName={activeServerName} onResetServer={onResetServer} /> : null}
         </div>
-        <AppWorkspaceNav tabs={workspaceTabs} activeTab={workspaceTab} onSelectTab={changeWorkspaceTab} />
+        <AppWorkspaceNav tabs={workspaceTabs} activeTab={workspaceTab} onSelectTab={changeWorkspaceTab} language={uiPreferences.language} searchEntries={navigationEntries} onNavigate={navigateGlobal} />
         <div className="utility-actions">
           <div className="user-chip" title={authUser.email}>
             {authUser.avatar_url ? <img src={authUser.avatar_url} alt="" /> : null}
@@ -8979,6 +9007,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
 
       <AppSettingsModal
         open={isLayoutSettingsOpen}
+        focusControl={settingsFocus}
         uiPreferences={uiPreferences}
         canManageSettings={canManageSettings}
         canUseNeiFavorites={canUseNeiFavorites}

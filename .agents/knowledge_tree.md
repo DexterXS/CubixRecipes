@@ -31,6 +31,7 @@ Last full rebuild: 2026-06-29
 - `backend/app/storage/command_reference.py` validates the schema, rejects duplicate syntax/scope and stale revisions, and atomically persists the single shared staff catalog at the global admin-data root `command_reference.json`, independent of the selected server and all game/recipe mutations.
 - `backend/app/api/command_reference.py`: GET/PATCH `/api/command-reference`; staff read requires templates:create, mutation recipes:edit; Railway persistent volume required, never executes game commands. Merge by ID; absent entries unchanged; archive reversible.
 - `frontend/src/features/command-reference/`: lazy Commands workspace; search syntax/descriptions/examples, filters by category/status/scope, local per-user favorites, detail/parameter/source views, manual edit/create/archive and JSON import/export. Historical log/source/review statuses are distinct from manual in-game verification.
+- Grouped nav: `frontend/src/features/navigation/catalog.ts` indexes only visible existing tabs and technical sections; `NavigationSearch.tsx`, `NavIcon.tsx`, `navigation.css` share desktop/mobile group labels, icons and search. App routes typed destinations to the existing technical subviews and settings modal (focus only), preserving URL specialWorkspace and role checks.
 - Integration: `frontend/src/app/workspaceNavigation.ts`, `frontend/src/pages/App.tsx`, `backend/app/main.py`, `backend/app/auth/permissions.py`. Tests `test_command_reference.py`, `commandReferenceModel.test.ts`, `CommandReferencePage.test.tsx`.
  
 ## Runtime Data Model
