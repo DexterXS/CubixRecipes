@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { MachineCatalogItem } from "../machines/model";
 import * as api from "./api";
 import type { Data, Member, Preview, Settings, Event } from "./api";
@@ -9,6 +9,7 @@ import {
   fieldLabels,
   filterEvents,
   filterMembers,
+  groupRosterMembers,
   hours,
   initialFilters,
   reqLabels,
@@ -73,6 +74,7 @@ export function StaffPage({ serverId, catalog, renderIcon }: StaffPageProps = {}
     [confirm, setConfirm] = useState(false),
     [online, setOnline] = useState<api.Online[] | null>(null),
     [onlineLoaded, setOnlineLoaded] = useState(""),
+    [onlineScope, setOnlineScope] = useState(""),
     [sort, setSort] = useState("role");
   async function refresh() {
     setBusy(true);
@@ -98,8 +100,14 @@ export function StaffPage({ serverId, catalog, renderIcon }: StaffPageProps = {}
   useEffect(() => {
     setOnline(null);
     setOnlineLoaded("");
+    setOnlineScope("");
   }, [selected, df.first, df.last]);
+  const currentOnlineScope = JSON.stringify([selected, df.first, df.last]);
+  const onlineScopeRef = useRef(currentOnlineScope);
+  onlineScopeRef.current = currentOnlineScope;
+  const onlineRequestRef = useRef(0);
   const member = data?.members.find((p) => p.id === selected);
+  const related = member && data ? groupRosterMembers(data.members).find(g => g.members.some(p => p.id === member.id))?.members || [member] : [];
   const manager =
     !!data &&
     (data.root || (!!member && data.managed_servers.includes(member.server)));
@@ -209,15 +217,20 @@ export function StaffPage({ serverId, catalog, renderIcon }: StaffPageProps = {}
     if (!member) return;
     const range =
       df.first && df.last ? { first: df.first, last: df.last } : dateRange(30);
+    const scope = currentOnlineScope;
+    const generation = ++onlineRequestRef.current;
     setBusy(true);
     setError("");
     try {
-      setOnline(await api.online(member.id, range.first, range.last));
+      const result = await api.online(member.id, range.first, range.last);
+      if (onlineScopeRef.current !== scope || onlineRequestRef.current !== generation) return;
+      setOnline(result);
       setOnlineLoaded(`${range.first} — ${range.last}`);
+      setOnlineScope(scope);
     } catch (e) {
-      setError((e as Error).message);
+      if (onlineScopeRef.current === scope && onlineRequestRef.current === generation) setError((e as Error).message);
     } finally {
-      setBusy(false);
+      if (onlineRequestRef.current === generation) setBusy(false);
     }
   }
   const editEvent = (e: Event) =>
@@ -360,13 +373,14 @@ export function StaffPage({ serverId, catalog, renderIcon }: StaffPageProps = {}
             <StaffDossier
               data={data}
               member={member}
+              related={related}
               manager={manager}
               setSelected={setSelected}
               setModal={setModal}
               modify={modify}
               df={df}
               setDF={setDF}
-              online={online}
+              online={onlineScope === currentOnlineScope ? online : null}
               onlineLoaded={onlineLoaded}
               busy={busy}
               loadOnline={loadOnline}

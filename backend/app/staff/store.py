@@ -97,7 +97,19 @@ def view(s,user):
     items=list(s['items'].values()) if visible or root(user) else []
     if not root(user) and user.get('_staff_permissions_by_server') is not None:
         items=[i for i in items if not i.get('server_id') or permitted(user,'tab:staff',bindings.SERVER_NAMES.get(i['server_id'],'unknown'))]
-    return {'permissions':user.get('permissions'),**({'server_permissions':user['_staff_permissions_by_server']} if user.get('_staff_permissions_by_server') is not None else {}),'revision':s['revision'],'root':root(user),'managed_servers':sorted(managed),'own':own,'members':[public_member(s['members'][k],root(user) or s['members'][k]['server'] in managed,index,root(user)) for k in sorted(visible)],'events':[public_event(e,user,s) for e in s['events'].values() if root(user) or e.get('member_id') in visible], 'requests':[r for r in s['requests'].values() if r['member_id'] in visible], 'items':items, 'settings':s['settings'] if root(user) else None,'sync':s['sync'] if root(user) else None,'audit_count':len(s['audit']) if root(user) else None}
+    # Presentation key only. Restrict collision hints to profiles actually visible
+    # in this roster. Do not expose hidden peers or account details, and never
+    # modify individual employment rows or the Telegram projection.
+    members=[]
+    for k in sorted(visible):
+        p=s['members'][k]
+        member=public_member(p,root(user) or p['server'] in managed,index,root(user))
+        nick=bindings.nickname(p['nick'])
+        peers=[peer for peer in index.group(p) if peer['id'] in visible]
+        ambiguous=len(peers)>1 and (bool(index.conflict(p)) or len({peer['server'] for peer in peers})!=len(peers))
+        member['roster_group']='profile:'+k if ambiguous else 'nick:'+nick
+        members.append(member)
+    return {'permissions':user.get('permissions'),**({'server_permissions':user['_staff_permissions_by_server']} if user.get('_staff_permissions_by_server') is not None else {}),'revision':s['revision'],'root':root(user),'managed_servers':sorted(managed),'own':own,'members':members,'events':[public_event(e,user,s) for e in s['events'].values() if root(user) or e.get('member_id') in visible], 'requests':[r for r in s['requests'].values() if r['member_id'] in visible], 'items':items, 'settings':s['settings'] if root(user) else None,'sync':s['sync'] if root(user) else None,'audit_count':len(s['audit']) if root(user) else None}
 
 def sync_preview(s,payload):
     people,entries=parse_snapshot(payload)

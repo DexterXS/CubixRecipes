@@ -1,0 +1,94 @@
+.staff-page .st-person-card {
+  min-width: 0;
+  border: 1px solid var(--st-line);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--st-bg);
+  align-self: start;
+}
+.staff-page .st-person-single,
+.staff-page .st-person-group-head,
+.staff-page .st-person-server-line {
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.staff-page .st-person-single,
+.staff-page .st-person-group-head { padding: 10px 12px; }
+.staff-page .st-person-single { align-items: center; }
+.staff-page .st-person-group-head { padding-bottom: 7px; }
+.staff-page .st-person-single:hover,
+.staff-page .st-person-group-head:hover,
+.staff-page button.st-person-server-line:hover { background: var(--st-soft); }
+.staff-page .st-person-card button:focus-visible { outline: 2px solid var(--st-accent); outline-offset: -2px; }
+.st-person-content { flex: 1; min-width: 0; }
+.st-person-title { font-size: 15px; overflow-wrap: anywhere; min-width: 0; flex: 1; }
+.st-person-group-head .st-avatar { flex-basis: 34px; width: 34px; height: 34px; border-radius: 9px; }
+.st-server-count { flex: 0 0 auto; color: var(--st-muted); font-size: 11px; }
+.staff-page .st-person-server-line { padding: 6px 11px; min-height: 46px; }
+.staff-page .st-person-single .st-person-server-line { padding: 4px 0 0; min-height: 0; }
+.st-person-server-list { padding: 0 6px 5px; }
+.st-person-server-list .st-person-server-line { border-top: 1px solid var(--st-line); }
+.st-person-server-line .st-person-name { gap: 2px; }
+.st-person-server-line .st-person-meta { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.st-server-badge {
+  justify-self: start;
+  border-radius: 5px;
+  padding: 2px 6px;
+  line-height: 1.15;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--st-soft);
+  color: var(--st-accent);
+  overflow-wrap: anywhere;
+}
+.st-server-badge.mobile { background: color-mix(in srgb, #8a79a7 17%, var(--st-bg)); color: #664e94; }
+.st-person-conflict { display: block; color: var(--st-red); border-top: 1px solid var(--st-line); padding: 6px 12px; overflow-wrap: anywhere; }
+.st-roster-heading { flex-wrap: wrap; }
+.st-roster-heading small { font-variant-numeric: tabular-nums; }
+.staff-page .st-person-server-switch { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.staff-page .st-person-server-switch button { flex: 1 1 140px; min-width: 0; display: grid; gap: 3px; justify-items: start; text-align: left; }
+.staff-page .st-person-server-switch button.active { border-color: var(--st-accent); background: var(--st-soft); }
+.staff-page .st-person-server-switch small { overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .staff-page .st-person-single, .staff-page .st-person-group-head { padding: 8px; }
+  .staff-page .st-person-single .st-avatar { flex-basis: 34px; width: 34px; height: 34px; }
+  .staff-page .st-person-server-line { gap: 6px; padding: 5px 6px; }
+  .st-person-server-list { padding: 0 3px 4px; }
+  .staff-page .st-person-server-line .st-chevron { font-size: 17px; }
+  .staff-page .st-person-server-switch button { flex-basis: 110px; }
+}
+
+.theme-dark .st-server-badge.mobile { color: #bca8ee; }
+.st-person-shared { border-top: 1px solid var(--st-line); padding: 4px 8px; }
+.st-person-shared-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.staff-page .st-person-shared-chips button.st-server-badge {
+  flex: 1 1 100px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 5px 8px;
+  font-size: 11px;
+  background: var(--st-soft);
+  color: var(--st-accent);
+  border: 1px solid var(--st-line);
+  text-align: left;
+  border-radius: 6px;
+}
+.staff-page .st-person-shared-chips button.st-server-badge.mobile {
+  background: color-mix(in srgb, #8a79a7 17%, var(--st-bg));
+  color: #664e94;
+}
+.theme-dark .staff-page .st-person-shared-chips button.st-server-badge.mobile { color: #bca8ee; }
+.st-person-shared-chips button span { float: right; }
+.staff-page .st-person-shared-summary { padding: 5px 1px 2px; min-height: 0; }
+.st-person-shared-summary .st-person-name > span { font-size: 12px; }
+
+.st-stats-person-detail { display: block; font-size: 11px; color: var(--st-muted); }

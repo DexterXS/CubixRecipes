@@ -17,6 +17,7 @@ import type { Modal } from "./StaffDialog";
 export function StaffDossier({
   data,
   member,
+  related,
   manager,
   setSelected,
   setModal,
@@ -32,6 +33,7 @@ export function StaffDossier({
 }: {
   data: Data;
   member: Member;
+  related?: Member[];
   manager: boolean;
   setSelected: (v: string) => void;
   setModal: (v: Modal | null) => void;
@@ -50,6 +52,18 @@ export function StaffDossier({
       <button className="st-back" onClick={() => setSelected("")}>
         ‹ К составу
       </button>
+      {related && related.length > 1 && <nav className="st-person-server-switch" aria-label="Досье по серверам">
+        {[...related].sort((a,b) => a.server.localeCompare(b.server)).map(p => (
+          <button type="button" key={p.id} className={p.id === member.id ? "active" : ""} aria-current={p.id === member.id ? "page" : undefined} aria-label={`Досье · ${p.server}`} onClick={() => {
+            if (p.id !== member.id) {
+              setDF({ ...initialFilters, active: "" });
+              setSelected(p.id);
+            }
+          }}>
+            <strong>{p.server}</strong><small>{p.role}{!p.active && " · Архив"}</small>
+          </button>
+        ))}
+      </nav>}
       <div className="st-hero">
         <Avatar p={member} />
         <div>

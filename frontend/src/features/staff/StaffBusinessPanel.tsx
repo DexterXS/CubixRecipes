@@ -18,6 +18,6 @@ export function StaffBusinessPanel({data,events,filters,serverId,onChanged}:{dat
       <button type="button" aria-pressed={section==='crystals'} onClick={()=>setSection('crystals')}><NavIcon name="prices"/>Кристаллы</button>
       {canSeeAutomation&&<button type="button" aria-pressed={section==='automation'} onClick={()=>setSection('automation')} aria-label="Автоматизация" title="Автоматизация"><NavIcon name="diagnostics"/><span className="st-business-nav-full">Автоматизация</span><span className="st-business-nav-short" aria-hidden="true">Проверки</span></button>}
     </nav>}
-    {section==='crystals'&&canSee?<StaffCrystalTop/>:section==='automation'&&canSeeAutomation?<StaffAutomationOverview serverName={serverName} data={data} onChanged={onChanged}/>:<StaffStats events={events} filters={filters}/>}
+    {section==='crystals'&&canSee?<StaffCrystalTop/>:section==='automation'&&canSeeAutomation?<StaffAutomationOverview serverName={serverName} data={data} onChanged={onChanged}/>:<StaffStats events={events} filters={filters} members={data.members}/>}
   </>;
 }

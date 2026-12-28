@@ -210,14 +210,61 @@ def test_real_api_auth_and_conflict_projection(tmp_path,monkeypatch):
         assert anon.get('/api/personnel',headers=h).status_code==401
         assert stranger.get('/api/personnel',headers=h).status_code==403 # unverified
         assert by_id(admin.get('/api/personnel',headers=h).json(),PC)['email']==OWNER
-        assert set(staff.get('/api/personnel',headers=h).json()['own'])=={PC,MOBILE}
+        projection=staff.get('/api/personnel',headers=h).json()
+        assert set(projection['own'])=={PC,MOBILE}
+        assert by_id(projection,PC)['roster_group']==by_id(projection,MOBILE)['roster_group']=='nick:example'
         assert db.read()==base
         assert edit(staff,PC,OWNER).status_code==403 and db.read()==base
         with auth._require_session_factory()() as authdb:review(authdb,other.id,True,'helper')
         v=admin.get('/api/personnel',headers=h).json()
         assert by_id(v,PC)['binding_conflict']
-        assert staff.get('/api/personnel',headers=h).json()['own']==[MOBILE]
+        assert by_id(v,PC)['roster_group']!=by_id(v,MOBILE)['roster_group']
+        own=staff.get('/api/personnel',headers=h).json()
+        assert own['own']==[MOBILE]
+        assert by_id(own,MOBILE)['roster_group']=='nick:example'
         assert stranger.get('/api/personnel',headers=h).json()['own']==[PC]
         assert edit(admin,PC,OWNER).status_code==422 and db.read()==base
         assert edit(admin,PC,OTHER['email'],resolve_locally=True).status_code==200
         assert db.read()['members'][MOBILE]['email']==OWNER
+
+
+def test_roster_visual_groups_casefold_conflicts_and_scope_without_mutating():
+    s=matching()
+    s['members'][PC]['email']=OWNER
+    s['members'][PC]['warnings']=1
+    s['members'][MOBILE]['warnings']=0
+    before=copy.deepcopy(s)
+    root=store.view(s,ROOT)
+    own=store.view(s,MEMBER)
+    assert by_id(root,PC)['roster_group']==by_id(root,MOBILE)['roster_group']=='nick:example'
+    assert by_id(own,PC)['roster_group']==by_id(own,MOBILE)['roster_group']
+    assert [by_id(own,m)['warnings'] for m in (PC,MOBILE)]==[1,0]
+    assert [by_id(own,m)['balance'] for m in (PC,MOBILE)]==[7,3]
+    assert all('email' not in m for m in own['members'])
+    assert s==before
+    s['members'][MOBILE]['email']=OTHER['email']
+    root=store.view(s,ROOT)
+    assert by_id(root,PC)['roster_group']!=by_id(root,MOBILE)['roster_group']
+    assert by_id(root,PC)['binding_conflict']
+    # Single visible profile never exposes a hidden peer's conflict.
+    own=store.view(s,MEMBER)
+    assert [m['id'] for m in own['members']]==[PC]
+    assert own['members'][0]['roster_group']=='nick:example'
+    assert 'binding_conflict' not in own['members'][0]
+    assert not store.view(s,{'email':'outsider@example.invalid'})['members']
+
+
+def test_conflicted_visible_roster_uses_opaque_separation_without_private_binding_fields():
+    s=matching()
+    s['members'][PC]['email']=OTHER['email']
+    s['members'][MOBILE]['email']=OWNER
+    s['members']['HiTech:manager']['email']=OWNER
+    s['members']['HiTech:manager']['manager']=True
+    before=copy.deepcopy(s)
+    projection=store.view(s,MEMBER)
+    assert projection['managed_servers']==['HiTech']
+    assert PC not in projection['own'] and MOBILE in projection['own']
+    assert by_id(projection,PC)['roster_group']!=by_id(projection,MOBILE)['roster_group']
+    assert 'email' not in by_id(projection,MOBILE)
+    assert all('binding_conflict' not in item and 'binding_peers' not in item for item in projection['members'])
+    assert s==before

@@ -131,3 +131,35 @@ export function dateRange(days: number) {
 }
 export const hours = (ms: number) =>
   `${Math.floor(ms / 3600000)}ч ${Math.floor((ms % 3600000) / 60000)}м`;
+
+// Group already authorized records for display only. All selection and mutations
+// continue to use individual member ids. Compute conflicts before filters so a
+// filtered-out profile cannot cause an ambiguous group to be joined.
+export type RosterPerson = { key: string; members: Member[]; conflict: boolean };
+export function groupRosterMembers(visible: readonly Member[], matching: readonly Member[] = visible): RosterPerson[] {
+  const byNick = new Map<string, Member[]>();
+  const normalizedNick = (p: Member) => p.nick.trim().toLowerCase();
+  visible.forEach(p => {
+    const key = normalizedNick(p);
+    const group = byNick.get(key) || [];
+    group.push(p);
+    byNick.set(key, group);
+  });
+  const conflicts = new Map<string, boolean>();
+  const separated = new Set<string>();
+  for (const [nick, group] of byNick) {
+    const emails = new Set(group.map(p => p.email?.trim().toLowerCase()).filter(Boolean));
+    const conflict = group.some(p => !!p.binding_conflict) || emails.size > 1;
+    conflicts.set(nick, conflict);
+    if (!nick || conflict || new Set(group.map(p => p.server)).size !== group.length) separated.add(nick);
+  }
+  const groups = new Map<string, RosterPerson>();
+  matching.forEach(p => {
+    const nick = normalizedNick(p);
+    const key = separated.has(nick) ? `profile:${p.id}` : p.roster_group || `nick:${nick}`;
+    const group = groups.get(key) || {key, members: [], conflict: !!conflicts.get(nick)};
+    group.members.push(p);
+    groups.set(key, group);
+  });
+  return [...groups.values()];
+}

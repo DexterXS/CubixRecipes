@@ -17,6 +17,7 @@ export type Member = {
   binding_source?: "explicit" | "shared" | "verified" | "unlinked" | "none";
   binding_conflict?: string;
   binding_peers?: string[];
+  roster_group?: string;
   promotion_date: string | null;
   review_removal: boolean;
 };
