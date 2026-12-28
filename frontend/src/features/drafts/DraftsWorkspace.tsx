@@ -9,6 +9,7 @@ import './DraftOrigins.css';
 import './DraftCubePreview.css';
 import { resolveDraftBatch } from './draftBatch';
 import { DraftAlternativesPanel } from './DraftAlternativesPanel';
+import { DraftRecipeCost,type DraftPricing } from './DraftRecipeCost';
 import { cloneDraftPreviewMatrix, updateDraftPreviewCell, type DraftPreviewMatrix } from './draftPreview';
 import {
   DraftsWorkspaceStateProvider,
@@ -72,6 +73,7 @@ export interface DraftsWorkspaceProps {
   draftItemPage: number;
   draftItemPageCount: number;
   selectedDraftTemplates: RecipeDraftTemplate[];
+  draftPricing?: DraftPricing;
   itemPanelAtlas?: ItemPanelAtlas | null;
   draftPreviewAtlasUrl: string;
   heldItemRaw?: string | null;
@@ -353,7 +355,7 @@ export function DraftsWorkspaceRecipesPanel({
   draftTemplatePageCount,
   onChangeDraftTemplatePage,
   draftTemplatesTitle,
-  alternativeScope, onDraftAlternativeUpdated, onDraftAlternativePending, onRetryDraftSync
+  alternativeScope, onDraftAlternativeUpdated, onDraftAlternativePending, onRetryDraftSync, draftPricing
 }: DraftsWorkspaceRenderProps) {
   const {
     activeDraftPreview,
@@ -544,6 +546,7 @@ export function DraftsWorkspaceRecipesPanel({
                               <button type="button" className="draft-primary-button" aria-label={`draft-template-primary-${draft.id}`} title="Сделать главным" onClick={(event) => { event.stopPropagation(); setPrimaryTemplate(draft); }}>☆</button>
                             )}
                             <button type="button" className="secondary-button draft-template-edit" aria-label={`edit-draft-template-${draft.id}`} onClick={(event) => { event.stopPropagation(); openDraftFromPreview(draft); }}>Редактировать</button>
+                            {draftPricing&&<DraftRecipeCost draft={draft} pricing={draftPricing}/>}
                           </div>
                         </div>
                       </div>

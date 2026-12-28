@@ -58,6 +58,7 @@ import { TechnicalPanelShell, type DiagnosticsSectionId, type TechnicalPanelSect
 import NeiContextMenu, { type NeiMenuAction } from '../features/nei/NeiContextMenu';
 import { useRecipePriceEstimates } from '../features/item-prices/useRecipePriceEstimates';
 import { calculateRecipeCost } from '../features/item-prices/recipeCost';
+import type {DraftPricing} from '../features/drafts/DraftRecipeCost';
 import { derivedKey, lookupDerivedPrice } from '../features/item-prices/derivedPrices';
 import { manualPriceIdentity } from '../services/api/manualItemPrices';
 import { ManualItemPriceDialog, parseManualPriceTarget } from '../features/item-prices/ManualItemPriceDialog';
@@ -1714,7 +1715,11 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   itemPricesServerRef.current = activeServerId;
   const priceServerId=activeServerId ?? 'hitech';
   const importedPricesReady=itemPricesLoadedServer === (activeServerId ?? null);
-  const {manualSnapshot,manualReady,acceptManual,effectiveIndex:itemPriceIndex,derivedIndex,manualIds,refreshManual}=useRecipePriceEstimates(priceServerId,itemPrices,importedPricesReady);
+  const {manualSnapshot,manualReady,manualSettled,acceptManual,effectiveIndex:itemPriceIndex,derivedIndex,manualIds,refreshManual}=useRecipePriceEstimates(priceServerId,itemPrices,importedPricesReady);
+  const draftPricing=useMemo<DraftPricing>(()=>({priceIndex:itemPriceIndex,derivedIndex,
+    state:!importedPricesReady||!manualSettled||itemPricesStatus.startsWith('Загружаю')?'loading':itemPriceIndex.rules.length||derivedIndex.size?'ready':'unavailable',
+    partialSources:!manualReady||!itemPricesStatus.startsWith('Загружено правил:')
+  }),[itemPriceIndex,derivedIndex,importedPricesReady,manualSettled,itemPricesStatus,manualReady]);
   const liveRecipeCost=useMemo(()=>calculateRecipeCost(matrix,recipe.recipe_type,itemPriceIndex,getValidOutputRaw(),recipe.output_amount??1,derivedIndex),[matrix,recipe.recipe_type,recipe.output_amount,outputRaw,itemPriceIndex,derivedIndex]);
   const [manualPriceRaw,setManualPriceRaw]=useState<string|null>(null);
   useEffect(()=>{setManualPriceRaw(null);},[priceServerId]);
@@ -8613,6 +8618,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           draftItemPage={draftItemPage}
           draftItemPageCount={draftItemPageCount}
           selectedDraftTemplates={selectedDraftTemplates}
+          draftPricing={draftPricing}
           itemPanelAtlas={itemPanelAtlas}
           draftPreviewAtlasUrl={itemPanelAtlas ? normalizeAtlasImageUrl(itemPanelAtlas.image_url) : ''}
           heldItemRaw={heldItemRaw}
@@ -8694,6 +8700,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       draftItemPage,
       draftItemPageCount,
       selectedDraftTemplates,
+      draftPricing,
       itemPanelAtlas,
       draftPreviewAtlasUrl: itemPanelAtlas ? normalizeAtlasImageUrl(itemPanelAtlas.image_url) : '',
       heldItemRaw,

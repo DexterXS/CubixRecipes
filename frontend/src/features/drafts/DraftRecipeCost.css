@@ -1,0 +1,23 @@
+/* Keep the item title and existing controls readable. The price occupies the
+ * right edge of the actions row, and wraps rather than squeezing the title or
+ * overflowing a narrow desktop side panel/mobile phone. */
+.draft-template-card-row:has(.draft-template-cost){grid-template-columns:auto 38px minmax(0,1fr);align-items:center;min-width:0}
+.draft-template-card-row:has(.draft-template-cost) .draft-template-actions{grid-column:2/-1;min-width:0;justify-content:flex-start;align-items:center;flex-wrap:wrap;gap:4px 6px}
+.draft-template-cost{display:grid;min-width:0;max-width:100%;margin-left:auto;justify-items:end;text-align:right;line-height:1.15;gap:1px;color:var(--text);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;flex:0 1 auto}
+.draft-template-cost small,.draft-template-cost span{font-size:10px;line-height:1.2;color:var(--muted);max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.draft-template-cost b{color:#8fcca4;font-size:12px;line-height:1.2;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.theme-light .draft-template-cost b{color:#39774a}
+.draft-template-cost[data-cost-state='partial'] b{color:#ffcb78}
+.theme-light .draft-template-cost[data-cost-state='partial'] b{color:#925817}
+.draft-template-cost[data-cost-state='loading'] b,.draft-template-cost[data-cost-state='unavailable'] b,.draft-template-cost[data-cost-state='empty'] b{color:var(--muted);font-weight:550;font-size:11px}
+@media(max-width:390px){.draft-template-card-row:has(.draft-template-cost){gap:4px}.draft-template-card-row:has(.draft-template-cost) .draft-template-actions{grid-column:1/-1}.draft-template-cost{gap:0}.draft-template-cost b{font-size:12px}.draft-template-cost small,.draft-template-cost span{font-size:9px}}
+/* The variant suffix (A/B/C) should not disappear behind an ellipsis. */
+.draft-template-card-row:has(.draft-template-cost) .draft-origin-card-heading>strong{white-space:normal;overflow-wrap:anywhere;line-height:1.2;flex:1 1 120px}
+/* On a genuinely wide card, retain the original one-row desktop layout. A
+ * desktop side column can also be narrow, so use card width, not viewport. */
+.draft-template-card:has(.draft-template-cost){container:draft-cost-card/inline-size}
+@container draft-cost-card (min-width:620px){
+ .draft-template-card-row:has(.draft-template-cost){grid-template-columns:auto 38px minmax(0,1fr) auto}
+ .draft-template-card-row:has(.draft-template-cost) .draft-template-actions{grid-column:auto;justify-content:flex-end}
+ .draft-template-cost{margin-left:8px;max-width:180px}
+}

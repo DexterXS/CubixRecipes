@@ -15,8 +15,10 @@ export function useRecipePriceEstimates(serverId:string, imported:ItemPricesResp
     const serial=++manualRequest.current;
     try{
       const data=await listManualItemPrices(serverId);
-      if(active.current===serverId&&manualRequest.current===serial&&Array.isArray(data.prices)&&Array.isArray(data.changes))
-        setManual({server:serverId,data,ready:true});
+      if(active.current===serverId&&manualRequest.current===serial){
+        if(Array.isArray(data.prices)&&Array.isArray(data.changes))setManual({server:serverId,data,ready:true});
+        else setManual(prev=>prev?.server===serverId?prev:{server:serverId,data:EMPTY_MANUAL,ready:false});
+      }
     }catch{
       // Do not discard previously verified prices on a transient failure.
       if(active.current===serverId&&manualRequest.current===serial)
@@ -56,5 +58,5 @@ export function useRecipePriceEstimates(serverId:string, imported:ItemPricesResp
   const derivedIndex=useMemo(()=>currentDerived?buildDerivedPriceIndex(currentDerived.prices):EMPTY_DERIVED_PRICE_INDEX,[currentDerived]);
   const effectiveIndex=useMemo(()=>buildItemPriceIndex(mergeEffectiveItemPrices(importedReady?imported.prices:[],manualSnapshot.prices)),[importedReady,imported.prices,manualSnapshot.prices]);
   const manualIds=useMemo(()=>new Set(manualSnapshot.prices.map(manualPriceIdentity)),[manualSnapshot.prices]);
-  return {manualSnapshot,manualReady,acceptManual,effectiveIndex,derivedIndex,manualIds,refreshManual};
+  return {manualSnapshot,manualReady,manualSettled:manual?.server===serverId,acceptManual,effectiveIndex,derivedIndex,manualIds,refreshManual};
 }
