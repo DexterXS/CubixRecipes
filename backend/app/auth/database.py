@@ -94,6 +94,16 @@ if create_engine is not None:
         server: Mapped[str | None] = mapped_column(String(64), nullable=True)
         verification_key: Mapped[str | None] = mapped_column(String(128), nullable=True, unique=True)
 
+    class IdentityClaimVersionRecord(Base):
+        # Additive table: existing pending/verified identity rows remain untouched.
+        # Every claim submission, including the same nickname/server, gets a fresh token.
+        __tablename__ = 'auth_identity_claim_version'
+        user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+        token: Mapped[str] = mapped_column(String(24), nullable=False, unique=True)
+        nickname: Mapped[str] = mapped_column(String(32), nullable=False)
+        server: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
     class FrontendLoginRecord(Base):
         __tablename__ = 'auth_frontend_login'
         state_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -142,6 +152,7 @@ else:
     class AccountAccessRecord: pass
     class AccountAccessAuditRecord: pass
     class PlayerIdentityRecord: pass
+    class IdentityClaimVersionRecord: pass
 
     class FrontendLoginRecord:  # type: ignore[no-redef]
         pass

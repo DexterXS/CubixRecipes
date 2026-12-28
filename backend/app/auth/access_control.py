@@ -5,6 +5,7 @@ import os
 import tempfile
 from threading import RLock
 from dataclasses import dataclass, field
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -45,13 +46,48 @@ class AccessControlStore:
                 Path(name).unlink(missing_ok=True)
             return config
 
-    def admit(self,email:str) -> None:
-        # Owner explicitly selected admission with nickname verification.
-        with self._lock:
+    def admit(self,email:str) -> bool:
+        """Explicit owner admission in MANUAL mode only.
+
+        Share the admission-store lock with mode switches. In production the
+        auth-DB mode row is also held across the file update, preventing a
+        concurrent first Google activation/other worker from racing the check.
+        Identity verification remains independent of this optional admission.
+        """
+        email=normalize_email(email)
+        if not email:return False
+        mode_lock=getattr(self.admission,'lock',None)
+        with (mode_lock if mode_lock is not None else nullcontext()), self._lock:
+            if self.admission_mode()!='manual':return False
             config=self.load()
-            email=normalize_email(email)
-            if config.whitelist_enabled and email and email not in config.whitelist_emails:
-                self.save({'whitelist_enabled':True,'whitelist_emails':[*config.whitelist_emails,email]})
+            if not config.whitelist_enabled:return False
+            if email in config.whitelist_emails:return True
+            mode_store=getattr(self.admission,'mode_store',None)
+            auth=getattr(mode_store,'auth_service',None)
+            def apply():
+                current=self.load()
+                if not current.whitelist_enabled:return False
+                if email not in current.whitelist_emails:
+                    self.save({'whitelist_enabled':True,'whitelist_emails':[*current.whitelist_emails,email]})
+                return True
+            if auth is None:return apply()
+            from sqlalchemy import update
+            from app.auth.database import AdmissionModeRecord
+            auth.ensure_connected()
+            with auth._require_session_factory()() as db:
+                row=db.get(AdmissionModeRecord,1,with_for_update=True)
+                if row is None:
+                    # No row is the pre-feature manual mode. Establish an
+                    # explicit manual row before writing, so a competing
+                    # insertion cannot switch policy unnoticed.
+                    if self.admission_mode()!='manual':return False
+                    db.add(AdmissionModeRecord(id=1,mode='manual'));db.flush()
+                elif row.mode!='manual':return False
+                # Locks the row on PostgreSQL; obtains a write lock on SQLite.
+                n=db.execute(update(AdmissionModeRecord).where(AdmissionModeRecord.id==1,
+                    AdmissionModeRecord.mode=='manual').values(mode='manual')).rowcount
+                if n!=1:return False
+                admitted=apply();db.commit();return admitted
 
     def as_dict(self, config: AccessControlConfig | None = None) -> dict[str, Any]:
         current = config or self.load()

@@ -573,7 +573,13 @@ class BridgeStore:
                 if not row:continue
                 link=c.execute('SELECT * FROM staff_tg_links WHERE telegram_id=? AND user_id=? AND notifications_enabled=1',
                                (row['telegram_id'],row['user_id'])).fetchone()
-                if not link or not valid[row['id']]:
+                if not link or valid[row['id']] is False:
+                    c.execute('UPDATE staff_tg_outbox SET cancelled_at=? WHERE id=?',(now,row['id']));continue
+                if valid[row['id']] is None:
+                    # A temporary auth/claim snapshot failure defers this notice
+                    # without treating an unknown permission as revocation.
+                    c.execute('UPDATE staff_tg_outbox SET available_at=? WHERE id=?',(now+30,row['id']));continue
+                if not valid[row['id']]:
                     c.execute('UPDATE staff_tg_outbox SET cancelled_at=? WHERE id=?',(now,row['id']));continue
                 defer=quiet_until(link,now)
                 if defer>now:

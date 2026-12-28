@@ -28,6 +28,7 @@ SERVICE_PATHS=frozenset(PREFIX+x for x in (
     '/archive/begin','/archive/chunk','/archive/seal','/archive/receipt','/archive/read',
     '/source/credential-transfer','/source/credential-preview','/evidence/read','/reports/read',
     '/business/read','/business/change','/business/tick','/business/bootstrap',
+    '/identity/claims/read','/identity/claims/review',
 ))
 
 def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,verified_lookup=None,*,resolver=None):
@@ -114,6 +115,35 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
         user=load_user(link['user_id'],server_id) if server_id else any_user(link['user_id'])
         if not user:raise domain.Denied('Привязка или права аккаунта больше не действуют')
         return telegram_id,link,user
+    def registration_root(link):
+        # The bot's service secret authenticates transport, never an actor.
+        # This link was issued/consumed by the browser and its SITE owner is
+        # reloaded on every sensitive registration operation.
+        try:
+            if hasattr(auth_service,'ensure_connected'):auth_service.ensure_connected()
+            user=auth_service.get_user(link['user_id'])
+            raw=user.as_dict() if hasattr(user,'as_dict') else dict(user or {})
+            return raw if raw.get('is_root_admin') is True and access_control_store.is_allowed(raw) else None
+        except Exception:raise HTTPException(503,'Проверка владельца сайта недоступна') from None
+    def registration_actor(database,payload):
+        telegram_id=validate_telegram(payload.get('telegram_id'))
+        link=database.link_for_telegram(telegram_id)
+        if not link or not registration_root(link):
+            raise domain.Denied('Только подтверждённая Telegram-привязка владельца сайта')
+        return link
+    def registration_notices(database,now):
+        from app.staff import identity_registration as registration
+        try:
+            owners=[link for link in database.links(True) if registration_root(link)]
+            if not owners:return {},owners,0
+            pending=registration.current_pending(auth_service)
+            count=registration.materialize(database,pending,owners,now)
+            return {claim['claim_id']:claim for claim in pending},owners,count
+        except Exception:
+            # Unknown auth/registration state must not cancel old queued
+            # notices or interfere with independent ordinary staff events.
+            return None,None,0
+
     def assert_linkable(database,user):
         with database.reader() as c:s=state_read(c)
         own,managed=domain.scope(s,user)
@@ -343,6 +373,28 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
             return public_link(None)
         except Exception as e:errors(e)
 
+    @router.post('/identity/claims/read')
+    def registration_read(request:Request,response:Response,payload:dict):
+        require_secret(request);response.headers['Cache-Control']='no-store'
+        from app.auth.identity_claims import StaleClaim
+        from app.staff import identity_registration as registration
+        try:
+            database=db();registration_actor(database,payload)
+            return registration.read_claims(auth_service,access_control_store,database,payload)
+        except StaleClaim as e:raise HTTPException(409,str(e)) from None
+        except Exception as e:errors(e)
+
+    @router.post('/identity/claims/review')
+    def registration_review(request:Request,response:Response,payload:dict):
+        require_secret(request);response.headers['Cache-Control']='no-store'
+        from app.auth.identity_claims import StaleClaim
+        from app.staff import identity_registration as registration
+        try:
+            database=db();registration_actor(database,payload)
+            return registration.decide_claim(auth_service,access_control_store,payload)
+        except StaleClaim as e:raise HTTPException(409,str(e)) from None
+        except Exception as e:errors(e)
+
     @router.post('/resolve')
     def resolve(request:Request,payload:dict):
         require_secret(request)
@@ -432,6 +484,10 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
             with database.reader() as c:s=state_read(c)
             recipients,reviewers=authorized_recipients(database,s,claims())
             result['notifications_enqueued']=database.materialize(recipients,now,reviewers)
+            registration_pending,_,registration_count=registration_notices(database,now)
+            result['notifications_enqueued']+=registration_count
+            result['identity_notifications_enqueued']=registration_count
+            result['identity_notification_status']='unavailable' if registration_pending is None else 'ready'
             result['admission_status']=admission_status
             return result
         except Exception as e:errors(e)
@@ -445,7 +501,11 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
             from app.staff.business import notice_valid
             # Re-evaluate current permissions for site-owned scheduled notices.
             business_links,business_admins=business_scope(database,s)
+            from app.staff import identity_registration as registration
+            identity_pending,identity_owners,_=registration_notices(database,now_ts())
             def valid(row):
+                if str(row['event_id']).startswith(registration.EVENT_PREFIX):
+                    return registration.notice_valid(row,identity_pending,identity_owners)
                 if str(row['event_id']).startswith('business:'):
                     return notice_valid(database,s,row,business_links,business_admins,now_ts())
                 if str(row['event_id']).startswith('request:'):

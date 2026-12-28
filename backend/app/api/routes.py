@@ -933,16 +933,20 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
     @router.post('/admin/users/{user_id}/identity')
     def review_nickname(user_id:int,request:Request,payload:dict):
         from app.auth.role_policy import review
+        from app.auth.identity_claims import StaleClaim
         _require_root_admin(request)
         if type(payload.get('approve')) is not bool: raise HTTPException(422,'Выберите действие')
         try:
             with auth_service._require_session_factory()() as session:
                 result=review(session,user_id,payload['approve'],payload.get('role','default'))
-            if payload['approve'] and payload.get('admit') is True:
+            result['admitted_manually']=False
+            if payload['approve'] and payload.get('admit') is True and access_control_store.admission_mode()=='manual':
                 approved_user=auth_service.get_user(user_id)
                 if approved_user is not None:
-                    access_control_store.admit(approved_user.email)
+                    try:result['admitted_manually']=access_control_store.admit(approved_user.email) is True
+                    except Exception:result['admission_warning']='Ник подтверждён; не удалось обновить ручной допуск'
             return result
+        except StaleClaim as exc: raise HTTPException(409,str(exc)) from None
         except ValueError as exc: raise HTTPException(422,str(exc)) from exc
 
     @router.get('/admin/users')
