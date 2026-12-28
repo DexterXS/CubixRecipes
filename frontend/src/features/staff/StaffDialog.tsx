@@ -5,6 +5,7 @@ import { StaffRequestForm } from "./StaffRequestForm";
 import { RequestSummary } from "./StaffRequests";
 import { canReview, cannotApprove, requestError, requestPayload } from "./staffRequestsModel";
 import { StaffItemEditor, canSaveStaffItem } from "./StaffItemEditor";
+import { StaffBindingForm, bindingError } from "./StaffBindingForm";
 export type Modal = {
   type: "action" | "bind" | "log" | "request" | "review" | "item";
   value: Record<string, unknown>;
@@ -43,12 +44,13 @@ export function StaffDialog({
   const reviewReason = String(modal?.value.reason || "").trim();
   const reviewError = modal?.type === "review" && (!reviewingAllowed || !reviewReason || reviewReason.length > 2000);
   const itemError = modal?.type === "item" && !canSaveStaffItem(modal.value,serverId);
-  const disabled = busy || !!creationError || !!reviewError || !!itemError;
+  const bindError = modal?.type === "bind" ? bindingError(data,modal.value) : "";
+  const disabled = busy || !!creationError || !!reviewError || !!itemError || !!bindError;
   return (
     modal && (
       <div className="st-overlay" onClick={() => !busy && setModal(null)}>
         <form
-          className={"st-dialog"+(["request","review"].includes(modal.type)?" st-req-dialog":"")}
+          className={"st-dialog"+(["request","review"].includes(modal.type)?" st-req-dialog":modal.type==="bind"?" st-binding-dialog":"")}
           role="dialog"
           aria-modal="true"
           aria-labelledby="staff-dialog-title"
@@ -63,6 +65,9 @@ export function StaffDialog({
             } else if (modal.type === "item") {
               const {quote_pending,quote_error,quote_reason,quote_restricted,...payload}=modal.value;
               void change("item",payload);
+            } else if (modal.type === "bind") {
+              const {confirm_unlink, ...payload} = modal.value;
+              void change("bind",payload);
             } else void change(modal.type, modal.value);
           }}
         >
@@ -78,29 +83,7 @@ export function StaffDialog({
             </button>
           </div>
           {modal.type === "bind" ? (
-            <>
-              <label className="st-field">
-                <span>Google-почта сотрудника</span>
-                <input
-                  type="email"
-                  value={String(modal.value.email || "")}
-                  onChange={(e) => setValue("email", e.target.value)}
-                  placeholder="name@example.com"
-                />
-              </label>
-              <label className="st-check">
-                <input
-                  type="checkbox"
-                  checked={!!modal.value.manager}
-                  onChange={(e) => setValue("manager", e.target.checked)}
-                />{" "}
-                Управление своим сервером (только руководитель по составу)
-              </label>
-              <p className="st-muted">
-                Проверьте адрес у владельца аккаунта. Пустое поле отвязывает
-                почту.
-              </p>
-            </>
+            <StaffBindingForm data={data} modal={modal} setModal={setModal} busy={busy} />
           ) : modal.type === "item" ? (
             <StaffItemEditor
               value={modal.value}

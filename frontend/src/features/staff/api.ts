@@ -143,6 +143,13 @@ async function call<T>(path = "", method = "GET", body?: unknown): Promise<T> {
   }
   return r.json();
 }
+export type BindingAccount = {
+  email: string;
+  name: string | null;
+  nickname: string | null;
+  server: string | null;
+};
+export const bindingAccounts = () => call<{ accounts: BindingAccount[] }>("/binding-accounts");
 export const load = () => call<Data>();
 export const quoteItem=(raw:string)=>call<ItemQuote>('/items/quote?'+new URLSearchParams({raw}));
 export const mutate = (revision: number, op: string, value: unknown) =>

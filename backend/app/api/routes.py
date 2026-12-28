@@ -2400,6 +2400,8 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
     app.include_router(machines_router)
     from app.api.nicks import make_nicks_router
     app.include_router(make_nicks_router(auth_service))
+    from app.api.staff_bindings import make_staff_binding_router
+    app.include_router(make_staff_binding_router(auth_service))
     app.include_router(make_first_party_app_router(_public_request_origin))
     from app.mcp.router import make_mcp_router
     app.include_router(make_mcp_router(server_manager, auth_service, access_control_store, admin_data_dir,

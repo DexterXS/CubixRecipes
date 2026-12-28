@@ -1,0 +1,24 @@
+.staff-page .st-binding { display: grid; gap: 8px; min-width: 0; }
+.staff-page .st-binding-current { display: grid; gap: 3px; padding: 9px 10px; border: 1px solid var(--st-line); border-radius: 9px; background: var(--st-sub); min-width: 0; overflow-wrap: anywhere; }
+.staff-page .st-binding-current > span { font-size: 11px; color: var(--st-muted); }
+.staff-page .st-binding-current strong { font-size: 16px; }
+.staff-page .st-binding-trigger { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; min-height: 42px; font-weight: 650; }
+.staff-page .st-binding-dropdown { display: grid; gap: 6px; min-width: 0; padding: 8px; border: 1px solid var(--st-line); border-radius: 9px; background: var(--st-sub); }
+.staff-page .st-binding-dropdown input { width: 100%; min-width: 0; }
+.staff-page .st-binding-list { display: flex; flex-direction: column; align-items: stretch; gap: 5px; max-height: min(210px, 30dvh); overflow-y: auto; overscroll-behavior: contain; min-width: 0; }
+.staff-page .st-binding-list .st-binding-option { display: grid; grid-auto-rows: max-content; flex: 0 0 auto; align-content: start; height: auto; gap: 3px; text-align: left; padding: 8px; min-height: 44px; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+.staff-page .st-binding-option strong { font-size: 14px; }
+.staff-page .st-binding-option.is-selected { border-color: var(--st-accent); background: var(--st-soft); }
+.staff-page .st-binding-option:disabled { opacity: .8; }
+.staff-page .st-binding-warning { color: var(--st-red); font-size: 12px; }
+.staff-page .st-binding-unlink { color: var(--st-red); justify-self: start; font-size: 12px; }
+.staff-page .st-binding p { margin: 0; font-size: 12px; }
+.staff-page .st-binding-error { display: grid; gap: 7px; }
+@media (max-width: 760px) {
+  .staff-page .st-binding-list { max-height: min(190px, 28dvh); }
+}
+
+.staff-page .st-binding-dialog { grid-auto-rows: max-content; align-content: start; scroll-padding-block: 60px 66px; gap: 9px; }
+.staff-page .st-binding-dialog > .st-section-head { position: sticky; top: 0; z-index: 3; background: var(--st-bg); padding: 0 0 6px; border-bottom: 1px solid var(--st-line); }
+.staff-page .st-binding-dialog > .st-primary { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -8px 14px var(--st-bg); }
+.staff-page .st-binding-dialog .st-notice { font-size: 12px; line-height: 1.4; padding: 8px 10px; }
