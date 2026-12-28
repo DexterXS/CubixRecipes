@@ -27,6 +27,7 @@ SERVICE_PATHS=frozenset(PREFIX+x for x in (
     '/system/read','/system/online','/system/change','/migration/stage',
     '/archive/begin','/archive/chunk','/archive/seal','/archive/receipt','/archive/read',
     '/source/credential-transfer','/source/credential-preview','/evidence/read','/reports/read',
+    '/business/read','/business/change','/business/tick','/business/bootstrap',
 ))
 
 def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,verified_lookup=None,*,resolver=None):
@@ -246,7 +247,8 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
         cache=linked_scope(database,s,identities) if 'telegram_links' in sections or payload.get('admin_recipients') else None
         requested=payload.get('server_id')
         if requested is not None:clean_server(requested)
-        out={'linked':True,'revision':s['revision'],'root':False,'permissions':[],'permissions_by_server':{},'own':[],'managed_servers':[]}
+        from app.staff import business
+        out={'linked':True,'business_ready':business.ready(database),'revision':s['revision'],'root':False,'permissions':[],'permissions_by_server':{},'own':[],'managed_servers':[]}
         for key in sections:
             if key=='telegram_links':out[key]={}
             else:out[key]=[]
@@ -366,6 +368,9 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
             server=clean_server(payload['server_id'])
             sections=payload.get('sections',['members','requests'])
             if not isinstance(sections,list) or any(v not in {'members','events','requests','items','telegram_links','public_roster'} for v in sections):raise ValueError('Некорректные разделы')
+            from app.staff.business import enabled as business_enabled
+            if business_enabled() and payload.get('job_kind') in ('salary_review','discipline_review'):
+                raise domain.Denied('Кадровая задача обрабатывается через сайт')
             evidence=None
             if payload.get('job_kind')=='discipline_review':
                 from app.staff.telegram_jobs import prepare_discipline_review
@@ -433,7 +438,12 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
             database=db()
             with database.reader() as c:s=state_read(c)
             recipients,reviewers=authorized_recipients(database,s,claims())
+            from app.staff.business import notice_valid
+            # Re-evaluate current permissions for site-owned scheduled notices.
+            business_links,business_admins=business_scope(database,s)
             def valid(row):
+                if str(row['event_id']).startswith('business:'):
+                    return notice_valid(database,s,row,business_links,business_admins,now_ts())
                 if str(row['event_id']).startswith('request:'):
                     rid=str(row['event_id'])[len('request:'):]
                     r=s['requests'].get(rid);member=s['members'].get(row['member_id'])
@@ -488,7 +498,11 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
                     automation_progress[mid]={'attendance_day':last}
                     protections[mid]={'exempt_ranges':json.loads(meta(c,'exempt_ranges:'+mid,'[]')),
                                       'pending_problem':meta(c,'pending_problem:'+mid,'0')=='1'}
-            return {'revision':s['revision'],'members':members,'requests':requests,'requests_truncated':len(recent)>1000,'automation_enabled':automation_enabled(),'automation_start':automation_start,'automation_progress':automation_progress,'protections':protections,
+            from app.staff import business
+            with database.reader() as c:bootstrap_done=meta(c,'business_bootstrap_done')=='1'
+            return {'business_ready':business.ready(database),'business_bootstrap_done':bootstrap_done,'business_authority_enabled':business.enabled(),
+                    'business_bootstrap_open':os.environ.get('STAFF_BUSINESS_BOOTSTRAP_ENABLED','').casefold()=='true',
+                    'revision':s['revision'],'members':members,'requests':requests,'requests_truncated':len(recent)>1000,'automation_enabled':automation_enabled(),'automation_start':automation_start,'automation_progress':automation_progress,'protections':protections,
                     'telegram_links':{mid:link['telegram_id'] for mid,link in link_map.items() if not selected or s['members'][mid]['server']==selected},
                     'admin_telegram_ids':sorted(admins[selected] if selected else set.intersection(*admins.values())),
                     'root_telegram_ids':sorted(roots),
@@ -509,6 +523,8 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
         require_secret(request)
         try:
             from app.staff.telegram_jobs import system_job
+            from app.staff.business import enabled as business_enabled
+            if business_enabled():raise domain.Denied('Расписание выполняет сайт')
             database=db()
             with database.reader() as c:s=state_read(c)
             link_map,_,_,_=linked_scope(database,s,claims())
@@ -796,5 +812,167 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
             if not link:raise domain.Denied('Нет привязки')
             from app.staff.telegram_bridge import read_evidence
             return read_evidence(database,user,clean_server(payload['server_id']),payload.get('request_id'))
+        except Exception as e:errors(e)
+    # Authoritative staff calculations. Telegram is only a typed client.
+    def business_scope(database,s):
+        identities=claims()
+        links,admins,roots,_=linked_scope(database,s,identities)
+        by_tid={l['telegram_id']:l for l in database.links()}
+        admin_links={}
+        for sid,server in SERVER_NAMES.items():
+            scoped=[]
+            for tid in admins[server]:
+                l=by_tid.get(tid)
+                if not l:continue
+                u=load_user(l['user_id'],sid,identities)
+                if not u:continue
+                scoped.append({**l,'business_root':domain.root(u),'business_own':domain.scope(s,u)[0],'business_rights':list(u.get('permissions') or [])})
+            admin_links[server]=scoped
+        return links,admin_links
+    def business_read_user(database,user,server,payload,*,browser=False):
+        from app.staff import business
+        section=payload.get('section');now=now_ts();today=datetime.fromtimestamp(now,business.MOSCOW).date()
+        with database.reader() as c:s=state_read(c)
+        own,managed=domain.scope(s,user)
+        if section in ('weekly_top','online_ranking'):
+            # Public roster ranking, calculated globally. Staff scope cannot
+            # change eligibility, global placement or prize.
+            if domain.root(user):allowed=set(SERVER_IDS)
+            elif managed:allowed=set(managed)
+            else:
+                allowed={s['members'][mid]['server'] for mid in own}
+                if not allowed:allowed={server} if domain.permitted(user,'tab:staff',server) else set()
+            if server not in allowed and not domain.root(user):raise domain.Denied('Нет доступа к рейтингу')
+            if section=='weekly_top':
+                end=business.day(payload['end']) if payload.get('end') else today
+                if end>today or (today-end).days>93:raise ValueError('Период вне последних 93 дней')
+                result=business.weekly_top(database,end,now=now)
+                return {**result,'winners':[r for r in result['winners'] if r['server'] in allowed],'scoped':allowed!=set(SERVER_IDS)}
+            week,first,last,earliest,current=business.historical_week(today,business.day(payload['week']) if payload.get('week') else None)
+            ranked=business.rank_rows(s,first,last)
+            return {'week':str(week),'first':str(first),'end':str(last),'earliest':str(earliest),'current':str(current),
+                    'rows':[r for r in ranked if r['server'] in allowed],'scoped':allowed!=set(SERVER_IDS)}
+        if section in ('promotion','online_summary','purchase_quote','request_options'):
+            p=business.visible_person(s,user,server,payload.get('member_id'))
+            if section=='promotion':
+                result=business.promotion_data(s,p,business.local_time(now).date())
+                result['can_request']=bool(result['can_request'] and p['id'] in own and domain.permitted(user,'staff:request',server))
+                return result
+            if section=='online_summary':return business.online_summary(p,today,payload)
+            if section=='purchase_quote':return business.purchase_quote(s,user,p,server,payload)
+            choices=business.request_kinds(s,p,business.local_time(now).date()) if p['id'] in own and domain.permitted(user,'staff:request',server) else []
+            return {'kinds':choices,'reward_dc':{'shop':100 if 'shop' in choices and p['role'] not in domain.MANAGER_ROLES else 0,'extra':50 if 'extra' in choices and p['role'] not in domain.MANAGER_ROLES else 0},
+                    'attendance_limits':[{'role':role,'days':days,'period':'month' if role==source.ROLES[4] else 'position'} for role,days in business.jobs.ATTENDANCE_LIMITS.items()],
+                    'shop_steps':[{'title':title,'instruction':instruction} for title,instruction in business.SHOP_STEPS],'shop_answers':business.SHOP_ANSWERS}
+        if section in ('salary_tasks','discipline_tasks','admin_summary','attendance_issues'):
+            links,_=business_scope(database,s)
+            if section=='admin_summary':return business.admin_summary(database,s,user,server,links,now)
+            if section=='attendance_issues':return business.attendance_issues(database,s,user,server)
+            return business.task_rows(database,s,user,server,payload,links,now=now)
+        raise ValueError('Неизвестный раздел')
+    @router.post('/business/read')
+    def site_business_read(request:Request,response:Response,payload:dict):
+        require_secret(request);response.headers['Cache-Control']='no-store'
+        try:
+            database=db();tid,link,user=actor(database,payload)
+            if not link:raise domain.Denied('Нет привязки')
+            return business_read_user(database,user,clean_server(payload['server_id']),payload)
+        except Exception as e:errors(e)
+    @router.post('/business/history')
+    def browser_business_read(request:Request,response:Response,payload:dict):
+        response.headers['Cache-Control']='no-store'
+        try:
+            user=browser_user(request);sid=request.headers.get('X-Server-Id') or (user.get('identity') or {}).get('server') or 'hitech'
+            return business_read_user(db(),user,clean_server(sid),payload,browser=True)
+        except Exception as e:errors(e)
+    @router.post('/business/change')
+    def site_business_change(request:Request,payload:dict):
+        require_secret(request)
+        try:
+            from app.staff import business
+            database=db()
+            if not business.ready(database):raise domain.Denied('Управление задачами сайта ещё не включено')
+            tid,link,user=actor(database,payload)
+            if not link:raise domain.Denied('Нет привязки')
+            server=clean_server(payload['server_id']);now=now_ts()
+            if payload.get('op')=='promotion_request':
+                with database.reader() as c:s=state_read(c)
+                p=business.visible_person(s,user,server,payload.get('member_id'))
+                info=business.promotion_data(s,p,business.local_time(now).date())
+                desc='Наступил срок повышения: '+str(info.get('deadline') or '')
+                # Same idempotent request mutation and domain generation;
+                # overdue and pending checks are evaluated inside transaction.
+                return database.mutate(tid,user,server,{'op':'request','revision':s['revision'],'idempotency_key':payload.get('idempotency_key'),
+                    'value':{'member_id':p['id'],'kind':'promotion','description':desc}})
+            if payload.get('op')=='attendance_close':return business.close_attendance(database,user,server,payload,now)
+            return business.change_task(database,user,server,payload,now=now)
+        except Exception as e:errors(e)
+    @router.post('/business/manage')
+    def browser_business_manage(request:Request,payload:dict):
+        try:
+            from app.staff import business
+            database=db()
+            if not business.ready(database):raise domain.Denied('Управление задачами сайта ещё не включено')
+            user=browser_user(request);sid=request.headers.get('X-Server-Id') or (user.get('identity') or {}).get('server') or 'hitech'
+            server=clean_server(sid);now=now_ts()
+            if payload.get('op')=='attendance_close':return business.close_attendance(database,user,server,payload,now)
+            return business.change_task(database,user,server,payload,now=now)
+        except Exception as e:errors(e)
+    @router.post('/business/tick')
+    def business_tick(request:Request):
+        require_secret(request)
+        try:
+            from app.staff import business
+            database=db()
+            if not business.enabled():return {'status':'disabled','jobs':0,'notifications_enqueued':0}
+            with database.reader() as c:s=state_read(c)
+            links,admins=business_scope(database,s)
+            result=business.tick(database,links,admins)
+            if result.get('status')!='complete':return result
+            # Job events use the same durable site outbox; no Telegram API calls.
+            with database.reader() as c:s=state_read(c)
+            recipients,reviewers=authorized_recipients(database,s,claims())
+            result['notifications_enqueued']+=database.materialize(recipients,now_ts(),reviewers)
+            return result
+        except Exception as e:errors(e)
+    @router.post('/business/bootstrap')
+    def business_bootstrap(request:Request,payload:dict):
+        require_secret(request)
+        try:
+            from app.staff import business
+            if business.enabled() or os.environ.get('STAFF_BUSINESS_BOOTSTRAP_ENABLED','').casefold()!='true':raise domain.Denied('Перенос текущих задач закрыт')
+            database=db()
+            with database.reader() as c:s=state_read(c)
+            links,admins=business_scope(database,s)
+            # Import archived dedup in bounded transactions, only identifiers.
+            from app.staff.telegram_bridge import meta,setmeta
+            archive=archive_db()
+            accepted_id=archive.latest_accepted_id()
+            if payload.get('final') is True:
+                ident=payload.get('archive_id')
+                if not accepted_id or ident!=accepted_id:raise domain.Conflict('Не подтверждён принятый архив бота')
+                receipt=archive.receipt(ident,accepted_only=True)
+                if receipt['manifest_sha256']!=payload.get('manifest_sha256') or receipt['source_sha256']!=payload.get('source_sha256'):
+                    raise domain.Conflict('Архив не совпадает с подтверждённым переносом')
+                with database.reader() as c:
+                    pinned=meta(c,'business_bootstrap_archive')
+                    if pinned and pinned!=receipt['manifest_sha256']:raise domain.Conflict('Перенос уже связан с другим архивом')
+            with database.reader() as c:done=meta(c,'business_archive_dedup')=='1'
+            if not done:
+                batch=[]
+                for key,recipient in archive.legacy_notification_keys():
+                    if type(recipient) is not int or recipient<=0:continue
+                    batch.append({'event_key':key,'recipient':recipient})
+                    if len(batch)>=500:
+                        business.bootstrap(database,s,links,admins,{'notifications':batch},now_ts());batch=[]
+                if batch:business.bootstrap(database,s,links,admins,{'notifications':batch},now_ts())
+                with database.transaction() as c:setmeta(c,'business_archive_dedup','1')
+            result=business.bootstrap(database,s,links,admins,payload,now_ts())
+            if payload.get('final') is True:
+                with database.transaction() as c:
+                    setmeta(c,'business_bootstrap_archive',receipt['manifest_sha256'])
+                    setmeta(c,'business_bootstrap_done','1')
+                    if meta(c,'business_bootstrap_at') is None:setmeta(c,'business_bootstrap_at',now_ts())
+            return {**result,'complete':payload.get('final') is True}
         except Exception as e:errors(e)
     return router

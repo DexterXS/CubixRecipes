@@ -119,7 +119,7 @@ def discipline_cooldown(c,member_id,first):
     period=first.isoformat()
     for old in c.execute("SELECT kind,period,result FROM staff_tg_jobs WHERE kind IN ('discipline_oral','discipline_review') AND member_id=? AND period<? AND period>=?",(member_id,period,(first-timedelta(days=7)).isoformat())):
         old_result=json.loads(old['result'])
-        if old['kind']=='discipline_review' or old_result.get('awarded') or old_result.get('status')=='imported' and old_result.get('decision') in ('approved','auto'):
+        if (old['kind']=='discipline_review' and old_result.get('decision')!='rejected') or old_result.get('awarded') or old_result.get('status')=='imported' and old_result.get('decision') in ('approved','auto'):
             return True
     return False
 
@@ -199,13 +199,17 @@ def system_job(database,payload,link,*,now=None,online=None):
         if first<first_allowed(c,member_id,link,now,kind):raise domain.Denied('Дата до безопасного начала автоматизации')
         changes=0;events=[]
         if kind=='salary':
+            if os.environ.get('STAFF_BUSINESS_AUTHORITY_ENABLED','').casefold()=='true':
+                task=c.execute("SELECT edit_reason,status FROM staff_business_tasks WHERE kind='salary' AND member_id=? AND week_start=?",(member_id,period)).fetchone()
+                if task and (task['edit_reason'] or task['status']!='pending'):
+                    return {'status':'manual_review_required','revision':s['revision']}
             if not salary_eligible(s,p):raise domain.Denied('Для этой должности зарплата не начисляется')
             amount=(sum(by_day.values())//DAY_MS)*10
             if payload.get('amount') is not None and payload['amount']!=amount:raise domain.Conflict('Сумму рассчитает сайт по актуальному онлайну')
             before=p['balance'];p['balance']+=amount
             if amount:
                 events.append(record_event(s,p,'Dark Coin',f'Зарплата: {first}–{last} · {amount//10} ч × 10 DC',before,p['balance']));changes+=1
-            result={'status':'applied','amount':amount}
+            result={'status':'applied','amount':amount,'online_ms':sum(by_day.values()),'suggested_dc':amount}
         elif kind=='attendance_day':
             position=position_key(c,p,first,payload,cut)
             # Old bot may supply an additional protected day; it can only suppress

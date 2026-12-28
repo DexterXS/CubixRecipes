@@ -251,6 +251,14 @@ def add_request(s,user,payload):
     if not p or not p['active'] or p['id'] not in scope(s,user)[0]: raise Denied('Заявку может отправить только привязанный сотрудник от своего имени')
     if kind not in REQUEST_KINDS or not isinstance(desc,str) or not desc.strip() or len(desc.strip())>4000: raise ValueError('Укажите тип и описание')
     desc=desc.strip()
+    if kind in ('promotion','shop','extra'):
+        # The site is the source of truth for overdue requests and the
+        # previously enforced Helper shop/check eligibility.
+        from .business import enabled,request_kinds,local_time
+        if enabled():
+            from .telegram_bridge import now_ts
+            if kind not in request_kinds(s,p,local_time(now_ts()).date()):
+                raise Denied('Этот тип заявки сейчас недоступен')
     id=uuid.uuid4().hex; details=request_details(kind,payload)
     entry={'id':id,'member_id':p['id'],'kind':kind,'description':desc,'status':'pending','created':now(),'decision':''}
     if details:entry['details']=details

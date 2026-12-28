@@ -72,6 +72,16 @@ CREATE INDEX IF NOT EXISTS staff_tg_recipient ON staff_tg_outbox(telegram_id,use
 CREATE TABLE IF NOT EXISTS staff_tg_jobs (
  kind TEXT NOT NULL, member_id TEXT NOT NULL, period TEXT NOT NULL,
  result TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(kind,member_id,period));
+CREATE TABLE IF NOT EXISTS staff_business_tasks(
+ id TEXT PRIMARY KEY, kind TEXT NOT NULL, member_id TEXT NOT NULL, week_start TEXT NOT NULL,
+ week_end TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', version INTEGER NOT NULL DEFAULT 0,
+ online_ms INTEGER,suggested_dc INTEGER,amount_dc INTEGER,edit_reason TEXT NOT NULL DEFAULT '',
+ created_at INTEGER NOT NULL,completed_at INTEGER,reviewed_by TEXT,
+ UNIQUE(kind,member_id,week_start));
+CREATE INDEX IF NOT EXISTS staff_business_tasks_status ON staff_business_tasks(kind,status,week_start,member_id);
+CREATE TABLE IF NOT EXISTS staff_business_top(
+ end_day TEXT PRIMARY KEY,body TEXT NOT NULL,computed_at INTEGER NOT NULL,roster_digest TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS staff_business_dedup(event_key TEXT NOT NULL,telegram_id INTEGER NOT NULL,PRIMARY KEY(event_key,telegram_id));
 CREATE TABLE IF NOT EXISTS staff_tg_observations (
  member_id TEXT NOT NULL, day TEXT NOT NULL, online_ms INTEGER NOT NULL, observed_at INTEGER NOT NULL,
  PRIMARY KEY(member_id,day));
@@ -292,6 +302,15 @@ class BridgeStore:
         if op not in actions or not isinstance(value,dict):raise ValueError('Недоступная операция')
         if 'attachments' in value and op!='request':raise ValueError('Вложения доступны только для новой заявки')
         attachments=normalize_evidence(value.get('attachments')) if op=='request' else []
+        checklist=None
+        if op=='request' and value.get('kind') in ('shop','extra'):
+            from .business import enabled,validate_checklist
+            if enabled():
+                checklist=validate_checklist(value.get('checklist'),attachments)
+                detail=value.get('details') or {}
+                key='shop_name' if value['kind']=='shop' else 'section_name'
+                if not isinstance(detail,dict) or not isinstance(detail.get(key),str) or not detail[key].strip():
+                    raise ValueError('Укажите магазин или проверяемый раздел')
         if attachments and value.get('kind') not in ('proof','shop','extra','weekly','problem','leave','resign','promotion'):
             raise ValueError('У этого типа заявки нет вложений')
         request_digest=domain.digest({'server':server,'op':op,'value':value,'job_kind':payload.get('job_kind'),'period_start':payload.get('period_start'),'period_end':payload.get('period_end')})
@@ -374,6 +393,7 @@ class BridgeStore:
                 entry['channel']='telegram';entry['telegram_actor_id']=telegram_id
             # add_request currently has no audit event; record creation without duplicating personnel logs.
             if op=='request':
+                if checklist is not None:s['requests'][result_id]['checklist']=checklist
                 if attachments:
                     from .telegram_archive import archive_cipher,canonical
                     sealed=archive_cipher().encrypt(canonical(attachments)).decode()

@@ -27,7 +27,7 @@ import { StaffFilters } from "./StaffFilters";
 import { StaffDossier } from "./StaffDossier";
 import { StaffSettings } from "./StaffSettings";
 import { StaffRoster } from "./StaffRoster";
-import { StaffStats } from "./StaffStats";
+import { StaffBusinessPanel } from "./StaffBusinessPanel";
 import { StaffRequests } from "./StaffRequests";
 import { StaffItems } from "./StaffItems";
 import { StaffTelegramLink } from "./StaffTelegramLink";
@@ -389,7 +389,7 @@ export function StaffPage({ serverId, catalog, renderIcon }: StaffPageProps = {}
               <StaffTelegramArchiveHistory data={data} serverId={serverId} />
             </>
           )}
-          {tab === "stats" && <StaffStats events={events} filters={filters} />}
+          {tab === "stats" && <StaffBusinessPanel data={data} events={events} filters={filters} serverId={serverId} />}
           {tab === "requests" && (
             <StaffRequests data={data} f={f} setF={setF} setModal={setModal} />
           )}

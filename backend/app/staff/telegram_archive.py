@@ -363,6 +363,21 @@ class ArchiveStore:
             query='SELECT * FROM archive_batches'+("" if is_root else " WHERE state='accepted'")+' ORDER BY created_at DESC,archive_id DESC LIMIT 100'
             if is_root:return [self._status(c,b) for b in c.execute(query)]
             return [{'archive_id':b['archive_id'],'state':'accepted','tables':sorted(set(VISIBLE)&{r[0] for r in c.execute('SELECT table_name FROM archive_tables WHERE archive_id=?',(b['archive_id'],))})} for b in c.execute(query)]
+    def latest_accepted_id(self):
+        with self.connect() as c:
+            r=c.execute("SELECT archive_id FROM archive_batches WHERE state='accepted' ORDER BY accepted_at DESC,archive_id DESC LIMIT 1").fetchone()
+            return r[0] if r else None
+    def legacy_notification_keys(self):
+        # Internal-only history bridge. Never returns raw history via an API.
+        with self.connect() as c:
+            batch=c.execute("SELECT archive_id FROM archive_batches WHERE state='accepted' ORDER BY accepted_at DESC,archive_id DESC LIMIT 1").fetchone()
+            if not batch:return
+            cipher=archive_cipher()
+            for row in c.execute("SELECT body,row_sha256 FROM archive_rows WHERE archive_id=? AND table_name='notification_sent' ORDER BY idx",(batch[0],)):
+                binary=cipher.decrypt(row['body'].encode())
+                if sha(binary)!=row['row_sha256']:raise domain.Conflict('Повреждён журнал исторических уведомлений')
+                value=json.loads(binary)
+                yield value.get('event_key'),value.get('recipient')
     def max_report_id(self):
         with self.connect() as c:
             r=c.execute("SELECT MAX(r.report_id) FROM archive_rows r JOIN archive_batches b ON b.archive_id=r.archive_id WHERE r.table_name='report' AND b.state='accepted'").fetchone()
