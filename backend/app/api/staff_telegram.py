@@ -24,7 +24,7 @@ PREFIX='/api/personnel/telegram'
 SERVICE_PATHS=frozenset(PREFIX+x for x in (
     '/resolve','/read','/change','/online','/link/consume','/link/disconnect','/settings',
     '/tick','/notifications/pull','/notifications/ack','/notifications/nack',
-    '/system/read','/system/online','/system/change',
+    '/system/read','/system/online','/system/change','/migration/stage',
 ))
 
 def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,verified_lookup=None,*,resolver=None):
@@ -45,8 +45,17 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
                 and source.direct_enabled() and source.direct_configured())
     def require_available():
         if not bridge_available():raise HTTPException(503,'Telegram bridge is not enabled')
-    def require_secret(request):
-        require_available()
+    def migration_enabled():
+        return (os.environ.get('STAFF_TELEGRAM_MIGRATION_ENABLED','').casefold()=='true'
+                and len(os.environ.get('STAFF_TELEGRAM_BRIDGE_SECRET',''))>=32)
+    def require_migration():
+        if not migration_enabled():raise HTTPException(503,'Telegram migration is not enabled')
+    def require_migration_apply():
+        require_migration()
+        if not source.direct_enabled() or not source.direct_configured():raise HTTPException(503,'Подтвердите прямой источник перед миграцией')
+    def require_secret(request,*,migration=False):
+        if migration:require_migration()
+        else:require_available()
         secret=os.environ.get('STAFF_TELEGRAM_BRIDGE_SECRET','')
         supplied=request.headers.get('X-Staff-Bot-Secret','')
         if len(secret)<32:raise HTTPException(503,'Telegram bridge is not configured')
@@ -131,7 +140,7 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
         """One verified link to one site account, only current permitted staff scopes.
         No user emails, provider tokens or usernames returned to bot.
         """
-        mapping={};admin_by_server={server:set() for server in SERVER_NAMES.values()};roots=set()
+        mapping={};admin_by_server={server:set() for server in SERVER_NAMES.values()};roots=set();review_by_server={server:[] for server in SERVER_NAMES.values()}
         for link in database.links(enabled_only):
             for sid,server in SERVER_NAMES.items():
                 user=load_user(link['user_id'],sid,identities)
@@ -141,11 +150,13 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
                     roots.add(link['telegram_id']);admin_by_server[server].add(link['telegram_id'])
                 elif server in managed and user_has_permission(user,'staff:manage'):
                     admin_by_server[server].add(link['telegram_id'])
+                if user_has_permission(user,'staff:review') and (domain.root(user) or server in managed):
+                    review_by_server[server].append({**link,'own':own,'root':domain.root(user)})
                 for mid in own:
                     p=s['members'].get(mid)
                     if p and p['server']==server:
                         mapping[mid]=link
-        return mapping,admin_by_server,roots
+        return mapping,admin_by_server,roots,review_by_server
 
     def bot_data(database,user,server,payload,s=None,scope_cache=None):
         if s is None:
@@ -175,6 +186,17 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
             if first and last and first>last:raise ValueError('Некорректный период')
             max_count=limit(payload.get('events_limit'),100,500)
             query=str(payload.get('query') or '').strip().casefold()[:200]
+            number_match=re.fullmatch(r'[#№]?\s*(\d+)',query)
+            query_tokens=query.split()
+            actor_names={str(p.get('email','')).casefold():p['nick'] for p in s['members'].values() if p.get('email')}
+            def public_actor(e):
+                raw=str(e.get('actor') or '')
+                return actor_names.get(raw.casefold(),'Администратор сайта') if '@' in raw else raw
+            def query_matches(e):
+                if not query:return True
+                if number_match:return str(e.get('number','')).strip().lstrip('#№').strip()==number_match[1]
+                contents=' '.join(str(e.get(k) or '') for k in ('nick','kind','description','number'))+' '+public_actor(e)
+                return all(token in contents.casefold() for token in query_tokens)
             nick=str(payload.get('nick') or '').strip().casefold()[:64]
             admin=str(payload.get('admin') or '').strip().casefold()[:120]
             kind=str(payload.get('kind') or '').strip().casefold()[:120]
@@ -184,15 +206,15 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
             def key(e):return (str(e.get('day') or ''),str(e['id']))
             def eligible(e):
                 return e.get('member_id') in selected and (not first or str(e.get('day') or '')>=first) and (not last or str(e.get('day') or '')<=last) and (before is None or key(e)<(date_filter(before['day']),str(before['id']))) \
-                    and (not nick or nick in str(e.get('nick') or '').casefold()) and (not admin or admin in str(e.get('actor') or '').casefold()) \
+                    and (not nick or nick in str(e.get('nick') or '').casefold()) and (not admin or admin in public_actor(e).casefold()) \
                     and (not kind or kind in str(e.get('kind') or '').casefold()) \
-                    and (not query or query in ' '.join(str(e.get(k) or '') for k in ('nick','kind','description','actor')).casefold())
+                    and query_matches(e)
             rows=heapq.nlargest(max_count+1,(e for e in s['events'].values() if eligible(e)),key=key)
             more=len(rows)>max_count;rows=rows[:max_count]
             events=[]
             for e in rows:
                 public=domain.public_event(e,user,s)
-                if '@' in str(public.get('actor','')):public['actor']='Администратор сайта'
+                public['actor']=public_actor(e)
                 public['admin']=public.get('actor');public['server']=s['members'].get(public.get('member_id'),{}).get('server')
                 events.append(public)
             result['events']=events;result['events_next']={'day':key(rows[-1])[0],'id':rows[-1]['id']} if more and rows else None
@@ -204,7 +226,7 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
         if 'items' in sections:
             result['items']=[i for i in s['items'].values() if i.get('active') and (not i.get('server_id') or i['server_id']==SERVER_IDS[server])] if selected or domain.root(user) else []
         if 'telegram_links' in sections or payload.get('admin_recipients'):
-            link_map,admins,roots=scope_cache or linked_scope(database,s,identities)
+            link_map,admins,roots,_=scope_cache or linked_scope(database,s,identities)
             if 'telegram_links' in sections:result['telegram_links']={mid:link_map[mid]['telegram_id'] for mid in selected if mid in link_map}
             result['admin_telegram_ids']=sorted(admins[server]);result['root_telegram_ids']=sorted(roots) if domain.root(user) else []
             result['admin_scopes']={str(tid):sorted(srv for srv,ids in admins.items() if tid in ids) for tid in admins[server]}
@@ -341,7 +363,11 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
             server=clean_server(payload['server_id'])
             sections=payload.get('sections',['members','requests'])
             if not isinstance(sections,list) or any(v not in {'members','events','requests','items','telegram_links','public_roster'} for v in sections):raise ValueError('Некорректные разделы')
-            result=database.mutate(tid,user,server,payload)
+            evidence=None
+            if payload.get('job_kind')=='discipline_review':
+                from app.staff.telegram_jobs import prepare_discipline_review
+                evidence=prepare_discipline_review(database,user,server,payload)
+            result=database.mutate(tid,user,server,payload,discipline_evidence=evidence)
             # Return the whole authorized actor snapshot so callers never lose
             # linked profiles when switching a local action's target server.
             fresh=full_actor_data(database,link,{'sections':list(dict.fromkeys([*sections,'members','telegram_links']))})
@@ -373,8 +399,8 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
         except Exception as e:errors(e)
 
     def authorized_recipients(database,s,identities):
-        m,admins,roots=linked_scope(database,s,identities,True)
-        return {mid:[link] for mid,link in m.items()}
+        m,admins,roots,reviewers=linked_scope(database,s,identities,True)
+        return {mid:[link] for mid,link in m.items()},reviewers
     @router.post('/tick')
     def tick(request:Request):
         require_secret(request)
@@ -393,8 +419,8 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
                     # Source outage must not delay already-created local notifications.
                     result={'status':'source_error','changed':0,'conflicts':0}
             with database.reader() as c:s=state_read(c)
-            recipients=authorized_recipients(database,s,claims())
-            result['notifications_enqueued']=database.materialize(recipients,now)
+            recipients,reviewers=authorized_recipients(database,s,claims())
+            result['notifications_enqueued']=database.materialize(recipients,now,reviewers)
             return result
         except Exception as e:errors(e)
     @router.post('/notifications/pull')
@@ -403,8 +429,13 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
         try:
             database=db()
             with database.reader() as c:s=state_read(c)
-            recipients=authorized_recipients(database,s,claims())
+            recipients,reviewers=authorized_recipients(database,s,claims())
             def valid(row):
+                if str(row['event_id']).startswith('request:'):
+                    rid=str(row['event_id'])[len('request:'):]
+                    r=s['requests'].get(rid);member=s['members'].get(row['member_id'])
+                    if not r or not member or r.get('status')!='pending' or r.get('member_id')!=row['member_id']:return False
+                    return any(x['telegram_id']==row['telegram_id'] and x['user_id']==row['user_id'] and (x['root'] or row['member_id'] not in x['own']) for x in reviewers.get(member.get('server'),[]))
                 return any(link['telegram_id']==row['telegram_id'] and link['user_id']==row['user_id'] for link in recipients.get(row['member_id'],[]))
             return database.pull(valid,payload.get('limit',20))
         except Exception as e:errors(e)
@@ -425,29 +456,36 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
         try:
             database=db()
             with database.reader() as c:s=state_read(c)
-            link_map,admins,roots=linked_scope(database,s,claims())
+            link_map,admins,roots,_=linked_scope(database,s,claims())
             selected=clean_server(payload['server_id']) if payload.get('server_id') is not None else None
             members=[]
             for p in s['members'].values():
                 if p.get('active') and (selected is None or p['server']==selected):
                     members.append(domain.public_member(p,False))
             cutoff=(datetime.now(timezone.utc).date()-timedelta(days=35)).isoformat()
-            recent=heapq.nlargest(1001,(r for r in s['requests'].values() if r.get('kind') in ('weekly','leave','problem','resign') and
-                (r.get('status')=='pending' or str(r.get('created',''))[:10]>=cutoff) and r.get('member_id') in link_map
+            recent=heapq.nlargest(1001,(r for r in s['requests'].values() if (r.get('status')=='pending' or (r.get('kind') in ('weekly','leave','problem','resign') and str(r.get('created',''))[:10]>=cutoff)) and r.get('member_id') in link_map
                 and (selected is None or s['members'][r['member_id']]['server']==selected)),key=lambda r:(r.get('status')=='pending',r.get('created',''),r['id']))
-            requests=[{k:r[k] for k in ('id','member_id','kind','status','created','details','reviewed','protection') if k in r} for r in recent[:1000]]
+            requests=[{k:r[k] for k in ('id','member_id','kind','status','created','details','reviewed','protection','legacy_report_id','item_id','item_kind','item_name','quantity','cost_dc') if k in r} for r in recent[:1000]]
             for r in requests:r['description']='Заявка на сайте'
             from app.staff.telegram_jobs import first_allowed, enabled as automation_enabled
             from app.staff.telegram_bridge import meta
-            automation_start={};protections={}
+            automation_start={};automation_progress={};protections={}
             with database.reader() as c:
                 for mid,link in link_map.items():
                     if selected and s['members'][mid]['server']!=selected:continue
                     automation_start[mid]={kind:first_allowed(c,mid,link,now_ts(),kind).isoformat()
-                                           for kind in ('salary','attendance_day','attendance_bonus')}
+                                           for kind in ('salary','attendance_day','attendance_bonus','discipline_oral')}
+                    # Contiguous completed/imported days beginning at the verified cutoff.
+                    cursor=date.fromisoformat(automation_start[mid]['attendance_day'])
+                    last=None
+                    rows=c.execute("SELECT period FROM staff_tg_jobs WHERE kind='attendance_day' AND member_id=? AND period>=? ORDER BY period",(mid,cursor.isoformat()))
+                    for r in rows:
+                        if r['period']!=cursor.isoformat():break
+                        last=r['period'];cursor+=timedelta(days=1)
+                    automation_progress[mid]={'attendance_day':last}
                     protections[mid]={'exempt_ranges':json.loads(meta(c,'exempt_ranges:'+mid,'[]')),
                                       'pending_problem':meta(c,'pending_problem:'+mid,'0')=='1'}
-            return {'revision':s['revision'],'members':members,'requests':requests,'requests_truncated':len(recent)>1000,'automation_enabled':automation_enabled(),'automation_start':automation_start,'protections':protections,
+            return {'revision':s['revision'],'members':members,'requests':requests,'requests_truncated':len(recent)>1000,'automation_enabled':automation_enabled(),'automation_start':automation_start,'automation_progress':automation_progress,'protections':protections,
                     'telegram_links':{mid:link['telegram_id'] for mid,link in link_map.items() if not selected or s['members'][mid]['server']==selected},
                     'admin_telegram_ids':sorted(admins[selected] if selected else set.intersection(*admins.values())),
                     'root_telegram_ids':sorted(roots),
@@ -470,7 +508,7 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
             from app.staff.telegram_jobs import system_job
             database=db()
             with database.reader() as c:s=state_read(c)
-            link_map,_,_=linked_scope(database,s,claims())
+            link_map,_,_,_=linked_scope(database,s,claims())
             if payload.get('member_id') not in link_map:raise domain.Denied('Нет проверенной привязки сотрудника')
             return system_job(database,payload,link_map[payload["member_id"]])
         except Exception as e:errors(e)
@@ -489,8 +527,41 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
     def migration_apply(request:Request,payload:dict):
         try:
             from app.staff.telegram_migration import apply_migration
-            require_available();u=browser_user(request)
+            require_migration_apply();u=browser_user(request)
             if not domain.root(u):raise domain.Denied('Только владелец сайта')
             return apply_migration(db(),auth_service,claims(),payload)
+        except Exception as e:errors(e)
+    @router.post('/migration/stage')
+    def migration_stage(request:Request,payload:dict):
+        require_secret(request,migration=True)
+        try:
+            from app.staff.telegram_migration import stage_batch
+            return stage_batch(db(),payload)
+        except Exception as e:errors(e)
+    @router.get('/migration/staged')
+    def migration_staged(request:Request,response:Response):
+        response.headers['Cache-Control']='no-store'
+        try:
+            from app.staff.telegram_migration import list_batches
+            u=browser_user(request)
+            if not domain.root(u):raise domain.Denied('Только владелец сайта')
+            return {'batches':list_batches(db()),'migration_enabled':migration_enabled()}
+        except Exception as e:errors(e)
+    @router.post('/migration/staged/preview')
+    def staged_preview(request:Request,response:Response,payload:dict):
+        response.headers['Cache-Control']='no-store'
+        try:
+            from app.staff.telegram_migration import preview_staged
+            u=browser_user(request)
+            if not domain.root(u):raise domain.Denied('Только владелец сайта')
+            return preview_staged(db(),auth_service,claims(),payload)
+        except Exception as e:errors(e)
+    @router.post('/migration/staged/apply')
+    def staged_apply(request:Request,payload:dict):
+        try:
+            from app.staff.telegram_migration import apply_staged
+            require_migration_apply();u=browser_user(request)
+            if not domain.root(u):raise domain.Denied('Только владелец сайта')
+            return apply_staged(db(),auth_service,claims(),payload)
         except Exception as e:errors(e)
     return router

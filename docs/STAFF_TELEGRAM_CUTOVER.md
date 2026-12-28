@@ -28,10 +28,25 @@ change any account permissions or personnel records.
 2. The bot uses `STAFF_TELEGRAM_BRIDGE_URL` pointing to the backend origin,
    not a URL with a trailing /api. Keep the bot disabled until the direct
    site source and migration parity are verified.
-3. Set `STAFF_TELEGRAM_BRIDGE_ENABLED=true` only after successful direct
-   source verification. Verify authenticated and disabled/denied requests.
-   The bridge requires both explicit gates and credentials at runtime.
-4. Existing uncertain identities require explicit owner review of legacy
+3. Keep the normal bridge and bot disabled. Only for a reviewed legacy
+   migration, explicitly set `STAFF_TELEGRAM_MIGRATION_ENABLED=true`. The
+   authenticated bot migration client may stage batches at
+   `/api/personnel/telegram/migration/stage`; a successful stage changes no
+   staff records. The owner opens Personnel → Settings → **Старые привязки
+   Telegram**, loads the staged batches and reviews each account, chooses only
+   confirmed candidates, requests a fresh preview and explicitly confirms.
+   The UI calls GET `/migration/staged`, POST `/migration/staged/preview` and
+   POST `/migration/staged/apply` with exact selected indices, corresponding
+   preview hash and `confirm:true`. These paths are relative to
+   `/api/personnel/telegram` and use the owner's normal site session; the bot
+   secret cannot approve an import. Application requires the direct-source gate and credentials.
+   Review blocked or conflicting mappings manually; historical purchase
+   requests are not imported, and no balances are debited. Disable the
+   migration gate after the approved import is reconciled.
+4. Set `STAFF_TELEGRAM_BRIDGE_ENABLED=true` only after successful direct
+   source and migration verification. Verify authenticated and disabled/denied
+   requests. The bridge requires both explicit gates and credentials at runtime.
+   Existing uncertain identities require explicit owner review of legacy
    mappings or a new one-time site account link. Staff can open Personnel →
    Telegram, generate a one-time code and send the displayed /link command
    only in their actual private bot chat. The code is not an account password.

@@ -90,6 +90,10 @@ class Tests(unittest.TestCase):
         self.assertEqual([x['id'] for x in data['members']],['HiTech:example'])
         self.assertNotIn('email',data['members'][0]);self.assertEqual(len(data['public_roster']),2)
         self.assertEqual(data['telegram_links'],{'HiTech:example':91})
+        r=self.post('/read',{'telegram_id':91,'server_id':'hitech','sections':['events'],'query':'#1'})
+        self.assertEqual(len(r.json()['events']),1)
+        r=self.post('/read',{'telegram_id':91,'server_id':'hitech','sections':['events'],'query':'История old'})
+        self.assertEqual(len(r.json()['events']),1)
         self.assertEqual(self.post('/read',{'telegram_id':91,'server_id':'hitech','member_id':'HiTech:manager'}).status_code,403)
         req={'telegram_id':91,'server_id':'hitech','revision':data['revision'],'idempotency_key':'msg:1','op':'request',
              'value':{'member_id':'HiTech:example','kind':'weekly','description':'Report'}}
@@ -275,6 +279,87 @@ class Tests(unittest.TestCase):
         self.assertEqual((after['role'],after['oral'],after['balance']),('Админ',1,0))
         for key in ('email','manager','source_role'):self.assertEqual(after[key],before[key])
         self.assertTrue(self.post('/change',data).json()['duplicate'])
+    def test_secure_staging_can_run_bridge_disabled_and_import_pending_only_after_root_review(self):
+        raw={'telegram_id':91,'nick':'Example','server':'HiTech','approved_by':100,'approval_ref':'join:123',
+             'history':{'pending_problem':True,'pending_requests':[
+                {'legacy_report_id':77,'kind':'problem','created':'2026-12-26T10:00:00Z','description':'Legacy issue','details':{'incident_date':'2026-12-26'}},
+                {'legacy_report_id':78,'kind':'purchase','created':'2026-12-26T10:00:00Z','description':'Old arbitrary purchase','details':{}}
+             ]}}
+        body={'batch_key':'legacy-test-batch:1','links':[raw]}
+        before=self.db.personnel.read()
+        with patch.dict(os.environ,{'STAFF_TELEGRAM_BRIDGE_ENABLED':'false','STAFF_TELEGRAM_MIGRATION_ENABLED':'true'}):
+            noauth=self.post('/migration/stage',body,{'X-Staff-Bot-Secret':'wrong'})
+            self.assertEqual(noauth.status_code,401)
+            stage=self.post('/migration/stage',body);self.assertEqual(stage.status_code,200,stage.text)
+            self.assertEqual(stage.json()['candidates'],1);self.assertNotIn('Example',stage.text);self.assertNotIn('Legacy issue',stage.text)
+            self.assertTrue(self.post('/migration/stage',body).json()['duplicate'])
+            self.assertEqual(self.post('/migration/stage',{**body,'links':[{**raw,'nick':'Different'}]}).status_code,409)
+            self.assertEqual(self.client.get(PREFIX+'/migration/staged',headers={'x-test-user':'3'}).status_code,403)
+            listings=self.client.get(PREFIX+'/migration/staged',headers={'x-test-user':'1'}).json();self.assertEqual(listings['batches'][0]['candidates'],1)
+            pp={'batch_key':body['batch_key']}
+            preview=self.post('/migration/staged/preview',pp,{'x-test-user':'1'}).json()
+            self.assertEqual(preview['ready'],1);self.assertEqual(preview['rows'][0]['blocked_purchase_requests'],1)
+            self.assertEqual(self.db.personnel.read(),before)
+            self.assertEqual(self.post('/migration/staged/apply',{**pp,'preview_hash':preview['preview_hash']},{'x-test-user':'1'}).status_code,403)
+            result=self.post('/migration/staged/apply',{**pp,'preview_hash':preview['preview_hash'],'confirm':True},{'x-test-user':'1'})
+            self.assertEqual(result.status_code,200,result.text);self.assertEqual(result.json()['imported_requests'],1)
+            self.assertEqual(result.json()['blocked_purchase_requests'],1)
+        s=self.db.personnel.read();self.assertEqual(len(s['requests']),1)
+        self.assertEqual(s['members']['HiTech:example']['balance'],before['members']['HiTech:example']['balance'])
+        r=next(iter(s['requests'].values()));self.assertEqual(r['legacy_report_id'],77);self.assertEqual(r['kind'],'problem');self.assertEqual(r['status'],'pending')
+        # Pending protection is now represented by the imported site request,
+        # not a stale permanent legacy freeze.
+        with self.db.reader() as c:
+            from app.staff.telegram_bridge import meta
+            self.assertEqual(meta(c,'pending_problem:HiTech:example'),'0')
+    def test_pending_request_notice_is_scoped_to_reviewers_and_cancels_when_resolved(self):
+        self.link(3,91);self.link(2,92);self.link(4,93)
+        p={'telegram_id':91,'server_id':'hitech','revision':self.db.personnel.read()['revision'],'op':'request','idempotency_key':'req:notify',
+           'value':{'member_id':'HiTech:example','kind':'weekly','description':'Test pending'}}
+        result=self.post('/change',p);self.assertEqual(result.status_code,200,result.text);rid=result.json()['result_id']
+        with patch.object(source,'read_direct_snapshot',side_effect=source.SourceError('mock offline')):
+            self.assertEqual(self.post('/tick').json()['notifications_enqueued'],1)
+        n=self.post('/notifications/pull',{}).json()['notifications'][0]
+        self.assertEqual(n['telegram_id'],92);self.assertEqual(n['payload']['request_id'],rid)
+        self.assertNotIn('description of private member',n['payload']['description'])
+        self.assertTrue(self.post('/notifications/ack',{'id':n['id'],'lease_token':n['lease_token']}).json()['ok'])
+        p.update(revision=self.db.personnel.read()['revision'],idempotency_key='req:notify:2')
+        result=self.post('/change',p);rid=result.json()['result_id']
+        with patch.object(source,'read_direct_snapshot',side_effect=source.SourceError('mock offline')):
+            self.assertEqual(self.post('/tick').json()['notifications_enqueued'],1)
+        reviewed=self.post('/change',{'telegram_id':92,'server_id':'hitech','revision':self.db.personnel.read()['revision'],'op':'review','idempotency_key':'review:notify',
+                    'value':{'id':rid,'status':'approved','reason':'Manual'}})
+        self.assertEqual(reviewed.status_code,200,reviewed.text)
+        self.assertEqual(self.post('/notifications/pull',{}).json()['notifications'],[])
+    def test_discipline_oral_exact_week_and_cooldown(self):
+        now=int(datetime(2026,12,28,10,tzinfo=timezone.utc).timestamp())
+        code=self.db.start_link(3,False,now-30*86400)['code'];link=self.db.consume_code(91,code,3,now-30*86400)
+        s=self.db.personnel.read();self.db.personnel.change(s['revision'],lambda s:s['members']['HiTech:example'].update(oral=2))
+        def online(nick,server,first,last):
+            a=date_parse(first);b=date_parse(last)
+            return [{'day':(a+timedelta(days=i)).isoformat(),'ms':3*3600000} for i in range((b-a).days+1)]
+        p={'member_id':'HiTech:example','server_id':'hitech','job_kind':'discipline_oral','period_start':'2026-12-21','period_end':'2026-12-27','position_started':'2026-12-01'}
+        r=system_job(self.db,p,link,now=now,online=online);self.assertEqual(r['unoral'],1,r)
+        self.assertEqual(self.db.personnel.read()['members']['HiTech:example']['oral'],1)
+        self.assertTrue(system_job(self.db,p,link,now=now,online=online)['duplicate'])
+        p.update(period_start='2026-12-28',period_end='2027-01-03')
+        r=system_job(self.db,p,link,now=now+7*86400,online=online);self.assertEqual(r['unoral'],0,r)
+        self.assertEqual(self.db.personnel.read()['members']['HiTech:example']['oral'],1)
+    def test_manual_discipline_review_recomputes_full_week_and_is_atomic(self):
+        from app.staff.telegram_jobs import prepare_discipline_review
+        now=int(datetime(2026,12,28,10,tzinfo=timezone.utc).timestamp())
+        code=self.db.start_link(2,False,now-30*86400)['code'];link=self.db.consume_code(92,code,2,now-30*86400)
+        s=self.db.personnel.read();self.db.personnel.change(s['revision'],lambda s:s['members']['HiTech:example'].update(warnings=1))
+        def online(nick,server,first,last):
+            a=date_parse(first);b=date_parse(last)
+            return [{'day':(a+timedelta(days=i)).isoformat(),'ms':5*3600000} for i in range((b-a).days+1)]
+        p={'telegram_id':92,'server_id':'hitech','revision':self.db.personnel.read()['revision'],'job_kind':'discipline_review',
+           'period_start':'2026-12-21','period_end':'2026-12-27','idempotency_key':'discipline:manual:1','op':'action',
+           'value':{'member_id':'HiTech:example','kind':'unwarn','amount':1,'reason':'Manual review'}}
+        evidence=prepare_discipline_review(self.db,MGR,'HiTech',p,now=now,online=online)
+        r=self.db.mutate(92,MGR,'HiTech',p,now=now,discipline_evidence=evidence)
+        self.assertFalse(r['duplicate']);self.assertEqual(self.db.personnel.read()['members']['HiTech:example']['warnings'],0)
+        self.assertTrue(self.db.mutate(92,MGR,'HiTech',p,now=now,discipline_evidence=evidence)['duplicate'])
     def test_owner_confirmed_migration_never_mutates_staff_balance(self):
         raw={'telegram_id':91,'nick':'Example','server':'HiTech','approved_by':100,'approval_ref':'join:123',
              'history':{'payroll':[{'week_start':'2026-12-21'}]}}

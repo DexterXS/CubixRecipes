@@ -44,6 +44,14 @@ CREATE TABLE IF NOT EXISTS staff_tg_codes (
 CREATE INDEX IF NOT EXISTS staff_tg_code_expiry ON staff_tg_codes(expires);
 CREATE TABLE IF NOT EXISTS staff_tg_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS staff_tg_seen (event_id TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS staff_tg_seen_requests (request_id TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS staff_tg_migration_batches (
+ batch_key TEXT PRIMARY KEY, digest TEXT NOT NULL, payload TEXT NOT NULL,
+ candidate_count INTEGER NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS staff_tg_migration_expiry ON staff_tg_migration_batches(expires_at);
+CREATE TABLE IF NOT EXISTS staff_tg_legacy_reports (
+ telegram_id INTEGER NOT NULL, member_id TEXT NOT NULL, legacy_report_id INTEGER NOT NULL,
+ site_request_id TEXT NOT NULL UNIQUE, PRIMARY KEY(telegram_id,member_id,legacy_report_id));
 CREATE TABLE IF NOT EXISTS staff_tg_source_members (member_id TEXT PRIMARY KEY, fields TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS staff_tg_source_logs (event_id TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS staff_tg_mutations (
@@ -178,6 +186,9 @@ class BridgeStore:
         if meta(c,'notification_baseline') is None:
             c.executemany('INSERT OR IGNORE INTO staff_tg_seen(event_id) VALUES(?)',((eid,) for eid in s['events']))
             setmeta(c,'notification_baseline','1')
+        if meta(c,'request_notification_baseline') is None:
+            c.executemany('INSERT OR IGNORE INTO staff_tg_seen_requests VALUES(?)',((rid,) for rid in s['requests']))
+            setmeta(c,'request_notification_baseline','1')
     def start_link(self,user_id,notifications,now=None):
         now=now_ts() if now is None else now
         token=secrets.token_urlsafe(24)
@@ -239,7 +250,7 @@ class BridgeStore:
             sql='SELECT * FROM staff_tg_links'+(' WHERE notifications_enabled=1' if enabled_only else '')
             return [dict(r) for r in c.execute(sql)]
 
-    def mutate(self,telegram_id,user,server,payload,now=None):
+    def mutate(self,telegram_id,user,server,payload,now=None,*,discipline_evidence=None):
         now=now_ts() if now is None else now
         idem=validate_idempotency(payload.get('idempotency_key'))
         op=payload.get('op');value=payload.get('value')
@@ -262,18 +273,21 @@ class BridgeStore:
             if op=='log':member_id=(s['events'].get(value.get('event_id')) or {}).get('member_id')
             p=s['members'].get(member_id)
             if not p or p['server']!=server:raise domain.Denied('Целевой сотрудник не в выбранном сервере')
-            salary_period=None
+            salary_period=discipline_period=None
             if payload.get('job_kind') is not None:
-                if payload['job_kind']!='salary_review' or op!='action' or value.get('kind')!='credit':
-                    raise domain.Denied('Недоступная операция по зарплате')
-                from .telegram_jobs import day, exact_week, salary_eligible
-                first=day(payload.get('period_start'));last=day(payload.get('period_end'));exact_week(first,last)
-                today=datetime.fromtimestamp(now,ZoneInfo(ZONE)).date()
-                if last>=today or (today-first).days>93 or not salary_eligible(s,p):
-                    raise domain.Denied('Период или роль недоступны для зарплаты')
-                salary_period=first.isoformat()
-                if c.execute("SELECT 1 FROM staff_tg_jobs WHERE kind='salary' AND member_id=? AND period=?",(member_id,salary_period)).fetchone():
-                    raise domain.Conflict('Зарплата за этот период уже обработана')
+                if payload['job_kind']=='salary_review' and op=='action' and value.get('kind')=='credit':
+                    from .telegram_jobs import day, exact_week, salary_eligible
+                    first=day(payload.get('period_start'));last=day(payload.get('period_end'));exact_week(first,last)
+                    today=datetime.fromtimestamp(now,ZoneInfo(ZONE)).date()
+                    if last>=today or (today-first).days>93 or not salary_eligible(s,p):
+                        raise domain.Denied('Период или роль недоступны для зарплаты')
+                    salary_period=first.isoformat()
+                    if c.execute("SELECT 1 FROM staff_tg_jobs WHERE kind='salary' AND member_id=? AND period=?",(member_id,salary_period)).fetchone():
+                        raise domain.Conflict('Зарплата за этот период уже обработана')
+                elif payload['job_kind']=='discipline_review' and op=='action' and value.get('kind')=='unwarn':
+                    from .telegram_jobs import validate_discipline_review
+                    discipline_period=validate_discipline_review(c,s,p,discipline_evidence)
+                else:raise domain.Denied('Недоступная операция по кадровой проверке')
             reviewed=s['requests'].get(value.get('id')) if op=='review' else None
             if op=='review':
                 if any(k in value for k in ('immunity_days','problem_decision')) and (not reviewed or reviewed.get('kind')!='problem'):
@@ -323,6 +337,8 @@ class BridgeStore:
             # add_request currently has no audit event; record creation without duplicating personnel logs.
             if op=='request':
                 s['audit'].append({'event':result_id,'by':domain.actor(user),'at':domain.now(),'channel':'telegram','telegram_actor_id':telegram_id,'operation':'request','member_id':member_id})
+            if discipline_period is not None:
+                c.execute('INSERT INTO staff_tg_jobs VALUES(?,?,?,?,?)',('discipline_review',member_id,discipline_period,json.dumps({'status':'applied','awarded':1,'manual':True}),now))
             if salary_period is not None:
                 salary_result={'status':'applied','amount':value.get('amount'),'manual':True}
                 c.execute('INSERT INTO staff_tg_jobs VALUES(?,?,?,?,?)',('salary',member_id,salary_period,json.dumps(salary_result),now))
@@ -428,7 +444,7 @@ class BridgeStore:
             setmeta(c,'source_generation',generation);setmeta(c,'last_source_success',now);setmeta(c,'source_lease_until',0)
             return {'status':'baseline' if initial else 'applied','changed':changed,'conflicts':conflicts,'new_logs':new_logs}
 
-    def materialize(self,recipients,now):
+    def materialize(self,recipients,now,reviewers=None):
         """recipients maps exact authorized member ID to verified linked user(s).
         Event IDs are durable; initial baseline and pre-link events are not sent.
         """
@@ -454,6 +470,27 @@ class BridgeStore:
                              'description':e.get('description'),'created':e.get('date_label'),'source':e.get('source')}
                     count+=c.execute('INSERT OR IGNORE INTO staff_tg_outbox(event_id,member_id,telegram_id,user_id,payload,available_at) VALUES(?,?,?,?,?,?)',
                                      (eid,member_id,link['telegram_id'],link['user_id'],json.dumps(payload,ensure_ascii=False),quiet_until(link,now))).rowcount
+            # Pending request notices: only currently scoped reviewers who
+            # opted in, never their own request unless root has explicit override.
+            if reviewers is not None:
+                for rid,r in s['requests'].items():
+                    if not c.execute('INSERT OR IGNORE INTO staff_tg_seen_requests VALUES(?)',(rid,)).rowcount:continue
+                    if r.get('status')!='pending':continue
+                    mid=r.get('member_id');p=s['members'].get(mid)
+                    if not p or not p.get('active'):continue
+                    stamp=utc_time(r.get('created'))
+                    if stamp is None:continue
+                    for candidate in reviewers.get(p['server'],[]):
+                        if mid in candidate['own'] and not candidate['root']:continue
+                        link=c.execute('SELECT * FROM staff_tg_links WHERE telegram_id=? AND user_id=? AND notifications_enabled=1',
+                                       (candidate['telegram_id'],candidate['user_id'])).fetchone()
+                        if not link or stamp<link['linked_at']:continue
+                        eid='request:'+rid
+                        payload={'event_id':eid,'request_id':rid,'request_kind':r.get('kind'),'member_id':mid,
+                                 'nick':p['nick'],'server':p['server'],'kind':'Новая заявка',
+                                 'description':'На рассмотрении: '+str(r.get('kind','')),'created':r.get('created'),'source':'site'}
+                        count+=c.execute('INSERT OR IGNORE INTO staff_tg_outbox(event_id,member_id,telegram_id,user_id,payload,available_at) VALUES(?,?,?,?,?,?)',
+                                         (eid,mid,link['telegram_id'],link['user_id'],json.dumps(payload,ensure_ascii=False),quiet_until(link,now))).rowcount
             return count
 
     def pull(self,recipient_valid:Callable[[dict],bool],limit=20,now=None):

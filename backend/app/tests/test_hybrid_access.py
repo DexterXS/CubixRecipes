@@ -310,3 +310,44 @@ def test_integrated_telegram_gate_direct_preview_and_hybrid_target_scope(env,mon
     assert staff.post(prefix+'/link/revoke',headers=h('hitech'),json={}).status_code==200
     assert anon.post(prefix+'/read',headers=token,json={'telegram_id':123,'server_id':'hitech','sections':['members']}).status_code==403
     # No production, game or external service; checked with local state/fixtures.
+
+
+def test_integrated_staged_migration_disabled_and_root_guard(env,monkeypatch):
+    auth,db,admin,staff,stranger,pending,anon,owner,other,pending_user,root=env
+    for name in ('STAFF_SHEET_DIRECT_ENABLED','STAFF_SHEET_READ_CREDENTIALS','STAFF_SHEET_ID',
+                 'STAFF_TELEGRAM_BRIDGE_ENABLED','STAFF_TELEGRAM_BRIDGE_SECRET','STAFF_TELEGRAM_MIGRATION_ENABLED','STAFF_TELEGRAM_AUTOMATION_ENABLED'):
+        monkeypatch.delenv(name,raising=False)
+    prefix='/api/personnel/telegram'; secret='fixture-only-long-migration-secret-not-real'
+    token={'X-Staff-Bot-Secret':secret}
+    body={'batch_key':'legacy-fixture:owner-review','links':[{'telegram_id':991,'nick':'Example','server':'HiTech','approved_by':100,'approval_ref':'join:123','history':{'pending_requests':[{'legacy_report_id':77,'kind':'problem','created':'2026-12-26T10:00:00Z','description':'Fixture issue','details':{'incident_date':'2026-12-26'}}]}}]}
+    before=db.read()
+    assert anon.post(prefix+'/migration/stage',headers=token,json=body).status_code==503
+    monkeypatch.setenv('STAFF_TELEGRAM_MIGRATION_ENABLED','true')
+    monkeypatch.setenv('STAFF_TELEGRAM_BRIDGE_SECRET',secret)
+    assert anon.post(prefix+'/migration/stage',json=body).status_code==401
+    stage=anon.post(prefix+'/migration/stage',headers=token,json=body)
+    assert stage.status_code==200,stage.text
+    assert stage.json()['candidates']==1
+    assert anon.post(prefix+'/migration/stage',headers=token,json=body).json()['duplicate'] is True
+    assert anon.get(prefix+'/migration/staged',headers=token).status_code==401
+    assert staff.get(prefix+'/migration/staged',headers=h('hitech')).status_code==403
+    assert admin.get(prefix+'/migration/staged',headers=h('hitech')).json()['batches'][0]['candidates']==1
+    review_payload={'batch_key':body['batch_key']}
+    p=admin.post(prefix+'/migration/staged/preview',headers=h('hitech'),json=review_payload)
+    assert p.status_code==200,p.text
+    assert p.json()['ready']==1
+    apply_payload={**review_payload,'preview_hash':p.json()['preview_hash'],'confirm':True}
+    assert admin.post(prefix+'/migration/staged/apply',headers=h('hitech'),json=apply_payload).status_code==503
+    assert db.read()==before
+    monkeypatch.setenv('STAFF_SHEET_DIRECT_ENABLED','true')
+    monkeypatch.setenv('STAFF_SHEET_READ_CREDENTIALS','fixture-not-real')
+    monkeypatch.setenv('STAFF_SHEET_ID','fixture-not-real')
+    assert staff.post(prefix+'/migration/staged/apply',headers=h('hitech'),json=apply_payload).status_code==403
+    assert admin.post(prefix+'/migration/staged/apply',headers=h('hitech'),json={**apply_payload,'confirm':False}).status_code==403
+    applied=admin.post(prefix+'/migration/staged/apply',headers=h('hitech'),json=apply_payload)
+    assert applied.status_code==200,applied.text
+    assert applied.json()['imported_requests']==1
+    after=db.read()
+    assert after['members']==before['members']
+    assert len(after['requests'])==len(before['requests'])+1
+    assert anon.post(prefix+'/resolve',headers=token,json={'telegram_id':991,'server_id':'hitech'}).status_code==503

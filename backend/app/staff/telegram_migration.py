@@ -5,11 +5,12 @@ one current site-verified Google identity, nonconflicting staff binding, and
 root must explicitly approve the hash of the resolved preview. Imported history
 only marks prior jobs/protected days; it never pays, punishes or edits staff data.
 """
-from datetime import datetime, date, timedelta
+from datetime import datetime, date, timedelta, timezone
 from zoneinfo import ZoneInfo
 import json
+import re
 from . import store as domain, bindings, source
-from .telegram_bridge import validate_telegram, SERVER_IDS, SERVER_NAMES, setmeta, state_read, now_ts, ZONE
+from .telegram_bridge import validate_telegram, SERVER_IDS, SERVER_NAMES, setmeta, state_read, state_write, now_ts, ZONE
 
 def day(value):
     if not isinstance(value,str):raise ValueError('Некорректная дата в истории')
@@ -24,10 +25,10 @@ def integer(v,*,maxv=10**14):
 def history_normalized(raw):
     if raw is None:raw={}
     if not isinstance(raw,dict):raise ValueError('Некорректная история')
-    allowed={'payroll','attendance','bonuses','exempt_ranges','pending_problem','observations'}
+    allowed={'payroll','attendance','bonuses','exempt_ranges','pending_problem','observations','pending_requests','discipline'}
     if set(raw)-allowed:raise ValueError('Неизвестный вид истории')
     output={}
-    for key,cap in [('payroll',400),('attendance',1200),('bonuses',400),('exempt_ranges',200),('observations',200)]:
+    for key,cap in [('payroll',400),('attendance',1200),('bonuses',400),('exempt_ranges',200),('observations',200),('pending_requests',500),('discipline',400)]:
         rows=raw.get(key,[])
         if not isinstance(rows,list) or len(rows)>cap:raise ValueError('Слишком большой пакет истории')
         converted=[]
@@ -50,11 +51,27 @@ def history_normalized(raw):
                 item={'week_start':first,'awarded':boolish(r.get('awarded'))}
             elif key=='observations':
                 item={'day':day(r.get('day')),'online_ms':integer(r.get('online_ms')),'observed_at':integer(r.get('observed_at'),maxv=2**53-1)}
+            elif key=='discipline':
+                first=day(r.get('week_start'));kind=r.get('kind');status=r.get('status')
+                if date.fromisoformat(first).weekday() or kind not in ('unoral','unstrict') or status not in ('approved','rejected','auto'):
+                    raise ValueError('Некорректная история взысканий')
+                item={'week_start':first,'kind':kind,'status':status}
+            elif key=='pending_requests':
+                rid=integer(r.get('legacy_report_id'),maxv=2**53-1);kind=r.get('kind')
+                description=r.get('description')
+                if rid<=0 or kind not in domain.REQUEST_KINDS or not isinstance(description,str) or not description.strip() or len(description.strip())>4000:
+                    raise ValueError('Некорректная историческая заявка')
+                created=datetime.fromisoformat(str(r.get('created')).replace('Z','+00:00'))
+                if created.tzinfo is None:created=created.replace(tzinfo=timezone.utc)
+                if created>datetime.now(timezone.utc)+timedelta(days=1):raise ValueError('Заявка из будущего')
+                details=domain.request_details(kind,{'details':r.get('details',{})})
+                item={'legacy_report_id':rid,'kind':kind,'description':description.strip(),'details':details,'created':created.isoformat(timespec='seconds')}
             else:
                 first,last=day(r.get('first')),day(r.get('last'))
                 if first>last:raise ValueError('Некорректный период иммунитета')
                 item={'first':first,'last':last}
             converted.append(item)
+        if key=='pending_requests' and len({r['legacy_report_id'] for r in converted})!=len(converted):raise ValueError('Повтор исторической заявки')
         output[key]=converted
     output['pending_problem']=boolish(raw.get('pending_problem',False))
     return output
@@ -103,7 +120,7 @@ def _preview(database,auth,claims,payload):
                 raise domain.Conflict('У одного из аккаунтов другая Telegram-привязка')
             history=history_normalized(raw.get('history'))
             now=datetime.now(ZoneInfo(ZONE)).date().isoformat()
-            if any(r['day']>=now for r in history['attendance']) or any(r['week_start']>=now for r in history['payroll']+history['bonuses']):
+            if any(r['day']>=now for r in history['attendance']) or any(r['week_start']>=now for r in history['payroll']+history['bonuses']+history['discipline']):
                 raise ValueError('В истории есть будущие операции')
             record_count+=sum(len(v) for v in history.values() if isinstance(v,list))
             if record_count>20_000:raise ValueError('Разбейте слишком большой пакет на части')
@@ -112,7 +129,10 @@ def _preview(database,auth,claims,payload):
             item={'telegram_id':tid,'user_id':uid,'member_id':member['id'],'nick':member['nick'],'server':server,
                   'approval_ref':approval,'approved_by':approved_by,'history':history,'notifications_enabled':enabled}
             resolved.append(item);used_tid.add(tid);used_uid.add(uid)
-            out.append({k:v for k,v in item.items() if k!='history'}|{'account_email':email,'status':'ready','history_counts':{k:len(v) for k,v in history.items() if isinstance(v,list)}})
+            out.append({k:v for k,v in item.items() if k!='history'}|{'account_email':email,'status':'ready','history_counts':{k:len(v) for k,v in history.items() if isinstance(v,list)},
+                'pending_requests':[{'legacy_report_id':q['legacy_report_id'],'kind':q['kind'],'created':q['created'],'importable':q['kind']!='purchase'} for q in history['pending_requests']],
+                'blocked_purchase_requests':sum(q['kind']=='purchase' for q in history['pending_requests']),
+                'warning':'Старые покупки требуют нового выбора из каталога; списания не будет.' if any(q['kind']=='purchase' for q in history['pending_requests']) else None})
         except (ValueError,TypeError,KeyError) as e:
             out.append({'telegram_id':raw.get('telegram_id') if isinstance(raw,dict) else None,'status':'blocked','reason':str(e)})
     return s['revision'],out,resolved
@@ -130,7 +150,7 @@ def apply_migration(database,auth,claims,payload):
     with database.transaction() as c:
         s=state_read(c)
         if s['revision']!=revision:raise domain.Conflict('Досье изменилось; повторите предпросмотр')
-        database.event_baseline(c,s);count=records=0
+        database.event_baseline(c,s);count=records=imported_requests=blocked_purchases=0
         for r in resolved:
             tid,uid,mid=r['telegram_id'],r['user_id'],r['member_id']
             row=c.execute('SELECT * FROM staff_tg_links WHERE telegram_id=? OR user_id=?',(tid,uid)).fetchall()
@@ -150,11 +170,37 @@ def apply_migration(database,auth,claims,payload):
                 records+=c.execute('INSERT OR IGNORE INTO staff_tg_attendance VALUES(?,?,?,?,?,?,?,?)',
                                   (mid,a['day'],k,a['role'],a['online_ms'],int(a['exempt']),int(a['shortfall']),int(a['oral']))).rowcount
                 c.execute('INSERT OR IGNORE INTO staff_tg_jobs VALUES(?,?,?,?,?)',('attendance_day',mid,a['day'],json.dumps({'status':'imported','plus':int(a['shortfall']),'oral':int(a['oral'])}),now))
+            for d in h['discipline']:
+                # Completed/rejected legacy decisions are not replayed. A
+                # reprimand proposal in the same week also blocks oral auto-removal.
+                records+=c.execute('INSERT OR IGNORE INTO staff_tg_jobs VALUES(?,?,?,?,?)',
+                    ('discipline_oral',mid,d['week_start'],json.dumps({'status':'imported','decision':d['status'],'kind':d['kind']}),now)).rowcount
+            imported_problem=False
+            for q in h['pending_requests']:
+                if q['kind']=='purchase':
+                    blocked_purchases+=1
+                    continue
+                rid='legacy-tg:'+domain.digest([tid,mid,q['legacy_report_id']])[:32]
+                old=c.execute('SELECT site_request_id FROM staff_tg_legacy_reports WHERE telegram_id=? AND member_id=? AND legacy_report_id=?',(tid,mid,q['legacy_report_id'])).fetchone()
+                if old and old['site_request_id']!=rid:raise domain.Conflict('Историческая заявка уже сопоставлена')
+                imported_problem|=q['kind']=='problem'
+                if rid in s['requests']:continue
+                entry={'id':rid,'member_id':mid,'kind':q['kind'],'description':q['description'],'status':'pending',
+                       'created':q['created'],'decision':'','legacy_report_id':q['legacy_report_id']}
+                if q['details']:entry['details']=q['details']
+                s['requests'][rid]=entry
+                s['audit'].append({'event':rid,'by':'system:owner-approved-legacy-migration','at':datetime.fromtimestamp(now,timezone.utc).isoformat(),
+                                   'operation':'import_pending_request','member_id':mid,'legacy_report_id':q['legacy_report_id']})
+                c.execute('INSERT OR IGNORE INTO staff_tg_legacy_reports VALUES(?,?,?,?)',(tid,mid,q['legacy_report_id'],rid))
+                # Historical pending requests have already been announced by the
+                # old bot; suppress a duplicate migration notification.
+                c.execute('INSERT OR IGNORE INTO staff_tg_seen_requests VALUES(?)',(rid,))
+                imported_requests+=1
             for o in h['observations']:
                 if o['observed_at']<=now:
                     records+=c.execute('INSERT OR IGNORE INTO staff_tg_observations VALUES(?,?,?,?)',(mid,o['day'],o['online_ms'],o['observed_at'])).rowcount
             setmeta(c,'exempt_ranges:'+mid,json.dumps(h['exempt_ranges']))
-            setmeta(c,'pending_problem:'+mid,int(h['pending_problem']))
+            setmeta(c,'pending_problem:'+mid,int(h['pending_problem'] and not imported_problem))
             # Paid markers avoid replay; only the current, independently verified
             # position's legacy attendance counts carry forward.
             setmeta(c,'automation_start:'+mid+':salary',previous_monday.isoformat())
@@ -165,8 +211,81 @@ def apply_migration(database,auth,claims,payload):
                     setmeta(c,'position:'+mid,json.dumps({'role':p['role'],'site_started':p.get('started') or '','key':p['role']+'|'+start}))
                     setmeta(c,'automation_start:'+mid+':attendance_day',start)
                     setmeta(c,'automation_start:'+mid+':attendance_bonus',start)
+                    setmeta(c,'automation_start:'+mid+':discipline_oral',start)
             else:
                 setmeta(c,'automation_start:'+mid+':attendance_day',(today+timedelta(days=1)).isoformat())
                 setmeta(c,'automation_start:'+mid+':attendance_bonus',(today+timedelta(days=1)).isoformat())
+                setmeta(c,'automation_start:'+mid+':discipline_oral',(today+timedelta(days=1)).isoformat())
             setmeta(c,'migration_evidence:'+mid,domain.digest([r['approval_ref'],r['approved_by'],tid,uid]))
-        return {'linked':count,'ledger_records':records,'existing':len(resolved)-count}
+        if imported_requests:
+            s['revision']+=1;state_write(c,s)
+        return {'linked':count,'ledger_records':records,'existing':len(resolved)-count,
+                'imported_requests':imported_requests,'blocked_purchase_requests':blocked_purchases}
+
+# Service-to-site staging: private short-lived batch, no account lookup or
+# personnel modifications. Only root-reviewed staged apply can consume it.
+STAGE_TTL=72*3600
+MAX_STAGE_BYTES=4*1024*1024
+
+def _batch_key(v):
+    if not isinstance(v,str) or not re.fullmatch(r'[A-Za-z0-9._:\-]{8,160}',v):raise ValueError('Некорректный ключ пакета')
+    return v
+
+def stage_batch(database,payload):
+    batch_key=_batch_key(payload.get('batch_key'));links=payload.get('links')
+    if not isinstance(links,list) or not 1<=len(links)<=500:raise ValueError('Некорректный список кандидатов')
+    if len(json.dumps(payload,ensure_ascii=False).encode())>MAX_STAGE_BYTES:raise ValueError('Разбейте слишком большой пакет на части')
+    normalized=[];records=0
+    for raw in links:
+        if not isinstance(raw,dict) or set(raw)-{'telegram_id','nick','server','approval_ref','approved_by','history','notifications_enabled'}:
+            raise ValueError('Некорректная строка кандидата')
+        tid=validate_telegram(raw.get('telegram_id'));nick=str(raw.get('nick') or '').strip()
+        server=SERVER_NAMES.get(raw.get('server'),raw.get('server'))
+        approval=str(raw.get('approval_ref') or '').strip();approved_by=validate_telegram(raw.get('approved_by'))
+        if server not in SERVER_IDS or not source.NICK.fullmatch(nick) or not approval or len(approval)>200 or approved_by==tid:
+            raise ValueError('Нет независимого подтверждения или некорректный профиль')
+        h=history_normalized(raw.get('history'))
+        records+=sum(len(v) for v in h.values() if isinstance(v,list))
+        if records>20_000:raise ValueError('Разбейте слишком большой пакет на части')
+        enabled=raw.get('notifications_enabled',False)
+        if type(enabled) is not bool:raise ValueError('Некорректная настройка уведомлений')
+        normalized.append({'telegram_id':tid,'nick':nick,'server':server,'approval_ref':approval,'approved_by':approved_by,
+                           'history':h,'notifications_enabled':enabled})
+    digest=domain.digest(normalized);now=now_ts()
+    with database.transaction() as c:
+        c.execute('DELETE FROM staff_tg_migration_batches WHERE expires_at<=?',(now,))
+        row=c.execute('SELECT digest,candidate_count,expires_at FROM staff_tg_migration_batches WHERE batch_key=?',(batch_key,)).fetchone()
+        if row:
+            if row['digest']!=digest:raise domain.Conflict('Ключ уже использован для другого пакета')
+            return {'batch_key':batch_key,'candidates':row['candidate_count'],'expires_at':row['expires_at'],'duplicate':True}
+        if c.execute('SELECT COUNT(*) FROM staff_tg_migration_batches').fetchone()[0]>=20:raise domain.Conflict('Слишком много ожидающих пакетов')
+        c.execute('INSERT INTO staff_tg_migration_batches VALUES(?,?,?,?,?,?)',(batch_key,digest,json.dumps(normalized,ensure_ascii=False),len(normalized),now,now+STAGE_TTL))
+    return {'batch_key':batch_key,'candidates':len(normalized),'expires_at':now+STAGE_TTL,'duplicate':False}
+
+def list_batches(database):
+    now=now_ts()
+    with database.transaction() as c:
+        c.execute('DELETE FROM staff_tg_migration_batches WHERE expires_at<=?',(now,))
+        return [dict(row) for row in c.execute('SELECT batch_key,candidate_count AS candidates,created_at,expires_at FROM staff_tg_migration_batches ORDER BY created_at DESC')]
+
+def _staged_payload(database,payload):
+    key=_batch_key(payload.get('batch_key'));now=now_ts()
+    with database.reader() as c:
+        row=c.execute('SELECT payload,expires_at FROM staff_tg_migration_batches WHERE batch_key=? AND expires_at>?',(key,now)).fetchone()
+        if not row:raise domain.Denied('Пакет недоступен или просрочен')
+        links=json.loads(row['payload'])
+    indices=payload.get('include_indices',list(range(len(links))))
+    if not isinstance(indices,list) or not indices or len(indices)>len(links) or any(type(i) is not int or not 0<=i<len(links) for i in indices) or len(set(indices))!=len(indices):
+        raise ValueError('Некорректный выбор строк')
+    return key,indices,{'links':[links[i] for i in indices],'confirm':payload.get('confirm'),'preview_hash':payload.get('preview_hash')}
+
+def preview_staged(database,auth,claims,payload):
+    key,indices,p=_staged_payload(database,payload)
+    result=preview_migration(database,auth,claims,p)
+    for index,row in zip(indices,result['rows']):row['index']=index
+    return {**result,'batch_key':key,'include_indices':indices}
+
+def apply_staged(database,auth,claims,payload):
+    key,indices,p=_staged_payload(database,payload)
+    result=apply_migration(database,auth,claims,p)
+    return {**result,'batch_key':key,'include_indices':indices}

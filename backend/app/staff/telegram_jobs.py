@@ -82,7 +82,10 @@ def position_key(c,p,first,payload,cut):
     role=p['role'];site_started=p.get('started') or ''
     if current:
         raw=json.loads(current)
-        if raw.get('role')==role and raw.get('site_started')==site_started:return raw['key']
+        if raw.get('role')==role and raw.get('site_started')==site_started:
+            start=day(raw['key'].rsplit('|',1)[-1])
+            if first<start:raise domain.Denied('Дата раньше текущей должности')
+            return raw['key']
     site_floor=day(site_started) if site_started else cut
     requested=day(payload['position_started']) if payload.get('position_started') else max(cut,site_floor)
     if requested<site_floor or requested>first:raise ValueError('Период не совпадает с текущей должностью')
@@ -96,18 +99,79 @@ def salary_eligible(s,p):
     return not any(x.get('active') and str(x.get('nick','')).casefold()==str(p['nick']).casefold() and x.get('role') in domain.MANAGER_ROLES
                    for x in s['members'].values())
 
+def recent_discipline(s,p,first):
+    for e in s['events'].values():
+        if e.get('member_id')!=p['id']:continue
+        try:d=day(e.get('day'))
+        except ValueError:continue
+        kind=str(e.get('kind') or '').casefold();desc=str(e.get('description') or '').casefold()
+        if 'снятие' in kind and ('устник' in kind or 'выговор' in kind):
+            if first<d+timedelta(days=7):return True
+            continue
+        if d>=first and (kind in ('устник','выговор','варн','строгий') or
+            kind in ('изменение таблицы','корректировка досье','сверка с таблицей') and ('устник' in desc or 'выговор' in desc)):
+            # Local direct edit or source conflict may obscure exact polarity;
+            # do not auto remove discipline in that ambiguous recent week.
+            return True
+    return False
+
+def discipline_cooldown(c,member_id,first):
+    period=first.isoformat()
+    for old in c.execute("SELECT kind,period,result FROM staff_tg_jobs WHERE kind IN ('discipline_oral','discipline_review') AND member_id=? AND period<? AND period>=?",(member_id,period,(first-timedelta(days=7)).isoformat())):
+        old_result=json.loads(old['result'])
+        if old['kind']=='discipline_review' or old_result.get('awarded') or old_result.get('status')=='imported' and old_result.get('decision') in ('approved','auto'):
+            return True
+    return False
+
+def prepare_discipline_review(database,user,server,payload,*,now=None,online=None):
+    # Fetch authoritative data outside lock; final state/rank and sanction
+    # history are checked again by the atomic mutation.
+    now=now_ts() if now is None else now
+    online=online or source.online
+    first,last=day(payload.get('period_start')),day(payload.get('period_end'));exact_week(first,last)
+    today=datetime.fromtimestamp(now,ZoneInfo(ZONE)).date()
+    if last>=today or (today-first).days>93:raise ValueError('Период не завершён или слишком старый')
+    value=payload.get('value') or {}
+    if payload.get('op')!='action' or value.get('kind')!='unwarn':raise domain.Denied('Недоступная проверка взыскания')
+    with database.reader() as c:
+        s=state_read(c);p=person_lookup(s,value.get('member_id'),server)
+        if not domain.can_manage(s,user,p):raise domain.Denied('Нет доступа')
+        nick,role,started=p['nick'],p['role'],p.get('started')
+        if started and first<day(started):raise domain.Denied('Неделя раньше текущей должности')
+    rows=online(nick,server,first.isoformat(),last.isoformat())
+    actual={r['day']:r['ms'] for r in rows}
+    expected={(first+timedelta(days=i)).isoformat() for i in range(7)}
+    if len(rows)!=7 or set(actual)!=expected or any(type(ms) is not int or ms<5*DAY_MS for ms in actual.values()):
+        raise domain.Denied('Для снятия выговора требуется 5 часов онлайна каждый день недели')
+    return {'nick':nick,'role':role,'started':started,'first':first,'last':last,'today':today,'actual':actual}
+
+def validate_discipline_review(c,s,p,evidence):
+    if not evidence or p['nick']!=evidence['nick'] or p['role']!=evidence['role'] or p.get('started')!=evidence['started']:
+        raise domain.Conflict('Досье изменилось; повторите проверку')
+    first=evidence['first'];period=first.isoformat()
+    if p.get('warnings',0)<=0 or recent_discipline(s,p,first) or discipline_cooldown(c,p['id'],first):
+        raise domain.Denied('Нет основания для снятия выговора: взыскание изменилось или действует перерыв')
+    if exemptions(c,s,p['id'],evidence['today']) or any(exemptions(c,s,p['id'],day(d)) for d in evidence['actual']):
+        raise domain.Denied('Период включает иммунитет или нерешённую проблему')
+    if result_for(c,'discipline_review',p['id'],period):
+        raise domain.Conflict('Эта неделя уже обработана')
+    oral=result_for(c,'discipline_oral',p['id'],period)
+    if oral and (oral.get('awarded') or oral.get('status')=='imported'):
+        raise domain.Conflict('Эта неделя уже обработана')
+    return period
+
 def system_job(database,payload,link,*,now=None,online=None):
     if not enabled():raise domain.Denied('Автоматизация ещё не активирована')
     now=now_ts() if now is None else now
     online=online or source.online
     local=datetime.fromtimestamp(now,ZoneInfo(ZONE));today=local.date()
     kind=payload.get('job_kind')
-    if kind not in ('salary','attendance_day','attendance_bonus'):raise domain.Denied('Недоступная автоматическая операция')
+    if kind not in ('salary','attendance_day','attendance_bonus','discipline_oral'):raise domain.Denied('Недоступная автоматическая операция')
     member_id=payload.get('member_id');server=clean_server(payload.get('server_id'))
     first=day(payload.get('period_start'));last=day(payload.get('period_end') or payload.get('period_start'))
     if last>=today or first>last or (today-first).days>93:raise ValueError('Период не завершён или слишком старый')
     if kind=='attendance_day' and first!=last:raise ValueError('Укажите ровно один день')
-    if kind in ('salary','attendance_bonus'):exact_week(first,last)
+    if kind in ('salary','attendance_bonus','discipline_oral'):exact_week(first,last)
     if kind=='salary':
         monday=today-timedelta(days=today.weekday())
         if first!=monday-timedelta(days=7) or (today==monday and local.hour<9):
@@ -170,6 +234,18 @@ def system_job(database,payload,link,*,now=None,online=None):
             c.execute('INSERT INTO staff_tg_attendance VALUES(?,?,?,?,?,?,?,?)',
                       (member_id,period,position,role,ms,int(exempt),int(shortfall),int(oral)))
             result={'status':'applied','plus':int(shortfall),'oral':int(oral),'exempt':bool(exempt),'online_ms':ms}
+        elif kind=='discipline_oral':
+            position_key(c,p,first,payload,cut)
+            qualified=all(ms>=3*DAY_MS and not exemptions(c,s,member_id,day(d)) for d,ms in by_day.items())
+            qualified=qualified and not exemptions(c,s,member_id,today)
+            higher=all(ms>=5*DAY_MS for ms in by_day.values())
+            cooldown=discipline_cooldown(c,member_id,first)
+            stable=qualified and not cooldown and not recent_discipline(s,p,first) and not result_for(c,'discipline_review',member_id,period)
+            awarded=bool(stable and p['oral']>0 and not (higher and p['warnings']))
+            if awarded:
+                before=p['oral'];p['oral']-=1
+                events.append(record_event(s,p,'Снятие устника',f'Автоматически: {first:%d.%m}–{last:%d.%m.%Y} · онлайн не менее 3 ч каждый день',before,p['oral']));changes+=1
+            result={'status':'applied','awarded':int(awarded),'unoral':int(awarded),'manual_review_required':bool(stable and higher and p['warnings'])}
         else:
             if role not in (source.ROLES[1],source.ROLES[2]):raise domain.Denied('Бонус недоступен для этой должности')
             position_key(c,p,first,payload,cut)
