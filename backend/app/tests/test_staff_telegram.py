@@ -175,8 +175,8 @@ class Tests(unittest.TestCase):
         # Mock SDK calls exactly; no credential values or requests to Google.
         import sys
         creds=Mock();session=Mock();session.__enter__=Mock(return_value=session);session.__exit__=Mock(return_value=None)
-        r1=Mock();r1.json.return_value={'values':sample()['roster']}
-        r2=Mock();r2.json.return_value={'values':sample()['logs']}
+        r1=Mock(status_code=200);r1.json.return_value={'values':sample()['roster']}
+        r2=Mock(status_code=200);r2.json.return_value={'values':sample()['logs']}
         session.get.side_effect=[r1,r2]
         from types import ModuleType
         # Inject SDK stand-ins even when this isolated Python lacks Google auth.

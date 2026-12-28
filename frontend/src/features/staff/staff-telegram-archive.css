@@ -1,0 +1,30 @@
+.staff-page .st-archive {min-width:0;max-width:100%;margin-top:12px;overflow-wrap:anywhere}
+.staff-page .st-archive-notice,.staff-page .st-archive-confirmation,.staff-page .st-archive-receipt {background:var(--st-sub);border:1px solid var(--st-line);border-radius:8px;padding:10px;margin:10px 0;min-width:0;display:grid;gap:7px}
+.staff-page .st-archive-notice p,.staff-page .st-archive-receipt p {margin:0}
+.staff-page .st-archive-cards {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:10px 0}
+.staff-page .st-archive-cards>div {border:1px solid var(--st-line);border-radius:8px;padding:9px;min-width:0;display:grid;gap:4px}
+.staff-page .st-archive-cards strong {font-size:clamp(14px,2vw,20px);color:var(--st-accent);overflow-wrap:anywhere}
+.staff-page .st-archive-hash {display:grid;gap:3px;min-width:0;max-width:100%;margin:5px 0}
+.staff-page .st-archive-hash code {color:var(--st-text);white-space:normal;word-break:break-all;overflow-wrap:anywhere;font-size:11px;background:var(--st-bg);border-radius:4px;padding:5px;max-width:100%}
+.staff-page .st-archive-technical,.staff-page .st-archive-row,.staff-page .st-archive-table {border:1px solid var(--st-line);border-radius:8px;padding:9px;min-width:0;max-width:100%;background:var(--st-bg)}
+.staff-page .st-archive-technical summary,.staff-page .st-archive-table summary,.staff-page .st-archive-row summary {cursor:pointer;font-size:13px;font-weight:650;min-width:0;overflow-wrap:anywhere}
+.staff-page .st-archive-table summary,.staff-page .st-archive-row summary {display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between}
+.staff-page .st-archive-table summary span,.staff-page .st-archive-row summary span {font-size:12px;color:var(--st-muted);white-space:nowrap}
+.staff-page .st-archive-tables,.staff-page .st-archive-results {display:grid;gap:7px;margin-top:8px;min-width:0}
+.staff-page .st-archive-check {display:flex;align-items:flex-start;gap:8px;font-size:13px;min-width:0}
+.staff-page .st-archive-check input[type=checkbox] {flex:0 0 18px;width:18px;min-width:18px;max-width:18px;height:18px;padding:0;margin:2px 0 0;accent-color:var(--st-accent)}
+.staff-page .st-archive-check span {flex:1;min-width:0}
+.staff-page .st-archive-field {display:grid;gap:4px;font-size:12px;min-width:0}
+.staff-page .st-archive-field input,.staff-page .st-archive-field select {min-width:0;width:100%;max-width:100%;min-height:38px;border:1px solid var(--st-line);background:var(--st-bg);border-radius:7px;padding:8px;font-size:13px}
+.staff-page .st-archive-field input[type=date]{min-inline-size:0}
+.staff-page .st-archive-filters,.staff-page .st-archive-advanced {display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr));margin:10px 0;min-width:0}
+.staff-page .st-archive-advanced,.staff-page .st-archive-actions,.staff-page .st-archive-filters>button,.staff-page .st-archive-filters>p {grid-column:1/-1}
+.staff-page .st-archive-actions,.staff-page .st-archive-pager {display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;min-width:0}
+.staff-page .st-archive-load {margin-left:8px}
+.staff-page .st-archive-row dl {margin:8px 0 0;display:grid;gap:5px;min-width:0}
+.staff-page .st-archive-row dl>div {display:grid;grid-template-columns:minmax(0,100px) minmax(0,1fr);gap:8px;border-top:1px solid var(--st-line);padding:5px 0;min-width:0}
+.staff-page .st-archive-row dt {font-size:12px;color:var(--st-muted);overflow-wrap:anywhere}
+.staff-page .st-archive-row dd {margin:0;white-space:pre-wrap;overflow-wrap:anywhere;min-width:0;max-width:100%}
+@media(max-width:590px){.staff-page .st-archive-filters,.staff-page .st-archive-advanced {grid-template-columns:minmax(0,1fr)}.staff-page .st-archive-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.staff-page .st-archive-cards>div:nth-child(3){grid-column:1/-1}.staff-page .st-archive-actions>button,.staff-page .st-archive-confirmation>button{flex:1 1 124px;min-height:42px;width:100%}.staff-page .st-archive-load{margin-left:0;margin-top:6px}.staff-page .st-archive-row dl>div{grid-template-columns:minmax(0,1fr);gap:3px}.staff-page .st-archive>button{width:100%;min-height:42px}}
+.staff-page .st-archive-row summary::after,.staff-page .st-archive-table summary::after {content:'▸';color:var(--st-muted);font-size:12px;flex:0 0 auto}
+.staff-page .st-archive-row[open] summary::after,.staff-page .st-archive-table[open] summary::after {content:'▾'}

@@ -60,3 +60,42 @@ change any account permissions or personnel records.
 An operator may leave either integration disabled while permissions, personnel
 and the existing website synchronization continue working. Do not enable
 automation as a side effect of validating credentials or deploying code.
+
+## Complete historical archive (before bot cleanup)
+
+- Keep the normal bot and bridge locked. Provide a **stable**, dedicated
+  `STAFF_ARCHIVE_ENCRYPTION_SECRET` in the site backend; never rotate/remove it
+  without an authenticated archive re-encryption/backup plan. The archive is
+  encrypted at rest and kept on the site's persistent admin volume.
+- Enable only the narrow `STAFF_TELEGRAM_MIGRATION_ENABLED` gate for export;
+  the bot sends an exhaustive immutable SQLite manifest and bounded chunks to
+  `/api/personnel/telegram/archive/{begin,chunk,seal}` using the trusted shared
+  bot secret. Retries are exact; a differing chunk or missing rows cannot seal.
+- The owner opens Personnel → Settings → **Полный архив Telegram** and compares
+  the expected/received row counts for every table, the source SHA-256, and
+  manifest SHA-256. A sealed archive was independently rehashed by the server.
+  The owner explicitly confirms only a verified exact manifest. The receipt
+  must be independently read via the authenticated `/archive/receipt` endpoint
+  and compared to the frozen source archive before any cleanup is considered.
+- The archive includes every table, ordered rows, BLOBs, empty tables and
+  schema provenance. Unknown/operational records stay encrypted and only their
+  counts/hash appear in the owner summary. History is accessible from the
+  separate read-only **История Telegram** panel under Personnel → Журнал;
+  ordinary access uses fresh verified profile/role and the selected server.
+  This is historical evidence, not replayed balances, requests, or warnings.
+- Telegram attachment references are counted and preserved; the actual media
+  binaries are not contained in the SQLite export. Keep the existing bot token
+  and proof channel/media access. Do not clear the original database solely
+  because a stage succeeded; wait for an accepted, reverified exact receipt,
+  live evidence parity, and a recoverable backup.
+- For a server-to-server credential transfer (instead of manual environment
+  insertion), configure the backend's stable `STAFF_SHEET_ENCRYPTION_SECRET`,
+  exact `STAFF_SHEET_TRANSFER_EXPECTED_ID` and
+  `STAFF_SHEET_TRANSFER_EXPECTED_EMAIL_SHA256` (hash of the approved service
+  account's normalized email). Explicitly enable only
+  `STAFF_SHEET_CREDENTIAL_TRANSFER_ENABLED` and the migration gate. The original
+  credential is sent only from the authorized old bot to the intended backend
+  over HTTPS, never printed, and stored encrypted without replacing a different
+  configuration. Verify `/source/credential-preview` and the owner's direct
+  source preview before switching to direct reads. Disable the transfer gate
+  immediately after proof. The direct/bridge/automation gates remain separate.

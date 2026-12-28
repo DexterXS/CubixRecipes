@@ -351,3 +351,61 @@ def test_integrated_staged_migration_disabled_and_root_guard(env,monkeypatch):
     assert after['members']==before['members']
     assert len(after['requests'])==len(before['requests'])+1
     assert anon.post(prefix+'/resolve',headers=token,json={'telegram_id':991,'server_id':'hitech'}).status_code==503
+
+
+def test_actual_archive_middleware_immutable_receipt_and_scope(env,monkeypatch):
+    import hashlib
+    from app.staff.telegram_archive import canonical
+    auth,db,admin,staff,stranger,pending,anon,owner,other,pending_user,root=env
+    for name in ('STAFF_SHEET_DIRECT_ENABLED','STAFF_SHEET_READ_CREDENTIALS','STAFF_SHEET_ID','STAFF_TELEGRAM_BRIDGE_ENABLED',
+                 'STAFF_TELEGRAM_BRIDGE_SECRET','STAFF_TELEGRAM_MIGRATION_ENABLED','STAFF_TELEGRAM_AUTOMATION_ENABLED',
+                 'STAFF_ARCHIVE_ENCRYPTION_SECRET','STAFF_SHEET_ENCRYPTION_SECRET','STAFF_SHEET_CREDENTIAL_TRANSFER_ENABLED'):
+        monkeypatch.delenv(name,raising=False)
+    prefix='/api/personnel/telegram'; secret='fixture-migration-only-long-secret-not-real';token={'X-Staff-Bot-Secret':secret}
+    archive_id='actual-site-fixture-archive'; rows=[
+        {'id':1,'user':91,'nick':'Example','server':'HiTech','kind':'proof','status':'approved','created':'2026-10-01','files':json.dumps([{'kind':'photo','file':'private-fixture-file'}]),'description':'PC proof'},
+        {'id':2,'user':93,'nick':'Example','server':'HiTech-Mobile','kind':'proof','status':'approved','created':'2026-10-02','files':'[]','description':'Another identity'},
+        {'id':3,'user':999,'nick':'Unmapped','server':'HiTech','kind':'proof','status':'approved','created':'2026-10-03','files':'[]','description':'Unmapped proof'},
+    ]
+    manifest={'version':1,'source_sha256':hashlib.sha256(b'local-fixture-backup').hexdigest(),'tables':{'report':{'columns':list(rows[0]),'count':len(rows),'sha256':hashlib.sha256(b''.join(canonical(r)+b'\n' for r in rows)).hexdigest()}}}
+    payload={'archive_id':archive_id,'manifest':manifest}
+    assert anon.post(prefix+'/archive/begin',headers=token,json=payload).status_code==503
+    assert anon.post(prefix+'/source/credential-transfer',headers=token,json={}).status_code==503
+    assert anon.get(prefix+'/archive/status',headers=token).status_code==401
+    assert anon.post(prefix+'/archive/history',headers=token,json={}).status_code==401
+    monkeypatch.setenv('STAFF_TELEGRAM_MIGRATION_ENABLED','true')
+    monkeypatch.setenv('STAFF_TELEGRAM_BRIDGE_SECRET',secret)
+    monkeypatch.setenv('STAFF_ARCHIVE_ENCRYPTION_SECRET','fixture-key-not-production-archive')
+    assert anon.post(prefix+'/archive/begin',json=payload).status_code==401
+    assert anon.post(prefix+'/source/credential-transfer',headers=token,json={}).status_code==503
+    before=db.read()
+    begin=anon.post(prefix+'/archive/begin',headers=token,json=payload);assert begin.status_code==200,begin.text
+    chunk=anon.post(prefix+'/archive/chunk',headers=token,json={'archive_id':archive_id,'table':'report','offset':0,'rows':rows});assert chunk.status_code==200,chunk.text
+    sealed=anon.post(prefix+'/archive/seal',headers=token,json={'archive_id':archive_id});assert sealed.status_code==200,sealed.text
+    hsh=sealed.json()['manifest_sha256'];assert sealed.json()['attachment_refs_count']==1
+    assert admin.get(prefix+'/archive/status',headers=h('hitech')).json()['archives'][0]['state']=='sealed'
+    assert staff.get(prefix+'/archive/status',headers=h('hitech')).json()['archives']==[]
+    accept={'archive_id':archive_id,'manifest_sha256':hsh,'confirm':True}
+    assert anon.post(prefix+'/archive/accept',headers=token,json=accept).status_code==401
+    assert staff.post(prefix+'/archive/accept',headers=h('hitech'),json=accept).status_code==403
+    assert admin.post(prefix+'/archive/accept',headers=h('hitech'),json={**accept,'manifest_sha256':'0'*64}).status_code==409
+    accepted=admin.post(prefix+'/archive/accept',headers=h('hitech'),json=accept);assert accepted.status_code==200,accepted.text
+    receipt=anon.post(prefix+'/archive/receipt',headers=token,json={'archive_id':archive_id}).json()
+    assert receipt['accepted'] and receipt['counts']=={'report':3}
+    assert db.read()==before
+    query={'archive_id':archive_id,'table':'report','order':'desc','limit':25}
+    root_rows=admin.post(prefix+'/archive/history',headers=h('hitech'),json=query)
+    assert [r['data']['id'] for r in root_rows.json()['rows']]==[3,2,1]
+    assert 'private-fixture-file' not in root_rows.text
+    assert staff.post(prefix+'/archive/history',headers=h('hitech'),json=query).json()['rows']==[]
+    # Normal bridge remains unavailable until independently activated. Use only a local verified link fixture.
+    assert anon.post(prefix+'/archive/read',headers=token,json={**query,'telegram_id':91,'server_id':'hitech'}).status_code==503
+    monkeypatch.setenv('STAFF_SHEET_DIRECT_ENABLED','true');monkeypatch.setenv('STAFF_SHEET_READ_CREDENTIALS','fixture-not-real');monkeypatch.setenv('STAFF_SHEET_ID','fixture-not-real')
+    monkeypatch.setenv('STAFF_TELEGRAM_BRIDGE_ENABLED','true')
+    issued=staff.post(prefix+'/link/start',headers=h('hitech'),json={'notifications_enabled':False});assert issued.status_code==200,issued.text
+    assert anon.post(prefix+'/link/consume',headers=token,json={'telegram_id':91,'code':issued.json()['code'],'server_id':'hitech'}).status_code==200
+    mine=staff.post(prefix+'/archive/history',headers=h('hitech'),json=query);assert mine.status_code==200,mine.text
+    assert [r['data']['id'] for r in mine.json()['rows']]==[1] and 'private-fixture-file' not in mine.text
+    assert staff.post(prefix+'/archive/history',headers=h('hitech-mobile'),json=query).json()['rows']==[]
+    assert staff.post(prefix+'/archive/history',headers=h('hitech'),json={**query,'server':'HiTech-Mobile'}).json()['rows']==[]
+    assert db.read()==before

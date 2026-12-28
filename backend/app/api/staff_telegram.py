@@ -25,12 +25,15 @@ SERVICE_PATHS=frozenset(PREFIX+x for x in (
     '/resolve','/read','/change','/online','/link/consume','/link/disconnect','/settings',
     '/tick','/notifications/pull','/notifications/ack','/notifications/nack',
     '/system/read','/system/online','/system/change','/migration/stage',
+    '/archive/begin','/archive/chunk','/archive/seal','/archive/receipt','/archive/read',
+    '/source/credential-transfer','/source/credential-preview','/evidence/read','/reports/read',
 ))
 
 def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,verified_lookup=None,*,resolver=None):
     """Inject ordinary site auth and global admin volume. Router is safe if secret absent (503)."""
     router=APIRouter(prefix=PREFIX,tags=['personnel-telegram'])
     admin_dir=Path(admin_dir).resolve()
+    source.configure_credential_store(admin_dir/'staff_reader_private.sqlite3')
     verified_lookup=verified_lookup or auth_service.verified_staff_identities
 
     def db():
@@ -563,5 +566,222 @@ def make_staff_telegram_router(auth_service,access_control_store,admin_dir:Path,
             require_migration_apply();u=browser_user(request)
             if not domain.root(u):raise domain.Denied('Только владелец сайта')
             return apply_staged(db(),auth_service,claims(),payload)
+        except Exception as e:errors(e)
+    # Full legacy archive uses the same durable site volume but a separate
+    # encrypted append-only store; it cannot change the active roster/ledger.
+    def archive_db():
+        db()  # Reuse the production volume guard before any file access.
+        from app.staff.telegram_archive import ArchiveStore
+        return ArchiveStore(admin_dir/'staff_telegram_history.sqlite3')
+    async def limited_payload(request,max_bytes):
+        try:
+            raw=bytearray()
+            async for chunk in request.stream():
+                if len(raw)+len(chunk)>max_bytes:raise HTTPException(413,'Слишком большой пакет')
+                raw.extend(chunk)
+            data=json.loads(raw)
+            if not isinstance(data,dict):raise ValueError()
+            return data
+        except HTTPException:raise
+        except Exception:raise HTTPException(422,'Некорректный пакет') from None
+    @router.post('/source/credential-transfer')
+    async def credential_transfer(request:Request,response:Response):
+        require_secret(request,migration=True)
+        if os.environ.get('STAFF_SHEET_CREDENTIAL_TRANSFER_ENABLED','').casefold()!='true':
+            raise HTTPException(503,'Перенос подключения выключен')
+        response.headers['Cache-Control']='no-store'
+        payload=await limited_payload(request,128*1024)
+        try:
+            db()
+            from app.staff.credential_transfer import transfer
+            return transfer(admin_dir/'staff_reader_private.sqlite3',payload)
+        except Exception as e:errors(e)
+    @router.post('/source/credential-preview')
+    def credential_preview(request:Request,response:Response):
+        require_secret(request,migration=True)
+        response.headers['Cache-Control']='no-store'
+        result={'configured':False,'direct_enabled':source.direct_enabled(),'valid':False,'transferred':False,
+                'member_count':0,'log_count':0,'servers':{},'read_only':True}
+        try:
+            db()
+            from app.staff.credential_transfer import verify_transferred
+            if not verify_transferred(admin_dir/'staff_reader_private.sqlite3'):return result
+            result['configured']=source.direct_configured();result['transferred']=True
+            people,entries=source.parse_snapshot(source.read_direct_snapshot())
+            return {**result,'valid':True,'member_count':len(people),'log_count':len(entries),
+                    'servers':{server:sum(p['server']==server for p in people.values()) for server in SERVER_NAMES.values()}}
+        except Exception:return {**result,'message':'Перенесённый источник пока не подтверждён'}
+    @router.post('/archive/begin')
+    async def archive_begin(request:Request):
+        require_secret(request,migration=True)
+        payload=await limited_payload(request,2*1024*1024)
+        try:return archive_db().begin(payload)
+        except Exception as e:errors(e)
+    @router.post('/archive/chunk')
+    async def archive_chunk(request:Request):
+        require_secret(request,migration=True)
+        payload=await limited_payload(request,2*1024*1024)
+        try:return archive_db().chunk(payload)
+        except Exception as e:errors(e)
+    @router.post('/archive/seal')
+    def archive_seal(request:Request,payload:dict):
+        require_secret(request,migration=True)
+        try:return archive_db().seal(payload.get('archive_id'))
+        except Exception as e:errors(e)
+    @router.post('/archive/receipt')
+    def archive_receipt(request:Request,response:Response,payload:dict):
+        require_secret(request,migration=True)
+        response.headers['Cache-Control']='no-store'
+        try:return archive_db().receipt(payload.get('archive_id'))
+        except Exception as e:errors(e)
+    @router.get('/archive/status')
+    def archive_status(request:Request,response:Response):
+        response.headers['Cache-Control']='no-store'
+        try:
+            u=browser_user(request)
+            return {'archives':archive_db().status(domain.root(u)),'migration_enabled':migration_enabled() if domain.root(u) else False}
+        except Exception as e:errors(e)
+    @router.post('/archive/accept')
+    def archive_accept(request:Request,payload:dict):
+        require_migration()
+        try:
+            user=browser_user(request)
+            if not domain.root(user):raise domain.Denied('Только владелец сайта')
+            return archive_db().accept(payload.get('archive_id'),payload.get('manifest_sha256'),user['id'],payload.get('confirm'))
+        except Exception as e:errors(e)
+    def archive_read_user(database,user,link,payload,*,service=False,skip_report_ids=()):
+        with database.reader() as c:s=state_read(c)
+        root=domain.root(user);own,managed=domain.scope(s,user)
+        selected=SERVER_NAMES.get(payload.get('server_id') or (user.get('identity') or {}).get('server'))
+        if not root and selected not in SERVER_IDS:raise domain.Denied('Выберите сервер')
+        own_profiles=[(s['members'][mid]['server'],s['members'][mid]['nick'].casefold()) for mid in own if s['members'][mid]['server']==selected]
+        managed={selected}&managed
+        # Same site permission used for current reports and logs.
+        table=payload.get('table')
+        if table in ('report','report_archive','staff_problem','staff_leave','staff_purchase','bridge_purchase','bridge_report') and not user_has_permission(user,'staff:review'):managed=set()
+        if table=='audit' and not user_has_permission(user,'staff:logs'):managed=set()
+        subjects=[]
+        if managed:
+            # No inference from an unverified archival nickname; the original
+            # Telegram subject must still be a current independently bound staff.
+            mapping,*_=linked_scope(database,s,claims())
+            subjects=[(l['telegram_id'],s['members'][mid]['server'],s['members'][mid]['nick'].casefold())
+                      for mid,l in mapping.items() if s['members'][mid]['server'] in managed]
+        return archive_db().read(payload,is_root=root,tid=link['telegram_id'] if link else None,
+                                 own=own_profiles,managed=managed,managed_subjects=subjects,service=service,skip_report_ids=skip_report_ids)
+    @router.post('/archive/history')
+    def archive_history(request:Request,response:Response,payload:dict):
+        response.headers['Cache-Control']='no-store'
+        try:
+            user=browser_user(request);database=db()
+            server_id=request.headers.get('X-Server-Id') or (user.get('identity') or {}).get('server') or 'hitech'
+            return archive_read_user(database,user,database.link_for_user(user['id']),{**payload,'server_id':server_id})
+        except Exception as e:errors(e)
+    @router.post('/archive/read')
+    def archive_read(request:Request,response:Response,payload:dict):
+        require_secret(request)
+        response.headers['Cache-Control']='no-store'
+        try:
+            database=db();tid,link,user=actor(database,payload)
+            if not link:raise domain.Denied('Нет привязки')
+            return archive_read_user(database,user,link,payload,service=True)
+        except Exception as e:errors(e)
+
+    @router.post('/reports/read')
+    def reports_read(request:Request,response:Response,payload:dict):
+        require_secret(request)
+        response.headers['Cache-Control']='no-store'
+        try:
+            from app.staff.telegram_archive import read_filters,match_filters,canonical
+            from app.staff.telegram_bridge import read_evidence
+            database=db();tid,link,user=actor(database,payload)
+            if not link:raise domain.Denied('Нет привязки')
+            selected=clean_server(payload['server_id'])
+            count=limit(payload.get('limit'),25,100);filters=read_filters(payload)
+            query=payload.get('query','')
+            if not isinstance(query,str) or len(query)>200:raise ValueError('Некорректный поиск')
+            terms=query.casefold().split();detail=payload.get('report_id')
+            if detail is not None and (type(detail) is not int or not 1<=detail<=2**53-1):raise ValueError('Некорректный номер')
+            cursor=payload.get('cursor') or {'source':'live'}
+            if not isinstance(cursor,dict) or cursor.get('source') not in ('live','archive'):raise ValueError('Некорректная страница')
+            with database.reader() as c:s=state_read(c)
+            own,managed=domain.scope(s,user)
+            can_review=domain.root(user) or selected in managed and user_has_permission(user,'staff:review')
+            visible={mid for mid,p in s['members'].items() if p['server']==selected and (mid in own or can_review)}
+            # Imported pending reports are the authoritative live record.
+            # Their original proof metadata remains archived, but not duplicated.
+            dedup={r['legacy_report_id'] for r in s['requests'].values() if r.get('member_id') in visible and type(r.get('legacy_report_id')) is int}
+            ids,_,_,_=linked_scope(database,s,claims()) if can_review else ({mid:link for mid in own},None,None,None)
+            rows=[];next_cursor=None
+            def archived_rows(*,rid=None,after=None,cap=100,skip=True):
+                req={**payload,'table':'report','server':selected,'order':'desc','limit':cap,'after':after}
+                if rid is not None:req['report_id']=rid
+                else:req.pop('report_id',None)
+                return archive_read_user(database,user,link,req,service=True,skip_report_ids=dedup if skip else ())
+            def normalized(r,number,*,with_files=False):
+                p=s['members'][r['member_id']];d=r.get('details') or {};files=[]
+                legacy=r.get('legacy_report_id')
+                if with_files:
+                    evidence=read_evidence(database,user,selected,r['id'])['attachments']
+                    files=[{'kind':a['kind'],'file':a['file_id'],'caption':a['caption']} for a in evidence]
+                    if not files and legacy:
+                        old=archived_rows(rid=legacy,cap=1,skip=False)['rows']
+                        if old:
+                            try:files=json.loads(old[0]['data'].get('files') or '[]')
+                            except (ValueError,TypeError):files=[]
+                return {'id':number,'display_number':number,'site_id':r['id'],'user':(ids.get(p['id']) or {}).get('telegram_id'),
+                    'nick':p['nick'],'server':p['server'],'kind':r['kind'],'status':r['status'],'coins':r.get('cost_dc',0),
+                    'created':r['created'],'target_nick':d.get('target_nick',''),'rule':d.get('rule',''),'description':r['description'],
+                    'files':json.dumps(files,ensure_ascii=False),'attachment_count':len(files) if with_files else r.get('attachment_count',0),'source':'site'}
+            def number_for(r):
+                if type(r.get('legacy_report_id')) is int:return r['legacy_report_id']
+                with database.transaction() as c:
+                    old=c.execute('SELECT number FROM staff_tg_report_numbers WHERE request_id=?',(r['id'],)).fetchone()
+                    if old:return old[0]
+                    largest=c.execute('SELECT MAX(number) FROM staff_tg_report_numbers').fetchone()[0] or 0
+                    number=max(10**12,largest+1,archive_db().max_report_id()+1)
+                    if number>2**53-1:raise RuntimeError('Диапазон номеров исчерпан')
+                    c.execute('INSERT INTO staff_tg_report_numbers VALUES(?,?)',(r['id'],number))
+                    return number
+            candidates=[]
+            if cursor['source']=='live' or detail is not None:
+                exact_site=None
+                if detail is not None:
+                    with database.reader() as c:
+                        row=c.execute('SELECT request_id FROM staff_tg_report_numbers WHERE number=?',(detail,)).fetchone()
+                        exact_site=row[0] if row else None
+                edge=(cursor.get('created'),cursor.get('site_id'))
+                if cursor['source']=='live' and edge!=(None,None) and not all(isinstance(v,str) for v in edge):raise ValueError('Некорректная страница')
+                for r in s['requests'].values():
+                    if r['member_id'] not in visible:continue
+                    if detail is not None and r.get('legacy_report_id')!=detail and r['id']!=exact_site:continue
+                    if detail is None and edge!=(None,None) and (r['created'],r['id'])>=edge:continue
+                    # Search/filter without allocating global report rows.
+                    view=normalized(r,0)
+                    if match_filters(view,filters) and all(t in canonical(view).decode().casefold() for t in terms):candidates.append(r)
+                candidates=heapq.nlargest(count+1,candidates,key=lambda r:(r['created'],r['id']))
+                for r in candidates[:count]:rows.append(normalized(r,number_for(r),with_files=detail is not None))
+                if len(candidates)>count:
+                    last=candidates[count-1];next_cursor={'source':'live','created':last['created'],'site_id':last['id']}
+                elif len(rows)>=count and detail is None:next_cursor={'source':'archive'}
+            if next_cursor is None and len(rows)<count and (detail is None or not rows):
+                archive=archived_rows(rid=detail,after=cursor.get('after') if cursor['source']=='archive' else None,cap=count-len(rows))
+                for item in archive['rows']:
+                    r=item['data'];r['source']='archive';r['display_number']=r.get('id')
+                    r['attachment_count']=r.pop('attachment_refs_count',0)
+                    if detail is None:r['files']='[]'
+                    rows.append(r)
+                if archive['next_after'] is not None:next_cursor={'source':'archive','after':archive['next_after']}
+            return {'rows':rows,'next_cursor':next_cursor,'total':None}
+        except Exception as e:errors(e)
+    @router.post('/evidence/read')
+    def evidence_read(request:Request,response:Response,payload:dict):
+        require_secret(request)
+        response.headers['Cache-Control']='no-store'
+        try:
+            database=db();tid,link,user=actor(database,payload)
+            if not link:raise domain.Denied('Нет привязки')
+            from app.staff.telegram_bridge import read_evidence
+            return read_evidence(database,user,clean_server(payload['server_id']),payload.get('request_id'))
         except Exception as e:errors(e)
     return router

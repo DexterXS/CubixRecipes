@@ -76,8 +76,20 @@ def parse_snapshot(payload):
         entries[ident]={'id':ident,'member_id':matches[0] if len(matches)==1 else None,'nick':nick,'day':day(r[1]),'date_label':day(r[1]) or when,'kind':kind,'description':desc,'actor':admin,'source':'sheet','number':num,'row':rownum,'raw':r}
     return people,entries
 
+_credential_store_path=None
+
+def configure_credential_store(path):
+    global _credential_store_path
+    _credential_store_path=path
+
 def direct_configured():
-    return bool(os.environ.get('STAFF_SHEET_READ_CREDENTIALS') and os.environ.get('STAFF_SHEET_ID'))
+    # Environment configuration remains supported; transferred encrypted
+    # credentials are site-owned and never usable by writer.py.
+    if os.environ.get('STAFF_SHEET_READ_CREDENTIALS') and os.environ.get('STAFF_SHEET_ID'):return True
+    try:
+        from .credential_transfer import config
+        return bool(config(_credential_store_path))
+    except Exception:return False
 
 def direct_enabled():
     return os.environ.get('STAFF_SHEET_DIRECT_ENABLED','').casefold()=='true'
@@ -94,13 +106,14 @@ def read_direct_snapshot():
     try:
         from google.auth.transport.requests import AuthorizedSession
         from google.oauth2.service_account import Credentials
-        info=json.loads(os.environ['STAFF_SHEET_READ_CREDENTIALS'])
+        from .credential_transfer import config
+        info,sheet_id=config(_credential_store_path)
         credentials=Credentials.from_service_account_info(info,scopes=['https://www.googleapis.com/auth/spreadsheets.readonly'])
-        url='https://sheets.googleapis.com/v4/spreadsheets/'+quote(os.environ['STAFF_SHEET_ID'],safe='')+'/values'
+        url='https://sheets.googleapis.com/v4/spreadsheets/'+quote(sheet_id,safe='')+'/values'
         with AuthorizedSession(credentials) as session:
             def read(r):
-                response=session.get(url+'/'+quote(r,safe=''),params={'valueRenderOption':'FORMULA'},timeout=20)
-                response.raise_for_status()
+                response=session.get(url+'/'+quote(r,safe=''),params={'valueRenderOption':'FORMULA'},timeout=20,allow_redirects=False)
+                if response.status_code!=200:raise ValueError('Unexpected source response')
                 result=response.json().get('values',[])
                 if not isinstance(result,list):raise ValueError()
                 return result

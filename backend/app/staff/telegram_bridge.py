@@ -54,6 +54,10 @@ CREATE TABLE IF NOT EXISTS staff_tg_legacy_reports (
  site_request_id TEXT NOT NULL UNIQUE, PRIMARY KEY(telegram_id,member_id,legacy_report_id));
 CREATE TABLE IF NOT EXISTS staff_tg_source_members (member_id TEXT PRIMARY KEY, fields TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS staff_tg_source_logs (event_id TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS staff_tg_report_numbers(
+ request_id TEXT PRIMARY KEY, number INTEGER NOT NULL UNIQUE);
+CREATE TABLE IF NOT EXISTS staff_tg_request_evidence(
+ request_id TEXT PRIMARY KEY, member_id TEXT NOT NULL, sealed TEXT NOT NULL, count INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS staff_tg_mutations (
  actor TEXT NOT NULL, idem TEXT NOT NULL, digest TEXT NOT NULL, revision INTEGER NOT NULL,
  result_id TEXT, created_at INTEGER NOT NULL, PRIMARY KEY(actor,idem));
@@ -132,6 +136,36 @@ def quiet_until(link,now):
         elif clock<end:target=today
         else:return now
     return max(now,int(datetime.combine(target,end,tzinfo=zone).timestamp()))
+
+def normalize_evidence(value):
+    if value is None:return []
+    if not isinstance(value,list) or len(value)>200:raise ValueError('Не более 200 вложений')
+    out=[]
+    for item in value:
+        if not isinstance(item,dict) or set(item)-{'kind','file_id','caption'}:raise ValueError('Некорректное вложение')
+        kind=item.get('kind');file_id=item.get('file_id');caption=item.get('caption','')
+        if kind not in ('photo','video','document','link') or not isinstance(caption,str) or len(caption)>4096 or not isinstance(file_id,str) or not 1<=len(file_id)<=2048:
+            raise ValueError('Некорректное вложение')
+        if kind=='link':
+            from urllib.parse import urlparse
+            u=urlparse(file_id)
+            if u.scheme!='https' or not u.hostname or u.username or u.password:raise ValueError('Вложение-ссылка должно быть HTTPS')
+        elif not re.fullmatch(r'[A-Za-z0-9_\-]+',file_id):raise ValueError('Некорректная ссылка Telegram')
+        out.append({'kind':kind,'file_id':file_id,'caption':caption})
+    return out
+
+def read_evidence(database,user,server,request_id):
+    from .telegram_archive import archive_cipher
+    if not isinstance(request_id,str) or not re.fullmatch(r'[A-Za-z0-9:_-]{1,160}',request_id):raise ValueError('Некорректная заявка')
+    with database.reader() as c:
+        s=state_read(c);req=s['requests'].get(request_id)
+        p=s['members'].get(req.get('member_id')) if req else None
+        own,managed=domain.scope(s,user)
+        if not p or p['server']!=server or not (domain.root(user) or p['id'] in own or (server in managed and domain.permitted(user,'staff:review'))):
+            raise domain.Denied('Нет доступа к вложениям')
+        row=c.execute('SELECT * FROM staff_tg_request_evidence WHERE request_id=? AND member_id=?',(request_id,p['id'])).fetchone()
+        attachments=json.loads(archive_cipher().decrypt(row['sealed'].encode())) if row else []
+        return {'request_id':request_id,'attachments':attachments,'count':len(attachments)}
 
 def member_adjust(s,user,value):
     if not domain.root(user):raise domain.Denied('Только владелец сайта может корректировать досье вручную')
@@ -256,6 +290,10 @@ class BridgeStore:
         op=payload.get('op');value=payload.get('value')
         actions={'action':domain.action,'log':domain.edit_log,'request':domain.add_request,'review':domain.review_request,'member_adjust':member_adjust}
         if op not in actions or not isinstance(value,dict):raise ValueError('Недоступная операция')
+        if 'attachments' in value and op!='request':raise ValueError('Вложения доступны только для новой заявки')
+        attachments=normalize_evidence(value.get('attachments')) if op=='request' else []
+        if attachments and value.get('kind') not in ('proof','shop','extra','weekly','problem','leave','resign','promotion'):
+            raise ValueError('У этого типа заявки нет вложений')
         request_digest=domain.digest({'server':server,'op':op,'value':value,'job_kind':payload.get('job_kind'),'period_start':payload.get('period_start'),'period_end':payload.get('period_end')})
         actor=f'tg:{telegram_id}'
         with self.transaction() as c:
@@ -336,6 +374,11 @@ class BridgeStore:
                 entry['channel']='telegram';entry['telegram_actor_id']=telegram_id
             # add_request currently has no audit event; record creation without duplicating personnel logs.
             if op=='request':
+                if attachments:
+                    from .telegram_archive import archive_cipher,canonical
+                    sealed=archive_cipher().encrypt(canonical(attachments)).decode()
+                    c.execute('INSERT INTO staff_tg_request_evidence VALUES(?,?,?,?)',(result_id,member_id,sealed,len(attachments)))
+                    s['requests'][result_id]['attachment_count']=len(attachments)
                 s['audit'].append({'event':result_id,'by':domain.actor(user),'at':domain.now(),'channel':'telegram','telegram_actor_id':telegram_id,'operation':'request','member_id':member_id})
             if discipline_period is not None:
                 c.execute('INSERT INTO staff_tg_jobs VALUES(?,?,?,?,?)',('discipline_review',member_id,discipline_period,json.dumps({'status':'applied','awarded':1,'manual':True}),now))

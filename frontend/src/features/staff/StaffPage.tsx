@@ -31,6 +31,7 @@ import { StaffStats } from "./StaffStats";
 import { StaffRequests } from "./StaffRequests";
 import { StaffItems } from "./StaffItems";
 import { StaffTelegramLink } from "./StaffTelegramLink";
+import { StaffTelegramArchiveHistory } from "./StaffTelegramArchive";
 import { NavIcon } from "../navigation/NavIcon";
 
 type Tab = "roster" | "logs" | "stats" | "requests" | "items" | "settings";
@@ -385,6 +386,7 @@ export function StaffPage({ serverId, catalog, renderIcon }: StaffPageProps = {}
                 editable={data.root}
                 onEdit={editEvent}
               />
+              <StaffTelegramArchiveHistory data={data} serverId={serverId} />
             </>
           )}
           {tab === "stats" && <StaffStats events={events} filters={filters} />}
