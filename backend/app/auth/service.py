@@ -83,6 +83,8 @@ class AuthService:
                 return
             try:
                 self._session_factory = build_session_factory(self.database_url)
+                self._retry_after = 0.0
+                logging.getLogger(__name__).info("Auth database connected")
             except Exception as exc:
                 logging.getLogger(__name__).warning("Auth database unavailable (%s)", type(exc).__name__)
                 self._retry_after = monotonic() + 5
@@ -120,8 +122,14 @@ class AuthService:
         }
 
     def _require_session_factory(self):
-        if self._session_factory is None:
-            raise RuntimeError(self.configuration_error or 'DATABASE_URL is required for authentication')
+        # Service transports (Telegram, MCP, admission authority) don't use
+        # browser middleware. Every real auth DB consumer must be able to
+        # recover a failed cold-start initialization on its next request.
+        # The existing lock and cooldown prevent concurrent startup retries.
+        if self._session_factory is None and not self.configuration_error:
+            self.ensure_connected()
+        if self.configuration_error or self._session_factory is None:
+            raise RuntimeError(self.configuration_error or 'Authentication database temporarily unavailable')
         return self._session_factory
 
     def _to_public_user(self, record: UserRecord, session=None) -> PublicUser:

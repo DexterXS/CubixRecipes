@@ -180,5 +180,11 @@ def build_session_factory(database_url: str):
     if create_engine is None or sessionmaker is None:
         raise RuntimeError('SQLAlchemy is not installed')
     engine = build_database_engine(database_url)
-    Base.metadata.create_all(engine)
+    try:
+        # create_all only adds absent tables, including the registration
+        # version table for existing installations; it never replaces data.
+        Base.metadata.create_all(engine)
+    except Exception:
+        engine.dispose()
+        raise
     return sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)

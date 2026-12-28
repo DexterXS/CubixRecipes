@@ -192,3 +192,70 @@ def test_google_start_only_prompts_account_choice_when_explicit(tmp_path, monkey
             assert params['scope'] == ['openid email profile']
             assert params['client_id'] == ['fixture-client-id']
             assert params['state']
+
+
+def test_telegram_cold_start_recovers_without_browser_requests(tmp_path, monkeypatch):
+    """The machine transport bypasses browser middleware; no /auth/me required."""
+    from sqlalchemy.exc import OperationalError
+    from fastapi.testclient import TestClient
+    from app.api.routes import create_app
+    from app.auth.database import Base, IdentityClaimVersionRecord, build_session_factory
+    from app.auth.permissions import ROOT_ADMIN_EMAIL
+    from app.auth.role_policy import claim
+    from app.staff.telegram_bridge import BridgeStore
+    import json
+
+    url=f'sqlite:///{tmp_path}/users.db'
+    secret='fixture-bridge-secret-long-enough-123456789'
+    for k,v in {
+        'DATABASE_URL':url,'CUBIXRECIPES_DATA_DIR':str(tmp_path),'AUTH_SESSION_SECRET':'fixture-cold-session-secret',
+        'STAFF_TELEGRAM_BRIDGE_ENABLED':'true','STAFF_TELEGRAM_BRIDGE_SECRET':secret,
+        'STAFF_SHEET_READ_CREDENTIALS':json.dumps({'type':'service_account'}),
+        'STAFF_SHEET_ID':'fixture-sheet','STAFF_SHEET_DIRECT_ENABLED':'true',
+    }.items():monkeypatch.setenv(k,v)
+    preexisting=AuthService(url)
+    root=preexisting.upsert_google_user({'sub':'root','email':ROOT_ADMIN_EMAIL})
+    applicant=preexisting.upsert_google_user({'sub':'fixture-applicant','email':'applicant@example.test'})
+    with preexisting._require_session_factory()() as db:claim(db,applicant.id,'Future9','hitech')
+    # Reproduce an existing deployment prior to the additive new table.
+    # This database is disposable, not production.
+    Base.metadata.tables['auth_identity_claim_version'].drop(preexisting._require_session_factory().kw['bind'])
+    db=BridgeStore(tmp_path/'.cubixrecipes_admin'/'personnel.sqlite3')
+    code=db.start_link(root.id,True)['code'];db.consume_code(111,code,root.id)
+    actual=build_session_factory
+    attempts=[]
+    def connect(database_url):
+        attempts.append(database_url)
+        if len(attempts)<=2:raise OperationalError('private-host',{},ConnectionError())
+        return actual(database_url)
+    endpoint='/api/personnel/telegram/system/read'
+    with patch('app.auth.service.monotonic',return_value=10) as clock, patch(
+        'app.auth.service.build_session_factory',side_effect=connect
+    ):
+        app=create_app(config_path=str(tmp_path/'config.json'))
+        with TestClient(app,base_url='https://testserver') as client:
+            bad={'X-Staff-Bot-Secret':'incorrect'}
+            headers={'X-Staff-Bot-Secret':secret}
+            # Start fails once; retries during the cooldown fail closed.
+            assert len(attempts)==1
+            r=client.post(endpoint,json={},headers=headers)
+            assert r.status_code==503 and 'private-host' not in r.text
+            assert len(attempts)==1
+            clock.return_value=15
+            assert client.post(endpoint,json={},headers=bad).status_code==401
+            assert len(attempts)==1 # bad secret does not provoke recovery attempts
+            assert client.post(endpoint,json={},headers=headers).status_code==503
+            assert len(attempts)==2
+            clock.return_value=20
+            r=client.post(endpoint,json={},headers=headers)
+            assert r.status_code==200,r.text
+            assert len(attempts)==3
+            # Existing root link and pending registration are still available.
+            details=client.post('/api/personnel/telegram/identity/claims/read',
+                                json={'telegram_id':111},headers=headers)
+            assert details.status_code==200,details.text
+            assert details.json()['claims'][0]['nick']=='Future9'
+            with actual(url)() as session:
+                assert session.get(IdentityClaimVersionRecord,applicant.id) is not None
+            assert client.post(endpoint,json={},headers=bad).status_code==401
+            assert len(attempts)==3
