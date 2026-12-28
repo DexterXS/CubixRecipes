@@ -161,8 +161,9 @@ function findLocalDraftPayload() {
 function enableHotkeyDebug() {
   fireEvent.click(screen.getByRole('button', { name: 'Настройки' }));
   const dialog = screen.getByRole('dialog', { name: 'Настройки' });
+  fireEvent.click(within(dialog).getByRole('button',{name:/Отладка Журнал/}));
   fireEvent.click(screen.getByLabelText('hotkey-debug-enabled'));
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Закрыть' }));
+  selectDesktopWorkspace('editor');
 }
 
 function craftOutputRaw(): string | null {
@@ -1157,7 +1158,7 @@ test('technical workspace uses side navigation sections', async () => {
   expect(screen.getByLabelText('debug-navigation')).toBeTruthy();
   fireEvent.click(screen.getByLabelText('debug-section-overview'));
   fireEvent.click(screen.getByRole('button',{name:'Журнал событий'}));
-  expect(screen.getByText('Фильтры вывода')).toBeTruthy();
+  expect(screen.getByRole('region',{name:'Настройки отладки'})).toBeTruthy();
   fireEvent.click(screen.getByLabelText('debug-section-iconSettings'));
   expect(screen.getByLabelText('icon-settings-panel')).toBeTruthy();
   expect(screen.getAllByLabelText(/^icon-surface-/)).toHaveLength(17);
@@ -1674,6 +1675,7 @@ test('moderator NEI hidden patterns remove matching item variants from the panel
   expect(await screen.findByLabelText('nei-item-<examplemod:item>')).toBeTruthy();
 
   fireEvent.click(screen.getByRole('button', { name: 'Настройки' }));
+  fireEvent.click(screen.getByRole('button',{name:/Скрытые предметы NEI/}));
   fireEvent.change(screen.getByLabelText('nei-hidden-patterns'), { target: { value: '<examplemod:item>' } });
 
   await waitFor(() => {
@@ -1864,7 +1866,9 @@ test('settings keeps UI/debug controls separate from technical access', async ()
   expect(screen.getByRole('dialog', { name: 'Настройки' })).toBeTruthy();
   expect(screen.getByLabelText('ui-scale')).toBeTruthy();
   expect((screen.getByLabelText('nei-page-size') as HTMLSelectElement).value).toBe('32');
-  expect(screen.getByText('Debug режим')).toBeTruthy();
+  expect(screen.queryByLabelText('hotkey-debug-enabled')).toBeNull();
+  expect(screen.queryByLabelText('icon-settings-enabled')).toBeNull();
+  expect(screen.getByRole('button',{name:/Отладка Журнал/})).toBeTruthy();
   expect(screen.queryByText('Права персонала')).toBeFalsy();
   expect(screen.queryByLabelText('whitelist-emails')).toBeFalsy();
   expect(screen.queryByText(/layout/i)).toBeFalsy();
@@ -3361,4 +3365,34 @@ test('staff shop through actual App uses selected server NEI quote, saves exact 
   fireEvent.click(screen.getByRole('button',{name:/Отправить заявку|Сохранить/}));
   await waitFor(()=>expect(mutations[1]).toMatchObject({op:'request',revision:2,value:{member_id:member,kind:'purchase',item_id:'shop-fixture',quantity:1}}));
   expect(mutations.map(m=>m.op)).toEqual(['item','request']);
+});
+
+
+test('settings shortcuts and search lead to relocated technical preferences with no permission or data changes',async()=>{
+  render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId="hitech"/>);
+  fireEvent.click(screen.getByRole('button',{name:'Настройки'}));
+  const dialog=screen.getByRole('dialog',{name:'Настройки'});
+  fireEvent.click(within(dialog).getByRole('button',{name:/Иконки Профили/}));
+  expect(screen.queryByRole('dialog',{name:'Настройки'})).toBeNull();
+  expect(screen.getByLabelText('icon-settings-panel')).toBeTruthy();
+  const gear=screen.getByLabelText('icon-settings-enabled') as HTMLInputElement;
+  fireEvent.click(gear);expect(gear.checked).toBe(true);
+  expect(window.localStorage.getItem('cubixrecipes_icon_settings_enabled')).toBe('true');
+  fireEvent.click(screen.getByRole('button',{name:'Поиск по приложению'}));
+  fireEvent.change(screen.getByRole('textbox',{name:'Найти раздел или настройку'}),{target:{value:'режим отладки'}});
+  fireEvent.keyDown(screen.getByRole('textbox',{name:'Найти раздел или настройку'}),{key:'Enter'});
+  await waitFor(()=>expect(screen.getByLabelText('hotkey-debug-enabled')).toBeTruthy());
+  expect(document.activeElement).toBe(screen.getByLabelText('hotkey-debug-enabled'));
+  expect(screen.queryByRole('dialog',{name:'Настройки'})).toBeNull();
+});
+test('custom role without technical tab retains existing settings capability but no technical navigation',()=>{
+  const user={...defaultUser,permissions:['view','tab:editor','settings:manage']};
+  render(<App authUser={user} onLogout={vi.fn()} activeServerId="hitech"/>);
+  fireEvent.click(screen.getByRole('button',{name:'Настройки'}));
+  const dialog=screen.getByRole('dialog',{name:'Настройки'});
+  expect(within(dialog).queryByRole('button',{name:/Отладка Журнал/})).toBeNull();
+  fireEvent.click(within(dialog).getByRole('button',{name:/Дополнительные параметры/}));
+  expect(within(dialog).getByLabelText('hotkey-debug-enabled')).toBeTruthy();
+  expect(within(dialog).getByLabelText('icon-settings-enabled')).toBeTruthy();
+  expect(screen.queryByTestId('workspace-tab-technical')).toBeNull();
 });

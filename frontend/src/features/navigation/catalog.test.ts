@@ -31,3 +31,15 @@ test('server role-specific tab revocation also removes all corresponding search 
   if(!allowedTabs.includes('technical'))expect(index.some(e=>e.id.startsWith('tech:')||e.id.startsWith('sub:'))).toBe(false);
  }
 });
+
+test('technical preference search relocates debug/gear for permitted users and falls back without technical tab',()=>{
+ const s=[...sections,{id:'iconSettings' as const,label:'Иконки',description:'Профили',visible:true}];
+ const index=buildNavigationSearch(tabs,s,access);
+ expect(searchNavigation(index,'режим отладки')[0].destination).toMatchObject({tab:'technical',section:'overview',view:'debug'});
+ expect(searchNavigation(index,'шестерёнки настройки иконок')[0].destination).toMatchObject({tab:'technical',section:'iconSettings',view:'controls'});
+ expect(index.some(e=>e.id==='settings:hotkey-debug-enabled')).toBe(false);
+ const fallback=buildNavigationSearch(tabs.filter(t=>t.id!=='technical'),s,access);
+ expect(searchNavigation(fallback,'режим отладки')[0].destination).toEqual({settings:true,control:'hotkey-debug-enabled'});
+ const restricted=buildNavigationSearch(tabs,s.map(x=>({...x,visible:x.id==='overview'})),{...access,canManageSettings:false,canUseDebug:false});
+ expect(restricted.some(e=>e.id==='sub:overview:debug'||e.id==='sub:iconSettings:controls')).toBe(false);
+});

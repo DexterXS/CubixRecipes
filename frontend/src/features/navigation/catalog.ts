@@ -56,17 +56,19 @@ const subviews:ViewSpec[]=[
  {section:'modIcons',view:'aliases',label:'Регистр ID',keys:'название id регистр букв алиас ошибки предметов'},
  {section:'modIcons',view:'ore',label:'OreDict',keys:'ордикт словарь руд ore dictionary приоритет модов группы'},
  {section:'modIcons',action:'wipe',label:'Обновление вайпа',keys:'вайп импорт itempanel атласы загрузить обновить данные'},
+ {section:'iconSettings',view:'controls',label:'Шестерёнки настройки иконок',keys:'иконка настройки шестеренка быстрый редактор включить показывать'},
  {section:'iconSettings',view:'desktop',label:'Иконки · ПК',keys:'профиль компьютер desktop оформление'},
  {section:'iconSettings',view:'mobile',label:'Иконки · телефон',keys:'профиль телефон мобильная mobile оформление'},
  {section:'overview',view:'status',label:'Состояние сайта',keys:'health статус диагностика отчет сервер'},
  {section:'overview',view:'logs',label:'Журнал событий',keys:'логи лог журнал ошибок debug отладка события'},
+ {section:'overview',view:'debug',label:'Режим отладки',keys:'debug лог журнал диагностика категории уровни фильтры включить'},
 ];
 const settings=[
  {control:'ui-scale',label:'Масштаб интерфейса',keys:'размер элементов масштаб шрифт экран',admin:true},
  {control:'nei-page-size',label:'Иконок NEI на страницу',keys:'размер страницы количество предметов nei инвентарь',admin:true},
  {control:'shared-craft-draft-enabled',label:'Общий крафтовый стол',keys:'общий стол черновик между серверами',admin:true},
- {control:'icon-settings-enabled',label:'Шестерёнки настройки иконок',keys:'иконка настройки шестеренка',admin:true},
- {control:'hotkey-debug-enabled',label:'Режим отладки',keys:'debug лог журнал диагностика',admin:true},
+ {control:'icon-settings-enabled',label:'Шестерёнки настройки иконок',keys:'иконка настройки шестеренка',admin:true,technical:true},
+ {control:'hotkey-debug-enabled',label:'Режим отладки',keys:'debug лог журнал диагностика',admin:true,technical:true},
  {control:'nei-favorite-hotkey',label:'Горячая клавиша избранного NEI',keys:'избранное кнопка сочетание hotkey закладки',admin:false},
  {control:'nei-hidden-patterns',label:'Скрытые предметы NEI',keys:'скрыть фильтр исключить blacklist шаблон предмет',admin:false},
 ];
@@ -78,14 +80,14 @@ export function buildNavigationSearch(tabs:NavTab[],sections:TechnicalPanelSecti
  if(visible.has('technical')){
   for(const s of sections.filter(s=>s.visible)){
    result.push({id:'tech:'+s.id,label:s.label,path:'Техраздел',keywords:s.description+' '+techMeta[s.id].keys,icon:techMeta[s.id].icon,destination:{tab:'technical',section:s.id}});
-   for(const v of subviews.filter(x=>x.section===s.id&&(x.view!=='logs'||rights.canUseDebug))){
+   for(const v of subviews.filter(x=>x.section===s.id&&(x.view!=='logs'||rights.canUseDebug)&&(!['debug','controls'].includes(x.view||'')||rights.canManageSettings))){
     result.push({id:'sub:'+s.id+':'+(v.view||v.action),label:v.label,path:'Техраздел › '+s.label,keywords:v.keys,icon:techMeta[s.id].icon,destination:{tab:'technical',section:s.id,view:v.view,action:v.action}});
    }
   }
  }
  if(rights.canOpenSettings){
   result.push({id:'settings',label:language==='ru'?'Настройки':'Settings',path:'Система',keywords:'настройки интерфейс приложение параметры settings',icon:'technical',destination:{settings:true}});
-  for(const s of settings.filter(s=>s.admin?rights.canManageSettings:rights.canUseNeiFavorites)){
+  for(const s of settings.filter(s=>(s.admin?rights.canManageSettings:rights.canUseNeiFavorites)&&(!s.technical||!visible.has('technical')))){
    result.push({id:'settings:'+s.control,label:s.label,path:'Настройки',keywords:s.keys,icon:'technical',destination:{settings:true,control:s.control}});
   }
  }

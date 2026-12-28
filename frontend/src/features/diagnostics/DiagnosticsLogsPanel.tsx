@@ -1,6 +1,5 @@
-import { useState } from 'react';
-import { TechnicalSubnav } from './TechnicalSubnav';
 import { DebugEventsList, type DebugEventCategory, type DebugEventItem, type DebugEventLevel } from './DebugEventsList';
+import {DebugPreferenceControls} from '../settings/TechnicalPreferenceControls';
 
 type DiagnosticsLogsPanelProps = {
   events: DebugEventItem[];
@@ -9,65 +8,22 @@ type DiagnosticsLogsPanelProps = {
   categoryFilters: Record<DebugEventCategory, boolean>;
   levelFilters: Record<DebugEventLevel, boolean>;
   debugActive: boolean;
+  canManageSettings?:boolean;
+  canUseDebug?:boolean;
+  focusRevision?:number;
+  onDebugEnabledChange?:(enabled:boolean)=>void;
   onCategoryFilterChange: (category: DebugEventCategory, enabled: boolean) => void;
   onLevelFilterChange: (level: DebugEventLevel, enabled: boolean) => void;
 };
 
-export function DiagnosticsLogsPanel({
-  events,
-  categoryLabels,
-  levelLabels,
-  categoryFilters,
-  levelFilters,
-  debugActive,
-  onCategoryFilterChange,
-  onLevelFilterChange
-}: DiagnosticsLogsPanelProps) {
-  const [active,setActive]=useState<"feed"|"filters">("feed");
-  return (
-    <div className="debug-section-grid">
-      <TechnicalSubnav label="Разделы журнала" items={[{id:"feed",label:"Лента"},{id:"filters",label:"Фильтры"}]} active={active} onSelect={setActive}/>
-      <section className="settings-section" data-tech-active={active==="filters"}>
-        <div className="settings-section-title">
-          <h3>Фильтры вывода</h3>
-          <span>Эти же настройки доступны в модальном окне настроек.</span>
-        </div>
-        <div className="debug-filter-grid">
-          {Object.entries(categoryLabels).map(([category, label]) => (
-            <label key={category} className="view-toggle">
-              <input
-                type="checkbox"
-                checked={categoryFilters[category as DebugEventCategory]}
-                onChange={(event) => onCategoryFilterChange(category as DebugEventCategory, event.target.checked)}
-              />
-              <span>{label}</span>
-            </label>
-          ))}
-        </div>
-        <div className="debug-filter-grid">
-          {Object.entries(levelLabels).map(([level, label]) => (
-            <label key={level} className="view-toggle">
-              <input
-                type="checkbox"
-                checked={levelFilters[level as DebugEventLevel]}
-                onChange={(event) => onLevelFilterChange(level as DebugEventLevel, event.target.checked)}
-              />
-              <span>{label}</span>
-            </label>
-          ))}
-        </div>
-      </section>
-      <section className="settings-section" data-tech-active={active==="feed"}>
-        <div className="settings-section-title">
-          <h3>Лента событий</h3>
-          <span>{debugActive ? `Событий: ${events.length}` : 'Debug выключен в настройках.'}</span>
-        </div>
-        <DebugEventsList
-          events={events}
-          categoryLabels={categoryLabels}
-          emptyMessage="Debug включен, но событий пока нет. Выполни действие в интерфейсе, чтобы оно появилось здесь."
-        />
-      </section>
-    </div>
-  );
+export function DiagnosticsLogsPanel({events,categoryLabels,levelLabels,categoryFilters,levelFilters,debugActive,canManageSettings=false,canUseDebug=true,focusRevision,onDebugEnabledChange,onCategoryFilterChange,onLevelFilterChange}: DiagnosticsLogsPanelProps) {
+  return <div className="debug-section-grid">
+    <DebugPreferenceControls enabled={debugActive} editable={canManageSettings} showToggle={canManageSettings}
+      categoryLabels={categoryLabels} levelLabels={levelLabels} categories={categoryFilters} levels={levelFilters}
+      onEnabledChange={onDebugEnabledChange} onCategoryChange={onCategoryFilterChange} onLevelChange={onLevelFilterChange} focusRevision={focusRevision}/>
+    {canUseDebug&&<section className="settings-section">
+      <div className="settings-section-title"><h3>Лента событий</h3><span>{debugActive?`Событий: ${events.length}`:'Debug выключен.'}</span></div>
+      <DebugEventsList events={events} categoryLabels={categoryLabels} emptyMessage={debugActive?'Выполни действие в интерфейсе, чтобы оно появилось здесь.':'Включи отладку для сбора событий.'}/>
+    </section>}
+  </div>;
 }

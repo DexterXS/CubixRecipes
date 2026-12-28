@@ -30,6 +30,7 @@ import { readBestiaryRoute, removeBestiaryRoute } from '../features/bestiary/rou
 import { EntitiesPage } from '../features/entity-catalog/EntitiesPage';
 import type { AuctionItemOption } from '../features/auctions/auctionTypes';
 import { AppSettingsModal } from '../features/settings/AppSettingsModal';
+import {IconEditVisibilityControl} from '../features/settings/TechnicalPreferenceControls';
 import { IconSettingsPanel } from '../features/icon-settings/IconSettingsPanel';
 import { IconSurfaceSettingsHost, IconSurfaceSettingsTrigger } from '../features/icon-settings/IconSurfaceSettingsHost';
 import { IconSurfaceSettingsProvider } from '../features/icon-settings/IconSurfaceSettingsContext';
@@ -8270,11 +8271,11 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         if(!canManageSettings)return null;
         const raw=outputRaw||visibleNeiRawItems[0]||'<minecraft:planks>';
         const useOutput=Boolean(outputRaw)&&raw===outputRaw;
-        return <IconSettingsPanel
+        return <div className="debug-section-grid"><IconEditVisibilityControl enabled={iconSettingsEnabled} onChange={setIconSettingsEnabledForAdmin} focusRevision={navTechnicalRequest?.section==='iconSettings'&&navTechnicalRequest.view==='controls'?navTechnicalRequest.revision:undefined}/><IconSettingsPanel
           profile={iconSettingsProfile}
           settings={iconSettingsProfile==='mobile'?uiPreferences.mobile_icon_surfaces:uiPreferences.icon_surfaces}
           renderSampleIcon={()=>renderCraftItemIcon(raw,useOutput?recipe.output_resolution?.icon_url:itemSearchIcons[raw],useOutput?recipe.output_resolution?.animated:false,useOutput?recipe.output_resolution?.animation_meta?.frametime:undefined,resolveCellTitle(raw)||raw)}
-          onProfileChange={setIconSettingsProfile} onChange={patchIconSurface} onResetAll={resetIconSurfaces}/>;
+          onProfileChange={setIconSettingsProfile} onChange={patchIconSurface} onResetAll={resetIconSurfaces}/></div>;
       }
       case 'access':
         return (
@@ -8323,7 +8324,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
             draftCount={recipeDraftTemplates.length} recipeType={recipe.recipe_type} bindingMode={recipeBindingMode}
             summary={summary} filledCells={filledCells} nullCells={nullCells} unresolvedCells={unresolvedCells}
             outputIconFound={Boolean(recipe.output_resolution?.icon_url)} showDetails={canUseDebug}/>}
-          logs={canUseDebug?<DiagnosticsLogsPanel events={hotkeyDebugEvents} categoryLabels={debugCategoryLabels}
+          logs={(canUseDebug||canManageSettings)?<DiagnosticsLogsPanel canManageSettings={canManageSettings} canUseDebug={canUseDebug} onDebugEnabledChange={setHotkeyDebugEnabledForAdmin} focusRevision={navTechnicalRequest?.section==='overview'&&navTechnicalRequest.view==='debug'?navTechnicalRequest.revision:undefined} events={hotkeyDebugEvents} categoryLabels={debugCategoryLabels}
             levelLabels={debugLevelLabels} categoryFilters={debugFilters} levelFilters={debugLevelFilters}
             debugActive={isHotkeyDebugActive} onCategoryFilterChange={toggleDebugFilter} onLevelFilterChange={toggleDebugLevel}/>:null}/>;
     }
@@ -8977,6 +8978,8 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       <AppSettingsModal
         open={isLayoutSettingsOpen}
         focusControl={settingsFocus}
+        technicalAvailable={workspaceTabs.some(t=>t.id==='technical')}
+        onOpenTechnical={section=>{setIsLayoutSettingsOpen(false);navigateGlobal({tab:'technical',section:section==='icons'?'iconSettings':'overview',view:section==='icons'?'controls':'debug'});}}
         uiPreferences={uiPreferences}
         canManageSettings={canManageSettings}
         canUseNeiFavorites={canUseNeiFavorites}

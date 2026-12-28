@@ -81,7 +81,7 @@ describe('AppSettingsModal', () => {
     render(<AppSettingsModal {...buildProps()} />);
     const dialog = screen.getByRole('dialog', { name: 'Настройки' });
     const close = within(dialog).getByRole('button', { name: 'Закрыть' });
-    const last = within(dialog).getByLabelText('nei-hidden-patterns');
+    const last = within(dialog).getByRole('button',{name:/Дополнительные параметры/});
 
     await waitFor(() => expect(document.activeElement).toBe(close));
     last.focus();
@@ -98,12 +98,31 @@ describe('AppSettingsModal', () => {
     expect(screen.queryByLabelText('mobile-panel-behavior-persistent')).toBeNull();
   });
 
-  it('changes the icon settings visibility toggle', () => {
+  it('preserves fallback icon settings for a role without the technical tab', () => {
     const onIconSettingsEnabledChange = vi.fn();
     render(<AppSettingsModal {...buildProps({ onIconSettingsEnabledChange })} />);
 
+    fireEvent.click(screen.getByRole('button',{name:/Дополнительные параметры/}));
     fireEvent.click(screen.getByLabelText('icon-settings-enabled'));
 
     expect(onIconSettingsEnabledChange).toHaveBeenCalledWith(true);
   });
+  it('moves technical controls into explicit shortcuts and keeps personal settings compact',()=>{
+    const onOpenTechnical=vi.fn();render(<AppSettingsModal {...buildProps({technicalAvailable:true,onOpenTechnical})}/>);
+    expect(screen.queryByLabelText('icon-settings-enabled')).toBeNull();
+    expect(screen.queryByLabelText('hotkey-debug-enabled')).toBeNull();
+    expect(screen.getByLabelText('ui-scale')).toBeTruthy();
+    expect(screen.getByLabelText('nei-favorite-hotkey')).toBeTruthy();
+    expect(screen.getByRole('button',{name:/Скрытые предметы NEI/}).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('button',{name:/Дополнительные параметры/}).getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(screen.getByRole('button',{name:/Иконки Профили/}));expect(onOpenTechnical).toHaveBeenCalledWith('icons');
+    fireEvent.click(screen.getByRole('button',{name:/Отладка Журнал/}));expect(onOpenTechnical).toHaveBeenCalledWith('debug');
+  });
+  it('deep-link to hidden patterns expands and focuses exact field',async()=>{
+    render(<AppSettingsModal {...buildProps({canManageSettings:false,focusControl:'nei-hidden-patterns'})}/>);
+    await waitFor(()=>expect(document.activeElement).toBe(screen.getByLabelText('nei-hidden-patterns')));
+    expect(screen.queryByLabelText('ui-scale')).toBeNull();
+    expect(screen.queryByLabelText('hotkey-debug-enabled')).toBeNull();
+  });
+
 });
