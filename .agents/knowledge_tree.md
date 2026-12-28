@@ -1063,7 +1063,8 @@ Last full rebuild: 2026-06-29
 
 ## Staff personnel workspace
 - `backend/app/staff/source.py` validates read-only source snapshots; two server sections, exact headers, duplicate safeguards, dates and staff discipline. Dedicated protected read bridge supplies Sheets data; no personal records or source configuration committed.
+- `backend/app/staff/shop.py`: exact selected-server NEI identity and installed Cubix minimum-price snapshot, conservative PriceLookup, DC = Cubix / 2, no derived/Crystal/proposed prices, blocked sale marker; root-only quote + fresh validation on catalog save, immutable purchase price snapshot and integral total DC.
 - `backend/app/staff/store.py`: separate shared persistent SQLite state, transactional revision checks, root-verified email bindings and server-specific manager access, local disciplinary actions, timeline, requests and catalog. Local changes never write Sheets; prior history retained when reconciling.
 - `backend/app/staff/writer.py`: separate optional credentials, disabled by default; field allowlist, preview hash, re-read exact source, only explicit confirmed batch edits, no row deletion or formula writes.
 - `backend/app/api/staff.py`: authenticated staff API independent of recipe permissions; root-only sync/settings/binding, access by verified existing Google account, no private payloads in generic UI diagnostics.
-- `frontend/src/features/staff/`: responsive roster, dossier, timeline, online-by-period, filters, aggregate statistics, request queue, separate local shop catalog, sync preview and permission controls; navigation on desktop/mobile.
+- `frontend/src/features/staff/`: responsive roster, dossier, timeline, online-by-period, filters, aggregate statistics, request-type definitions and structured optional details, exact quantity and server compatibility, separate local shop catalog with NEI picker, services and quote forms, sync preview and permission controls; navigation on desktop/mobile.

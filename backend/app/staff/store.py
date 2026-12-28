@@ -3,6 +3,7 @@ from datetime import datetime, timezone, date, timedelta
 import copy,json,re,sqlite3,uuid,hashlib
 from pathlib import Path
 from .source import ROLES,FIELDS,SourceError,parse_snapshot
+from . import shop
 
 MODES=('sheet_to_site','site_to_sheet','site_only')
 WRITE_FIELDS=(*FIELDS,'logs')
@@ -162,20 +163,51 @@ def edit_log(s,user,payload):
     if not desc or not reason or len(desc)>3000 or len(reason)>1000: raise ValueError('Укажите описание и причину исправления')
     before=copy.deepcopy(e);e['description']=desc;s['audit'].append({'event':e['id'],'by':actor(user),'at':now(),'before':before,'after':copy.deepcopy(e),'reason':reason})
 
+REQUEST_DETAILS={
+    'weekly':{'period_start','period_end'},'leave':{'period_start','period_end'},
+    'problem':{'incident_date','evidence_links'},'resign':{'effective_date'},
+    'proof':{'player_nick','rule_point','evidence_links'},'shop':{'shop_name','evidence_links'},
+    'extra':{'section_name','evidence_links'},'promotion':{'desired_role'},'purchase':set(),
+}
+DATE_DETAILS={'period_start','period_end','incident_date','effective_date'}
+
+def request_details(kind,payload):
+    raw=payload.get('details',{})
+    if not isinstance(raw,dict) or set(raw)-REQUEST_DETAILS[kind]:
+        raise ValueError('Недопустимые поля заявки')
+    out={}
+    for key,value in raw.items():
+        if not isinstance(value,str):
+            raise ValueError('Поля заявки должны быть текстом')
+        value=value.strip()
+        if not value:continue
+        if key in DATE_DETAILS:
+            if not re.fullmatch(r'\d{4}-\d{2}-\d{2}',value):
+                raise ValueError('Дата в заявке должна быть ГГГГ-ММ-ДД')
+            date.fromisoformat(value)
+        elif len(value)>(1500 if key=='evidence_links' else 200):
+            raise ValueError('Поле заявки слишком длинное')
+        out[key]=value
+    if out.get('period_start') and out.get('period_end') and out['period_start']>out['period_end']:
+        raise ValueError('Дата окончания не может быть раньше начала')
+    return out
+
 def add_request(s,user,payload):
     if not permitted(user,'staff:request'):raise Denied('Нет права отправлять заявки')
-    p=s['members'].get(payload.get('member_id'));kind=payload.get('kind');desc=str(payload.get('description') or '').strip()
-    if not p or not p['active'] or not can_read(s,user,p): raise Denied('Нет доступа')
-    if kind not in REQUEST_KINDS or not desc or len(desc)>4000: raise ValueError('Укажите тип и описание')
-    id=uuid.uuid4().hex
+    p=s['members'].get(payload.get('member_id'));kind=payload.get('kind');desc=payload.get('description')
+    if not p or not p['active'] or p['id'] not in scope(s,user)[0]: raise Denied('Заявку может отправить только привязанный сотрудник от своего имени')
+    if kind not in REQUEST_KINDS or not isinstance(desc,str) or not desc.strip() or len(desc.strip())>4000: raise ValueError('Укажите тип и описание')
+    desc=desc.strip()
+    id=uuid.uuid4().hex; details=request_details(kind,payload)
     entry={'id':id,'member_id':p['id'],'kind':kind,'description':desc,'status':'pending','created':now(),'decision':''}
+    if details:entry['details']=details
     if kind=='purchase':
         item=s['items'].get(payload.get('item_id'));quantity=payload.get('quantity',1)
-        if not item or not item['active'] or type(quantity) is not int or not 1<=quantity<=64: raise ValueError('Выберите доступный предмет и количество 1–64')
+        if not item or not item['active']: raise ValueError('Выберите доступный товар')
         if p['role'] in MANAGER_ROLES: raise ValueError('У этой должности нет расчётов Dark Coin')
-        cost=item['price']*quantity
+        cost=shop.purchase_cost(item,quantity,p['server'])
         if cost>p['balance']: raise ValueError('Недостаточно Dark Coin')
-        entry.update(item_id=item['id'],quantity=quantity,cost_dc=cost,description=f"{item['name']} × {quantity} · {cost} DC · {desc}")
+        entry.update(item_id=item['id'],item_name=item['name'],item_kind=item.get('kind','manual'),quantity=quantity,cost_dc=cost,description=f"{item['name']} × {quantity} · {cost} DC · {desc}")
     s['requests'][id]=entry
 
 def review_request(s,user,payload):
@@ -187,19 +219,38 @@ def review_request(s,user,payload):
     if decision=='approved' and r['kind'] in ('purchase','shop','extra') and not permitted(user,'staff:balance'):raise Denied('Нет права изменять баланс')
     if decision=='approved' and r['kind']=='purchase':
         cost=r.get('cost_dc')
-        if type(cost) is not int or cost<1 or p['balance']<cost or p['role'] in MANAGER_ROLES: raise ValueError('Проверьте цену и актуальный баланс сотрудника')
+        if type(cost) is not int or cost<1 or not p['active'] or p['balance']<cost or p['role'] in MANAGER_ROLES: raise ValueError('Проверьте цену и актуальный баланс сотрудника')
         before=p['balance'];p['balance']-=cost;add_event(s,p,user,'Dark Coin',f'−{cost} DC · покупка · {reason}',before=before,after=p['balance'])
     elif decision=='approved' and r['kind'] in ('shop','extra') and p['role'] not in MANAGER_ROLES:
         reward={'shop':100,'extra':50}[r['kind']];before=p['balance'];p['balance']+=reward;add_event(s,p,user,'Dark Coin',f'+{reward} DC · проверка · {reason}',before=before,after=p['balance'])
     r.update(status=decision,decision=reason,reviewed=now());add_event(s,p,user,'Заявка: '+r['kind'],decision+' · '+reason)
 
-def item(s,user,payload):
+def item(s,user,payload,quote=None):
     if not root(user): raise Denied('Только владелец сайта')
-    name=str(payload.get('name') or '').strip();reference=str(payload.get('reference') or '').strip();price=payload.get('price')
-    if not name or not reference or len(name)>200 or len(reference)>300 or type(price) is not int or price<1: raise ValueError('Название, ID предмета и цена обязательны')
     id=payload.get('id') or uuid.uuid4().hex
     if payload.get('id') and id not in s['items']: raise ValueError('Предмет не найден')
-    s['items'][id]={'id':id,'name':name,'reference':reference,'price':price,'active':payload.get('active',True) is True}
+    old=s['items'].get(id,{})
+    kind=payload.get('kind',old.get('kind','manual'))
+    if kind not in shop.ITEM_KINDS:raise ValueError('Неизвестный тип товара')
+    if type(payload.get('active',True)) is not bool:raise ValueError('Некорректная доступность товара')
+    metadata={}
+    if kind=='nei':
+        if quote is None or payload.get('server_id')!=quote['server_id']:
+            raise ValueError('Предмет NEI должен быть выбран из текущего серверного каталога')
+        name=quote['name'];reference=quote['raw']
+        metadata={key:quote[key] for key in ('raw','registry_name','meta','nbt','server_id','cubix_price','price_revision','price_updated_at')}
+    else:
+        name=payload.get('name');reference=payload.get('reference') or (kind if kind in shop.SERVICE_KINDS else '')
+        if not isinstance(name,str) or not isinstance(reference,str):
+            raise ValueError('Название и код товара обязательны')
+        name=name.strip();reference=reference.strip()
+        if not name or not reference or len(name)>200 or len(reference)>300:raise ValueError('Название и код товара обязательны')
+    price,price_source=shop.price_for_item(payload,quote if kind=='nei' else None)
+    # Preserve unrecognized legacy fields; clear only obsolete metadata from
+    # an explicitly edited record when it changes type. Never bulk migrate.
+    updated={k:v for k,v in old.items() if k not in ('raw','registry_name','meta','nbt','server_id','cubix_price','price_revision','price_updated_at','price_source')}
+    updated.update(id=id,name=name,reference=reference,price=price,active=payload.get('active',True),kind=kind,price_source=price_source,**metadata)
+    s['items'][id]=updated
 
 
 def initialize(directory:Path):

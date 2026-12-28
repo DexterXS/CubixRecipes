@@ -37,6 +37,29 @@ export type StaffRequest = {
   status: string;
   created: string;
   decision: string;
+  reviewed?: string;
+  item_id?:string;
+  item_name?:string;
+  item_kind?:ItemKind;
+  quantity?:number;
+  cost_dc?:number;
+  details?:Record<string,string>;
+};
+export type ItemKind='manual'|'nei'|'kitstart'|'battlepass'|'premium'|'premium_plus';
+export type ShopServer='hitech'|'hitech-mobile';
+export type ItemQuote={
+  raw:string;
+  name:string;
+  registry_name:string;
+  meta:number;
+  nbt:string|null;
+  server_id:ShopServer;
+  cubix_price:number|null;
+  price_dc:number|null;
+  price_revision:number;
+  price_updated_at:string|null;
+  status:'exact'|'unknown'|'ambiguous'|'restricted';
+  reason?:string|null;
 };
 export type Item = {
   id: string;
@@ -44,6 +67,16 @@ export type Item = {
   reference: string;
   price: number;
   active: boolean;
+  kind?:ItemKind;
+  server_id?:ShopServer|null;
+  raw?:string;
+  registry_name?:string;
+  meta?:number;
+  nbt?:string|null;
+  price_source?:'manual'|'cubix';
+  cubix_price?:number|null;
+  price_revision?:number;
+  price_updated_at?:string|null;
 };
 export const writeFields = [
   "role",
@@ -111,6 +144,7 @@ async function call<T>(path = "", method = "GET", body?: unknown): Promise<T> {
   return r.json();
 }
 export const load = () => call<Data>();
+export const quoteItem=(raw:string)=>call<ItemQuote>('/items/quote?'+new URLSearchParams({raw}));
 export const mutate = (revision: number, op: string, value: unknown) =>
   call<Data>("/change", "POST", { revision, op, value });
 export const preview = () => call<Preview>("/sync/preview");

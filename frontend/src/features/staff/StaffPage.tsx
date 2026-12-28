@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import type { MachineCatalogItem } from "../machines/model";
 import * as api from "./api";
 import type { Data, Member, Preview, Settings, Event } from "./api";
 import {
@@ -18,6 +19,7 @@ import type { Filters } from "./model";
 import "./staff.css";
 import "./staff-dossier.css";
 import "./staff-mobile.css";
+import "./staff-workspace-layout.css";
 import { Timeline } from "./StaffControls";
 import { StaffDialog } from "./StaffDialog";
 import type { Modal } from "./StaffDialog";
@@ -39,7 +41,12 @@ const labels: Record<Tab, string> = {
   settings: "Настройки",
 };
 const limit = 30;
-export function StaffPage() {
+type StaffPageProps = {
+  serverId?: string;
+  catalog?: readonly MachineCatalogItem[];
+  renderIcon?: (raw: string) => ReactNode;
+};
+export function StaffPage({ serverId, catalog, renderIcon }: StaffPageProps = {}) {
   const [data, setData] = useState<Data | null>(null),
     [tab, setTab] = useState<Tab>("roster"),
     [selected, setSelected] = useState(""),
@@ -246,15 +253,15 @@ export function StaffPage() {
     : ["roster", "logs", "stats", "requests", "items"];
   return (
     <section className="staff-page">
-      <header className="st-top">
-        <div>
+      <header className={`st-top st-workspace-head ${data.root ? "has-sync" : ""}`}>
+        <div className="st-workspace-heading">
           <div className="st-eyebrow">CUBIXWORLD / STAFF</div>
           <h1>Управление персоналом</h1>
           <p>HiTech · HiTech Mobile</p>
         </div>
         <div className="st-top-actions">
           {data.root && (
-            <span className="st-pill">
+            <span className="st-pill st-sync-mode">
               {data.settings?.mode === "sheet_to_site"
                 ? "Таблица → сайт · Только чтение"
                 : data.settings?.mode === "site_only"
@@ -262,12 +269,15 @@ export function StaffPage() {
                   : "Сайт → таблица"}
             </span>
           )}
-          <button type="button" onClick={refresh} disabled={busy}>
+          <button className="st-refresh" type="button" aria-label="Обновить данные" title="Обновить данные" onClick={refresh} disabled={busy}>
             ↻
           </button>
           {data.root && (
             <button
-              className="st-primary"
+              className="st-primary st-sync-button"
+              type="button"
+              aria-label="Актуализировать"
+              title="Предпросмотр актуализации данных"
               onClick={syncPreview}
               disabled={
                 busy ||
@@ -275,12 +285,13 @@ export function StaffPage() {
                 data.settings?.mode === "site_only"
               }
             >
-              Актуализировать
+              <span className="st-sync-label-full">Актуализировать</span>
+              <span className="st-sync-label-short" aria-hidden="true">Сверить</span>
             </button>
           )}
         </div>
       </header>
-      <nav className="st-tabs" aria-label="Персонал">
+      <nav className="st-tabs st-workspace-tabs" aria-label="Персонал">
         {allowedTabs.map((t) => (
           <button
             key={t}
@@ -291,6 +302,12 @@ export function StaffPage() {
           </button>
         ))}
       </nav>
+      <label className="st-workspace-nav">
+        <span>Раздел</span>
+        <select aria-label="Раздел персонала" value={tab} onChange={(e) => switchTab(e.target.value as Tab)}>
+          {allowedTabs.map((t) => <option key={t} value={t}>{labels[t]}</option>)}
+        </select>
+      </label>
       {busy && (
         <div role="status" className="st-loading">
           Обработка…
@@ -363,7 +380,7 @@ export function StaffPage() {
           {tab === "requests" && (
             <StaffRequests data={data} f={f} setF={setF} setModal={setModal} />
           )}
-          {tab === "items" && <StaffItems data={data} setModal={setModal} />}
+          {tab === "items" && <StaffItems data={data} setModal={setModal} serverId={serverId} catalog={catalog} renderIcon={renderIcon} />}
           {tab === "settings" && data.root && draft && (
             <StaffSettings
               data={data}
@@ -381,6 +398,9 @@ export function StaffPage() {
         </>
       )}
       <StaffDialog
+        serverId={serverId}
+        catalog={catalog}
+        renderIcon={renderIcon}
         modal={modal}
         data={data}
         busy={busy}

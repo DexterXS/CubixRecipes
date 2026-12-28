@@ -1,8 +1,8 @@
 """Personnel routes. Authorization is enforced here independently of recipe roles."""
 import os
 from pathlib import Path
-from fastapi import APIRouter, HTTPException, Request
-from app.staff import store as domain,source,writer
+from fastapi import APIRouter, HTTPException, Request,Response
+from app.staff import store as domain,source,writer,shop
 
 router=APIRouter(prefix='/api/personnel',tags=['personnel'])
 
@@ -51,11 +51,26 @@ def get_online(request:Request,member_id:str,first:str,last:str):
     try:return source.online(p['nick'],p['server'],first,last)
     except (ValueError,TypeError) as e:handle_error(e)
 
+@router.get('/items/quote')
+def quote_item(request:Request,response:Response,raw:str):
+    # No store mutation, no generic price inference and no caller-selected
+    # upstream; the authenticated selected server context is authoritative.
+    db,user=context(request);is_root(user)
+    response.headers['Cache-Control']='private, no-store'
+    try:return shop.quote(request.state.server_context,raw)
+    except (ValueError,TypeError,KeyError) as exc:handle_error(exc)
+
 @router.post('/change')
 def change(request:Request,payload:dict):
     db,user=context(request);op=payload.get('op');p=payload.get('value')
     if not isinstance(p,dict): raise HTTPException(422,'Некорректная операция')
-    actions={'action':domain.action,'bind':domain.bind,'log':domain.edit_log,'request':domain.add_request,'review':domain.review_request,'item':domain.item,'settings':lambda s,u,v:domain.configure(s,u,v,writer.ready())}
+    def save_item(s,u,v):
+        is_root(u)
+        old=s['items'].get(v.get('id'),{})
+        kind=v.get('kind',old.get('kind','manual'))
+        selected_quote=shop.quote(request.state.server_context,v.get('raw')) if kind=='nei' else None
+        return domain.item(s,u,v,selected_quote)
+    actions={'action':domain.action,'bind':domain.bind,'log':domain.edit_log,'request':domain.add_request,'review':domain.review_request,'item':save_item,'settings':lambda s,u,v:domain.configure(s,u,v,writer.ready())}
     if op not in actions: raise HTTPException(422,'Неизвестная операция')
     try:db.change(payload.get('revision'),lambda s:actions[op](s,user,p));return response(db,user)
     except (ValueError,TypeError,KeyError) as e:handle_error(e)

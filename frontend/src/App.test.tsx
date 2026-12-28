@@ -3318,3 +3318,47 @@ test('mobile global search opens accessible real tab and hides restricted target
   await waitFor(()=>expect(screen.getByTestId('workspace-tab-nicks').className).toContain('active'));
   expect(screen.queryByLabelText('mobile-app-navigation')).toBeNull();
 });
+
+test('staff shop through actual App uses selected server NEI quote, saves exact 100 Cubix → 50 DC, and sends a request only',async()=>{
+  window.localStorage.setItem('active_server_id','hitech');
+  const raw='<minecraft:stone>', member='HiTech:fixture';
+  let staff:any={revision:1,root:true,managed_servers:[],own:[member],members:[{id:member,nick:'Fixture',server:'HiTech',role:'Хелпер',source_role:'Хелпер',started:'2026-12-01',warnings:0,oral:0,plus:0,minus:0,balance:500,active:true,promotion_date:null,review_removal:false}],events:[],requests:[],items:[],settings:{mode:'sheet_to_site',write:{}},sync:null,source_ready:false,writer_ready:false};
+  const original=globalThis.fetch;
+  const mutations:any[]=[];
+  vi.stubGlobal('fetch',vi.fn(async (input:RequestInfo|URL,init?:RequestInit)=>{
+    const url=new URL(String(input),'https://fixture.invalid');
+    const json=(data:unknown)=>new Response(JSON.stringify(data),{status:200,headers:{'Content-Type':'application/json'}});
+    if(url.pathname==='/api/itempanel/catalog')return json({entries:[{key:'minecraft:stone',canonical_key:'minecraft:stone',legacy_id:1,meta:0,has_nbt:false,display_ru:'Камень',display_en:'Stone',raw,nbt_raw:null,has_icon:false,sources:['csv']}],summary:{catalog_fingerprint:'staff-hitech'}});
+    if(url.pathname==='/api/personnel')return json(staff);
+    if(url.pathname==='/api/personnel/items/quote'){
+      expect(url.searchParams.get('raw')).toBe(raw);
+      expect(new Headers(init?.headers).get('X-Server-Id')).toBe('hitech');
+      return json({raw,name:'Камень',registry_name:'minecraft:stone',meta:0,nbt:null,server_id:'hitech',cubix_price:100,price_dc:50,price_revision:1,price_updated_at:null,status:'exact'});
+    }
+    if(url.pathname==='/api/personnel/change'){
+      const payload=JSON.parse(String(init?.body));mutations.push(payload);
+      if(payload.op==='item')staff={...staff,revision:2,items:[{...payload.value,id:'shop-fixture'}]};
+      else if(payload.op==='request')staff={...staff,revision:3,requests:[{id:'r-fixture',member_id:member,kind:'purchase',description:'Камень',status:'pending',created:'2026-12-28',decision:'',cost_dc:50,quantity:1,item_id:'shop-fixture',item_name:'Камень'}]};
+      return json(staff);
+    }
+    return original(input,init);
+  }));
+  render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId="hitech"/>);
+  selectDesktopWorkspace('staff');
+  await screen.findByText('Fixture');
+  fireEvent.click(screen.getByRole('button',{name:'Предметы'}));
+  fireEvent.click(screen.getByRole('button',{name:/Добавить товар/}));
+  fireEvent.click(screen.getByRole('button',{name:/Предмет NEI/}));
+  await waitFor(()=>expect((screen.getByRole('button',{name:'Выбрать из NEI'}) as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(screen.getByRole('button',{name:'Выбрать из NEI'}));
+  fireEvent.click(await screen.findByRole('button',{name:/Камень/}));
+  await waitFor(()=>expect((screen.getByRole('button',{name:'Сохранить'}) as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(screen.getByRole('button',{name:'Сохранить'}));
+  await waitFor(()=>expect(mutations[0]).toMatchObject({op:'item',revision:1,value:{raw,kind:'nei',server_id:'hitech',price_source:'cubix',price:50}}));
+  await waitFor(()=>expect(screen.getByRole('button',{name:'Заявка'})).toBeTruthy());
+  fireEvent.click(screen.getByRole('button',{name:'Заявка'}));
+  await waitFor(()=>expect((screen.getByRole('button',{name:/Отправить заявку|Сохранить/}) as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(screen.getByRole('button',{name:/Отправить заявку|Сохранить/}));
+  await waitFor(()=>expect(mutations[1]).toMatchObject({op:'request',revision:2,value:{member_id:member,kind:'purchase',item_id:'shop-fixture',quantity:1}}));
+  expect(mutations.map(m=>m.op)).toEqual(['item','request']);
+});

@@ -1,3 +1,4 @@
+import { useId, useState } from "react";
 import type { Data } from "./api";
 import { roleOptions } from "./model";
 import type { Filters } from "./model";
@@ -17,8 +18,18 @@ export function StaffFilters({
   sort: string;
   setSort: (v: string) => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
+  const fieldsId = useId();
+  const activeCount = [
+    !!f.server,
+    !!f.role,
+    ...(tab === "roster"
+      ? [f.active !== "active", sort !== "role"]
+      : [!!f.employee, !!f.type, !!f.source, !!f.author, !!(f.first || f.last)]),
+  ].filter(Boolean).length;
   return (
-    <div className="st-filters">
+    <div className="st-filters st-page-filters">
+      <div className="st-filter-toolbar">
       <label className="st-field st-search">
         <span>Поиск</span>
         <input
@@ -29,6 +40,18 @@ export function StaffFilters({
           onChange={(e) => setF({ ...f, q: e.target.value })}
         />
       </label>
+      <button
+        type="button"
+        className="st-filter-toggle"
+        aria-expanded={expanded}
+        aria-controls={fieldsId}
+        onClick={() => setExpanded(!expanded)}
+      >
+        Фильтры{activeCount > 0 && <span className="st-filter-count">{activeCount}</span>}
+        <span className="st-filter-caret" aria-hidden="true">{expanded ? "⌃" : "⌄"}</span>
+      </button>
+      </div>
+      <div id={fieldsId} className={`st-filter-options ${expanded ? "is-open" : ""}`}>
       <Select
         label="Сервер"
         value={f.server}
@@ -116,6 +139,7 @@ export function StaffFilters({
           <Dates f={f} set={setF} />
         </>
       )}
+      </div>
     </div>
   );
 }

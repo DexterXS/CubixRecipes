@@ -1,5 +1,10 @@
+import type { ReactNode } from "react";
 import type { Data } from "./api";
-import { reqLabels } from "./model";
+import type { MachineCatalogItem } from "../machines/model";
+import { StaffRequestForm } from "./StaffRequestForm";
+import { RequestSummary } from "./StaffRequests";
+import { canReview, cannotApprove, requestError, requestPayload } from "./staffRequestsModel";
+import { StaffItemEditor, canSaveStaffItem } from "./StaffItemEditor";
 export type Modal = {
   type: "action" | "bind" | "log" | "request" | "review" | "item";
   value: Record<string, unknown>;
@@ -13,6 +18,9 @@ export function StaffDialog({
   setModal,
   setValue,
   change,
+  catalog = [],
+  renderIcon = () => null,
+  serverId,
 }: {
   modal: Modal | null;
   data: Data | null;
@@ -21,22 +29,48 @@ export function StaffDialog({
   setModal: (v: Modal | null) => void;
   setValue: (k: string, v: unknown) => void;
   change: (op: string, v: unknown) => Promise<void>;
+  catalog?: readonly MachineCatalogItem[];
+  renderIcon?: (raw: string) => ReactNode;
+  serverId?: string;
 }) {
+  const request = modal?.type === "review" && data
+    ? data.requests.find(r => r.id === modal.value.id)
+    : undefined;
+  const creationError = modal?.type === "request" ? requestError(data,modal.value) : "";
+  const reviewingAllowed = !!(request && data && canReview(data,request) &&
+    ["approved","rejected"].includes(String(modal?.value.status)) &&
+    (modal?.value.status !== "approved" || !cannotApprove(data,request)));
+  const reviewReason = String(modal?.value.reason || "").trim();
+  const reviewError = modal?.type === "review" && (!reviewingAllowed || !reviewReason || reviewReason.length > 2000);
+  const itemError = modal?.type === "item" && !canSaveStaffItem(modal.value,serverId);
+  const disabled = busy || !!creationError || !!reviewError || !!itemError;
   return (
     modal && (
       <div className="st-overlay" onClick={() => !busy && setModal(null)}>
         <form
-          className="st-dialog"
+          className={"st-dialog"+(["request","review"].includes(modal.type)?" st-req-dialog":"")}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="staff-dialog-title"
           onClick={(e) => e.stopPropagation()}
           onSubmit={(e) => {
             e.preventDefault();
-            void change(modal.type, modal.value);
+            if (disabled) return;
+            if (modal.type === "request") {
+              void change("request",requestPayload(modal.value));
+            } else if (modal.type === "review") {
+              void change("review",{id:modal.value.id,status:modal.value.status,reason:reviewReason});
+            } else if (modal.type === "item") {
+              const {quote_pending,quote_error,quote_reason,quote_restricted,...payload}=modal.value;
+              void change("item",payload);
+            } else void change(modal.type, modal.value);
           }}
         >
           <div className="st-section-head">
-            <h2>{modal.title}</h2>
+            <h2 id="staff-dialog-title">{modal.title}</h2>
             <button
               type="button"
+              disabled={busy}
               onClick={() => setModal(null)}
               aria-label="Закрыть"
             >
@@ -68,42 +102,34 @@ export function StaffDialog({
               </p>
             </>
           ) : modal.type === "item" ? (
-            <>
+            <StaffItemEditor
+              value={modal.value}
+              setValue={setValue}
+              catalog={catalog}
+              renderIcon={renderIcon}
+              serverId={serverId}
+            />
+          ) : modal.type === "request" ? (
+            <StaffRequestForm data={data} modal={modal} setValue={setValue} setModal={setModal} />
+          ) : modal.type === "review" ? (
+            <div className="st-req-form">
+              {request && data && <RequestSummary request={request} data={data} compact />}
+              <div className="st-req-info">
+                <strong>{modal.value.status === "approved" ? "Подтвердите одобрение" : "Подтвердите отказ"}</strong>
+                {modal.value.status === "approved" && request?.kind === "purchase"
+                  ? "Одобрение спишет стоимость заявки с локального баланса сотрудника. Предмет или услуга не выдаётся в игре автоматически."
+                  : modal.value.status === "approved" && ["shop","extra"].includes(request?.kind || "")
+                    ? "Одобрение может начислить DC на локальный баланс по действующим правилам."
+                    : modal.value.status === "approved"
+                      ? "Одобрение сохранит решение в журнале сайта. Другие действия остаются ручными."
+                      : "Отказ сохранит решение и причину. Оплата или выдача предметов не производится."}
+              </div>
+              {!reviewingAllowed && <p role="alert" className="st-req-invalid">{request && data && modal.value.status==="approved" ? cannotApprove(data,request) || "Заявка больше недоступна для одобрения." : "Заявка больше недоступна для рассмотрения."}</p>}
               <label className="st-field">
-                <span>Название</span>
-                <input
-                  required
-                  value={String(modal.value.name || "")}
-                  onChange={(e) => setValue("name", e.target.value)}
-                />
+                <span>Причина решения (обязательно)</span>
+                <textarea rows={3} maxLength={2000} required value={String(modal.value.reason || "")} onChange={(e)=>setValue("reason",e.target.value)} />
               </label>
-              <label className="st-field">
-                <span>ID / код предмета или кита</span>
-                <input
-                  required
-                  value={String(modal.value.reference || "")}
-                  onChange={(e) => setValue("reference", e.target.value)}
-                />
-              </label>
-              <label className="st-field">
-                <span>Цена DC</span>
-                <input
-                  type="number"
-                  min="1"
-                  required
-                  value={Number(modal.value.price)}
-                  onChange={(e) => setValue("price", Number(e.target.value))}
-                />
-              </label>
-              <label className="st-check">
-                <input
-                  type="checkbox"
-                  checked={!!modal.value.active}
-                  onChange={(e) => setValue("active", e.target.checked)}
-                />{" "}
-                Доступен для заявок
-              </label>
-            </>
+            </div>
           ) : (
             <>
               {modal.type === "action" &&
@@ -124,56 +150,7 @@ export function StaffDialog({
                     />
                   </label>
                 )}
-              {modal.type === "request" && (
-                <label className="st-field">
-                  <span>Тип заявки</span>
-                  <select
-                    value={String(modal.value.kind)}
-                    onChange={(e) => setValue("kind", e.target.value)}
-                  >
-                    {Object.entries(reqLabels).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {modal.type === "request" && modal.value.kind === "purchase" && (
-                <>
-                  <label className="st-field">
-                    <span>Предмет</span>
-                    <select
-                      required
-                      value={String(modal.value.item_id || "")}
-                      onChange={(e) => setValue("item_id", e.target.value)}
-                    >
-                      <option value="">Выберите</option>
-                      {data?.items
-                        .filter((i) => i.active)
-                        .map((i) => (
-                          <option key={i.id} value={i.id}>
-                            {i.name} · {i.price} DC
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                  <label className="st-field">
-                    <span>Количество</span>
-                    <input
-                      type="number"
-                      min="1"
-                      max="64"
-                      required
-                      value={Number(modal.value.quantity || 1)}
-                      onChange={(e) =>
-                        setValue("quantity", Number(e.target.value))
-                      }
-                    />
-                  </label>
-                </>
-              )}
-              {(modal.type === "log" || modal.type === "request") && (
+              {modal.type === "log" && (
                 <label className="st-field">
                   <span>Описание</span>
                   <textarea
@@ -184,8 +161,7 @@ export function StaffDialog({
                   />
                 </label>
               )}
-              {modal.type !== "request" && (
-                <label className="st-field">
+              <label className="st-field">
                   <span>Причина / комментарий</span>
                   <textarea
                     rows={3}
@@ -193,21 +169,21 @@ export function StaffDialog({
                     value={String(modal.value.reason || "")}
                     onChange={(e) => setValue("reason", e.target.value)}
                   />
-                </label>
-              )}
+              </label>
             </>
           )}
           <div className="st-notice">
-            Изменение применяется только в базе сайта. Google-таблица не
-            затрагивается.
+            {modal.type==="request" || modal.type==="review"
+              ? "Только сайт: Google-таблица и игра не изменяются."
+              : "Изменение применяется только в базе сайта. Google-таблица не затрагивается."}
           </div>
           {error && (
             <p role="alert" className="st-error">
               {error}
             </p>
           )}
-          <button type="submit" className="st-primary" disabled={busy}>
-            Сохранить
+          <button type="submit" className="st-primary" disabled={disabled}>
+            {modal.type === "request" ? "Отправить заявку" : modal.type === "review" ? (modal.value.status==="approved" ? "Подтвердить одобрение" : "Подтвердить отказ") : "Сохранить"}
           </button>
         </form>
       </div>

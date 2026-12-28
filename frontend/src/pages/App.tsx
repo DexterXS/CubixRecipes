@@ -8582,7 +8582,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
     }
     if (workspaceTab === 'entities') return <EntitiesPage language={uiPreferences.language} />;
     if (workspaceTab === 'nicks' && canUseNicks) return <Suspense fallback={<p role="status">Загрузка списка игроков…</p>}><NickDirectory key={authUser.email} canExport={can(authUser,'nicks:export')}/></Suspense>;
-    if (workspaceTab === 'staff') return <Suspense fallback={<p role="status">Загрузка персонала…</p>}><StaffPage key={authUser.email} /></Suspense>;
+    if (workspaceTab === 'staff') return <Suspense fallback={<p role="status">Загрузка персонала…</p>}><StaffPage key={JSON.stringify([authUser.email,activeServerId])} serverId={activeServerId??undefined} catalog={machineIdentityCatalog} renderIcon={renderMachineIdentityIcon} /></Suspense>;
     if (workspaceTab === 'machines') {
       if (!activeServerId) return <section className="panel" style={{padding:16}}>Выберите сервер для работы с механизмами.</section>;
       return <Suspense fallback={<p role="status">Загрузка механизмов…</p>}><MachineWorkspace key={JSON.stringify([activeServerId,authUser.email])} serverId={activeServerId} canEdit={can(authUser,'machines:edit')} catalog={taskItemOptions} identityCatalog={machineIdentityCatalog} renderIcon={renderCraftItemIcon} renderMachineIdentityIcon={renderMachineIdentityIcon} resolveItemName={resolveBestiaryItemName} language={uiPreferences.language}/></Suspense>;
