@@ -14,6 +14,9 @@ export type Member = {
   active: boolean;
   email?: string;
   manager?: boolean;
+  binding_source?: "explicit" | "shared" | "verified" | "unlinked" | "none";
+  binding_conflict?: string;
+  binding_peers?: string[];
   promotion_date: string | null;
   review_removal: boolean;
 };

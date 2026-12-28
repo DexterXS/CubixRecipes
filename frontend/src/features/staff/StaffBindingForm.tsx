@@ -6,16 +6,20 @@ import { roleOptions } from "./model";
 import "./staff-binding.css";
 
 const normalizedEmail = (value: unknown) => String(value || "").trim().toLowerCase();
-function conflict(data: Data, member: Member, email: string) {
+function conflict(data: Data, member: Member, email: string, local=false) {
+  const nick = member.nick.trim().toLowerCase();
+  const servers = local ? [member.server] : [member.server,...(member.binding_peers || [])];
   return email ? data.members.find(m =>
-    m.id !== member.id && m.server === member.server && normalizedEmail(m.email) === email
+    m.id !== member.id && servers.includes(m.server) && m.nick.trim().toLowerCase() !== nick && normalizedEmail(m.email) === email
   ) : undefined;
 }
 export function bindingError(data: Data | null, value: Record<string, unknown>) {
   const member = data?.members.find(m => m.id === value.member_id);
   if (!data?.root || !member) return "Привязка доступна только владельцу сайта.";
   const email = normalizedEmail(value.email);
-  const duplicate = conflict(data, member, email);
+  if (member.binding_conflict && value.resolve_locally !== true)
+    return "Проверьте конфликт и подтвердите изменение только выбранного досье.";
+  const duplicate = conflict(data, member, email, value.resolve_locally === true);
   if (duplicate) return `Эта почта уже связана с ${duplicate.nick} на сервере ${duplicate.server}.`;
   if (!email && member.email && value.confirm_unlink !== true)
     return "Для удаления привязки нажмите «Отвязать аккаунт».";
@@ -60,7 +64,13 @@ export function StaffBindingForm({data, modal, setModal, busy}: {
         <span>Сотрудник · {member.server}</span>
         <strong>{member.nick}</strong>
         <small>Текущая привязка: {member.email || "не привязан"}</small>
+        {!!member.binding_peers?.length && <small>{member.binding_conflict ? "Совпадающий ник" : "Общая привязка"}: {[member.server,...member.binding_peers].join(" · ")}</small>}
       </div>
+      {member.binding_conflict ? <div className="st-binding-conflict">
+        <p className="st-binding-warning">{member.binding_conflict}</p>
+        <label className="st-check"><input type="checkbox" checked={modal.value.resolve_locally === true}
+          onChange={e => update({resolve_locally:e.target.checked})} disabled={busy}/> Изменить только это досье после проверки</label>
+      </div> : !!member.binding_peers?.length && <p className="st-muted">Один аккаунт для этого ника на всех перечисленных серверах. Должности, история и права управления остаются отдельными.</p>}
       <button type="button" className="st-binding-trigger" aria-expanded={open} aria-controls="staff-binding-accounts"
         onClick={() => setOpen(o => !o)} disabled={busy}>
         <span>Выбрать аккаунт сайта</span><span aria-hidden="true">{open ? "▴" : "▾"}</span>
@@ -79,7 +89,7 @@ export function StaffBindingForm({data, modal, setModal, busy}: {
           <div className="st-binding-list" aria-label="Аккаунты сайта">
             {shown.map(account => {
               const email = normalizedEmail(account.email);
-              const occupied = conflict(data, member, email);
+              const occupied = conflict(data, member, email, modal.value.resolve_locally === true);
               const other = otherServers(email);
               return <button type="button" key={email} className={"st-binding-option" + (email === selectedEmail ? " is-selected" : "")}
                 disabled={busy || !!occupied} aria-pressed={email === selectedEmail}
@@ -103,14 +113,14 @@ export function StaffBindingForm({data, modal, setModal, busy}: {
       </label>
       {!!member.email && <button type="button" className="st-binding-unlink" disabled={busy}
         onClick={() => update({email:"",manager:false,confirm_unlink:true})}>Отвязать аккаунт</button>}
-      {modal.value.confirm_unlink === true && !selectedEmail && <p className="st-binding-warning" role="status">Привязка будет удалена только после сохранения.</p>}
+      {modal.value.confirm_unlink === true && !selectedEmail && <p className="st-binding-warning" role="status">Привязка будет удалена {modal.value.resolve_locally === true ? "только из этого досье" : "на всех серверах для этого ника"} после сохранения.</p>}
       {validation && <p className="st-binding-warning" role="alert">{validation}</p>}
       <label className="st-check">
         <input type="checkbox" checked={!!modal.value.manager} onChange={e => update({manager:e.target.checked})}
           disabled={busy || !selectedEmail || !roleOptions.slice(5).includes(member.source_role)} />{" "}
         Управление своим сервером (только руководитель по составу)
       </label>
-      <p className="st-muted">Проверьте адрес у владельца аккаунта. Выбор изменяет только поле, привязка выполняется после сохранения.</p>
+      <p className="st-muted">Проверьте адрес. Выбор изменяет только поле; привязка выполняется после сохранения.</p>
     </div>
   );
 }

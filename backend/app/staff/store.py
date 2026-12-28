@@ -3,7 +3,7 @@ from datetime import datetime, timezone, date, timedelta
 import copy,json,re,sqlite3,uuid,hashlib
 from pathlib import Path
 from .source import ROLES,FIELDS,SourceError,parse_snapshot
-from . import shop
+from . import shop,bindings
 
 MODES=('sheet_to_site','site_to_sheet','site_only')
 WRITE_FIELDS=(*FIELDS,'logs')
@@ -24,20 +24,34 @@ def permitted(user, permission):
     # Legacy test/domain callers have no policy; retain original scoped behavior.
     return user.get('permissions') is None or user_has_permission(user,permission)
 
-def scope(state,user):
-    own=[p['id'] for p in state['members'].values() if p.get('email')==actor(user) and p.get('active')]
+def scope(state,user,index=None):
+    index=index or bindings.BindingIndex(state,bindings.claims_for(user))
+    owner=actor(user)
+    own=[];managed=set()
     ident=user.get('identity') or {}
-    if ident.get('status')=='verified':
-        server={'hitech':'HiTech','hitech-mobile':'HiTech-Mobile'}.get(ident.get('server'))
-        own.extend(p['id'] for p in state['members'].values() if p['id'] not in own and p.get('active') and p['server']==server and p['nick'].casefold()==str(ident.get('nickname','')).casefold() and not p.get('email'))
-    managed={p['server'] for p in state['members'].values() if p['id'] in own and (p.get('manager') or (ident.get('status')=='verified' and not p.get('email'))) and p.get('source_role') in MANAGER_ROLES and permitted(user,'staff:manage')}
+    exact_server=bindings.SERVER_NAMES.get(ident.get('server')) if ident.get('status')=='verified' else None
+    for p in state['members'].values():
+        linked,origin=index.effective(p)
+        if not owner or linked!=owner or not p.get('active'): continue
+        own.append(p['id'])
+        # Management rights remain strictly local, never inherited from a matching nickname.
+        verified_local=(not p.get('email') and exact_server==p['server']
+                        and bindings.nickname(ident.get('nickname'))==bindings.nickname(p['nick']))
+        if ((p.get('manager') and bindings.email(p.get('email'))==owner) or verified_local) and p.get('source_role') in MANAGER_ROLES and permitted(user,'staff:manage'):
+            managed.add(p['server'])
     return own,managed
 
 def can_manage(state,user,p): return root(user) or p['server'] in scope(state,user)[1]
 def can_read(state,user,p): return can_manage(state,user,p) or p['id'] in scope(state,user)[0]
-def public_member(p,manager):
+def public_member(p,manager,index=None,is_root=False):
     fields=('id','nick','server','role','started','warnings','oral','plus','minus','balance','active','source_role','email','manager')
     out={k:p.get(k) for k in fields}
+    if manager and index:
+        out['email'],origin=index.effective(p)
+        if is_root:
+            out['binding_source']=origin
+            out['binding_conflict']=index.conflict(p)
+            out['binding_peers']=[m['server'] for m in index.group(p) if m['id']!=p['id']]
     if not manager: out.pop('email',None);out.pop('manager',None)
     term=dict(zip(ROLES,(21,30,50,70))).get(p['role'])
     out['promotion_date']=(date.fromisoformat(p['started'])+timedelta(days=term+(p['plus'] or 0)-(p['minus'] or 0))).isoformat() if term and p['started'] else None
@@ -73,8 +87,10 @@ class Store:
         finally: c.close()
 
 def view(s,user):
-    own,managed=scope(s,user); visible={p['id'] for p in s['members'].values() if can_read(s,user,p)}
-    return {'permissions':user.get('permissions'),'revision':s['revision'],'root':root(user),'managed_servers':sorted(managed),'own':own,'members':[public_member(s['members'][k],can_manage(s,user,s['members'][k])) for k in sorted(visible)],'events':[public_event(e,user,s) for e in s['events'].values() if root(user) or e.get('member_id') in visible], 'requests':[r for r in s['requests'].values() if r['member_id'] in visible], 'items':list(s['items'].values()) if visible or root(user) else [], 'settings':s['settings'] if root(user) else None,'sync':s['sync'] if root(user) else None,'audit_count':len(s['audit']) if root(user) else None}
+    index=bindings.BindingIndex(s,bindings.claims_for(user))
+    own,managed=scope(s,user,index)
+    visible={p['id'] for p in s['members'].values() if root(user) or p['server'] in managed or p['id'] in own}
+    return {'permissions':user.get('permissions'),'revision':s['revision'],'root':root(user),'managed_servers':sorted(managed),'own':own,'members':[public_member(s['members'][k],root(user) or s['members'][k]['server'] in managed,index,root(user)) for k in sorted(visible)],'events':[public_event(e,user,s) for e in s['events'].values() if root(user) or e.get('member_id') in visible], 'requests':[r for r in s['requests'].values() if r['member_id'] in visible], 'items':list(s['items'].values()) if visible or root(user) else [], 'settings':s['settings'] if root(user) else None,'sync':s['sync'] if root(user) else None,'audit_count':len(s['audit']) if root(user) else None}
 
 def sync_preview(s,payload):
     people,entries=parse_snapshot(payload)
@@ -94,7 +110,9 @@ def apply_sync(s,payload,user,expected):
     if preview['hash']!=expected: raise Conflict('Источник изменился после предпросмотра; повторите сверку')
     people,entries=parse_snapshot(payload)
     for p in people.values():
-        old=s['members'].get(p['id'],{}); p['email']=old.get('email','');p['manager']=bool(old.get('manager'));p['source_role']=p['role'];s['members'][p['id']]=p
+        old=s['members'].get(p['id'],{}); p['email']=old.get('email','');p['manager']=bool(old.get('manager'));
+        if old.get('binding_excluded'): p['binding_excluded']=True
+        p['source_role']=p['role'];s['members'][p['id']]=p
     for id,p in s['members'].items():
         if id not in people: p['active']=False
     for ch in preview['changes']:
@@ -143,9 +161,37 @@ def bind(s,user,payload):
     if not root(user): raise Denied('Только владелец сайта может привязывать почту')
     p=s['members'].get(payload.get('member_id'));e=email(payload.get('email'));manager=payload.get('manager') is True
     if not p or (e and not valid_email(e)) or (manager and (not e or p.get('source_role') not in MANAGER_ROLES)): raise ValueError('Некорректная привязка или должность')
-    if e and any(x['id']!=p['id'] and x['server']==p['server'] and x.get('email')==e for x in s['members'].values()): raise ValueError('Эта почта уже связана с другим сотрудником на сервере')
-    old={'email':p.get('email'),'manager':p.get('manager')};p['email']=e;p['manager']=manager
-    s['audit'].append({'event':'binding','member':p['id'],'by':actor(user),'at':now(),'before':old,'after':{'email':e,'manager':manager}})
+    index=bindings.BindingIndex(s,bindings.claims_for(user))
+    key=bindings.nickname(p['nick'])
+    group=index.group(p);conflict=index.conflict(p)
+    local=payload.get('resolve_locally') is True
+    if conflict and not local: raise ValueError(conflict+' Подтвердите изменение только выбранного досье.')
+    if local and not conflict: raise ValueError('Конфликт уже устранён. Обновите досье и сохраните общую привязку.')
+    targets=[p] if local else group
+    if e and any(index.occupied(m,e,include_verified=not local) for m in targets):
+        raise ValueError('Эта почта уже связана с другим сотрудником на одном из серверов')
+    if e and not local and index.verified_groups[key]-{e}:
+        raise ValueError('У этого ника есть другой подтверждённый Google-аккаунт. Проверьте его в техразделе.')
+    # The unlink tombstone also covers profiles that first appear in a later sync.
+    if not local:
+        unlinked=set(s.get('unlinked_nicks',()))
+        if e:unlinked.discard(key)
+        else:unlinked.add(key)
+        s['unlinked_nicks']=sorted(unlinked)
+    for member in targets:
+        old={'email':member.get('email'),'manager':member.get('manager'),'binding_excluded':bool(member.get('binding_excluded'))}
+        # Keep a previously unbound peer virtual; one explicit owner is enough.
+        # This preserves its server-local verified-role fallback and avoids needless writes.
+        if member['id']==p['id'] or not e or email(old['email']):member['email']=e
+        # The checkbox controls only the selected server; never copy manager between servers.
+        # A changed account cannot inherit another account's management grant.
+        if member['id']==p['id']:member['manager']=manager
+        elif not e or (email(old['email']) and email(old['email'])!=e):member['manager']=False
+        if local and not e:member['binding_excluded']=True
+        else:member.pop('binding_excluded',None)
+        after={'email':member.get('email',''),'manager':bool(member.get('manager')),'binding_excluded':bool(member.get('binding_excluded'))}
+        if old!=after:
+            s['audit'].append({'event':'binding','member':member['id'],'by':actor(user),'at':now(),'before':old,'after':after,'scope':'local-conflict' if local else 'shared'})
 
 def configure(s,user,payload,writer_ready):
     if not root(user): raise Denied('Только владелец сайта')

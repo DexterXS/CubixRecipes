@@ -17,6 +17,13 @@ def context(request):
     if any(os.environ.get(k) for k in ('RAILWAY_PROJECT_ID','RAILWAY_SERVICE_ID','RAILWAY_ENVIRONMENT')):
         volume=Path(os.environ.get('RAILWAY_VOLUME_MOUNT_PATH') or '/data').resolve()
         if not volume.is_dir() or not directory.is_relative_to(volume): raise HTTPException(503,'Облачный диск недоступен')
+    lookup=getattr(request.app.state,'staff_verified_identities',None)
+    if lookup:
+        try:
+            # Fresh trusted identity evidence on all staff authorization paths.
+            user={**user,'_staff_verified_identities':lookup()}
+        except Exception:
+            raise HTTPException(503,'Проверка привязок аккаунтов недоступна') from None
     return domain.Store(directory/'personnel.sqlite3'),user
 
 def is_root(user):

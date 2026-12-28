@@ -58,6 +58,36 @@ describe("Staff binding accounts",()=>{
     fireEvent.click(screen.getByRole("button",{name:"Повторить"}));await screen.findByText("SuperNick");
     expect(emailInput().value).toBe("manual@example.test");
   });
+  it("shows effective shared email on both server dossier views and submits the global binding only once",async()=>{
+    const same=[{...members[0],binding_source:"shared" as const,binding_peers:["HiTech-Mobile"]},
+      {...members[2],id:"HiTech-Mobile:one",nick:"oNE",email:members[0].email,binding_source:"explicit" as const,binding_peers:["HiTech"]}];
+    vi.mocked(api.load).mockResolvedValue({...fixture,members:same});
+    await open();await screen.findByText("SuperNick");
+    expect(emailInput().value).toBe("old@example.test");
+    expect(screen.getByText("Общая привязка: HiTech · HiTech-Mobile")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button",{name:"Отвязать аккаунт"}));
+    expect(screen.getByText(/на всех серверах для этого ника/)).toBeTruthy();
+    fireEvent.click(saveButton());
+    await waitFor(()=>expect(api.mutate).toHaveBeenCalledWith(1,"bind",{member_id:members[0].id,email:"",manager:false}));
+  });
+  it("disables save in a conflict until explicit local review, keeping the other dossier separate",async()=>{
+    vi.mocked(api.load).mockResolvedValue({...fixture,members:[{...members[0],binding_conflict:"Разные аккаунты. Автоматическое объединение отключено.",binding_peers:["HiTech-Mobile"]},members[1],{...members[2],nick:"oNE"}]});
+    await open();await screen.findByText("SuperNick");
+    expect(saveButton().disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText("Изменить только это досье после проверки"));
+    expect(saveButton().disabled).toBe(false);
+    fireEvent.click(saveButton());
+    await waitFor(()=>expect(api.mutate).toHaveBeenCalledWith(1,"bind",{member_id:members[0].id,email:"old@example.test",manager:false,resolve_locally:true}));
+  });
+  it("guards same-server collision on a peer server before saving global binding",async()=>{
+    const main={...members[0],binding_peers:["HiTech-Mobile"]};
+    vi.mocked(api.load).mockResolvedValue({...fixture,members:[main,{...members[2],nick:"Third"},{...members[2],id:"HiTech-Mobile:one",nick:"One",email:main.email}]});
+    render(<StaffPage/>);
+    const nicks=await screen.findAllByText("One",{exact:true});
+    fireEvent.click(nicks[0]);fireEvent.click(await screen.findByRole("button",{name:"Привязка"}));
+    await screen.findByText("SuperNick");
+    expect((screen.getByRole("button",{name:/Cross Server/}) as HTMLButtonElement).disabled).toBe(true);
+  });
   it("does not fetch or expose account picker for an ordinary employee",async()=>{
     vi.mocked(api.load).mockResolvedValue({...fixture,root:false,own:[members[0].id],members:[members[0]]});
     render(<StaffPage/>);await screen.findByText("ЛИЧНОЕ ДЕЛО / HiTech");

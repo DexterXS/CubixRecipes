@@ -59,7 +59,7 @@ export function StaffDossier({
             {member.role} · {member.active ? "В составе" : "Архив"}
           </p>
           {manager && (
-            <small>{member.email || "Google-почта не связана"}</small>
+            <small>{member.email || "Google-почта не связана"}{data.root && member.binding_source === "shared" ? " · общая привязка" : ""}</small>
           )}
         </div>
         {data.root && (
@@ -80,6 +80,7 @@ export function StaffDossier({
           </button>
         )}
       </div>
+      {data.root && member.binding_conflict && <p className="st-error" role="alert">{member.binding_conflict} Откройте «Привязка» для проверки.</p>}
       <div className="st-kpis">
         <Kpi label="Выговоры" value={`${member.warnings}/3`} />
         <Kpi label="Устники" value={`${member.oral}/3`} />

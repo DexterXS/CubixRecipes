@@ -210,6 +210,14 @@ class AuthService:
             records = session.query(UserRecord).order_by(UserRecord.email.asc()).all()
             return [self._to_public_user(record,session) for record in records]
 
+    def verified_staff_identities(self) -> list[dict[str, str]]:
+        """Minimal internal conflict evidence; not exposed via account APIs."""
+        with self._require_session_factory()() as session:
+            rows = session.query(UserRecord.email, PlayerIdentityRecord.nickname, PlayerIdentityRecord.server).join(
+                PlayerIdentityRecord, PlayerIdentityRecord.user_id == UserRecord.id
+            ).filter(PlayerIdentityRecord.status == 'verified').all()
+            return [{'email': normalize_email(e), 'nickname': n, 'server': server} for e, n, server in rows if n and server]
+
     def set_user_role(self, user_id: int, role: str) -> PublicUser:
         session_factory = self._require_session_factory()
         with session_factory() as session:

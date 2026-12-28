@@ -22,3 +22,5 @@
 .staff-page .st-binding-dialog > .st-section-head { position: sticky; top: 0; z-index: 3; background: var(--st-bg); padding: 0 0 6px; border-bottom: 1px solid var(--st-line); }
 .staff-page .st-binding-dialog > .st-primary { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -8px 14px var(--st-bg); }
 .staff-page .st-binding-dialog .st-notice { font-size: 12px; line-height: 1.4; padding: 8px 10px; }
+
+.staff-page .st-binding-conflict { display: grid; gap: 6px; border: 1px solid var(--st-red); border-radius: 8px; padding: 8px; }
