@@ -17,6 +17,7 @@ const paths:Record<string,string>={
  prices:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM15 8c-5-3-8 3-3 4s2 7-3 4M12 6v12',
  mcp:'M9 3h6v5h-6zM12 8v5M5 13h14M3 13h4v7H3zM17 13h4v7h-4z',
  image:'M3 3h18v18H3zM3 17l6-6 4 4 3-3 5 5M16 7h.1',
+ statistics:'M3 3v18h18M7 17v-6h3v6zM12 17V7h3v10zM17 17V4h3v13z',
  diagnostics:'M2 12h5l3-7 4 14 3-7h5',
  search:'M10.5 3a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zM16 16l5 5',
  chevron:'M6 9l6 6 6-6', close:'M6 6l12 12M6 18L18 6', arrow:'M9 6l6 6-6 6',

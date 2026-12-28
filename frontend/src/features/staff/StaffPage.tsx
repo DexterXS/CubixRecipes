@@ -30,6 +30,7 @@ import { StaffRoster } from "./StaffRoster";
 import { StaffStats } from "./StaffStats";
 import { StaffRequests } from "./StaffRequests";
 import { StaffItems } from "./StaffItems";
+import { NavIcon } from "../navigation/NavIcon";
 
 type Tab = "roster" | "logs" | "stats" | "requests" | "items" | "settings";
 const labels: Record<Tab, string> = {
@@ -39,6 +40,14 @@ const labels: Record<Tab, string> = {
   requests: "Заявки",
   items: "Предметы",
   settings: "Настройки",
+};
+const tabIcons: Record<Tab, string> = {
+  roster: "staff",
+  logs: "drafts",
+  stats: "statistics",
+  requests: "tasks",
+  items: "itemdb",
+  settings: "machines",
 };
 const limit = 30;
 type StaffPageProps = {
@@ -295,19 +304,17 @@ export function StaffPage({ serverId, catalog, renderIcon }: StaffPageProps = {}
         {allowedTabs.map((t) => (
           <button
             key={t}
+            type="button"
             className={tab === t ? "active" : ""}
+            aria-current={tab === t ? "page" : undefined}
+            title={labels[t]}
             onClick={() => switchTab(t)}
           >
-            {labels[t]}
+            <NavIcon name={tabIcons[t]} />
+            <span>{labels[t]}</span>
           </button>
         ))}
       </nav>
-      <label className="st-workspace-nav">
-        <span>Раздел</span>
-        <select aria-label="Раздел персонала" value={tab} onChange={(e) => switchTab(e.target.value as Tab)}>
-          {allowedTabs.map((t) => <option key={t} value={t}>{labels[t]}</option>)}
-        </select>
-      </label>
       {busy && (
         <div role="status" className="st-loading">
           Обработка…

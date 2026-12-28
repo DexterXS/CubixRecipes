@@ -1,11 +1,9 @@
 /* Staff workspace chrome and statistics only. Kept separate from dossier/dialog styles. */
-.staff-page .st-workspace-nav,
 .staff-page .st-sync-label-short,
 .staff-page .st-filter-toggle {
   display: none;
 }
 .staff-page .st-workspace-heading,
-.staff-page .st-workspace-nav,
 .staff-page .st-page-filters,
 .staff-page .st-filter-options {
   min-width: 0;
@@ -75,6 +73,48 @@
   color: var(--st-muted);
   font-size: 13px;
 }
+.staff-page .st-workspace-tabs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 6px;
+  min-width: 0;
+  overflow: visible;
+  margin-bottom: 14px;
+  padding: 0;
+  border: none;
+}
+.staff-page .st-workspace-tabs button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 42px;
+  padding: 8px 6px;
+  border: 1px solid var(--st-line);
+  border-radius: 8px;
+  background: var(--st-sub);
+  color: var(--st-muted);
+  font-size: 13px;
+  font-weight: 650;
+}
+.staff-page .st-workspace-tabs button .workspace-icon {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+}
+.staff-page .st-workspace-tabs button span {
+  white-space: nowrap;
+}
+.staff-page .st-workspace-tabs button.active {
+  border-color: var(--st-accent);
+  background: var(--st-soft);
+  color: var(--st-accent);
+}
+.staff-page .st-workspace-tabs button:hover,
+.staff-page .st-workspace-tabs button:focus-visible {
+  border-color: var(--st-accent);
+}
 @media (max-width: 900px) {
   .staff-page {
     padding: 9px 10px 24px;
@@ -142,28 +182,17 @@
     display: inline;
   }
   .staff-page .st-workspace-tabs {
-    display: none;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+    margin-bottom: 10px;
   }
-  .staff-page .st-workspace-nav {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 9px;
-    align-items: center;
-    margin: 0 0 8px;
-    color: var(--st-muted);
-    font-size: 12px;
-  }
-  .staff-page .st-workspace-nav select {
-    border: 1px solid var(--st-line);
-    border-radius: 8px;
-    background: var(--st-bg);
-    color: var(--st-text);
-    min-height: 42px;
-    min-width: 0;
-    width: 100%;
-    padding: 7px 10px;
-    font-size: 14px;
-    font-weight: 600;
+  .staff-page .st-workspace-tabs button {
+    flex-direction: column;
+    gap: 3px;
+    min-height: 46px;
+    padding: 5px 2px;
+    font-size: 11.5px;
+    line-height: 1.15;
   }
   .staff-page .st-page-filters {
     display: block;
@@ -286,6 +315,15 @@
   }
 }
 @media (min-width: 620px) and (max-width: 900px) {
+  .staff-page .st-workspace-tabs {
+    grid-template-columns: repeat(auto-fit, minmax(86px, 1fr));
+  }
+  .staff-page .st-workspace-tabs button {
+    flex-direction: row;
+    gap: 5px;
+    padding: 6px 3px;
+    min-height: 42px;
+  }
   .staff-page .st-stats-kpis { grid-template-columns: repeat(4,minmax(0,1fr)); }
   .staff-page .st-stats-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
@@ -297,16 +335,7 @@
   .staff-page .st-workspace-heading h1 {
     font-size: 19px;
   }
-  .staff-page .st-workspace-nav:has(+ .st-page-filters) {
-    display: inline-grid;
-    width: 35%;
-    margin: 0 7px 8px 0;
-    vertical-align: top;
-  }
-  .staff-page .st-workspace-nav + .st-page-filters:not(:has(.is-open)) {
-    display: inline-block;
-    width: calc(65% - 8px);
-    margin: 0 0 8px;
-    vertical-align: top;
+  .staff-page .st-workspace-tabs {
+    margin-bottom: 7px;
   }
 }

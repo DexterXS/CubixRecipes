@@ -27,10 +27,19 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Compact staff workspace", () => {
-  it("navigates through the mobile selector and renders complete counts and proportion tracks", async () => {
+  it("navigates through the shared icon tabs and renders complete counts and proportion tracks", async () => {
     render(<StaffPage />);
-    const navigation = await screen.findByRole("combobox", { name: "Раздел персонала" });
-    fireEvent.change(navigation, { target: { value: "stats" } });
+    const navigation = await screen.findByRole("navigation", { name: "Персонал" });
+    const buttons = within(navigation).getAllByRole("button");
+    expect(buttons.map(b => b.textContent)).toEqual(["Состав", "Журнал", "Статистика", "Заявки", "Предметы", "Настройки"]);
+    expect(buttons.every(b => b.querySelector("svg[aria-hidden=true]"))).toBe(true);
+    expect(screen.queryByRole("combobox", { name: "Раздел персонала" })).toBeNull();
+    const roster = within(navigation).getByRole("button", { name: "Состав" });
+    const stats = within(navigation).getByRole("button", { name: "Статистика" });
+    expect(roster.getAttribute("aria-current")).toBe("page");
+    fireEvent.click(stats);
+    expect(stats.getAttribute("aria-current")).toBe("page");
+    expect(roster.hasAttribute("aria-current")).toBe(false);
     const types = screen.getByRole("region", { name: "По типам событий" });
     const coin = within(types).getByText("Dark Coin").closest(".st-stat")!;
     expect(within(coin as HTMLElement).getByText("1193")).toBeTruthy();
@@ -43,7 +52,7 @@ describe("Compact staff workspace", () => {
 
   it("keeps all filters functional when collapsed and restores their current values", async () => {
     render(<StaffPage />);
-    fireEvent.change(await screen.findByRole("combobox", { name: "Раздел персонала" }), { target: { value: "stats" } });
+    fireEvent.click(within(await screen.findByRole("navigation", { name: "Персонал" })).getByRole("button", { name: "Статистика" }));
     const toggle = screen.getByRole("button", { name: /Фильтры/ });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(toggle);
@@ -59,11 +68,12 @@ describe("Compact staff workspace", () => {
     expect(screen.getByText("Нет событий за выбранный период")).toBeTruthy();
   });
 
-  it("does not grant the mobile selector a root-only settings option", async () => {
+  it("does not grant the shared tabs a root-only settings option", async () => {
     vi.mocked(api.load).mockResolvedValue({ ...fixture, root: false, settings: null, managed_servers: ["HiTech"] });
     render(<StaffPage />);
-    const navigation = await screen.findByRole("combobox", { name: "Раздел персонала" });
-    expect(within(navigation).queryByRole("option", { name: "Настройки" })).toBeNull();
+    const navigation = await screen.findByRole("navigation", { name: "Персонал" });
+    expect(within(navigation).getAllByRole("button")).toHaveLength(5);
+    expect(within(navigation).queryByRole("button", { name: "Настройки" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Актуализировать" })).toBeNull();
   });
 });
