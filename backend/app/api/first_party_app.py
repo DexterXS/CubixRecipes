@@ -183,4 +183,20 @@ def make_first_party_app_router(public_origin) -> APIRouter:
     async def app_atlas_image(request: Request):
         return await _load('/itempanel-atlas.png', _PUBLIC['itempanel-atlas.png'], 'private, max-age=60', public_origin(request))
 
+    # The viewer contains public application code only, never archive data.
+    # The actual preview resources are protected by /api/admin/nei3d.
+    @router.get('/app/nei3d-viewer/{path:path}')
+    async def app_nei3d_viewer(path: str, request: Request):
+        allowed = {
+            'index.html': 'html',
+            'viewer.js': 'js',
+            'vendor/build/three.module.min.js': 'js',
+            'vendor/examples/jsm/controls/OrbitControls.js': 'js',
+            'vendor/examples/jsm/loaders/OBJLoader.js': 'js',
+        }
+        kind = allowed.get(path)
+        if not kind:
+            raise HTTPException(404, 'Unknown viewer asset')
+        return await _load('/nei3d-viewer/' + path, kind, 'no-store', public_origin(request))
+
     return router

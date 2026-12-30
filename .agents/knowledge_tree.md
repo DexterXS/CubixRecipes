@@ -1076,3 +1076,12 @@ Last full rebuild: 2026-06-29
 - `backend/app/api/staff_bindings.py`: root-only, no-store projection of previously signed-in Google accounts with name/email and verified game identity; no role, session, avatar or token payload; existing binding transaction unchanged.
 - `backend/app/api/staff.py`: authenticated staff API independent of recipe permissions; root-only sync/settings/binding, access by verified existing Google account, no private payloads in generic UI diagnostics.
 - `frontend/src/features/staff/`: responsive roster, dossier, timeline, online-by-period, filters, aggregate statistics, request-type definitions and structured optional details, exact quantity and server compatibility, separate local shop catalog with NEI picker, services and quote forms, sync preview and permission controls; a single responsive grid of labelled icon navigation buttons on desktop/mobile (no mobile section select); root-only searchable account picker with explicit save/unlink and same-server conflict guard.
+
+
+## Experimental 3D NEI (2026-12-30)
+- backend/app/services/nei3d_bundle.py: server-scoped private ZIP upload (4 MiB chunks), versioned validated archive, bounded streaming catalog parse, SQLite search index, exact resource inventory and read-only ZIP cache. Stores under admin_data_dir/servers/<server>/nei3d; never changes legacy itempanel or Atlas v2 active revision.
+- backend/app/api/nei3d.py: /api/admin/nei3d/versions, uploads, chunks, finish/status, items, item/model, file endpoints. Existing authenticated middleware and explicit selected-server Admin-or-higher check + mod-icons:manage. All payloads private/no-store.
+- frontend/src/features/diagnostics/CatalogMaintenancePanel.tsx: renamed Atlases and Models, local switch defaults to legacy; new admin-only tab mounts Nei3DPreviewPanel.tsx and performs upload/search/pagination/model selection; no persistent staged cache.
+- frontend/public/nei3d-viewer: local Three.js static renderer code only, with protected resource URLs; first_party_app router allows only exact code paths. Bundle data is never served by a static route.
+- backend/app/tests/test_nei3d_bundle.py and frontend diagnostic preview tests cover upload, validation, server isolation, rank checks, old-default switch. CUBIX_NEI3D_TEST_ZIP supports an actual exported package in the backend regression test.
+- Production activation is intentionally not implemented: trial mode remains isolated from active NEI.

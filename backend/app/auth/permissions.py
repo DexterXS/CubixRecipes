@@ -51,7 +51,7 @@ def permission_for_request(method: str, path: str) -> str:
     if path.startswith('/api/admin/auction-planner'): return 'tab:auctions' if read else 'auctions:edit'
     if path == '/api/admin/tasks/assignees':return 'tasks:manage'
     if path.startswith('/api/admin/tasks'): return 'tab:tasks' if read else 'tasks:manage'
-    if path.startswith(('/api/admin/mod-icons','/api/admin/itempanel','/api/admin/item-case-aliases','/api/admin/atlas','/api/admin/oredict')) or path.startswith('/api/atlas/v2/revisions/') and not read: return 'mod-icons:manage'
+    if path.startswith(('/api/admin/nei3d','/api/admin/mod-icons','/api/admin/itempanel','/api/admin/item-case-aliases','/api/admin/atlas','/api/admin/oredict')) or path.startswith('/api/atlas/v2/revisions/') and not read: return 'mod-icons:manage'
     if path.startswith(('/api/admin/mod-replacement','/api/admin/cubixcraft-variants')): return 'recipes:edit'
     if path.startswith(('/api/admin/item-prices','/api/admin/manual-item-prices')): return 'prices:manage'
     if path.startswith('/api/admin/zs-cloud'):

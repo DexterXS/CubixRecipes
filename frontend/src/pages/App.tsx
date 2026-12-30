@@ -1907,7 +1907,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       {id:'nickSettings',label:'Ники · подключение',description:'Источник и доступ к статистике',visible:canConfigureNicks},
       {id:'itemPrices',label:'Минимальные цены',description:'Импорт и изменения',visible:canManagePrices},
       {id:'mcp',label:'MCP для ИИ',description:'Ключи и подключение',visible:can(authUser,'mcp:use')&&canCreateTemplates},
-      {id:'modIcons',label:'Каталог',description:'Импорт, атласы, ID',visible:canManageModIcons},
+      {id:'modIcons',label:'Каталог',description:'Импорт, атласы и модели, ID',visible:canManageModIcons},
       {id:'iconSettings',label:'Иконки',description:'Профили ПК и телефона',visible:canManageSettings},
       {id:'modReplacement',label:'Замена мода',description:'Массовая замена в файлах',visible:canEditRecipes},
       {id:'overview',label:'Диагностика',description:'Состояние и журнал',visible:true}
@@ -8303,7 +8303,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       case 'nickSettings':
         return canConfigureNicks ? <Suspense fallback={<p role="status">Загрузка подключения…</p>}><NickSettings key={authUser.email}/></Suspense> : null;
       case 'modIcons':
-        return canManageModIcons ? <CatalogMaintenancePanel navRequest={navTechnicalRequest?.section==='modIcons'?navTechnicalRequest:undefined} atlases={renderModIconsPanel} aliases={renderItemCaseAliasPanel} ore={renderOreDictPriorityPanel} onImport={()=>setIsWipeUpdateOpen(true)}/> : null;
+        return canManageModIcons ? <CatalogMaintenancePanel key={authUser.email+':'+(activeServerId||'')} serverId={activeServerId} canPreview3D={!!authUser.is_root_admin||(['admin','senior_admin','deputy_manager','manager'].includes(authUser.role)&&canManageModIcons)} navRequest={navTechnicalRequest?.section==='modIcons'?navTechnicalRequest:undefined} atlases={renderModIconsPanel} aliases={renderItemCaseAliasPanel} ore={renderOreDictPriorityPanel} onImport={()=>setIsWipeUpdateOpen(true)}/> : null;
       case 'iconSettings': {
         if(!canManageSettings)return null;
         const raw=outputRaw||visibleNeiRawItems[0]||'<minecraft:planks>';

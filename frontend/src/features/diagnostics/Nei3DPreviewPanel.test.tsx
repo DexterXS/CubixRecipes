@@ -1,0 +1,36 @@
+import React from 'react';
+import {render,screen,fireEvent,waitFor,cleanup} from '@testing-library/react';
+import {describe,it,expect,vi,beforeEach,afterEach} from 'vitest';
+import {CatalogMaintenancePanel} from './CatalogMaintenancePanel';
+import {request} from '../../services/api/client';
+
+vi.mock('../../services/api/client',()=>({apiPath:(p:string)=>'/api'+p,request:vi.fn()}));
+vi.mock('../../config/runtime',()=>({appEntryPath:()=>'/'}));
+const version={version:'a'.repeat(24),pack:'HiTech',created_at:'2026-12-30',size:10,items:1,with_model:1,structures:0,visibility:'admin_preview'};
+const props={atlases:()=> <div>Legacy atlas</div>,aliases:()=> <div>Aliases</div>,ore:()=> <div>Ore</div>,onImport:()=>{}};
+describe('parallel 3D NEI technical preview',()=>{
+ afterEach(cleanup);
+ beforeEach(()=>{vi.clearAllMocks();vi.mocked(request).mockImplementation(async(path:string)=>{
+    if(path.endsWith('/versions'))return {versions:[version]};
+    if(path.includes('/items?'))return {total:1,items:[{key:1,id:'mod:machine',name:'Machine',meta:0,numeric:3,asset:0,icon:null,model_kind:'runtime_mesh'}]};
+    if(path.includes('/items/1'))return {key:1,id:'mod:machine',name:'Machine',meta:0,numeric:3,asset:0,icon:null,model_kind:'runtime_mesh',snbt:'{id:3s}',model:{kind:'runtime_mesh',model:'models/m.json'}};
+    throw Error('unexpected '+path);
+ })});
+ it('leaves legacy active and does not request the preview for a lower rank',()=>{
+   render(<CatalogMaintenancePanel {...props} serverId="hitech" canPreview3D={false}/>);
+   expect(screen.getByText('Атласы и Модели')).toBeTruthy();expect(screen.getByText('Legacy atlas')).toBeTruthy();
+   expect(screen.queryByRole('button',{name:'3D NEI · тест'})).toBeNull();expect(request).not.toHaveBeenCalled();
+ });
+ it('switches locally to protected experimental source and opens a model only on selection',async()=>{
+   const r=render(<CatalogMaintenancePanel {...props} serverId="hitech" canPreview3D/>);
+   expect(screen.getByText('Legacy atlas')).toBeTruthy();fireEvent.click(screen.getByRole('button',{name:'3D NEI · тест'}));
+   expect(screen.queryByText('Legacy atlas')).toBeNull();expect(await screen.findByText('3D NEI · эксперимент')).toBeTruthy();
+   const item=await screen.findByRole('button',{name:'Machine mod:machine 0'});
+   expect(vi.mocked(request).mock.calls.some(([p])=>p.includes('/items/1'))).toBe(false);
+   fireEvent.click(item);await waitFor(()=>expect(vi.mocked(request).mock.calls.some(([p])=>p.includes('/items/1'))).toBe(true));
+   expect(await screen.findByTitle('Просмотр 3D-модели')).toBeTruthy();
+   r.rerender(<CatalogMaintenancePanel {...props} serverId="mobile" canPreview3D/>);
+   await waitFor(()=>expect(screen.getByText('Legacy atlas')).toBeTruthy());
+   expect(screen.queryByText('3D NEI · эксперимент')).toBeNull();
+ });
+});

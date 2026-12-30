@@ -2472,6 +2472,8 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         return {'ok': True}
 
     app.include_router(router)
+    from app.api.nei3d import make_nei3d_router
+    app.include_router(make_nei3d_router())
     from app.api.machines import router as machines_router
     app.include_router(machines_router)
     from app.api.nicks import make_nicks_router

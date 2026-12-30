@@ -485,3 +485,20 @@ def test_durable_session_storage_contains_only_token_hash_and_rejects_bad_cookie
         browser.cookies.set(durable.COOKIE,'invalid-value',domain='frontend.example.test',path='/')
         assert browser.get('/api/auth/me').json()['session_status']=='invalid_session'
         assert browser.get('/api/servers').status_code==401
+
+
+def test_nei3d_viewer_proxy_allowlist(origins, monkeypatch):
+    fetched=[]
+    def serve(request):
+        fetched.append(request.url.path)
+        assert 'cookie' not in request.headers
+        return httpx.Response(200,content=b'viewer',headers={'Content-Type':'text/html' if request.url.path.endswith('.html') else 'application/javascript'})
+    mock_requests(monkeypatch,serve)
+    with TestClient(proxy_app(),base_url=BACKEND) as client:
+        for path in ('index.html','viewer.js','vendor/build/three.module.min.js'):
+            response=client.get('/app/nei3d-viewer/'+path,headers={'Cookie':'session=private'})
+            assert response.status_code==200
+            assert response.headers['cache-control']=='no-store'
+        assert client.get('/app/nei3d-viewer/catalog.json').status_code==404
+        assert client.get('/app/nei3d-viewer/models/private.json').status_code==404
+    assert len(fetched)==3

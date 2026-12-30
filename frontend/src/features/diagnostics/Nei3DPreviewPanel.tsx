@@ -1,0 +1,92 @@
+import {useEffect,useRef,useState} from 'react';
+import {apiPath,request} from '../../services/api/client';
+import {appEntryPath} from '../../config/runtime';
+import './Nei3DPreviewPanel.css';
+
+type Version={version:string;pack:string;created_at:string;size:number;items:number;with_model:number;structures:number;visibility:'admin_preview'};
+type Upload={id:string;chunk_size:number;size:number;received:number;status:'uploading'|'validating'|'ready'|'error';version?:string;verified_files?:number;total_files?:number;error?:string};
+type Icon=[string,number,number,number];
+type Item={key:number;id:string|null;name:string;meta:number|null;numeric:number|null;asset:number|null;icon:Icon|null;model_kind:string|null};
+type Details=Item&{snbt:string|null;model:Record<string,unknown>|null};
+const PAGE=48;
+const FILE_LIMIT=384*1024*1024;
+const formatMb=(n:number)=>(n/1024/1024).toFixed(1)+' МБ';
+const errorText=(e:unknown)=>e instanceof Error?e.message:String(e);
+const endpoint=(path:string)=>apiPath('/admin/nei3d'+path);
+
+export function Nei3DPreviewPanel({serverId}:{serverId:string}){
+ const [versions,setVersions]=useState<Version[]>([]),[version,setVersion]=useState('');
+ const [file,setFile]=useState<File|null>(null),[upload,setUpload]=useState<Upload|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [query,setQuery]=useState(''),[page,setPage]=useState(1),[structures,setStructures]=useState(false),[items,setItems]=useState<Item[]>([]),[total,setTotal]=useState(0),[details,setDetails]=useState<Details|null>(null),[loading,setLoading]=useState(false);
+ const iframe=useRef<HTMLIFrameElement>(null),abort=useRef<AbortController|null>(null),selectedAbort=useRef<AbortController|null>(null),resume=useRef<{file:File;upload:Upload}|null>(null);
+ const headers={'X-Server-Id':serverId};
+ const get=<T,>(path:string,signal?:AbortSignal)=>request<T>(endpoint(path),{headers,cache:'no-store',signal});
+ async function refreshVersions(signal?:AbortSignal,preferred?:string){
+   const data=await get<{versions:Version[]}>('/versions',signal);
+   if(signal?.aborted)return;
+   setVersions(data.versions);setVersion(v=>preferred&&data.versions.some(x=>x.version===preferred)?preferred:data.versions.some(x=>x.version===v)?v:(data.versions[0]?.version||''));
+ }
+ useEffect(()=>{const c=new AbortController();refreshVersions(c.signal).catch(e=>{if(!c.signal.aborted)setError(errorText(e))});return()=>{c.abort();abort.current?.abort();selectedAbort.current?.abort()}},[serverId]);
+ useEffect(()=>{setPage(1);setDetails(null);selectedAbort.current?.abort()},[version,query,structures]);
+ useEffect(()=>{
+   setItems([]);setTotal(0);setDetails(null);if(!version)return;
+   const c=new AbortController();setLoading(true);
+   const timer=window.setTimeout(()=>get<{items:Item[];total:number}>('/items?version='+encodeURIComponent(version)+'&q='+encodeURIComponent(query)+'&page='+page+'&limit='+PAGE+'&structures='+structures,c.signal)
+      .then(x=>{if(!c.signal.aborted){setItems(x.items);setTotal(x.total);setLoading(false)}})
+      .catch(e=>{if(!c.signal.aborted){setError(errorText(e));setLoading(false)}}),200);
+   return()=>{clearTimeout(timer);c.abort();selectedAbort.current?.abort()};
+ },[serverId,version,query,page,structures]);
+ async function uploadFile(){
+   if(!file||busy)return;
+   if(file.size>FILE_LIMIT||!file.name.toLowerCase().endsWith('.zip')){setError('Выберите ZIP до 384 МБ.');return}
+   const c=new AbortController();abort.current=c;setBusy(true);setError('');
+   try{
+     let state:Upload;
+     if(resume.current?.file===file){state=await get<Upload>('/uploads/'+resume.current.upload.id,c.signal)}
+     else{state=await request<Upload>(endpoint('/uploads'),{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({filename:file.name,size:file.size}),signal:c.signal});resume.current={file,upload:state}}
+     setUpload(state);
+     if(state.status==='uploading'){
+       for(let offset=state.received;offset<file.size;offset=state.received){
+         const index=Math.floor(offset/state.chunk_size),chunk=file.slice(offset,offset+state.chunk_size);
+         state=await request<Upload>(endpoint('/uploads/'+state.id+'/chunks/'+index),{method:'PUT',headers,body:chunk,signal:c.signal});setUpload(state);resume.current={file,upload:state}
+       }
+     }
+     if(state.status!=='ready'&&state.status!=='validating')state=await request<Upload>(endpoint('/uploads/'+state.id+'/finish'),{method:'POST',headers,signal:c.signal});
+     setUpload(state);
+     while(state.status==='validating'){
+       await new Promise<void>((resolve,reject)=>{const t=window.setTimeout(resolve,1300);c.signal.addEventListener('abort',()=>{clearTimeout(t);reject(new Error('Остановлено'))},{once:true})});
+       state=await get<Upload>('/uploads/'+state.id,c.signal);setUpload(state);
+     }
+     if(state.status!=='ready')throw new Error(state.error||'Проверка ZIP не завершена.');
+     resume.current=null;await refreshVersions(c.signal,state.version);
+   }catch(e){if(!c.signal.aborted)setError(errorText(e))}
+   finally{setBusy(false);abort.current=null}
+ }
+ async function select(item:Item){
+   selectedAbort.current?.abort();const c=new AbortController();selectedAbort.current=c;
+   setError('');setDetails(null);
+   try{const x=await get<Details>('/items/'+item.key+'?version='+encodeURIComponent(version),c.signal);if(!c.signal.aborted)setDetails(x)}
+   catch(e){if(!c.signal.aborted)setError(errorText(e))}
+ }
+ function resource(path:string){return endpoint('/files/'+path.split('/').map(encodeURIComponent).join('/'))+'?version='+encodeURIComponent(version)+'&server='+encodeURIComponent(serverId)}
+ function showModel(){iframe.current?.contentWindow?.postMessage({type:'cubix-nei3d:show',asset:details?.model||null,name:details?.name||'',base:endpoint('/files/'),server:serverId,version},window.location.origin)}
+ useEffect(()=>{showModel()},[details,serverId,version]);
+ function tile(icon:Icon|null){if(!icon)return <span className="nei3d-missing">?</span>;const [p,x,y,n]=icon;return <span className="nei3d-tile"><span style={{width:n,height:n,backgroundImage:'url("'+resource(p)+'")',backgroundPosition:'-'+x+'px -'+y+'px',transform:'scale('+44/n+')'}}/></span>}
+ const chosen=versions.find(v=>v.version===version);
+ return <section className="nei3d-preview">
+  <div className="nei3d-header"><div><h3>3D NEI · эксперимент</h3><p>Только администраторы. Действующие атласы, крафты и NEI не меняются.</p></div><b className="nei3d-private">🔒 Закрыто</b></div>
+  <div className="nei3d-import"><label>ZIP от экспортёра CubixRecipe<input aria-label="Архив 3D NEI" type="file" accept=".zip,application/zip" disabled={busy} onChange={e=>{setFile(e.target.files?.[0]||null);setUpload(null);resume.current=null}}/></label><button type="button" className="primary-button" disabled={!file||busy} onClick={()=>void uploadFile()}>{busy?'Загрузка и проверка…':'Загрузить ZIP'}</button>{busy&&<button type="button" onClick={()=>abort.current?.abort()}>Остановить</button>}</div>
+  {upload&&<div className="nei3d-progress" role="status"><progress value={upload.status==='validating'?(upload.verified_files||0):upload.received} max={upload.status==='validating'?(upload.total_files||1):upload.size}/><span>{upload.status==='validating'?'Проверка файлов: '+(upload.verified_files||0)+'/'+(upload.total_files||'…'):upload.status==='ready'?'ZIP проверен':formatMb(upload.received)+' / '+formatMb(upload.size)}</span></div>}
+  {error&&<div role="alert" className="nei3d-error">{error}</div>}
+  {!versions.length?<p className="inline-hint">Загрузите архив, чтобы проверить каталог. До этого старый NEI остаётся рабочим.</p>:<>
+  <div className="nei3d-version"><label>Тестовая версия <select aria-label="Тестовая версия" value={version} onChange={e=>setVersion(e.target.value)}>{versions.map(v=><option key={v.version} value={v.version}>{v.pack} · {v.created_at.slice(0,10)} · {v.version.slice(0,8)}</option>)}</select></label>{chosen&&<span>{chosen.items.toLocaleString('ru')} стеков · {chosen.with_model.toLocaleString('ru')} моделей · {chosen.structures} конструкций · {formatMb(chosen.size)}</span>}</div>
+  <div className="nei3d-main">
+    <div><div className="nei3d-search"><input aria-label="Поиск 3D NEI" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Название, ID, meta…"/><label><input type="checkbox" checked={structures} onChange={e=>setStructures(e.target.checked)}/> Мультиблоки</label></div>
+      <div className="nei3d-grid">{items.map(r=><button type="button" aria-label={r.name+' '+(r.id||'')+' '+(r.meta??'')} title={r.name+'\n'+(r.id||'')+':'+(r.meta??'')} key={r.key} className={details?.key===r.key?'selected':''} onClick={()=>void select(r)}>{tile(r.icon)}<small>{r.asset==null?'—':r.model_kind==='geo_mesh'?'GEO':r.model_kind==='runtime_mesh'?'MC':'3D'}</small></button>)}</div>
+      {loading&&<p role="status">Загрузка…</p>}{!loading&&!items.length&&<p>Ничего не найдено</p>}
+      <div className="nei3d-pagination"><button type="button" disabled={page<=1} onClick={()=>setPage(v=>v-1)}>◀</button><span>{page} / {Math.max(1,Math.ceil(total/PAGE))} · {total}</span><button type="button" disabled={page*PAGE>=total} onClick={()=>setPage(v=>v+1)}>▶</button></div>
+    </div>
+    <div className="nei3d-details"><iframe title="Просмотр 3D-модели" ref={iframe} src={appEntryPath()+'nei3d-viewer/index.html'} onLoad={showModel}/>{details?<><h4>{details.name}</h4><small>{details.id} · meta {details.meta??'—'} · ID {details.numeric??'—'}</small>{!details.model&&<p>Подтверждённая модель отсутствует.</p>}{details.snbt&&<details><summary>NBT</summary><pre>{details.snbt}</pre></details>}</>:<p>Выберите предмет для вращения.</p>}</div>
+  </div></>}
+ </section>
+}
