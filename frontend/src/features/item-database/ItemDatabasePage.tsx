@@ -1,3 +1,4 @@
+import {useNei3DSource} from '../../services/atlas/Nei3DSourceProvider';
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import {
   bootstrapItemIntelligence,
@@ -104,6 +105,8 @@ export function ItemDatabasePage({ activeServerId, canEdit, canManagePrices, can
 }
 
 function CatalogView({ activeServerId, archive, onSwitch }: ItemDatabasePageProps & { archive: boolean; onSwitch: () => void }) {
+  const nei3dSource=useNei3DSource();
+  const nei3dLookup=!archive&&nei3dSource.lookup?.serverId===activeServerId?nei3dSource.lookup:null;
   const serverId = archive ? 'production' : activeServerId;
   const [items, setItems] = useState<ItemIntelligenceRecord[]>([]);
   const [total, setTotal] = useState(0);
@@ -269,12 +272,12 @@ function CatalogView({ activeServerId, archive, onSwitch }: ItemDatabasePageProp
     raw: entry.raw ?? `<${entry.registry_key}${entry.meta > 0 ? `:${entry.meta}` : ''}>`
   }))), [items, modIconManifest]);
   const backendZipRegistryReady = hasBackendZipRegistry(atlasV2Index);
-  const atlasLookup = useMemo(() => createAtlasLookup({
+  const atlasLookup = useMemo(() => createAtlasLookup({ nei3d:nei3dLookup,
     primaryAtlas: atlas,
     atlasV2Index,
     modIconManifest: backendZipRegistryReady ? null : modIconManifest,
     modIconCandidatesByRaw: backendZipRegistryReady ? undefined : modIconCandidatesByRaw
-  }), [atlas, atlasV2Index, backendZipRegistryReady, modIconCandidatesByRaw, modIconManifest]);
+  }), [atlas, atlasV2Index, backendZipRegistryReady, modIconCandidatesByRaw, modIconManifest, nei3dLookup]);
 
   const atlasStyle = (entry: ItemIntelligenceRecord, size: number): CSSProperties | undefined => {
     const raw = entry.raw ?? `<${entry.registry_key}${entry.meta > 0 ? `:${entry.meta}` : ''}>`;

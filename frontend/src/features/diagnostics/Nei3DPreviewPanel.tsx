@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {apiPath,request} from '../../services/api/client';
 import {appEntryPath} from '../../config/runtime';
+import {useNei3DSource} from '../../services/atlas/Nei3DSourceProvider';
 import './Nei3DPreviewPanel.css';
 
 type Version={version:string;pack:string;created_at:string;size:number;items:number;with_model:number;structures:number;visibility:'admin_preview'};
@@ -15,7 +16,8 @@ const errorText=(e:unknown)=>e instanceof Error?e.message:String(e);
 const endpoint=(path:string)=>apiPath('/admin/nei3d'+path);
 
 export function Nei3DPreviewPanel({serverId}:{serverId:string}){
- const [versions,setVersions]=useState<Version[]>([]),[version,setVersion]=useState('');
+ const source=useNei3DSource();
+ const [versions,setVersions]=useState<Version[]>([]),[version,setVersion]=useState(source.lookup?.version??'');
  const [file,setFile]=useState<File|null>(null),[upload,setUpload]=useState<Upload|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [query,setQuery]=useState(''),[page,setPage]=useState(1),[structures,setStructures]=useState(false),[items,setItems]=useState<Item[]>([]),[total,setTotal]=useState(0),[details,setDetails]=useState<Details|null>(null),[loading,setLoading]=useState(false);
  const iframe=useRef<HTMLIFrameElement>(null),abort=useRef<AbortController|null>(null),selectedAbort=useRef<AbortController|null>(null),resume=useRef<{file:File;upload:Upload}|null>(null);
@@ -28,6 +30,7 @@ export function Nei3DPreviewPanel({serverId}:{serverId:string}){
  }
  useEffect(()=>{const c=new AbortController();refreshVersions(c.signal).catch(e=>{if(!c.signal.aborted)setError(errorText(e))});return()=>{c.abort();abort.current?.abort();selectedAbort.current?.abort()}},[serverId]);
  useEffect(()=>{setPage(1);setDetails(null);selectedAbort.current?.abort()},[version,query,structures]);
+ useEffect(()=>{if(source.enabled&&version)source.activate(version)},[source.enabled,source.activate,version]);
  useEffect(()=>{
    setItems([]);setTotal(0);setDetails(null);if(!version)return;
    const c=new AbortController();setLoading(true);
@@ -74,7 +77,8 @@ export function Nei3DPreviewPanel({serverId}:{serverId:string}){
  function tile(icon:Icon|null){if(!icon)return <span className="nei3d-missing">?</span>;const [p,x,y,n]=icon;return <span className="nei3d-tile"><span style={{width:n,height:n,backgroundImage:'url("'+resource(p)+'")',backgroundPosition:'-'+x+'px -'+y+'px',transform:'scale('+44/n+')'}}/></span>}
  const chosen=versions.find(v=>v.version===version);
  return <section className="nei3d-preview">
-  <div className="nei3d-header"><div><h3>3D NEI · эксперимент</h3><p>Только администраторы. Действующие атласы, крафты и NEI не меняются.</p></div><b className="nei3d-private">🔒 Закрыто</b></div>
+  <div className="nei3d-header"><div><h3>3D NEI · эксперимент</h3><p>Только администраторы. Выбранная версия заменяет иконки в NEI, крафтах и справочниках в твоей сессии. Если точной модели нет, остаётся старая иконка.</p></div><b className="nei3d-private">🔒 Закрыто</b></div>
+  {source.enabled&&<div className="nei3d-global-status" role="status">{source.loading?'Подключаем 3D-источник ко всему сайту…':source.lookup?'3D NEI включён по всему сайту · '+source.lookup.count.toLocaleString('ru')+' точных иконок':source.error?'3D не подключён: '+source.error:'Старый режим активен, пока не загружена версия.'}</div>}
   <div className="nei3d-import"><label>ZIP от экспортёра CubixRecipe<input aria-label="Архив 3D NEI" type="file" accept=".zip,application/zip" disabled={busy} onChange={e=>{setFile(e.target.files?.[0]||null);setUpload(null);resume.current=null}}/></label><button type="button" className="primary-button" disabled={!file||busy} onClick={()=>void uploadFile()}>{busy?'Загрузка и проверка…':'Загрузить ZIP'}</button>{busy&&<button type="button" onClick={()=>abort.current?.abort()}>Остановить</button>}</div>
   {upload&&<div className="nei3d-progress" role="status"><progress value={upload.status==='validating'?(upload.verified_files||0):upload.received} max={upload.status==='validating'?(upload.total_files||1):upload.size}/><span>{upload.status==='validating'?'Проверка файлов: '+(upload.verified_files||0)+'/'+(upload.total_files||'…'):upload.status==='ready'?'ZIP проверен':formatMb(upload.received)+' / '+formatMb(upload.size)}</span></div>}
   {error&&<div role="alert" className="nei3d-error">{error}</div>}

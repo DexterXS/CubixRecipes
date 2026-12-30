@@ -6,6 +6,7 @@ import json
 import os
 import time
 import zipfile
+import struct
 from types import SimpleNamespace
 from pathlib import Path
 
@@ -25,7 +26,7 @@ def fixture_zip(path: Path, bad_member: str | None = None):
           'snbt':'{id:1s,Damage:0s}','has_nbt':False,'variant_key':'a','asset':0,'icon':['icons/a.png',0,0,48],'model_kind':'runtime_mesh'}
     data={'catalog.json':json.dumps({'rows':rows,'assets':[model]}).encode(),
           'items.jsonl':(json.dumps(item)+'\n').encode(),'itempanel.csv':b'Item Name,Item ID,Item meta,Has NBT,Display Name\nminecraft:stone,1,0,false,Stone\n',
-          'itempanel.json':b'{id:1s,Damage:0s}\n','models/a.json':b'{"parts":[]}','textures/a.png':b'PNG','icons/a.png':b'PNG'}
+          'itempanel.json':b'{id:1s,Damage:0s}\n','models/a.json':b'{"parts":[]}','textures/a.png':b'PNG','icons/a.png':b'\x89PNG\r\n\x1a\n'+struct.pack('>I',13)+b'IHDR'+struct.pack('>II',48,48)}
     if bad_member:data[bad_member]=b'bad'
     manifest={'schema':'cubixrecipe.nei.bundle','schema_version':1,'pack':'HiTech','native_rows':1,
               'files':{k:{'size':len(v),'sha256':hashlib.sha256(v).hexdigest()} for k,v in data.items()}}
@@ -62,6 +63,7 @@ def test_zip_upload_and_server_isolation(tmp_path):
     assert store.items(rev,'%',1,48,False)['total']==0
     assert store.items(rev,'',1,48,True)['total']==1
     assert store.item(rev,1)['model']['kind']=='runtime_mesh'
+    assert store.icon_index(rev)=={'version':rev,'pages':[['icons/a.png',48,48]],'rows':[['<minecraft:stone>',1,0,0,0,48,0]]}
     assert store.resource(rev,'models/a.json')==b'{"parts":[]}'
     with pytest.raises(KeyError):store.resource(rev,'manifest.json')
     with pytest.raises(KeyError):store.resource(rev,'../manifest.json')
@@ -91,6 +93,7 @@ def test_admin_routes_enforce_rank_even_if_permission_granted(tmp_path):
     assert permission_for_request('GET','/api/admin/nei3d/versions')=='mod-icons:manage'
     for role in ['default','moderator','junior_admin']:
         assert client.get('/api/admin/nei3d/versions',headers={'role':role}).status_code==403
+        assert client.get('/api/admin/nei3d/icon-index?version='+'0'*24,headers={'role':role}).status_code==403
         assert client.get('/api/admin/nei3d/files/models/a.json?version='+'0'*24,headers={'role':role}).status_code==403
     response=client.get('/api/admin/nei3d/versions',headers={'role':'admin'})
     assert response.status_code==200
@@ -127,3 +130,6 @@ def test_real_export_bundle_if_provided(tmp_path):
     assert item['model']['kind']=='runtime_mesh'
     assert store.resource(state['version'],item['model']['model'])
     assert store.versions_list()[0]['items']>=31000
+    sprites=store.icon_index(state['version']);assert len(sprites['rows'])>=25000
+    assert any(row[0]=='<minecraft:stone>' for row in sprites['rows'])
+    assert all(0<=row[2]<len(sprites['pages']) for row in sprites['rows'])

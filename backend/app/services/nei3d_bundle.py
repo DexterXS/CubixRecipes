@@ -12,11 +12,15 @@ import re
 import shutil
 import sqlite3
 import stat
+import struct
 import threading
 import time
 import uuid
 import zipfile
 from pathlib import Path, PurePosixPath
+
+from app.items.itempanel_merge import extract_tag_snbt
+from app.items.item_catalog import build_item_raw
 
 CHUNK_BYTES = 4 * 1024 * 1024
 MAX_BUNDLE = 384 * 1024 * 1024
@@ -368,6 +372,41 @@ class Nei3DBundleStore:
             rows=db.execute("SELECT key,id,name,meta,numeric,asset,icon,model_kind FROM items WHERE structure=? AND search LIKE ? ESCAPE '\\' ORDER BY key LIMIT ? OFFSET ?",(*args,limit,(page-1)*limit))
             return {'total':total,'page':page,'items':[dict(r)|{'icon':json.loads(r['icon'])} for r in rows]}
         finally:db.close()
+
+    def icon_index(self, version):
+        """Compact exact-stack preview sprite manifest; no mesh bytes or global publication."""
+        path = self._version_path(version)
+        db = self._connect(version)
+        pages, rows, page_ids = [], [], {}
+        try:
+            with zipfile.ZipFile(path/'bundle.zip') as archive:
+                for row in db.execute('SELECT key,id,meta,snbt,icon,asset FROM items WHERE structure=0 AND asset IS NOT NULL AND icon IS NOT NULL ORDER BY key'):
+                    icon = json.loads(row['icon'])
+                    if not icon or not row['id'] or row['meta'] is None or row['meta'] < 0:
+                        continue
+                    filename, x, y, tile = icon
+                    if filename not in page_ids:
+                        try:
+                            with archive.open(filename) as image:
+                                header = image.read(24)
+                            if header[:8] != b'\x89PNG\r\n\x1a\n' or header[12:16] != b'IHDR':
+                                raise ValueError('Not PNG')
+                            width, height = struct.unpack('>II', header[16:24])
+                            if not (0 < width <= 8192 and 0 < height <= 8192):
+                                raise ValueError('Invalid PNG dimensions')
+                            page_ids[filename] = len(pages)
+                            pages.append([filename, width, height])
+                        except (KeyError, OSError, ValueError, struct.error):
+                            page_ids[filename] = -1
+                    page = page_ids[filename]
+                    if page < 0 or x + tile > pages[page][1] or y + tile > pages[page][2]:
+                        continue
+                    tag = extract_tag_snbt(row['snbt'] or '')
+                    raw = build_item_raw(row['id'], row['meta'], tag)
+                    rows.append([raw, row['key'], page, x, y, tile, row['asset']])
+        finally:
+            db.close()
+        return {'version': version, 'pages': pages, 'rows': rows}
 
     def item(self,version,key):
         db=self._connect(version)

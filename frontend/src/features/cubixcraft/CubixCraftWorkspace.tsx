@@ -1,3 +1,4 @@
+import {useNei3DSource} from '../../services/atlas/Nei3DSourceProvider';
 import { type CSSProperties, type ChangeEvent, useEffect, useMemo, useState } from 'react';
 import { NbtTreeEditor, type NbtCompoundNode, type NbtNode } from '../../components/NbtTreeEditor';
 import { ItemSprite } from '../icons/ItemSprite';
@@ -267,6 +268,8 @@ function downloadText(filename: string, text: string) {
 }
 
 export function CubixCraftWorkspace() {
+  const nei3dSource=useNei3DSource();
+  const nei3dLookup=nei3dSource.lookup;
   const viewport = useIconViewport();
   const mobile = isMobileIconViewport(viewport);
   const [catalog, setCatalog] = useState<ItemCatalogEntry[]>([]);
@@ -386,13 +389,13 @@ export function CubixCraftWorkspace() {
     raw: item.raw
   }))), [catalog, modIconManifest]);
   const backendZipRegistryReady = hasBackendZipRegistry(atlasV2Index);
-  const atlasLookup = useMemo(() => createAtlasLookup({
+  const atlasLookup = useMemo(() => createAtlasLookup({ nei3d:nei3dLookup,
     primaryAtlas: atlas,
     atlasV2Index,
     modIconManifest: backendZipRegistryReady ? null : modIconManifest,
     modIconCandidatesByRaw: backendZipRegistryReady ? undefined : modIconCandidatesByRaw,
     fallbackIconsByRaw: new Map(catalog.map((item) => [item.raw, item.icon_url]))
-  }), [atlas, atlasV2Index, backendZipRegistryReady, catalog, modIconCandidatesByRaw, modIconManifest]);
+  }), [atlas, atlasV2Index, backendZipRegistryReady, catalog, modIconCandidatesByRaw, modIconManifest, nei3dLookup]);
 
   function itemVisual(raw: string, surface: IconSurfaceSettings) {
     const item = catalogByRaw.get(raw);

@@ -53,6 +53,8 @@ def make_nei3d_router():
     @router.get('/items')
     def items(request:Request,version:str,q:str=Query('',max_length=140),page:int=Query(1,ge=1,le=10000),limit:int=Query(48,ge=1,le=96),structures:bool=False):
         return ok(call(request,'items',version,q,page,limit,structures))
+    @router.get('/icon-index')
+    def icon_index(request:Request,version:str):return ok(call(request,'icon_index',version))
     @router.get('/items/{key}')
     def item(request:Request,key:int,version:str):
         return ok(call(request,'item',version,key))

@@ -86,6 +86,7 @@ import { buildBootstrapCacheScope, hydrateCachedItemPanelCatalog, hydrateCachedN
 import { clearCachedModIconAtlas, getModIconAtlasRevision, readCachedModIconAtlas, releaseCachedModIconAtlas, writeCachedModIconAtlas } from '../services/modIconAssetCache';
 import { logFrontendEvent } from '../services/debugLog';
 import { createAtlasLookup, hasBackendZipRegistry } from '../services/atlas/atlasLookup';
+import { useNei3DSource } from '../services/atlas/Nei3DSourceProvider';
 import { resolveAtlasPageUrl } from '../services/atlas/atlasPageUrlResolver';
 import { buildModIconCandidates } from '../services/atlas/modIconMatching';
 import { can, canManageNickSettings } from '../auth/permissions';
@@ -1542,6 +1543,8 @@ function nextFavoriteTabId(): string {
 }
 
 export default function App({ authUser = fallbackAuthUser, onLogout = async () => undefined, onResetServer, activeServerId }: AppProps) {
+  const nei3dSource=useNei3DSource();
+  const nei3dLookup=nei3dSource.lookup?.serverId===activeServerId?nei3dSource.lookup:null;
   const [sharedCraftDraftEnabled, setSharedCraftDraftEnabled] = useState(() => loadSharedCraftDraftEnabled());
   const localDraftStorageKeyCurrent = serverLocalDraftStorageKey(authUser.email, activeServerId, sharedCraftDraftEnabled);
   const itemPanelCacheKey = serverScopedStorageKey(ITEMPANEL_CACHE_KEY, activeServerId);
@@ -4093,6 +4096,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   const atlasLookup = useMemo(() => {
     const backendZipRegistryReady = hasBackendZipRegistry(atlasV2Index);
     return createAtlasLookup({
+      nei3d:nei3dLookup,nei3dScope:itemAssetCacheScope,
       primaryAtlas: itemPanelAtlas,
       atlasV2Index,
       modIconManifest: backendZipRegistryReady ? null : modIconManifest,
@@ -4100,7 +4104,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       fallbackIconsByRaw: new Map(Object.entries(itemSearchIcons)),
       scopes:{primary:machinePrimaryAtlasScope,v2:machineAtlasV2Scope,modIcons:machineModIconScope}
     });
-  }, [atlasV2Index, itemPanelAtlas, itemSearchIcons, modIconByRaw, modIconManifest,machinePrimaryAtlasScope,machineAtlasV2Scope,machineModIconScope]);
+  }, [atlasV2Index, itemPanelAtlas, itemSearchIcons, modIconByRaw, modIconManifest,machinePrimaryAtlasScope,machineAtlasV2Scope,machineModIconScope,nei3dLookup,itemAssetCacheScope]);
 
   const machineIdentityCatalog = useMemo<RecipeTaskItemOption[]>(() => {
     if (!activeServerId || machineCatalogScope !== bootstrapCacheScope) return [];
@@ -7281,6 +7285,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
         <div className="mobile-item-inspection-tooltip">
           {renderItemTooltip(raw, touchItemInspection.entry)}
         </div>
+        {nei3dLookup?.modelKey(raw)!=null&&<button type="button" className="mobile-item-inspection-more" onClick={()=>nei3dSource.openModel(raw)}>3D</button>}
         <button
           type="button"
           className="mobile-item-inspection-more"
@@ -7305,6 +7310,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
       { id:'recipe',label:'Посмотреть крафт',icon:'🛠️',onSelect:()=>openNeiContextRecipe(raw) },
       { id:'uses',label:'Посмотреть где используется',icon:'🔍',onSelect:()=>openNeiContextUses(raw) },
     ];
+    if(nei3dLookup?.modelKey(raw)!=null) actions.push({id:'model-3d',label:'Просмотреть 3D модель',icon:'◈',onSelect:()=>nei3dSource.openModel(raw)});
     if(canUseNeiFavorites) actions.push({id:'favorites',icon:isFavorite?'🌟':'⭐',label:isFavorite?'Убрать из избранного':'Добавить в избранное',onSelect:()=>toggleNeiFavorite(raw)});
     if(canManagePrices) actions.push({id:'price',icon:'💰',label:'Минимальная цена',disabled:!manualReady||!parseManualPriceTarget(raw),
       detail:!manualReady?'Загрузка':undefined,onSelect:()=>setManualPriceRaw(raw)});

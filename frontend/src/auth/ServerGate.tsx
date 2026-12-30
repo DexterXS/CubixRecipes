@@ -6,6 +6,7 @@ import {useSpecialWorkspace} from '../app/specialWorkspace';
 import {readBestiaryRoute} from '../features/bestiary/routes';
 import {flushLocalRecovery} from '../app/recovery';
 import {can} from './permissions';
+import {Nei3DSourceProvider} from '../services/atlas/Nei3DSourceProvider';
 import {setScopedRequestServer} from '../services/api/client';
 import type {AuthUser} from '../types';
 import type {VerifySession} from './AuthGate';
@@ -132,9 +133,11 @@ export function ServerGate({authUser,onLogout,verifySession}:ServerGateProps){
       <button type="button" className="ghost-button" onClick={()=>void onLogout()}>Выйти</button>
     </section></main>;
   }
-  return <>
-    <App key={JSON.stringify([effective.id,effective.email,effective.role,effective.is_root_admin,effective.permissions,selectedServer])}
+  const scopedKey=JSON.stringify([effective.id,effective.email,effective.role,effective.is_root_admin,effective.permissions,selectedServer]);
+  const canTest3D=!!effective.is_root_admin||(['admin','senior_admin','deputy_manager','manager'].includes(effective.role)&&can(effective,'mod-icons:manage'));
+  return <Nei3DSourceProvider key={scopedKey} serverId={selectedServer} enabled={canTest3D}>
+    <App key={scopedKey}
       authUser={effective} onLogout={onLogout} onResetServer={()=>{reset();setMessage('');}} activeServerId={selectedServer}/>
     {itemDatabaseOpen&&<div className="item-db-embedded"><ItemDatabasePage activeServerId={selectedServer} canEdit={can(effective,'resources:edit')} canManagePrices={can(effective,'prices:manage')} canUseArchive={!hasScopedAccess(effective)||can(effective,'archive:intelligence:read')}/></div>}
-  </>;
+  </Nei3DSourceProvider>;
 }

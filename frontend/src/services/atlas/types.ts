@@ -1,8 +1,9 @@
 import type { CSSProperties } from 'react';
+import type { Nei3DIconLookup } from './nei3dLookup';
 import type { ItemPanelAtlas, ModIconAtlasEntry, ModIconAtlasManifest } from '../../types';
 
 export type AtlasCandidateQuality = 'good' | 'question' | 'empty' | 'invalid';
-export type AtlasCandidateSource = 'primary' | 'zip' | 'additional' | 'fallback';
+export type AtlasCandidateSource = 'primary' | 'zip' | 'additional' | 'fallback' | 'nei3d';
 export type AtlasSurface = 'nei' | 'recipeGrid' | 'cubixCraftGrid' | 'craftOutput' | 'preview' | 'diagnostics';
 
 export interface AtlasCandidate {
@@ -101,6 +102,8 @@ export interface AtlasResolvedIcon {
 }
 
 export interface AtlasLookupInput {
+  nei3d?: Nei3DIconLookup | null;
+  nei3dScope?: string | null;
   primaryAtlas?: ItemPanelAtlas | null;
   atlasV2Index?: AtlasV2Index | null;
   modIconManifest?: ModIconAtlasManifest | null;

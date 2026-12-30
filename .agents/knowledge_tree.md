@@ -1086,3 +1086,5 @@ Last full rebuild: 2026-06-29
 - frontend/public/nei3d-viewer: local Three.js static renderer code only, with protected resource URLs; first_party_app router allows only exact code paths. Bundle data is never served by a static route.
 - backend/app/tests/test_nei3d_bundle.py and frontend diagnostic preview tests cover upload, validation, server isolation, rank checks, old-default switch. CUBIX_NEI3D_TEST_ZIP supports an actual exported package in the backend regression test.
 - Production activation is intentionally not implemented: trial mode remains isolated from active NEI.
+
+- Session-wide 3D source: `frontend/src/auth/ServerGate.tsx` owns an in-memory, account/server/role-scoped `Nei3DSourceProvider`. The technical switch selects a verified archive and loads `/api/admin/nei3d/icon-index` (exact raw + atlas page geometry, no meshes). `createAtlasLookup` prioritizes exact variants across NEI, crafting, drafts, favorites, prices, machines and resource catalog; missing/ambiguous variants retain legacy icons. Model details load only on demand. No staged data is persisted, and existing recipes/catalog identities and historical archive remain unchanged.

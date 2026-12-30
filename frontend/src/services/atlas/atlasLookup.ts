@@ -186,6 +186,8 @@ export function createAtlasLookup(input: AtlasLookupInput): AtlasLookup {
   });
 
   function resolve(raw: string, options: AtlasLookupOptions = {}, accept?: (candidate: AtlasCandidate) => boolean): AtlasResolvedIcon | null {
+    const preferred = input.nei3d?.resolve(raw,input.nei3dScope);
+    if (preferred && (!accept || accept(preferred.candidate))) return preferred;
     const parsed = parseAtlasRaw(raw);
     const ranked: Array<{ candidate: AtlasCandidate; matchRank: number }> = [];
     const exact = byRaw.get(raw.trim()) ?? [];

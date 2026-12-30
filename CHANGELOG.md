@@ -1,3 +1,7 @@
+# 2026-12-30 - Site-wide 3D NEI preview source
+
+- The technical mode switch now applies the selected verified 3D NEI version to shared item icon resolution throughout the admin session, not just the import screen. Exact variant match and legacy fallback; protected model viewer on demand; no public publication or recipe identity mutation.
+
 # 2026-12-30 - Atlas storage retention
 
 - Reuse the active Atlas v2 snapshot on Railway cold starts; explicit source changes still rebuild. Keep only the active snapshot and three latest ready revisions, and prune stale failed/interrupted builds.

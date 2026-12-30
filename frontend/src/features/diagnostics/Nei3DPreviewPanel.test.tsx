@@ -3,15 +3,17 @@ import {render,screen,fireEvent,waitFor,cleanup} from '@testing-library/react';
 import {describe,it,expect,vi,beforeEach,afterEach} from 'vitest';
 import {CatalogMaintenancePanel} from './CatalogMaintenancePanel';
 import {request} from '../../services/api/client';
+import {Nei3DSourceProvider,useNei3DSource} from '../../services/atlas/Nei3DSourceProvider';
 
 vi.mock('../../services/api/client',()=>({apiPath:(p:string)=>'/api'+p,request:vi.fn()}));
-vi.mock('../../config/runtime',()=>({appEntryPath:()=>'/'}));
+vi.mock('../../config/runtime',()=>({appEntryPath:()=>'/',apiPath:(p:string)=>'/api'+p}));
 const version={version:'a'.repeat(24),pack:'HiTech',created_at:'2026-12-30',size:10,items:1,with_model:1,structures:0,visibility:'admin_preview'};
 const props={atlases:()=> <div>Legacy atlas</div>,aliases:()=> <div>Aliases</div>,ore:()=> <div>Ore</div>,onImport:()=>{}};
 describe('parallel 3D NEI technical preview',()=>{
  afterEach(cleanup);
  beforeEach(()=>{vi.clearAllMocks();vi.mocked(request).mockImplementation(async(path:string)=>{
     if(path.endsWith('/versions'))return {versions:[version]};
+    if(path.includes('/icon-index?'))return {version:version.version,pages:[['icons/test.png',48,48]],rows:[['<mod:machine>',1,0,0,0,48,0]]};
     if(path.includes('/items?'))return {total:1,items:[{key:1,id:'mod:machine',name:'Machine',meta:0,numeric:3,asset:0,icon:null,model_kind:'runtime_mesh'}]};
     if(path.includes('/items/1'))return {key:1,id:'mod:machine',name:'Machine',meta:0,numeric:3,asset:0,icon:null,model_kind:'runtime_mesh',snbt:'{id:3s}',model:{kind:'runtime_mesh',model:'models/m.json'}};
     throw Error('unexpected '+path);
@@ -33,4 +35,14 @@ describe('parallel 3D NEI technical preview',()=>{
    await waitFor(()=>expect(screen.getByText('Legacy atlas')).toBeTruthy());
    expect(screen.queryByText('3D NEI · эксперимент')).toBeNull();
  });
+});
+
+function OtherSurface(){const source=useNei3DSource();return <span>{source.lookup?.modelKey('<mod:machine>')===1?'Craft: 3D':'Craft: legacy'}</span>}
+it('technical toggle changes the shared source while navigating to another section',async()=>{
+ render(<Nei3DSourceProvider serverId="hitech" enabled><CatalogMaintenancePanel {...props} serverId="hitech" canPreview3D/><OtherSurface/></Nei3DSourceProvider>);
+ expect(screen.getByText('Craft: legacy')).toBeTruthy();fireEvent.click(screen.getByRole('button',{name:'3D NEI · тест'}));
+ expect(await screen.findByText('Craft: 3D')).toBeTruthy();
+ fireEvent.click(screen.getByRole('button',{name:'Регистр ID'}));expect(screen.getByText('Aliases')).toBeTruthy();expect(screen.getByText('Craft: 3D')).toBeTruthy();
+ fireEvent.click(screen.getByRole('button',{name:'Атласы и Модели'}));fireEvent.click(screen.getByRole('button',{name:'Текущая логика'}));expect(screen.getByText('Craft: legacy')).toBeTruthy();
+ cleanup();
 });

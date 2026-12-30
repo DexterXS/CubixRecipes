@@ -1,3 +1,4 @@
+import {useNei3DSource} from '../../services/atlas/Nei3DSourceProvider';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getAtlasV2Index, getItemPanelAtlas } from '../../services/api';
 import { listResources, readResourceProfile, readSimilarResources, updateResourceProgression, type ResourceProgression, type ResourceCatalogList, type ResourceModFacet, type ResourceModProfile, type ResourcePrice, type ResourceProfile, type ResourceRecipe, type SimilarResources, type ResourceSimilarityMode, type ResourceStage } from '../../services/api/resourceCatalog';
@@ -70,6 +71,8 @@ export function ResourceCatalogPage(props: Props) {
   return <ResourceCatalogScope key={props.serverId} {...props} />;
 }
 function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, onOpenPrices, onOpenRecipe }: Props) {
+  const nei3dSource=useNei3DSource();
+  const nei3dLookup=nei3dSource.lookup?.serverId===serverId?nei3dSource.lookup:null;
   const [query, setQuery] = useState('');
   const [mod, setMod] = useState('');
   const [domain, setDomain] = useState('');
@@ -107,7 +110,7 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
     void getAtlasV2Index(serverId).then(value => { if (!cancelled) setAtlasV2(value); }).catch(() => {});
     return () => { cancelled = true; };
   }, [serverId]);
-  const lookup = useMemo(() => createAtlasLookup({ primaryAtlas: atlas, atlasV2Index: atlasV2 }), [atlas, atlasV2]);
+  const lookup = useMemo(() => createAtlasLookup({ nei3d:nei3dLookup, primaryAtlas: atlas, atlasV2Index: atlasV2 }), [atlas, atlasV2, nei3dLookup]);
   const icon = (raw: string, size = 28) => {
     const style = lookup.resolve(raw, { surface: 'diagnostics', preferredSize: 32 })?.style;
     return <span className="resource-icon-shell" style={{ width: size, height: size }}><ItemSprite

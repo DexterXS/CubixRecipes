@@ -8,6 +8,7 @@ const QUALITY_RANK: Record<AtlasCandidate['quality'], number> = {
 };
 
 const SOURCE_RANK: Record<AtlasCandidate['source'], number> = {
+  nei3d: 5,
   primary: 4,
   zip: 3,
   additional: 2,
