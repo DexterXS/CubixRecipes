@@ -214,3 +214,52 @@ def test_normalized_sprite_uses_front_texture_and_fits_visible_content(tmp_path)
             tile=page.crop((x,y,x+n,y+n));box=tile.getchannel('A').getbbox();assert max(box[2]-box[0],box[3]-box[1])==42
             colors=set(tile.getdata());assert (255,0,0,255) in colors if row[1]==1 else (0,0,255,255) in colors
     assert normalized_index(tmp_path,raw)==result
+
+def test_delete_closed_version_is_explicit_owner_scoped_and_never_touches_active(tmp_path):
+    root=tmp_path/'server';store=Nei3DBundleStore(root/'nei3d')
+    def import_one(name,extra):
+        p=tmp_path/name;fixture_zip(p,extra)
+        u=store.start('owner',name,p.stat().st_size)
+        store.append(u['id'],'owner',0,p.read_bytes());store.finish(u['id'],'owner')
+        status=wait(store,u['id'],'owner');assert status['status']=='ready',status
+        return status['version']
+    active=import_one('current.zip',None);closed=import_one('old.zip','reports/old.txt')
+    store.set_active(active,None,'owner')
+    assert store.resource(closed,'models/a.json') # cached ZIP handle must be closed
+    old_path=store._version_path(closed);active_path=store._version_path(active)
+    app=FastAPI()
+    @app.middleware('http')
+    async def inject(request:Request,call_next):
+        role=request.headers.get('role','admin')
+        request.state.auth_user={'role':role,'email':role+'@example.invalid','is_root_admin':role=='owner','permissions':['view','mod-icons:manage','tab:technical']}
+        request.state.server_context=SimpleNamespace(admin_data_dir=root if request.headers.get('server')!='mobile' else tmp_path/'mobile')
+        return await call_next(request)
+    app.include_router(make_nei3d_router());client=TestClient(app)
+    prefix='/api/admin/nei3d/versions/';owner={'role':'owner'}
+    payload={'expected_active':active,'confirmed':True}
+    assert client.post(prefix+closed+'/delete',json=payload).status_code==403
+    assert client.post(prefix+closed+'/delete',json=payload|{'confirmed':False},headers=owner).status_code==400
+    assert client.post(prefix+closed+'/delete',json=payload|{'expected_active':None},headers=owner).status_code==409
+    assert client.post(prefix+active+'/delete',json=payload,headers=owner).status_code==409
+    assert client.post(prefix+closed+'/delete',json=payload,headers=owner|{'server':'mobile'}).status_code in (404,409)
+    assert old_path.exists() and active_path.exists()
+    result=client.post(prefix+closed+'/delete',json=payload,headers=owner)
+    assert result.status_code==200,result.text
+    assert result.json()['deleted_version']==closed
+    assert not old_path.exists()
+    assert active_path.exists() and store.active_version()==active
+    assert store.resource(active,'models/a.json')
+    assert [r['version'] for r in store.versions_list()]==[active]
+    assert client.get('/api/admin/nei3d/items?version='+closed,headers=owner).status_code==404
+    assert client.post(prefix+closed+'/delete',json=payload,headers=owner).status_code==404
+
+
+def test_delete_fails_closed_if_active_pointer_is_invalid_or_index_is_missing(tmp_path):
+    store=Nei3DBundleStore(tmp_path/'nei3d');v='a'*24;path=store.versions/v
+    path.mkdir(parents=True);(path/'ready.json').write_text(json.dumps({'version':v}),'utf8')
+    (store.root/'active.json').write_text(json.dumps({'version':v}),'utf8')
+    with pytest.raises(ValueError):store.delete_version(v,None)
+    assert path.exists()
+    (store.root/'active.json').write_text('{','utf8')
+    with pytest.raises(ValueError):store.delete_version(v,None)
+    assert path.exists()

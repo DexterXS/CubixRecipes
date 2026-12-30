@@ -1,3 +1,7 @@
+# 2026-12-31 - Safe archived 3D NEI deletion
+
+- Owner-only deletion of one selected closed ZIP version and its generated index, with explicit confirmation, active-release compare-and-swap protection, server scope, and atomic removal from the visible list. Publication and deletion serialize across processes. The active 3D NEI and legacy atlas never change.
+
 # 2026-12-30 - Hypercube stack count overlay
 
 - Render stack quantities and alternatives as upright, game-style white numbers with a dark outline (without a prefix or box) above 3D miniatures; hidden faces do not show through. Nearby badges avoid collisions, and editable badges retain the exact cell's ingredient action. Original face badges remain the fallback.

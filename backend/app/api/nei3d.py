@@ -45,6 +45,10 @@ def call(request,method,*args):
     except KeyError:raise HTTPException(404,'Not found',headers=NO_STORE) from None
     except ValueError as exc:raise HTTPException(400,str(exc),headers=NO_STORE) from None
 
+class DeleteRelease(BaseModel):
+    expected_active:str|None
+    confirmed:bool=False
+
 class StartUpload(BaseModel):
     filename:str=Field(max_length=180)
     size:int=Field(gt=0,le=MAX_BUNDLE)
@@ -64,6 +68,17 @@ def make_nei3d_router():
         if not payload.confirmed:
             raise HTTPException(400,'Explicit release confirmation required',headers=NO_STORE)
         try:return ok(store.set_active(payload.version,payload.expected_active,owner))
+        except KeyError:raise HTTPException(404,'Release not found',headers=NO_STORE) from None
+        except ValueError as exc:raise HTTPException(409,str(exc),headers=NO_STORE) from None
+    @router.post('/versions/{version}/delete')
+    def delete_release(request:Request,version:str,payload:DeleteRelease):
+        store,owner=require_preview_admin(request)
+        user=request.state.auth_user
+        if not (user.get('is_root_admin') or is_root_admin_email(user.get('email'))):
+            raise HTTPException(403,'Only the owner may delete a release',headers=NO_STORE)
+        if not payload.confirmed:
+            raise HTTPException(400,'Explicit deletion confirmation required',headers=NO_STORE)
+        try:return ok(store.delete_version(version,payload.expected_active))
         except KeyError:raise HTTPException(404,'Release not found',headers=NO_STORE) from None
         except ValueError as exc:raise HTTPException(409,str(exc),headers=NO_STORE) from None
     @router.post('/uploads')

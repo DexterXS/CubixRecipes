@@ -4,3 +4,10 @@
 .nei3d-global-modal>section{width:min(720px,100%);height:min(660px,90vh);display:flex;flex-direction:column;background:#111b2b;border:1px solid #40516b;border-radius:12px;padding:12px;color:#eee}
 .nei3d-global-modal header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:8px}
 .nei3d-global-modal iframe{flex:1;min-height:0;width:100%;border:0;border-radius:8px}
+
+.nei3d-delete-section{display:flex;flex-direction:column;align-items:flex-start;gap:8px;}
+.nei3d-delete-button{background:#402125;color:#ffb4b8;border:1px solid #b6535c;border-radius:6px;padding:7px 12px;}
+.nei3d-delete-button:hover:not(:disabled){background:#6b3036;color:#fff;}
+.nei3d-delete-confirm{width:100%;padding:10px;border:1px solid #b6535c;border-radius:8px;background:#401e24a0;}
+.nei3d-delete-confirm p{margin:0 0 8px;line-height:1.45;color:#ffc8cc;}
+.nei3d-delete-confirm button+button{margin-left:8px;}

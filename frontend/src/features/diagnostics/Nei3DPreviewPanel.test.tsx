@@ -63,3 +63,37 @@ it('owner confirms the exact selected archive before publication',async()=>{
  expect(vi.mocked(request).mock.calls.some(([p])=>p.endsWith('/publish'))).toBe(false);
  fireEvent.click(screen.getByRole('button',{name:'Подтвердить переключение'}));await screen.findByRole('button',{name:'Основной 3D NEI'});expect(active).toBe(version.version);cleanup();
 });
+
+it('owner can permanently delete only the selected closed version after confirmation',async()=>{
+ const active={...version,version:'b'.repeat(24),visibility:'active'};
+ let versions=[active,version];
+ vi.mocked(request).mockImplementation(async(path:string,options?:RequestInit)=>{
+   if(path.endsWith('/active'))return {version:active.version,mode:'3d'};
+   if(path.endsWith('/versions'))return {versions,active_version:active.version};
+   if(path.includes('/icon-index?')){const v=new URL(path,'http://fixture').searchParams.get('version');return {version:v,pages:[['icons/test.png',48,48]],rows:[['<mod:machine>',1,0,0,0,48,0]]}}
+   if(path.includes('/items?'))return {total:0,items:[]};
+   if(path.endsWith('/versions/'+version.version+'/delete')){
+     expect(JSON.parse(String(options?.body))).toEqual({expected_active:active.version,confirmed:true});
+     versions=[active];return {deleted_version:version.version,archive_bytes:10,active_version:active.version};
+   }
+   throw Error('unexpected '+path);
+ });
+ render(<Nei3DSourceProvider serverId="hitech" enabled canPublish><CatalogMaintenancePanel {...props} serverId="hitech" canPreview3D/></Nei3DSourceProvider>);
+ fireEvent.click(screen.getByRole('button',{name:'3D NEI · тест'}));
+ const select=await screen.findByRole('combobox',{name:'Тестовая версия'});
+ await waitFor(()=>expect((select as HTMLSelectElement).options.length).toBe(2));
+ fireEvent.change(select,{target:{value:active.version}});
+ expect(screen.queryByRole('button',{name:'Удалить версию'})).toBeNull();
+ fireEvent.change(select,{target:{value:version.version}});
+ fireEvent.click(await screen.findByRole('button',{name:'Удалить версию'}));
+ expect(screen.getByRole('alertdialog',{name:'Подтверждение удаления версии'}).textContent).toContain('aaaaaaaa');
+ expect(vi.mocked(request).mock.calls.some(([p])=>p.endsWith('/delete'))).toBe(false);
+ fireEvent.click(screen.getByRole('button',{name:'Отмена удаления'}));
+ expect(screen.queryByRole('button',{name:'Удалить окончательно'})).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:'Удалить версию'}));
+ fireEvent.click(screen.getByRole('button',{name:'Удалить окончательно'}));
+ await waitFor(()=>expect((select as HTMLSelectElement).options.length).toBe(1));
+ expect((select as HTMLSelectElement).value).toBe(active.version);
+ expect(screen.queryByRole('button',{name:'Удалить версию'})).toBeNull();
+ cleanup();
+});

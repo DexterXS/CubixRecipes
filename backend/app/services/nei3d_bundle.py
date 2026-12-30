@@ -23,6 +23,7 @@ from pathlib import Path, PurePosixPath
 from app.items.itempanel_merge import extract_tag_snbt
 from app.items.item_catalog import build_item_raw
 from app.services.nei3d_icon_normalize import DERIVED_DIR, DERIVED_ICON, normalized_index
+from app.services.nei3d_release_guard import release_write_guard
 
 CHUNK_BYTES = 4 * 1024 * 1024
 MAX_BUNDLE = 384 * 1024 * 1024
@@ -36,6 +37,7 @@ RESOURCE_PREFIXES = ('models/', 'textures/', 'icons/')
 _REQUIRED = {'manifest.json','catalog.json','items.jsonl','itempanel.csv','itempanel.json'}
 _LOCK = threading.RLock()
 _WORKERS: set[str] = set()
+_VERSION_READERS: collections.Counter[str] = collections.Counter()
 _ZIPS: collections.OrderedDict[str, zipfile.ZipFile] = collections.OrderedDict()
 
 
@@ -375,7 +377,7 @@ class Nei3DBundleStore:
 
     def set_active(self, version, expected_active, actor):
         """Explicit owner publication. The pointer changes only after the index is ready."""
-        with _LOCK:
+        with _LOCK, release_write_guard(self.root):
             current = self.active_version()
             if current != expected_active:
                 raise ValueError('Active release changed; reload versions')
@@ -391,6 +393,54 @@ class Nei3DBundleStore:
             self.root.mkdir(parents=True, exist_ok=True)
             _json_atomic(self.root/'active.json', {'version':version,'previous':current,'published_at':time.time(),'actor':str(actor)[:160]})
             return {'active_version':version,'mode':'3d' if version else 'legacy'}
+
+    def delete_version(self, version, expected_active):
+        """Remove only a closed release in this server, never the active pointer."""
+        if not isinstance(version,str) or not HEX24.fullmatch(version):
+            raise KeyError('Version not found')
+        with _LOCK, release_write_guard(self.root):
+            pointer=self.root/'active.json'
+            if pointer.is_symlink():raise ValueError('Active release state unreadable; deletion refused')
+            if pointer.exists():
+                try:state=_read(pointer)
+                except KeyError:raise ValueError('Active release state unreadable; deletion refused') from None
+                if not isinstance(state,dict) or 'version' not in state:
+                    raise ValueError('Active release state unreadable; deletion refused')
+                current=state['version']
+                if current is not None and (not isinstance(current,str) or not HEX24.fullmatch(current)):
+                    raise ValueError('Active release state unreadable; deletion refused')
+            else:current=None
+            if current!=expected_active or current!=self.active_version():
+                raise ValueError('Active release changed; reload versions')
+            if current==version:
+                raise ValueError('The active release cannot be deleted')
+            root=self.versions.resolve()
+            path=self.versions/version
+            if _VERSION_READERS[str(path.resolve())]:
+                raise ValueError('Release preview is being generated; retry deletion')
+            tomb=self.versions/('.deleting-'+version)
+            # A prior interrupted removal can be retried, but never confuse it
+            # with a newly uploaded release of the same identity.
+            if path.exists() and tomb.exists():
+                raise ValueError('Previous cleanup incomplete; reload versions')
+            target=path if path.exists() else tomb
+            if not target.is_dir():raise KeyError('Version not found')
+            if target.is_symlink() or target.resolve().parent!=root or target.resolve().name!=target.name:
+                raise ValueError('Unexpected release storage path')
+            size=0
+            if target==path:
+                ready=_read(path/'ready.json')
+                if not isinstance(ready,dict) or ready.get('version')!=version:raise ValueError('Release metadata mismatch')
+                size=int(ready.get('size',0))
+                handle=_ZIPS.pop(str(path/'bundle.zip'),None)
+                if handle:handle.close()
+                # Atomically remove from the visible release set before physical
+                # cleanup. The same lock serializes publication/upload commits.
+                try:path.rename(tomb)
+                except OSError:raise ValueError('Release is busy; retry deletion') from None
+            try:shutil.rmtree(tomb)
+            except OSError:raise ValueError('Release cleanup incomplete; retry deletion') from None
+            return {'deleted_version':version,'archive_bytes':size,'active_version':current}
 
     def require_active(self, version):
         if not version or version != self.active_version():
@@ -422,17 +472,22 @@ class Nei3DBundleStore:
         return self.resource(version,path)
 
     def versions_list(self):
-        if not self.versions.is_dir():return []
-        result=[]
-        for p in self.versions.iterdir():
-            if p.is_dir() and HEX24.fullmatch(p.name) and (p/'ready.json').is_file():
-                result.append(_read(p/'ready.json'))
-        active = self.active_version()
-        return sorted([r | {'visibility':'active' if r.get('version')==active else 'admin_preview'} for r in result],key=lambda r:r.get('created_at',''),reverse=True)
+        with _LOCK:
+            if not self.versions.is_dir():return []
+            result=[]
+            for p in self.versions.iterdir():
+                if p.is_dir() and HEX24.fullmatch(p.name) and (p/'ready.json').is_file():
+                    result.append(_read(p/'ready.json'))
+            active = self.active_version()
+            return sorted([r | {'visibility':'active' if r.get('version')==active else 'admin_preview'} for r in result],key=lambda r:r.get('created_at',''),reverse=True)
 
     def _connect(self, version):
         path=self._version_path(version)/'index.sqlite'
-        conn=sqlite3.connect(path);conn.row_factory=sqlite3.Row
+        try:conn=sqlite3.connect(path.resolve().as_uri()+'?mode=ro',uri=True)
+        except sqlite3.OperationalError:
+            if not path.is_file():raise KeyError('Version not found') from None
+            raise
+        conn.row_factory=sqlite3.Row
         return conn
 
     def items(self,version,q,page,limit,structures):
@@ -446,13 +501,23 @@ class Nei3DBundleStore:
         finally:db.close()
 
     def icon_index(self, version):
-        path = self._version_path(version)
-        cached = path/DERIVED_DIR/'index.json'
-        if cached.is_file():
-            data = _read(cached)
-            if data.get('version') == version:
-                return data
-        return normalized_index(path,self._raw_icon_index(version))
+        # Do not let deletion race with a preview manifest being generated.
+        with _LOCK:
+            path = self._version_path(version)
+            lease = str(path.resolve())
+            _VERSION_READERS[lease] += 1
+        try:
+            cached = path/DERIVED_DIR/'index.json'
+            if cached.is_file():
+                data = _read(cached)
+                if data.get('version') == version:
+                    return data
+            return normalized_index(path,self._raw_icon_index(version))
+        finally:
+            with _LOCK:
+                _VERSION_READERS[lease] -= 1
+                if not _VERSION_READERS[lease]:
+                    del _VERSION_READERS[lease]
 
     def _raw_icon_index(self, version):
         """Compact exact-stack preview sprite manifest; no mesh bytes or global publication."""
@@ -512,8 +577,8 @@ class Nei3DBundleStore:
         try:
             if not db.execute('SELECT 1 FROM resources WHERE path=?',(path,)).fetchone():raise KeyError('Resource not found')
         finally:db.close()
-        zpath=str(self._version_path(version)/'bundle.zip')
         with _LOCK:
+            zpath=str(self._version_path(version)/'bundle.zip')
             if zpath not in _ZIPS:_ZIPS[zpath]=zipfile.ZipFile(zpath)
             _ZIPS.move_to_end(zpath)
             while len(_ZIPS)>2:_ZIPS.popitem(last=False)[1].close()
