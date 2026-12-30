@@ -1,5 +1,6 @@
 import * as T from './vendor/build/three.module.min.js';
 import {createLoader} from './asset-loader.js';
+import {countCellKey,mountCountBadges} from './cube-count-overlay.js';
 
 // One off-screen WebGL context for all visible hypercube cards. Each card has
 // only a lightweight 2D presentation canvas and a separate depth-correct scene.
@@ -44,6 +45,7 @@ export function mountCubeOverlay(sceneElement,objectElement,scope,loadModel){
  const fill=new T.DirectionalLight(0xbadfff,.9);fill.position.set(-5,2,-3);scene.add(fill);
  const controller=new AbortController(),loadAsset=createLoader(scope,controller.signal,{mini:true});
  const templates=new Map(),pending=new Set(),failed=new Set();let entries=[],placements=[],disposed=false,frame=0,deadline=0,dirty=true,lastTransform='',lastSize='',inFlight=0,marked=[];
+ const countBadges=mountCountBadges(sceneElement,objectElement,()=>{dirty=true;schedule()});
  const clearMarkers=()=>{for(const element of marked)element.removeAttribute('data-nei3d-mini');marked=[]};
  function markReady(){clearMarkers();for(const entry of placements){const cell=objectElement.querySelector(`[data-face="${entry.face}"] [data-craft-cell][data-row="${entry.row}"][data-col="${entry.col}"]`);if(cell){cell.setAttribute('data-nei3d-mini','true');marked.push(cell)}}canvas.dataset.modelCount=String(placements.length)}
  function rebuild(){
@@ -55,7 +57,7 @@ export function mountCubeOverlay(sceneElement,objectElement,scope,loadModel){
   dirty=true;schedule();
  }
  function draw(){
-  if(disposed||renderer.getContext().isContextLost()){clearMarkers();canvas.style.visibility='hidden';return false}
+  if(disposed||renderer.getContext().isContextLost()){clearMarkers();countBadges.clear();canvas.style.visibility='hidden';return false}
   const style=getComputedStyle(objectElement),transform=style.transform;
   const width=canvas.clientWidth,height=canvas.clientHeight,side=objectElement.offsetWidth;
   if(!width||!height||!side)return false;
@@ -70,9 +72,11 @@ export function mountCubeOverlay(sceneElement,objectElement,scope,loadModel){
   const w=Math.max(1,Math.round(width*d)),h=Math.max(1,Math.round(height*d));
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
   renderer.setSize(w,h,false);renderer.render(scene,camera);output.clearRect(0,0,w,h);output.drawImage(renderer.domElement,0,0,w,h);
-  canvas.style.visibility='visible';if(dirty)markReady();dirty=false;lastTransform=transform;lastSize=sizeKey;return true;
+  canvas.style.visibility='visible';if(dirty)markReady();
+  const depths=new Map(placements.map(entry=>[countCellKey(entry),templates.get(entry.key)?.depth??0]));
+  countBadges.draw({matrix:root.matrixWorld,camera,width,height},depths);dirty=false;lastTransform=transform;lastSize=sizeKey;return true;
  }
- function tick(){frame=0;if(disposed)return;try{if(!draw())return}catch{clearMarkers();canvas.style.visibility='hidden';return}if(performance.now()<deadline)frame=requestAnimationFrame(tick)}
+ function tick(){frame=0;if(disposed)return;try{if(!draw())return}catch{clearMarkers();countBadges.clear();canvas.style.visibility='hidden';return}if(performance.now()<deadline)frame=requestAnimationFrame(tick)}
  function schedule(){if(disposed)return;deadline=performance.now()+200;if(!frame)frame=requestAnimationFrame(tick)}
  function next(){
   if(disposed)return;
@@ -88,7 +92,7 @@ export function mountCubeOverlay(sceneElement,objectElement,scope,loadModel){
    }catch{if(model)disposeAsset(model);failed.add(key)}finally{pending.delete(key);inFlight--;next()}})();
   }
  }
- const lost=()=>{clearMarkers();canvas.style.visibility='hidden';dirty=true};
+ const lost=()=>{clearMarkers();countBadges.clear();canvas.style.visibility='hidden';dirty=true};
  const restored=()=>{dirty=true;schedule()};
  renderer.domElement.addEventListener('webglcontextlost',lost);renderer.domElement.addEventListener('webglcontextrestored',restored);
  const observer=new ResizeObserver(()=>{dirty=true;schedule()});observer.observe(sceneElement);
@@ -97,6 +101,6 @@ export function mountCubeOverlay(sceneElement,objectElement,scope,loadModel){
   for(const key of failed)if(!needed.has(key))failed.delete(key);
   rebuild();next();
  }
- function dispose(){if(disposed)return;disposed=true;controller.abort();observer.disconnect();renderer.domElement.removeEventListener('webglcontextlost',lost);renderer.domElement.removeEventListener('webglcontextrestored',restored);if(frame)cancelAnimationFrame(frame);clearMarkers();canvas.remove();items.clear();for(const t of templates.values())disposeAsset(t.group);templates.clear();loadAsset.releaseMiniTextures?.();disposeAsset(occluder);release()}
+ function dispose(){if(disposed)return;disposed=true;controller.abort();observer.disconnect();renderer.domElement.removeEventListener('webglcontextlost',lost);renderer.domElement.removeEventListener('webglcontextrestored',restored);if(frame)cancelAnimationFrame(frame);clearMarkers();countBadges.dispose();canvas.remove();items.clear();for(const t of templates.values())disposeAsset(t.group);templates.clear();loadAsset.releaseMiniTextures?.();disposeAsset(occluder);release()}
  schedule();return {update,refresh:schedule,dispose};
 }

@@ -1,3 +1,7 @@
+# 2026-12-30 - Hypercube stack count overlay
+
+- Render stack quantities and alternatives as upright, game-style white numbers with a dark outline (without a prefix or box) above 3D miniatures; hidden faces do not show through. Nearby badges avoid collisions, and editable badges retain the exact cell's ingredient action. Original face badges remain the fallback.
+
 # 2026-12-30 - Hypercube miniature face alignment
 
 - Volumetric miniature models now stand with their native base on each face, without decorative tilt or a visible gap. Flat sprites retain their face-on orientation.
