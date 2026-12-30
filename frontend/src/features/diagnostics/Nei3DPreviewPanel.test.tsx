@@ -12,7 +12,8 @@ const props={atlases:()=> <div>Legacy atlas</div>,aliases:()=> <div>Aliases</div
 describe('parallel 3D NEI technical preview',()=>{
  afterEach(cleanup);
  beforeEach(()=>{vi.clearAllMocks();vi.mocked(request).mockImplementation(async(path:string)=>{
-    if(path.endsWith('/versions'))return {versions:[version]};
+    if(path.endsWith('/active'))return {version:null,mode:'legacy'};
+    if(path.endsWith('/versions'))return {versions:[version],active_version:null};
     if(path.includes('/icon-index?'))return {version:version.version,pages:[['icons/test.png',48,48]],rows:[['<mod:machine>',1,0,0,0,48,0]]};
     if(path.includes('/items?'))return {total:1,items:[{key:1,id:'mod:machine',name:'Machine',meta:0,numeric:3,asset:0,icon:null,model_kind:'runtime_mesh'}]};
     if(path.includes('/items/1'))return {key:1,id:'mod:machine',name:'Machine',meta:0,numeric:3,asset:0,icon:null,model_kind:'runtime_mesh',snbt:'{id:3s}',model:{kind:'runtime_mesh',model:'models/m.json'}};
@@ -45,4 +46,20 @@ it('technical toggle changes the shared source while navigating to another secti
  fireEvent.click(screen.getByRole('button',{name:'Регистр ID'}));expect(screen.getByText('Aliases')).toBeTruthy();expect(screen.getByText('Craft: 3D')).toBeTruthy();
  fireEvent.click(screen.getByRole('button',{name:'Атласы и Модели'}));fireEvent.click(screen.getByRole('button',{name:'Текущая логика'}));expect(screen.getByText('Craft: legacy')).toBeTruthy();
  cleanup();
+});
+
+
+it('owner confirms the exact selected archive before publication',async()=>{
+ let active:string|null=null;
+ vi.mocked(request).mockImplementation(async(path:string,options?:RequestInit)=>{
+   if(path.endsWith('/active'))return {version:active,mode:active?'3d':'legacy'};
+   if(path.endsWith('/versions'))return {versions:[{...version,visibility:active?'active':'admin_preview'}],active_version:active};
+   if(path.includes('/icon-index?'))return {version:version.version,pages:[['icons/test.png',48,48]],rows:[['<mod:machine>',1,0,0,0,48,0]]};
+   if(path.endsWith('/publish')){const payload=JSON.parse(String(options?.body));expect(payload).toEqual({version:version.version,expected_active:null,confirmed:true});active=version.version;return {active_version:active,mode:'3d'}};
+   if(path.includes('/items?'))return {total:0,items:[]};throw Error('unexpected '+path);
+ });
+ render(<Nei3DSourceProvider serverId="hitech" enabled canPublish><CatalogMaintenancePanel {...props} serverId="hitech" canPreview3D/></Nei3DSourceProvider>);
+ fireEvent.click(screen.getByRole('button',{name:'3D NEI · тест'}));fireEvent.click(await screen.findByRole('button',{name:'Сделать основной для всех'}));
+ expect(vi.mocked(request).mock.calls.some(([p])=>p.endsWith('/publish'))).toBe(false);
+ fireEvent.click(screen.getByRole('button',{name:'Подтвердить переключение'}));await screen.findByRole('button',{name:'Основной 3D NEI'});expect(active).toBe(version.version);cleanup();
 });

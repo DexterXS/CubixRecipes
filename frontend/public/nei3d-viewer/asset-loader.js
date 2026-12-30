@@ -8,7 +8,7 @@ export function createLoader(scope,signal,{mini=false}={}){
   target.searchParams.set('version',scope.version);target.searchParams.set('server',scope.server);return target.href;
  }
  async function getResource(path){
-   const response=await fetch(url(path),{credentials:'include',cache:'no-store',headers:{'X-Server-Id':scope.server},signal});
+   const response=await fetch(url(path),{credentials:'include',cache:new URL(scope.base,location.origin).pathname.endsWith('/admin/nei3d/files/')?'no-store':'default',headers:{'X-Server-Id':scope.server},signal});
    if(!response.ok)throw new Error('Ресурс недоступен: '+response.status);return response;
  }
  const tl=new T.TextureLoader();

@@ -3038,6 +3038,19 @@ test('CubixCraft is selected in the same editor and uses the ordinary NEI with l
   expect(document.querySelector('.recipe-craft-board')?.querySelectorAll('.grid-cell')).toHaveLength(81);
 });
 
+test('repeated craft type switches never duplicate the CubixCraft variants panel or cost strip', async () => {
+  render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId="hitech" />);
+  const size=await screen.findByLabelText('recipe-grid-size');
+  for(let i=0;i<8;i++){
+    fireEvent.change(size,{target:{value:'-9'}});
+    expect(screen.queryAllByText('Сохранённые варианты CubixCraft')).toHaveLength(1);
+    expect(document.querySelectorAll('.recipe-cost-strip')).toHaveLength(1);
+    fireEvent.change(size,{target:{value:'3'}});
+    expect(screen.queryAllByText('Сохранённые варианты CubixCraft')).toHaveLength(0);
+    expect(document.querySelectorAll('.recipe-cost-strip')).toHaveLength(1);
+  }
+});
+
 test('CubixCraft direct mode and recipe parameters are available from the compact phone selector', async () => {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
   Object.defineProperty(window, 'innerHeight', { configurable: true, value: 780 });

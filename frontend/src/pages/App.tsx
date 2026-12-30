@@ -6595,7 +6595,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           ) : null}
           {isCubixCraftRecipeType(recipe.recipe_type) && canEditRecipes ? (
             <UnifiedCubixVariants
-              key={activeServerId ?? 'none'}
+              key={'cubix-variants:'+(activeServerId ?? 'none')}
               onLoad={async (variant) => {
                 const source = variant.preferred && !variant.source.startsWith('// CubixRecipes:preferred')
                   ? `// CubixRecipes:preferred\n${variant.source}` : variant.source;
@@ -6634,7 +6634,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
             </div>
             </IconSurfaceSettingsHost>
           ) : null}
-          <RecipeCostStrip key={activeServerId ?? 'no-server'}
+          <RecipeCostStrip key={'recipe-cost:'+(activeServerId ?? 'no-server')}
             matrix={matrix} recipeType={recipe.recipe_type} priceIndex={itemPriceIndex} derivedIndex={derivedIndex}
             outputRaw={getValidOutputRaw()} outputCount={recipe.output_amount ?? 1}
             available={itemPriceIndex.rules.length > 0}

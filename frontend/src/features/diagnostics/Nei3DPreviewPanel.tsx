@@ -4,7 +4,7 @@ import {appEntryPath} from '../../config/runtime';
 import {useNei3DSource} from '../../services/atlas/Nei3DSourceProvider';
 import './Nei3DPreviewPanel.css';
 
-type Version={version:string;pack:string;created_at:string;size:number;items:number;with_model:number;structures:number;visibility:'admin_preview'};
+type Version={version:string;pack:string;created_at:string;size:number;items:number;with_model:number;structures:number;visibility:'admin_preview'|'active'};
 type Upload={id:string;chunk_size:number;size:number;received:number;status:'uploading'|'validating'|'ready'|'error';version?:string;verified_files?:number;total_files?:number;error?:string};
 type Icon=[string,number,number,number];
 type Item={key:number;id:string|null;name:string;meta:number|null;numeric:number|null;asset:number|null;icon:Icon|null;model_kind:string|null};
@@ -18,15 +18,16 @@ const endpoint=(path:string)=>apiPath('/admin/nei3d'+path);
 export function Nei3DPreviewPanel({serverId}:{serverId:string}){
  const source=useNei3DSource();
  const [versions,setVersions]=useState<Version[]>([]),[version,setVersion]=useState(source.lookup?.version??'');
+ const [published,setPublished]=useState<string|null>(null),[confirmRelease,setConfirmRelease]=useState<{version:string|null;expected:string|null}|null>(null),[publishing,setPublishing]=useState(false);
  const [file,setFile]=useState<File|null>(null),[upload,setUpload]=useState<Upload|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [query,setQuery]=useState(''),[page,setPage]=useState(1),[structures,setStructures]=useState(false),[items,setItems]=useState<Item[]>([]),[total,setTotal]=useState(0),[details,setDetails]=useState<Details|null>(null),[loading,setLoading]=useState(false);
  const iframe=useRef<HTMLIFrameElement>(null),abort=useRef<AbortController|null>(null),selectedAbort=useRef<AbortController|null>(null),resume=useRef<{file:File;upload:Upload}|null>(null);
  const headers={'X-Server-Id':serverId};
  const get=<T,>(path:string,signal?:AbortSignal)=>request<T>(endpoint(path),{headers,cache:'no-store',signal});
  async function refreshVersions(signal?:AbortSignal,preferred?:string){
-   const data=await get<{versions:Version[]}>('/versions',signal);
+   const data=await get<{versions:Version[];active_version?:string|null}>('/versions',signal);
    if(signal?.aborted)return;
-   setVersions(data.versions);setVersion(v=>preferred&&data.versions.some(x=>x.version===preferred)?preferred:data.versions.some(x=>x.version===v)?v:(data.versions[0]?.version||''));
+   setVersions(data.versions);setPublished(data.active_version??null);setVersion(v=>preferred&&data.versions.some(x=>x.version===preferred)?preferred:data.versions.some(x=>x.version===v)?v:(data.versions[0]?.version||''));
  }
  useEffect(()=>{const c=new AbortController();refreshVersions(c.signal).catch(e=>{if(!c.signal.aborted)setError(errorText(e))});return()=>{c.abort();abort.current?.abort();selectedAbort.current?.abort()}},[serverId]);
  useEffect(()=>{setPage(1);setDetails(null);selectedAbort.current?.abort()},[version,query,structures]);
@@ -39,6 +40,14 @@ export function Nei3DPreviewPanel({serverId}:{serverId:string}){
       .catch(e=>{if(!c.signal.aborted){setError(errorText(e));setLoading(false)}}),200);
    return()=>{clearTimeout(timer);c.abort();selectedAbort.current?.abort()};
  },[serverId,version,query,page,structures]);
+ async function publishRelease(){
+   if(!source.canPublish||!confirmRelease||publishing)return;
+   setPublishing(true);setError('');
+   try{
+     await request(endpoint('/publish'),{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({version:confirmRelease.version,expected_active:confirmRelease.expected,confirmed:true})});
+     setConfirmRelease(null);await refreshVersions(undefined,confirmRelease.version??undefined);await source.refreshActive();source.useActive();
+   }catch(e){setError(errorText(e))}finally{setPublishing(false)}
+ }
  async function uploadFile(){
    if(!file||busy)return;
    if(file.size>FILE_LIMIT||!file.name.toLowerCase().endsWith('.zip')){setError('Выберите ZIP до 384 МБ.');return}
@@ -83,7 +92,8 @@ export function Nei3DPreviewPanel({serverId}:{serverId:string}){
   {upload&&<div className="nei3d-progress" role="status"><progress value={upload.status==='validating'?(upload.verified_files||0):upload.received} max={upload.status==='validating'?(upload.total_files||1):upload.size}/><span>{upload.status==='validating'?'Проверка файлов: '+(upload.verified_files||0)+'/'+(upload.total_files||'…'):upload.status==='ready'?'ZIP проверен':formatMb(upload.received)+' / '+formatMb(upload.size)}</span></div>}
   {error&&<div role="alert" className="nei3d-error">{error}</div>}
   {!versions.length?<p className="inline-hint">Загрузите архив, чтобы проверить каталог. До этого старый NEI остаётся рабочим.</p>:<>
-  <div className="nei3d-version"><label>Тестовая версия <select aria-label="Тестовая версия" value={version} onChange={e=>setVersion(e.target.value)}>{versions.map(v=><option key={v.version} value={v.version}>{v.pack} · {v.created_at.slice(0,10)} · {v.version.slice(0,8)}</option>)}</select></label>{chosen&&<span>{chosen.items.toLocaleString('ru')} стеков · {chosen.with_model.toLocaleString('ru')} моделей · {chosen.structures} конструкций · {formatMb(chosen.size)}</span>}</div>
+  <div className="nei3d-version"><label>Тестовая версия <select aria-label="Тестовая версия" value={version} onChange={e=>{setConfirmRelease(null);setVersion(e.target.value)}}>{versions.map(v=><option key={v.version} value={v.version}>{v.visibility==='active'?'🟢 Основная':'🔒 Закрытая'} · {v.pack} · {v.created_at.slice(0,10)} · {v.version.slice(0,8)}</option>)}</select></label>{chosen&&<span>{chosen.items.toLocaleString('ru')} стеков · {chosen.with_model.toLocaleString('ru')} моделей · {chosen.structures} конструкций · {formatMb(chosen.size)}</span>}</div>
+  {source.canPublish&&<div className="nei3d-global-status"><strong>Основная версия сервера</strong><p>{published?'Опубликована: '+published.slice(0,8):'Пока действует старый NEI.'} Загрузка нового ZIP никогда не переключает игроков автоматически.</p>{chosen&&chosen.version!==published&&<button type="button" className="primary-button" disabled={publishing||busy} onClick={()=>setConfirmRelease({version:chosen.version,expected:published})}>Сделать основной для всех</button>}{published&&<button type="button" disabled={publishing||busy} onClick={()=>setConfirmRelease({version:null,expected:published})}>Вернуть старый атлас всем</button>}{confirmRelease&&<div role="alert"><p>{confirmRelease.version?'Версия '+confirmRelease.version.slice(0,8)+' станет доступна всем пользователям этого сервера. Убедись, что это не закрытый набор следующего вайпа.':'Все пользователи этого сервера вернутся к старым атласам. ZIP останутся на сервере.'}</p><button type="button" className="primary-button" disabled={publishing} onClick={()=>void publishRelease()}>{publishing?'Применение…':'Подтвердить переключение'}</button><button type="button" disabled={publishing} onClick={()=>setConfirmRelease(null)}>Отмена</button></div>}</div>}
   <div className="nei3d-main">
     <div><div className="nei3d-search"><input aria-label="Поиск 3D NEI" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Название, ID, meta…"/><label><input type="checkbox" checked={structures} onChange={e=>setStructures(e.target.checked)}/> Мультиблоки</label></div>
       <div className="nei3d-grid">{items.map(r=><button type="button" aria-label={r.name+' '+(r.id||'')+' '+(r.meta??'')} title={r.name+'\n'+(r.id||'')+':'+(r.meta??'')} key={r.key} className={details?.key===r.key?'selected':''} onClick={()=>void select(r)}>{tile(r.icon)}<small>{r.asset==null?'—':r.model_kind==='geo_mesh'?'GEO':r.model_kind==='runtime_mesh'?'MC':'3D'}</small></button>)}</div>

@@ -8,7 +8,7 @@ export class ApiAuthenticationError extends Error {}
 export const AUTH_RECHECK_EVENT = 'cubixrecipes:recheck-auth';
 
 function sensitivePayloadLabel(path: string): string | null {
-  if (/\/admin\/nei3d(?:\/|\?|$)/i.test(path)) return '[private 3D NEI preview payload redacted]';
+  if (/\/(?:admin\/)?nei3d(?:\/|\?|$)/i.test(path)) return '[3D NEI payload redacted]';
   if (/\/admin\/(?:users|account-access)(?:\/|\?|$)/i.test(path)) return '[account access payload redacted]';
   if (/\/auth\/(?:me|identity)(?:\?|$)/i.test(path)) return '[account session payload redacted]';
   if (/\/nicks(?:\/|\?|$)/i.test(path)) return '[nicks payload redacted]';

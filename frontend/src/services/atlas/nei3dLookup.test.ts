@@ -25,3 +25,9 @@ describe('global private 3D atlas',()=>{
   expect(createAtlasLookup({fallbackIconsByRaw:fallback}).resolve('<test:machine>')?.candidate.source).toBe('fallback');
  });
 });
+
+it('published icons use only the active endpoint, never the private preview route',()=>{
+ const source=createNei3DIconLookup(index,'hitech','active');
+ expect(source.resolve('<test:machine>')?.style?.backgroundImage).toContain('/api/nei3d/files/');
+ expect(source.resolve('<test:machine>')?.style?.backgroundImage).not.toContain('/api/admin/nei3d');
+});

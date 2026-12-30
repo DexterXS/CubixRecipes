@@ -135,7 +135,7 @@ export function ServerGate({authUser,onLogout,verifySession}:ServerGateProps){
   }
   const scopedKey=JSON.stringify([effective.id,effective.email,effective.role,effective.is_root_admin,effective.permissions,selectedServer]);
   const canTest3D=!!effective.is_root_admin||(['admin','senior_admin','deputy_manager','manager'].includes(effective.role)&&can(effective,'mod-icons:manage'));
-  return <Nei3DSourceProvider key={scopedKey} serverId={selectedServer} enabled={canTest3D}>
+  return <Nei3DSourceProvider key={scopedKey} serverId={selectedServer} enabled={canTest3D} canPublish={!!effective.is_root_admin}>
     <App key={scopedKey}
       authUser={effective} onLogout={onLogout} onResetServer={()=>{reset();setMessage('');}} activeServerId={selectedServer}/>
     {itemDatabaseOpen&&<div className="item-db-embedded"><ItemDatabasePage activeServerId={selectedServer} canEdit={can(effective,'resources:edit')} canManagePrices={can(effective,'prices:manage')} canUseArchive={!hasScopedAccess(effective)||can(effective,'archive:intelligence:read')}/></div>}

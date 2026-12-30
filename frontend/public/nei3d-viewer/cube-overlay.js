@@ -12,11 +12,13 @@ function release(){if(--users<=0&&shared){shared.dispose();shared.forceContextLo
 function disposeAsset(o){const geometries=new Set(),materials=new Set();o?.traverse(x=>{if(x.geometry)geometries.add(x.geometry);for(const m of(Array.isArray(x.material)?x.material:[x.material]))if(m)materials.add(m)});for(const g of geometries)g.dispose();for(const m of materials)m.dispose()}
 const faceEuler={front:[0,0,0],back:[0,Math.PI,0],left:[0,-Math.PI/2,0],right:[0,Math.PI/2,0],top:[-Math.PI/2,0,0],bottom:[Math.PI/2,0,0]};
 const flipY=new T.Matrix4().makeScale(1,-1,1);
-function createTemplate(model){
+function createTemplate(model,kind){
  const centered=new T.Group();centered.add(model);const first=new T.Box3().setFromObject(model);if(first.isEmpty())throw Error('Empty model');
- model.position.sub(first.getCenter(new T.Vector3()));centered.rotation.set(-.16,.33,0);
+ model.position.sub(first.getCenter(new T.Vector3()));const originalSize=first.getSize(new T.Vector3());
+ const flat=['sprite','inventory_sprite','cutout_panel'].includes(kind)||originalSize.z<.18*Math.max(originalSize.x,originalSize.y);
+ if(!flat)centered.rotation.set(-.12,.28,0);
  const bounds=new T.Box3().setFromObject(centered),size=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3());
- const scale=.19/Math.max(size.x,size.y,size.z);if(!Number.isFinite(scale)||scale<=0)throw Error('Empty model');
+ const scale=(flat?.245:.225)/Math.max(size.x,size.y,size.z);if(!Number.isFinite(scale)||scale<=0)throw Error('Empty model');
  const group=new T.Group();centered.position.sub(center);group.add(centered);group.scale.setScalar(scale);
  let triangles=0,draws=0;group.traverse(x=>{if(x.isMesh){triangles+=(x.geometry.index?.count??x.geometry.getAttribute('position')?.count??0)/3;draws+=Math.max(1,x.geometry.groups?.length??0)}else if(x.isLine)draws++});
  return {group,depth:size.z*scale,triangles,draws};
@@ -71,7 +73,7 @@ export function mountCubeOverlay(sceneElement,objectElement,scope,loadModel){
    void (async()=>{let model;try{
     const result=await loadModel(key,controller.signal);if(!result?.model)throw Error('No verified model');model=await loadAsset(result.model);
     if(disposed||controller.signal.aborted){disposeAsset(model);return}
-    const template=createTemplate(model);if(template.triangles>70000||template.draws>350)throw Error('Model exceeds miniature budget');
+    const template=createTemplate(model,result.model.kind);if(template.triangles>70000||template.draws>350)throw Error('Model exceeds miniature budget');
     if(!entries.some(e=>e.key===key)){disposeAsset(template.group);return}
     templates.set(key,template);model=null;rebuild();
    }catch{if(model)disposeAsset(model);failed.add(key)}finally{pending.delete(key);inFlight--;next()}})();

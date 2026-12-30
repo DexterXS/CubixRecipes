@@ -133,3 +133,84 @@ def test_real_export_bundle_if_provided(tmp_path):
     sprites=store.icon_index(state['version']);assert len(sprites['rows'])>=25000
     assert any(row[0]=='<minecraft:stone>' for row in sprites['rows'])
     assert all(0<=row[2]<len(sprites['pages']) for row in sprites['rows'])
+    assert any(page[0].startswith('icons/nei3d-v2-') for page in sprites['pages'])
+    assert store.resource(state['version'],next(page[0] for page in sprites['pages'] if page[0].startswith('icons/nei3d-v2-'))).startswith(b'\x89PNG')
+    assert store.icon_index(state['version'])==sprites
+    assert store.set_active(state['version'],None,'test')['mode']=='3d'
+    assert store.published_index(state['version'])==sprites
+
+
+def test_active_release_owner_only_and_staged_archive_isolation(tmp_path):
+    root=tmp_path/'server';store=Nei3DBundleStore(root/'nei3d')
+    def import_one(name,extra=None):
+        p=tmp_path/name;fixture_zip(p,extra)
+        state=store.start('owner',name,p.stat().st_size);uid=state['id']
+        store.append(uid,'owner',0,p.read_bytes());store.finish(uid,'owner');state=wait(store,uid,'owner')
+        assert state['status']=='ready',state
+        return state['version']
+    a=import_one('current.zip');b=import_one('next.zip','reports/next-only.txt');assert a!=b
+    app=FastAPI()
+    @app.middleware('http')
+    async def inject(request:Request,call_next):
+        rank=request.headers.get('role','default');server=request.headers.get('server','hitech')
+        if rank!='anonymous':
+            request.state.auth_user={'role':rank,'email':'root@example.invalid' if rank=='owner' else rank+'@example.invalid','is_root_admin':rank=='owner','permissions':['view','mod-icons:manage','tab:technical']}
+            request.state.server_context=SimpleNamespace(admin_data_dir=root if server=='hitech' else tmp_path/'mobile')
+        return await call_next(request)
+    app.include_router(make_nei3d_router());client=TestClient(app)
+    public='/api/nei3d';admin='/api/admin/nei3d';owner={'role':'owner'}
+    assert client.get(public+'/active').json()=={'version':None,'mode':'legacy'}
+    assert client.get(public+'/icon-index?version='+a).status_code==404
+    payload={'version':a,'expected_active':None,'confirmed':True}
+    assert client.post(admin+'/publish',json=payload,headers={'role':'admin'}).status_code==403
+    assert client.post(admin+'/publish',json=payload|{'confirmed':False},headers=owner).status_code==400
+    assert client.post(admin+'/publish',json=payload,headers=owner).json()['active_version']==a
+    assert client.get(public+'/active').json()=={'version':a,'mode':'3d'}
+    assert client.get(public+'/active',headers={'server':'mobile'}).json()['version'] is None
+    assert client.get(public+'/active',headers={'role':'anonymous'}).status_code==403
+    current=client.get(public+'/icon-index?version='+a);assert current.status_code==200
+    assert current.json()['rows'][0][0]=='<minecraft:stone>'
+    result=client.get(public+'/items/1?version='+a);assert result.status_code==200;assert set(result.json())=={'name','model'}
+    assert client.get(public+'/files/models/a.json?version='+a).status_code==200
+    assert client.get(public+'/files/itempanel.json?version='+a).status_code==404
+    assert client.get(public+'/items/-1?version='+a).status_code==404
+    for path in ['/icon-index?version=','/items/1?version=','/files/models/a.json?version=']:
+        assert client.get(public+path+b).status_code==404
+        assert client.get(public+path+a,headers={'server':'mobile'}).status_code==404
+    assert client.get(admin+'/icon-index?version='+b).status_code==403
+    assert client.get(admin+'/icon-index?version='+b,headers={'role':'admin'}).status_code==200
+    versions=client.get(admin+'/versions',headers=owner).json();assert versions['active_version']==a
+    assert {v['version']:v['visibility'] for v in versions['versions']}=={a:'active',b:'admin_preview'}
+    # No guessing or racing against an already-published release.
+    assert client.post(admin+'/publish',json={'version':b,'expected_active':None,'confirmed':True},headers=owner).status_code==409
+    assert client.post(admin+'/publish',json={'version':b,'expected_active':a,'confirmed':True},headers=owner).status_code==200
+    assert client.get(public+'/active').json()['version']==b
+    assert client.get(public+'/files/models/a.json?version='+a).status_code==404
+    assert client.get(public+'/files/models/a.json?version='+b).status_code==200
+    # The legacy switch is an atomic pointer update, not destructive cleanup.
+    assert client.post(admin+'/publish',json={'version':None,'expected_active':b,'confirmed':True},headers=owner).status_code==200
+    assert client.get(public+'/active').json()['mode']=='legacy'
+    assert client.get(public+'/icon-index?version='+b).status_code==404
+    assert (store.versions/a/'bundle.zip').is_file() and (store.versions/b/'bundle.zip').is_file()
+
+
+def test_normalized_sprite_uses_front_texture_and_fits_visible_content(tmp_path):
+    from PIL import Image
+    import sqlite3
+    from app.services.nei3d_icon_normalize import normalized_index
+    def png(size, color, bounds):
+        im=Image.new('RGBA',size);im.paste(color,bounds);buf=io.BytesIO();im.save(buf,format='PNG');return buf.getvalue()
+    with zipfile.ZipFile(tmp_path/'bundle.zip','w') as archive:
+        archive.writestr('icons/source.png',png((48,48),(0,0,255,255),(20,20,28,28)))
+        archive.writestr('textures/front.png',png((16,16),(255,0,0,255),(4,5,12,11)))
+    with sqlite3.connect(tmp_path/'index.sqlite') as db:
+        db.executescript('CREATE TABLE assets(idx INTEGER,payload TEXT); CREATE TABLE items(asset INTEGER,structure INTEGER);')
+        db.executemany('INSERT INTO assets VALUES(?,?)',[(0,json.dumps({'kind':'sprite','texture':'textures/front.png'})),(1,json.dumps({'kind':'cube'}))]);db.executemany('INSERT INTO items VALUES(?,0)',[(0,),(1,)])
+    raw={'version':'v','pages':[['icons/source.png',48,48]],'rows':[['<test:sprite>',1,0,0,0,48,0],['<test:cube>',2,0,0,0,48,1]]}
+    result=normalized_index(tmp_path,raw)
+    for row in result['rows']:
+        name=result['pages'][row[2]][0];_,_,_,x,y,n,_=row
+        with Image.open(tmp_path/'normalized-v2'/Path(name).name) as page:
+            tile=page.crop((x,y,x+n,y+n));box=tile.getchannel('A').getbbox();assert max(box[2]-box[0],box[3]-box[1])==42
+            colors=set(tile.getdata());assert (255,0,0,255) in colors if row[1]==1 else (0,0,255,255) in colors
+    assert normalized_index(tmp_path,raw)==result

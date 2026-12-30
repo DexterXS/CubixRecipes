@@ -5,6 +5,7 @@ import collections
 import csv
 import atexit
 import hashlib
+import gzip
 import io
 import json
 import os
@@ -21,6 +22,7 @@ from pathlib import Path, PurePosixPath
 
 from app.items.itempanel_merge import extract_tag_snbt
 from app.items.item_catalog import build_item_raw
+from app.services.nei3d_icon_normalize import DERIVED_DIR, DERIVED_ICON, normalized_index
 
 CHUNK_BYTES = 4 * 1024 * 1024
 MAX_BUNDLE = 384 * 1024 * 1024
@@ -56,7 +58,14 @@ def safe_member(path: str) -> bool:
 def _json_atomic(path: Path, value: dict) -> None:
     tmp = path.with_suffix('.tmp')
     tmp.write_text(json.dumps(value, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
-    os.replace(tmp, path)
+    # Windows readers may briefly hold the old state file open while polling.
+    for attempt in range(6):
+        try:
+            os.replace(tmp, path)
+            break
+        except PermissionError:
+            if attempt==5:raise
+            time.sleep(.025*(attempt+1))
 
 
 def _read(path: Path) -> dict:
@@ -350,13 +359,76 @@ class Nei3DBundleStore:
         finally:
             with _LOCK:_WORKERS.discard(key)
 
+    def active_version(self):
+        """The only release visible to normal users; never select latest implicitly."""
+        try:
+            state = _read(self.root/'active.json')
+            version = state.get('version') if isinstance(state,dict) else None
+            if not isinstance(version, str) or not HEX24.fullmatch(version):
+                return None
+            path = self._version_path(version)
+            if not (path/'published-index.json').is_file():
+                return None
+            return version
+        except (KeyError, OSError):
+            return None
+
+    def set_active(self, version, expected_active, actor):
+        """Explicit owner publication. The pointer changes only after the index is ready."""
+        with _LOCK:
+            current = self.active_version()
+            if current != expected_active:
+                raise ValueError('Active release changed; reload versions')
+            if version is not None:
+                path = self._version_path(version)
+                index = self.icon_index(version)
+                if not index['rows']:
+                    raise ValueError('No verified 3D icons to publish')
+                _json_atomic(path/'published-index.json', index)
+                tmp=path/'published-index.json.gz.tmp'
+                tmp.write_bytes(gzip.compress((path/'published-index.json').read_bytes(),compresslevel=5))
+                os.replace(tmp,path/'published-index.json.gz')
+            self.root.mkdir(parents=True, exist_ok=True)
+            _json_atomic(self.root/'active.json', {'version':version,'previous':current,'published_at':time.time(),'actor':str(actor)[:160]})
+            return {'active_version':version,'mode':'3d' if version else 'legacy'}
+
+    def require_active(self, version):
+        if not version or version != self.active_version():
+            raise KeyError('Active release not found')
+        return self._version_path(version)
+
+    def published_index(self, version):
+        path = self.require_active(version)
+        index = _read(path/'published-index.json')
+        if index.get('version') != version:
+            raise KeyError('Active release not found')
+        return index
+
+    def published_index_gzip(self, version):
+        path=self.require_active(version)/'published-index.json.gz'
+        return path.read_bytes() if path.is_file() else None
+
+    def published_item(self, version, key):
+        self.require_active(version)
+        if key < 1:
+            raise KeyError('Item not found')
+        row = self.item(version,key)
+        if row.get('structure') or row.get('model') is None or row.get('icon') is None:
+            raise KeyError('Item not found')
+        return {'name':row['name'],'model':row['model']}
+
+    def published_resource(self, version, path):
+        self.require_active(version)
+        return self.resource(version,path)
+
     def versions_list(self):
         if not self.versions.is_dir():return []
         result=[]
         for p in self.versions.iterdir():
             if p.is_dir() and HEX24.fullmatch(p.name) and (p/'ready.json').is_file():
                 result.append(_read(p/'ready.json'))
-        return sorted(result,key=lambda r:r.get('created_at',''),reverse=True)
+        active = self.active_version()
+        return sorted([r | {'visibility':'active' if r.get('version')==active else 'admin_preview'} for r in result],key=lambda r:r.get('created_at',''),reverse=True)
 
     def _connect(self, version):
         path=self._version_path(version)/'index.sqlite'
@@ -374,6 +446,15 @@ class Nei3DBundleStore:
         finally:db.close()
 
     def icon_index(self, version):
+        path = self._version_path(version)
+        cached = path/DERIVED_DIR/'index.json'
+        if cached.is_file():
+            data = _read(cached)
+            if data.get('version') == version:
+                return data
+        return normalized_index(path,self._raw_icon_index(version))
+
+    def _raw_icon_index(self, version):
         """Compact exact-stack preview sprite manifest; no mesh bytes or global publication."""
         path = self._version_path(version)
         db = self._connect(version)
@@ -423,6 +504,10 @@ class Nei3DBundleStore:
 
     def resource(self,version,path):
         if not safe_member(path) or not path.startswith(RESOURCE_PREFIXES):raise KeyError('Resource not found')
+        if DERIVED_ICON.fullmatch(path):
+            candidate=self._version_path(version)/DERIVED_DIR/Path(path).name
+            if candidate.is_file():return candidate.read_bytes()
+            raise KeyError('Resource not found')
         db=self._connect(version)
         try:
             if not db.execute('SELECT 1 FROM resources WHERE path=?',(path,)).fetchone():raise KeyError('Resource not found')

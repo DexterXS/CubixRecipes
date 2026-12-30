@@ -38,7 +38,7 @@ window.addEventListener('message',e=>{
  const d=e.data;
  if(!d.asset){void show({asset:null});return}
  if(typeof d.base!=='string'||typeof d.server!=='string'||! /^[a-f0-9]{24}$/.test(d.version))return;
- const u=new URL(d.base,location.origin);if(!u.pathname.endsWith('/admin/nei3d/files/')||!['https:','http:'].includes(u.protocol))return;
+ const u=new URL(d.base,location.origin);if(!u.pathname.endsWith('/nei3d/files/')||!['https:','http:'].includes(u.protocol))return;
  void show(d);
 });
 window.addEventListener('pagehide',()=>{requestController?.abort();dispose(group);controls?.dispose();renderer?.dispose()});

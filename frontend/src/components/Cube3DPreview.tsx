@@ -1,6 +1,7 @@
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useRef } from 'react';
 import {useNei3DSource} from '../services/atlas/Nei3DSourceProvider';
-import {apiPath,request} from '../services/api/client';
+import {request} from '../services/api/client';
+import {nei3dEndpoint} from '../services/atlas/nei3dLookup';
 import {appEntryPath} from '../config/runtime';
 
 type MiniEntry={face:string;row:number;col:number;key:number};
@@ -61,7 +62,7 @@ export function Cube3DPreview({ faces, matrices, activeFace, onSelectFace, rende
   useEffect(()=>{
     const container=scene.current,cube=object.current;
     if(!container||!cube||!lookup||!hasModels||typeof IntersectionObserver==='undefined')return;
-    const {serverId,version}=lookup;let generation=0,stopped=false,visible=false;
+    const {serverId,version,access}=lookup;const endpoint=nei3dEndpoint(access);let generation=0,stopped=false,visible=false;
     const unmount=()=>{overlay.current?.dispose();overlay.current=null};
     const start=async()=>{
       const attempt=++generation;
@@ -69,7 +70,7 @@ export function Cube3DPreview({ faces, matrices, activeFace, onSelectFace, rende
         const path=appEntryPath()+'nei3d-viewer/cube-overlay.js';
         const module=await import(/* @vite-ignore */ path);
         if(stopped||!visible||attempt!==generation)return;
-        const instance:MiniOverlay=module.mountCubeOverlay(container,cube,{base:apiPath('/admin/nei3d/files/'),server:serverId,version},(key:number,signal:AbortSignal)=>request(apiPath('/admin/nei3d/items/'+key)+'?version='+encodeURIComponent(version),{headers:{'X-Server-Id':serverId},signal,cache:'no-store'}));
+        const instance:MiniOverlay=module.mountCubeOverlay(container,cube,{base:endpoint+'/files/',server:serverId,version},(key:number,signal:AbortSignal)=>request(endpoint+'/items/'+key+'?version='+encodeURIComponent(version),{headers:{'X-Server-Id':serverId},signal,cache:access==='active'?'default':'no-store'}));
         if(stopped||!visible||attempt!==generation){instance.dispose();return}
         overlay.current=instance;instance.update(latestEntries.current);
       }catch{if(attempt===generation)unmount() /* legacy sprites remain visible without WebGL */}
@@ -77,7 +78,7 @@ export function Cube3DPreview({ faces, matrices, activeFace, onSelectFace, rende
     const observer=new IntersectionObserver(records=>{const next=records.some(record=>record.isIntersecting);if(next===visible)return;visible=next;if(next)void start();else{generation++;unmount()}},{threshold:0});
     observer.observe(container);
     return()=>{stopped=true;generation++;observer.disconnect();unmount()};
-  },[lookup?.serverId,lookup?.version,hasModels]);
+  },[lookup?.serverId,lookup?.version,lookup?.access,hasModels]);
 
 
   function paint() {

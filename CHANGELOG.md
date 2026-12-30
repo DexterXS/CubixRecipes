@@ -1,3 +1,9 @@
+# 2026-12-30 - Published 3D NEI, frontal sprites and fitted icons
+
+- Owner-only per-server atomic active release; normal authenticated users load only the active 3D snapshot by default, staged archives stay admin-only. Legacy remains available as fallback and explicit rollback.
+- Fixed repeated CubixCraft panel duplication on grid-type switches (distinct keyed siblings).
+- One derived sprite sheet set per version: flat items use exact extracted frontal textures, 3D models retain perspective, and visible content is fitted to the cell. Miniature flat items align with cube faces and models have larger bounds.
+
 # 2026-12-30 - Hypercube 3D miniature items
 
 - In private 3D NEI mode, visible hypercube faces render their exact exported item meshes as depth-tested miniature models, synchronized with existing rotation and cell interactions. One shared WebGL context, lazy visible-card loading, bounded model budgets, and legacy sprite fallback.
