@@ -1,3 +1,7 @@
+# 2026-12-30 - Atlas storage retention
+
+- Reuse the active Atlas v2 snapshot on Railway cold starts; explicit source changes still rebuild. Keep only the active snapshot and three latest ready revisions, and prune stale failed/interrupted builds.
+
 # 2026-12-30 — 3D NEI (закрытый эксперимент)
 
 - Техраздел → Каталог → Атласы и Модели: переключатель текущей логики и независимого 3D NEI. Старый каталог остаётся действующим; переключатель не публикует данные.

@@ -93,3 +93,67 @@ def test_prune_keeps_active_and_recent_revisions(tmp_path: Path):
     assert result['removed'] == ['rev-old']
     assert service.store.read_current_revision() == 'rev-active'
     assert service.store.revision_path('rev-old').exists() is False
+
+
+def _finish_build(service: AtlasRevisionService, started: dict) -> str:
+    revision = started['revision']
+    worker = service._worker
+    if worker is not None:
+        worker.join(timeout=5)
+        assert not worker.is_alive()
+    assert service.build_status(revision)['status'] == 'ready'
+    return revision
+
+
+def test_sleep_wake_reuses_persisted_atlas_without_new_snapshot(tmp_path: Path):
+    root = tmp_path / 'atlas'
+    service = AtlasRevisionService(root, 'test-server', FakeItemPanelCatalog(), FakeModIconService())
+    active = _finish_build(service, service.ensure_initial_revision())
+    standby = _finish_build(service, service.start_build())
+    expected = {active, standby}
+    for _ in range(10):
+        restarted = AtlasRevisionService(root, 'test-server', FakeItemPanelCatalog(), FakeModIconService())
+        assert restarted.ensure_initial_revision()['revision'] == active
+        assert restarted._worker is None
+        assert {p.name for p in restarted.store.revisions_dir.iterdir()} == expected
+        assert restarted.read_page('itempanel-atlas.png') == PNG
+    assert restarted.store.read_current_revision() == active
+
+
+def test_explicit_rebuilds_have_bounded_history_and_preserve_active(tmp_path: Path):
+    service = AtlasRevisionService(tmp_path / 'atlas', 'test-server', FakeItemPanelCatalog(), FakeModIconService())
+    active = _finish_build(service, service.ensure_initial_revision())
+    revisions = [_finish_build(service, service.start_build()) for _ in range(7)]
+    assert {p.name for p in service.store.revisions_dir.iterdir()} == {active, *revisions[-3:]}
+    assert service.store.read_current_revision() == active
+    assert service.read_page('itempanel-atlas.png', active) == PNG
+    for revision in revisions[-3:]:
+        assert service.read_page('itempanel-atlas.png', revision) == PNG
+    assert service.read_page('itempanel-atlas.png', revisions[0]) is None
+    service.activate(revisions[-1])
+    assert service.store.read_current_revision() == revisions[-1]
+
+
+def test_stale_failed_builds_pruned_without_touching_recent_or_active(tmp_path: Path):
+    service = AtlasRevisionService(tmp_path / 'atlas', 'test-server', FakeItemPanelCatalog(), FakeModIconService())
+    active = _finish_build(service, service.ensure_initial_revision())
+    for day in range(1, 7):
+        revision = f'rev-failed-{day}'
+        service.store.write_state(revision, {'status': 'error', 'updated_at': f'2020-01-0{day}T00:00:00+00:00'})
+    service.store.write_state('rev-building-current', {'status': 'building', 'started_at': '2020-01-01T00:00:00+00:00'})
+    removed = service.store.prune_stale_incomplete(active, in_progress='rev-building-current')
+    assert set(removed) == {'rev-failed-1', 'rev-failed-2', 'rev-failed-3'}
+    assert service.store.revision_path('rev-building-current').is_dir()
+    assert service.store.read_current_revision() == active
+
+
+def test_missing_active_index_recovers_when_bootstrapping(tmp_path: Path):
+    root = tmp_path / 'atlas'
+    service = AtlasRevisionService(root, 'test-server', FakeItemPanelCatalog(), FakeModIconService())
+    original = _finish_build(service, service.ensure_initial_revision())
+    (service.store.revision_path(original) / 'index.json').unlink()
+    restarted = AtlasRevisionService(root, 'test-server', FakeItemPanelCatalog(), FakeModIconService())
+    recovered = _finish_build(restarted, restarted.ensure_initial_revision())
+    assert recovered != original
+    assert restarted.store.read_current_revision() == recovered
+    assert restarted.read_active_index()['candidates']

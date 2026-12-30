@@ -61,7 +61,7 @@ class AtlasArtifactStore:
         if not self.revisions_dir.is_dir():
             return revisions
         for revision_dir in sorted(self.revisions_dir.iterdir(), key=lambda item: item.name, reverse=True):
-            if not revision_dir.is_dir() or not REVISION_PATTERN.fullmatch(revision_dir.name):
+            if revision_dir.is_symlink() or not revision_dir.is_dir() or not REVISION_PATTERN.fullmatch(revision_dir.name):
                 continue
             meta = self.read_json(revision_dir.name, 'meta.json')
             state = self.read_json(revision_dir.name, 'state.json') or {}
@@ -97,6 +97,15 @@ class AtlasArtifactStore:
         revision = payload.get('revision') if isinstance(payload, dict) else None
         return revision if isinstance(revision, str) and REVISION_PATTERN.fullmatch(revision) else None
 
+    def is_ready(self, revision: str) -> bool:
+        state = self.read_json(revision, 'state.json')
+        meta = self.read_json(revision, 'meta.json')
+        return (
+            isinstance(state, dict) and state.get('status') == 'ready'
+            and isinstance(meta, dict) and meta.get('status') == 'ready'
+            and (self.revision_path(revision) / 'index.json').is_file()
+        )
+
     def activate(self, revision: str) -> dict[str, Any]:
         meta = self.read_json(revision, 'meta.json')
         if not isinstance(meta, dict) or meta.get('status') != 'ready':
@@ -113,7 +122,7 @@ class AtlasArtifactStore:
         cutoff = datetime.now(timezone.utc) - timedelta(hours=max(0, float(min_age_hours)))
         candidates: list[tuple[datetime, Path, dict[str, Any]]] = []
         for revision_dir in self.revisions_dir.iterdir() if self.revisions_dir.is_dir() else []:
-            if not revision_dir.is_dir() or not REVISION_PATTERN.fullmatch(revision_dir.name):
+            if revision_dir.is_symlink() or not revision_dir.is_dir() or not REVISION_PATTERN.fullmatch(revision_dir.name):
                 continue
             state = self.read_json(revision_dir.name, 'state.json')
             if not isinstance(state, dict) or state.get('status') != 'ready':
@@ -135,12 +144,38 @@ class AtlasArtifactStore:
             if revision_dir.name in protected or built_at > cutoff:
                 continue
             resolved = revision_dir.resolve(strict=False)
-            try:
-                resolved.relative_to(revisions_root)
-            except ValueError:
+            if resolved.parent != revisions_root:
                 continue
             shutil.rmtree(resolved)
             removed.append(revision_dir.name)
+        return removed
+
+    def prune_stale_incomplete(self, active_revision: Optional[str], *, in_progress: Optional[str] = None) -> list[str]:
+        """Clean failed/interrupted builds older than 24h, retaining recent diagnostics."""
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
+        candidates: list[tuple[datetime, Path]] = []
+        if not self.revisions_dir.is_dir():
+            return []
+        for path in self.revisions_dir.iterdir():
+            if path.is_symlink() or not path.is_dir() or not REVISION_PATTERN.fullmatch(path.name):
+                continue
+            if path.name in {active_revision, in_progress}:
+                continue
+            state = self.read_json(path.name, 'state.json')
+            if not isinstance(state, dict) or state.get('status') not in {'error', 'building'}:
+                continue
+            updated_at = self._parse_timestamp(state.get('updated_at') or state.get('started_at'))
+            if updated_at is None:
+                updated_at = datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc)
+            candidates.append((updated_at, path))
+        candidates.sort(key=lambda item: item[0], reverse=True)
+        removed: list[str] = []
+        root = self.revisions_dir.resolve()
+        for updated_at, path in candidates[3:]:
+            if updated_at > cutoff or path.resolve().parent != root:
+                continue
+            shutil.rmtree(path)
+            removed.append(path.name)
         return removed
 
     def _safe_filename(self, filename: str) -> str:

@@ -207,6 +207,7 @@ Last full rebuild: 2026-06-29
 - `backend/app/atlas/artifact_store.py` and `backend/app/atlas/revision_service.py`
   - Store per-server immutable Atlas v2 revisions, atomically publish the active revision pointer, and build combined primary/ZIP page snapshots in a daemon background worker; revision indexes include the unified registry candidates and mapping statistics.
   - `AtlasArtifactStore` owns safe revision/artifact paths, atomic JSON/PNG writes, and guarded pruning; `AtlasRevisionService` owns build status, active revision reads, candidate/page snapshots, explicit activation, and prune orchestration.
+  - Cold startup reuses a complete active snapshot without generating another; explicit source updates still build a new revision. History is capped at the active snapshot plus three newest ready revisions, with stale failed builds cleaned separately.
   - Revision data lives under `.cubixrecipes_admin/servers/{server_id}/atlas/` and does not replace legacy itempanel/mod-atlas storage.
 
 ### Server and Admin State

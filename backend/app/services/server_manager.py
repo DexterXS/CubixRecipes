@@ -124,9 +124,9 @@ class ServerContext:
         if index_paths and not has_catalog_icons:
             self.asset_index.scan_paths(index_paths)
 
-        # Build Atlas v2 without delaying server-context creation. The active
-        # legacy endpoints remain untouched until a ready revision is activated.
-        self.atlas_revision_service.start_build()
+        # Recover an existing ready Atlas v2 snapshot on cold starts. Only an
+        # explicit source update (or a missing initial snapshot) needs a build.
+        self.atlas_revision_service.ensure_initial_revision()
 
     def active_itempanel_csv_path(self) -> Path:
         if self.itempanel_csv_storage_path.is_file() or self.itempanel_merged_csv_path.is_file():

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import threading
 import uuid
 from datetime import datetime, timezone
@@ -9,6 +10,10 @@ from urllib.parse import quote
 
 from app.atlas.artifact_store import AtlasArtifactStore
 from app.atlas.registry import AtlasRegistry
+
+
+logger = logging.getLogger(__name__)
+ATLAS_READY_HISTORY = 3
 
 
 class AtlasRevisionService:
@@ -24,6 +29,27 @@ class AtlasRevisionService:
         self._worker: Optional[threading.Thread] = None
         self._active_build: Optional[str] = None
         self._rebuild_requested = False
+
+    def ensure_initial_revision(self) -> dict[str, Any]:
+        """Cold starts reuse the persisted active revision; uploads build explicitly."""
+        with self._lock:
+            revision = self.store.read_current_revision()
+            if revision and self.store.is_ready(revision):
+                self._prune_history_locked()
+                return self.build_status(revision)
+            if self._worker is not None and self._worker.is_alive() and self._active_build:
+                return self.build_status(self._active_build)
+            return self._start_build_locked()
+
+    def _prune_history_locked(self) -> None:
+        """Retain the active atlas + three latest ready snapshots per server."""
+        try:
+            active = self.store.read_current_revision()
+            self.store.prune_revisions(active, keep=ATLAS_READY_HISTORY, min_age_hours=0)
+            self.store.prune_stale_incomplete(active, in_progress=self._active_build)
+        except OSError:
+            # Maintenance errors must not invalidate an already-ready revision.
+            logger.exception('Could not prune atlas history for %s', self.server_id)
 
     def start_build(self) -> dict[str, Any]:
         with self._lock:
@@ -91,26 +117,30 @@ class AtlasRevisionService:
         return self.store.read_page(selected_revision, page_name)
 
     def activate(self, revision: str) -> dict[str, Any]:
-        return self.store.activate(revision)
+        with self._lock:
+            return self.store.activate(revision)
 
     def prune_revisions(self, keep: int = 3, min_age_hours: float = 24) -> dict[str, Any]:
-        active_revision = self.store.read_current_revision()
-        removed = self.store.prune_revisions(active_revision, keep=keep, min_age_hours=min_age_hours)
-        return {
-            'activeRevision': active_revision,
-            'removed': removed,
-            'removedCount': len(removed),
-            'remaining': self.list_revisions()['revisions'],
-        }
+        with self._lock:
+            active_revision = self.store.read_current_revision()
+            removed = self.store.prune_revisions(active_revision, keep=keep, min_age_hours=min_age_hours)
+            return {
+                'activeRevision': active_revision,
+                'removed': removed,
+                'removedCount': len(removed),
+                'remaining': self.list_revisions()['revisions'],
+            }
 
     def _build(self, revision: str) -> None:
         try:
             meta, index, candidates, pages = self._build_snapshot(revision)
-            self.store.write_revision(revision, meta, index, candidates, pages)
-            # The first complete snapshot becomes the initial active version.
-            # Later builds stay inactive until an administrator activates them.
-            if self.store.read_current_revision() is None:
-                self.store.activate(revision)
+            with self._lock:
+                self.store.write_revision(revision, meta, index, candidates, pages)
+                # The first complete snapshot becomes the initial active version.
+                # Later builds stay inactive until an administrator activates them.
+                active = self.store.read_current_revision()
+                if active is None or not self.store.is_ready(active):
+                    self.store.activate(revision)
         except Exception as exc:
             self.store.write_state(revision, {
                 'revision': revision,
@@ -124,6 +154,7 @@ class AtlasRevisionService:
                 if self._active_build == revision:
                     self._active_build = None
                     self._worker = None
+                    self._prune_history_locked()
                     if self._rebuild_requested:
                         self._rebuild_requested = False
                         self._start_build_locked()
