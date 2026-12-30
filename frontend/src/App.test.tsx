@@ -729,7 +729,7 @@ beforeEach(() => {
       const body = JSON.parse(String(init.body));
       return Promise.resolve({ ok: true, json: async () => ({ ok: true, item: { id: 10, created_by_email: adminUser.email, owner_email: adminUser.email, created_at: null, updated_at: null, ...body } }) }) as Promise<Response>;
     }
-    if (url === '/api/recipe-drafts/templates' && (!init?.method || init.method === 'GET')) {
+    if ((url === '/api/recipe-drafts/templates'||url === '/api/recipe-drafts/templates?include_archived=true') && (!init?.method || init.method === 'GET')) {
       if (mockRecipeDraftListStatus !== 200) return Promise.resolve({
         ok:false, status:mockRecipeDraftListStatus, headers:new Headers({'content-type':'application/json'}),
         json:async()=>({detail:mockRecipeDraftListStatus===401?'Authentication required':'Unavailable'})
@@ -737,13 +737,21 @@ beforeEach(() => {
       return Promise.resolve({
         ok: true,
         headers: new Headers({ 'content-type': 'application/json' }),
-        json: async () => ({ templates: mockRecipeDraftTemplates })
+        json: async () => ({ templates: url.includes('include_archived=true')?mockRecipeDraftTemplates:mockRecipeDraftTemplates.filter(d=>!d.archivedAt) })
       }) as Promise<Response>;
+    }
+    if (url === '/api/recipe-drafts/templates/organization' && init?.method === 'PATCH') {
+      const {drafts,operation,folder}=JSON.parse(String(init.body));
+      const ids=new Set(drafts.map((d:any)=>d.id));
+      const matches=mockRecipeDraftTemplates.filter(d=>ids.has(d.id));
+      if(matches.length!==drafts.length||matches.some(d=>!drafts.some((ref:any)=>ref.id===d.id&&ref.expected_updated_at===d.updatedAt)))return Promise.resolve({ok:false,status:409,headers:new Headers({'content-type':'application/json'}),json:async()=>({detail:'Conflict'})}) as Promise<Response>;
+      mockRecipeDraftTemplates=mockRecipeDraftTemplates.map(d=>ids.has(d.id)?{...d,updatedAt:d.updatedAt+1,...(operation==='move'?{folder}:operation==='archive'?{archivedAt:Date.now()}:{archivedAt:null})}:d);
+      return Promise.resolve({ok:true,status:200,headers:new Headers({'content-type':'application/json'}),json:async()=>({templates:mockRecipeDraftTemplates.filter(d=>ids.has(d.id))})}) as Promise<Response>;
     }
     if (url === '/api/recipe-drafts/templates/export' && init?.method === 'POST') {
       const body=JSON.parse(String(init.body));
       const requested=body.drafts.map((ref:any)=>mockRecipeDraftTemplates.find(t=>t.id===ref.id && t.updatedAt===ref.expected_updated_at));
-      if (mockDraftExportFailure || requested.some((t:any)=>!t)) return Promise.resolve({
+      if (mockDraftExportFailure || requested.some((t:any)=>!t||t.archivedAt)) return Promise.resolve({
         ok:false,status:409,headers:new Headers({'content-type':'application/json'}),json:async()=>({detail:'Список альтернатив устарел'})
       }) as Promise<Response>;
       const prefix=mockDraftExportRemovals ? 'recipes.removeShaped(<minecraft:planks>, [[<minecraft:stone>]]);\n\n' : '';
@@ -3504,4 +3512,40 @@ test('actual draft cards show different authoritative input estimates without ex
   await waitFor(()=>expect(a.textContent).toContain('1 куб'));await waitFor(()=>expect(b.textContent).toContain('0,1 куб + X'));expect(c.textContent).toContain('0,005 куб');expect(c.textContent).toContain('0,00125 куб / шт.');
   const calls=()=> (globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.filter(([url])=>['/api/item-prices','/api/manual-item-prices','/api/item-prices/derived'].includes(String(url))).length;
   const before=calls();fireEvent.click(screen.getByLabelText('draft-template-'+output+'-Variant B'));fireEvent.click(screen.getByLabelText('draft-template-select-Variant B'));expect(screen.getByLabelText('draft-template-primary-Variant A')).toBeTruthy();expect(screen.getByLabelText('edit-draft-template-Variant C')).toBeTruthy();expect(calls()).toBe(before);
+});
+
+test('draft folders and reversible archive scope exact variants in the actual App',async()=>{
+  const raw='<minecraft:planks>';
+  const make=(id:string,folder:string)=>({id,outputRaw:raw,folder,origin:'manual',recipe:{recipe_uid:id,recipe_type:'ct_shaped',binding_mode:'soft',name:null,output:{raw},output_resolution:null,grid_w:1,grid_h:1,source:{kind:'local_draft',path:`draft:${raw}`},matrix:[[{raw:'<minecraft:stone>'}]]},sourceText:'recipes.addShaped(<minecraft:planks>, [[<minecraft:stone>]]);',createdByEmail:adminUser.email,createdAt:1770000000000,updatedAt:1770000000000,name:id});
+  mockRecipeDraftTemplates=[make('first','Next wipe'),make('second','Legacy')];
+  render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId="hitech"/>);
+  selectDesktopWorkspace('recipe');
+  await screen.findByLabelText(`draft-item-${raw}`);
+  fireEvent.change(screen.getByLabelText('Папка черновика'),{target:{value:JSON.stringify('Next wipe')}});
+  fireEvent.click(await screen.findByLabelText(`draft-item-${raw}`));
+  expect(await screen.findByLabelText(`draft-template-${raw}-first`)).toBeTruthy();
+  expect(screen.queryByLabelText(`draft-template-${raw}-second`)).toBeNull();
+  const actions=within(screen.getByLabelText('Организация выбранного рецепта'));
+  fireEvent.click(actions.getByRole('button',{name:/В папку/}));
+  fireEvent.change(actions.getByLabelText('Название папки'),{target:{value:'Review'}});
+  fireEvent.click(actions.getByRole('button',{name:'Подтвердить'}));
+  await waitFor(()=>expect(mockRecipeDraftTemplates.find(d=>d.id==='first').folder).toBe('Review'));
+  fireEvent.change(screen.getByLabelText('Папка черновика'),{target:{value:JSON.stringify('Review')}});
+  fireEvent.click(await screen.findByLabelText(`draft-item-${raw}`));
+  const now=within(await screen.findByLabelText('Организация выбранного рецепта'));
+  fireEvent.click(now.getByRole('button',{name:/В архив/}));fireEvent.click(now.getByRole('button',{name:'Подтвердить'}));
+  await waitFor(()=>expect(mockRecipeDraftTemplates.find(d=>d.id==='first').archivedAt).toBeTruthy());
+  expect(mockRecipeDraftTemplates.find(d=>d.id==='second').archivedAt).toBeFalsy();
+  fireEvent.click(screen.getByRole('button',{name:/Архив 1/}));
+  fireEvent.click(await screen.findByLabelText(`draft-item-${raw}`));
+  expect(await screen.findByLabelText(`draft-template-${raw}-first`)).toBeTruthy();
+  expect(screen.queryByLabelText('draft-detail-cloud')).toBeNull();
+  expect((screen.getByLabelText('edit-selected-draft-template') as HTMLButtonElement).disabled).toBe(true);
+  const archive=within(screen.getByLabelText('Организация выбранного рецепта'));
+  fireEvent.click(archive.getByRole('button',{name:/Восстановить/}));fireEvent.click(archive.getByRole('button',{name:'Подтвердить'}));
+  await waitFor(()=>expect(mockRecipeDraftTemplates.find(d=>d.id==='first').archivedAt).toBeNull());
+  fireEvent.click(screen.getByRole('button',{name:/Активные 2/}));
+  fireEvent.click(await screen.findByLabelText(`draft-item-${raw}`));
+  expect(await screen.findByLabelText(`draft-template-${raw}-first`)).toBeTruthy();
+  expect(screen.getByLabelText(`draft-template-${raw}-second`)).toBeTruthy();
 });

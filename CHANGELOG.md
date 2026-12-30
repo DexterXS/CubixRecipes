@@ -1,3 +1,8 @@
+# 2026-12-30 - Draft folders and reversible archive
+
+- Active/archive workspaces with counts, persistent one-level folder labels, filter by folder/mod/author/recipe type/origin, folder/recipe-type grouping, and atomic batch move/archive/restore.
+- Each organization action uses exact draft IDs and expected revisions, per-server ownership and existing edit permissions. Archived drafts remain lossless, are hidden by default, and cannot enter REST/MCP exports or active recipe lookup. Restore to edit or export; no automatic deletion or archiving.
+
 # 2026-12-30 - Six-direction 3D resource appearance
 
 - Analyze the published NEI model textures, UV, tint, reconstructed geometry and six orthographic directions; independently label flat items, intersecting planes, panels, cube-like and other volumes. Report sampled hue/shade shares, coverage, translucent pixels and normalized model dimensions.

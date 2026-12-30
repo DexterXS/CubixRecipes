@@ -106,9 +106,15 @@ class DraftBatchExportRequest(BaseModel):
     drafts: list[DraftExportReference] = Field(min_length=1,max_length=200)
 
 
+class DraftOrganizationRequest(BaseModel):
+    drafts: list[DraftExportReference] = Field(min_length=1,max_length=1000)
+    operation: Literal['move','archive','restore']
+    folder: Optional[str] = Field(default=None,max_length=80)
+
+
 class RecipeDraftPreferencesRequest(BaseModel):
     sortMode: Literal['date-desc', 'date-asc', 'drafts-desc', 'drafts-asc', 'name']
-    groupMode: Literal['none', 'mod', 'author', 'date', 'grid-size', 'origin']
+    groupMode: Literal['none', 'mod', 'author', 'date', 'grid-size', 'origin', 'folder', 'recipe-type']
 
 
 class RecipeTaskChecklistItemRequest(BaseModel):

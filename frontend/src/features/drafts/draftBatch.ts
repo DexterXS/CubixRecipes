@@ -3,6 +3,11 @@ import type { DraftCloudSelection } from './useDraftsWorkspaceState';
 
 /** Only exact results in the current origin/server scope may be exported. */
 export function resolveDraftBatch(templates: readonly RecipeDraftTemplate[], selection: DraftCloudSelection) {
+  return pickDraftBatch(templates.filter(draft=>!draft.archivedAt),selection);
+}
+
+/** Organization may select archives; export never uses this helper directly. */
+export function pickDraftBatch(templates: readonly RecipeDraftTemplate[], selection: DraftCloudSelection) {
   const byRaw = new Map<string, RecipeDraftTemplate[]>();
   const explicit = new Set(selection.selectedTemplateIds);
   for (const draft of templates) {

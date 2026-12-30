@@ -1940,10 +1940,10 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         return {'ok': True}
 
     @router.get('/recipe-drafts/templates')
-    def list_recipe_draft_templates(request: Request):
+    def list_recipe_draft_templates(request: Request, include_archived: bool=False):
         user = request.state.auth_user
         can_view_all = user_has_permission(user, 'templates:view-all') or user_has_permission(user,'templates:edit')
-        return {'templates': recipe_draft_store.list_for_user(user['email'], can_view_all)}
+        return {'templates': recipe_draft_store.list_for_user(user['email'], can_view_all, include_archived=include_archived)}
 
     @router.post('/recipe-drafts/templates')
     def create_recipe_draft_template(request: Request, payload: RecipeDraftTemplateRequest):
@@ -2472,6 +2472,8 @@ def create_app(scripts_dir: str = 'scripts', config_path: Optional[str] = None) 
         return {'ok': True}
 
     app.include_router(router)
+    from app.api.draft_organization import router as draft_organization_router
+    app.include_router(draft_organization_router)
     from app.api.nei3d import make_nei3d_router
     app.include_router(make_nei3d_router())
     from app.api.machines import router as machines_router

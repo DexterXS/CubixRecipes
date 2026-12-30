@@ -273,6 +273,7 @@ def validate_choices(context,draft,ids):
 
 
 def export_drafts(context,drafts,*,comments=False):
+    if any(draft.get('archivedAt') for draft in drafts):raise ValueError('Restore archived drafts before exporting')
     if not drafts:raise ValueError('Нет рецептов для выгрузки.')
     if len({d['id'] for d in drafts})!=len(drafts):raise ValueError('Duplicate draft IDs')
     removals={};choices=defaultdict(set);source_texts=[];has_legacy=False

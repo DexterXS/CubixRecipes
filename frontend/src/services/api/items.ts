@@ -26,7 +26,7 @@ interface RecipeDraftTemplatePayload {
 }
 
 export type RecipeDraftSortMode = 'date-desc' | 'date-asc' | 'drafts-desc' | 'drafts-asc' | 'name';
-export type RecipeDraftGroupMode = 'none' | 'mod' | 'author' | 'date' | 'grid-size' | 'origin';
+export type RecipeDraftGroupMode = 'none' | 'mod' | 'author' | 'date' | 'grid-size' | 'origin' | 'folder' | 'recipe-type';
 
 export interface RecipeDraftPreferences {
   sortMode: RecipeDraftSortMode;
@@ -57,8 +57,8 @@ export async function deleteCustomItem(itemId: number): Promise<{ ok: boolean }>
   return request<{ ok: boolean }>(apiPath(`/items/custom/${itemId}`), { method: 'DELETE' });
 }
 
-export async function listRecipeDraftTemplates(): Promise<{ templates: RecipeDraftTemplate[] }> {
-  return request<{ templates: RecipeDraftTemplate[] }>(apiPath('/recipe-drafts/templates'));
+export async function listRecipeDraftTemplates(includeArchived = false): Promise<{ templates: RecipeDraftTemplate[] }> {
+  return request<{ templates: RecipeDraftTemplate[] }>(apiPath('/recipe-drafts/templates' + (includeArchived ? '?include_archived=true' : '')));
 }
 
 export async function getRecipeDraftPreferences(): Promise<RecipeDraftPreferences> {
@@ -83,4 +83,8 @@ export async function saveRecipeDraftTemplate(payload: RecipeDraftTemplatePayloa
 
 export async function deleteRecipeDraftTemplate(templateId: string): Promise<{ ok: boolean }> {
   return request<{ ok: boolean }>(apiPath(`/recipe-drafts/templates/${encodeURIComponent(templateId)}`), { method: 'DELETE' });
+}
+
+export async function organizeRecipeDraftTemplates(drafts: readonly RecipeDraftTemplate[], operation: 'move'|'archive'|'restore', folder?: string, serverId?:string) {
+  return request<{templates:RecipeDraftTemplate[]}>(apiPath('/recipe-drafts/templates/organization'), {method:'PATCH',headers:{'Content-Type':'application/json',...(serverId?{'X-Server-Id':serverId}:{})},body:JSON.stringify({drafts:drafts.map(draft=>({id:draft.id,expected_updated_at:draft.updatedAt})),operation,folder})});
 }

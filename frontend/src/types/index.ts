@@ -250,6 +250,8 @@ export interface CustomItem {
 
 export interface RecipeDraftTemplate {
   id: string;
+  folder?: string;
+  archivedAt?: number | null;
   /** Explicitly unsynced local recovery record; never sent as a backend ID. */
   localOnly?: boolean;
   /** Server-verified old alternative exclusions, never inferred locally. */

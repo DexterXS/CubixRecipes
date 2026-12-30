@@ -24,7 +24,7 @@ def _origin(template: dict[str, Any]) -> str:
 def _public(template: dict[str, Any]) -> dict[str, Any]:
     # Normalize historical records for responses only. Do not rewrite or
     # infer their creation origin, even during unrelated writes.
-    return {**template, 'origin': _origin(template)}
+    return {**template, 'origin': _origin(template), 'folder': template.get('folder') or '', 'archivedAt': template.get('archivedAt')}
 
 
 class RecipeDraftTemplateStore:
@@ -49,13 +49,15 @@ class RecipeDraftTemplateStore:
                     if fcntl:
                         fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
-    def list_for_user(self, email: str, can_view_all: bool, strict: bool = False) -> list[dict[str, Any]]:
+    def list_for_user(self, email: str, can_view_all: bool, strict: bool = False, *, include_archived: bool = False) -> list[dict[str, Any]]:
         normalized_email = normalize_email(email)
         templates = self._read_templates(strict=strict)
         visible = templates if can_view_all else [
             item for item in templates
             if normalize_email(str(item.get('createdByEmail', ''))) == normalized_email
         ]
+        if not include_archived:
+            visible = [item for item in visible if not item.get('archivedAt')]
         return [_public(item) for item in sorted(visible, key=lambda item: int(item.get('updatedAt', 0) or 0), reverse=True)]
 
     def create_for_user(self, payload: dict[str, Any], email: str, deduplicate: bool = False, *, origin: str = 'manual', validate_owned=None) -> dict[str, Any]:
@@ -71,7 +73,7 @@ class RecipeDraftTemplateStore:
         template = {
             'id': draft_id, 'outputRaw': output_raw, 'recipe': payload.get('recipe') or {},
             'sourceText': source_text, 'createdByEmail': normalized_email, 'createdAt': now,
-            'updatedAt': now, 'name': str(payload.get('name') or output_raw or 'Draft template'), 'origin': origin,
+            'updatedAt': now, 'name': str(payload.get('name') or output_raw or 'Draft template'), 'origin': origin, 'folder': '', 'archivedAt': None,
         }
         with self._guard():
             templates = self._read_templates(strict=True)
@@ -80,10 +82,10 @@ class RecipeDraftTemplateStore:
                 # same cross-process lock; concurrent creates cannot both
                 # validate against the same obsolete draft set. Never pass
                 # records belonging to another account to the checker.
-                validate_owned([_public(r) for r in templates if normalize_email(r['createdByEmail'])==normalized_email])
+                validate_owned([_public(r) for r in templates if normalize_email(r['createdByEmail'])==normalized_email and not r.get('archivedAt')])
             if deduplicate:
                 existing = next((r for r in templates if normalize_email(r['createdByEmail']) == normalized_email
-                    and r.get('name') == template['name'] and r['sourceText'] == source_text and _origin(r) == origin), None)
+                    and not r.get('archivedAt') and r.get('name') == template['name'] and r['sourceText'] == source_text and _origin(r) == origin), None)
                 if existing:
                     return _public(existing)
             if len(templates) >= MAX_DRAFT_TEMPLATES or sum(
@@ -101,10 +103,11 @@ class RecipeDraftTemplateStore:
                 normalize_email(r['createdByEmail']) == normalize_email(email)), None)
             if target is None:
                 raise KeyError('Owned draft not found')
+            if target.get('archivedAt'):raise ValueError('Restore archived draft before editing')
             if target.get('updatedAt') != expected_updated_at:
                 raise ValueError('Draft changed; reread it before editing')
             if validate_owned is not None:
-                validate_owned([_public(r) for r in templates if normalize_email(r['createdByEmail'])==normalize_email(email)])
+                validate_owned([_public(r) for r in templates if normalize_email(r['createdByEmail'])==normalize_email(email) and not r.get('archivedAt')])
             if target.get('outputRaw') != payload['outputRaw']:
                 target.pop('alternativeExclusions',None)
             target.update({k: payload[k] for k in ('name','outputRaw','recipe','sourceText')})
@@ -119,6 +122,7 @@ class RecipeDraftTemplateStore:
             if target is None:raise KeyError('Draft template not found')
             if normalize_email(target['createdByEmail'])!=normalize_email(email):
                 raise PermissionError('Cannot change another user draft template')
+            if target.get('archivedAt'):raise ValueError('Restore archived draft before editing')
             if target.get('updatedAt')!=expected_updated_at:
                 raise ValueError('Draft changed; reread it before editing')
             validate(_public(target),ids)
@@ -127,6 +131,42 @@ class RecipeDraftTemplateStore:
                 target['updatedAt']=max(expected_updated_at+1,int(datetime.now(timezone.utc).timestamp()*1000))
                 self._write_templates(templates)
             return _public(target)
+
+    def organize(self, refs, email, can_edit_all, operation, folder=None):
+        """Atomic revision-checked operation over exact IDs, preserving recipe bytes."""
+        if operation not in {'move','archive','restore'}:
+            raise ValueError('Invalid draft operation')
+        if not refs or len(refs)>1000 or len({r['id'] for r in refs})!=len(refs):
+            raise ValueError('Invalid or duplicate draft selection')
+        if operation=='move':
+            if not isinstance(folder,str):raise ValueError('Folder name required')
+            folder=' '.join(folder.split())
+            if len(folder)>80 or any(ord(c)<32 or ord(c)==127 for c in folder):raise ValueError('Invalid folder name')
+        normalized=normalize_email(email)
+        with self._guard():
+            templates=self._read_templates(strict=True)
+            by_id={r['id']:r for r in templates};targets=[]
+            for ref in refs:
+                target=by_id.get(ref['id'])
+                if target is None:raise KeyError('Draft template not found')
+                if not can_edit_all and normalize_email(target['createdByEmail'])!=normalized:
+                    raise PermissionError('Cannot organize another user draft')
+                if target.get('updatedAt')!=ref['expected_updated_at']:
+                    raise ValueError('Draft changed; reread it before organizing')
+                targets.append(target)
+            now=int(datetime.now(timezone.utc).timestamp()*1000)
+            changed=False
+            for target in targets:
+                if operation=='move' and (target.get('folder') or '')!=folder:
+                    target['folder']=folder
+                elif operation=='archive' and not target.get('archivedAt'):
+                    target['archivedAt']=now
+                elif operation=='restore' and target.get('archivedAt'):
+                    target['archivedAt']=None
+                else:continue
+                target['updatedAt']=max(target['updatedAt']+1,now);changed=True
+            if changed:self._write_templates(templates)
+            return [_public(r) for r in targets]
 
     def delete_owned(self, draft_id, email, expected_updated_at):
         with self._guard():

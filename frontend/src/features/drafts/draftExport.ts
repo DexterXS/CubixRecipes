@@ -5,6 +5,7 @@ import { buildDraftBatchSource } from './draftBatch';
 /** Never substitute cached script text for an authoritative remote export.
  * Local recovery drafts have no verified alternatives and retain old export. */
 export async function planDraftExport(templates: readonly RecipeDraftTemplate[]): Promise<DraftExportPlan> {
+  if(templates.some(d=>d.archivedAt))throw new Error('Восстановите черновики из архива перед экспортом.');
   if (!templates.length) throw new Error('Нет выбранных рецептов для выгрузки.');
   const local = templates.filter(draft => draft.localOnly);
   if (local.length && local.length !== templates.length) {

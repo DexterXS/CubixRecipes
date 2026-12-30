@@ -7,7 +7,9 @@ import type { DisplayMode, ItemPanelAtlas, RecipeDraftTemplate } from '../../typ
 import { DRAFT_ORIGINS,draftOrigin,draftOriginLabel,type DraftOrigin,type DraftOriginFilter,type DraftOriginCounts } from './draftOrigins';
 import './DraftOrigins.css';
 import './DraftCubePreview.css';
-import { resolveDraftBatch } from './draftBatch';
+import { pickDraftBatch } from './draftBatch';
+import { DraftOrganizationFilters, DraftOrganizationActions } from './DraftOrganizationControls';
+import type { DraftOrganization } from './draftOrganization';
 import { DraftAlternativesPanel } from './DraftAlternativesPanel';
 import { DraftRecipeCost,type DraftPricing } from './DraftRecipeCost';
 import { cloneDraftPreviewMatrix, updateDraftPreviewCell, type DraftPreviewMatrix } from './draftPreview';
@@ -43,6 +45,9 @@ export interface DraftGroupSummary {
   name: string;
   key: string;
   origin?: DraftOrigin;
+  folder?: string;
+  recipeType?:string;
+  author?:string;
   items: DraftItemSummary[];
 }
 
@@ -58,6 +63,7 @@ export interface DraftsWorkspaceProps {
   draftItemSearchQuery: string;
   draftItemSortMode: string;
   draftItemGroupMode: string;
+  organization?: DraftOrganization;
   draftOriginFilter?: DraftOriginFilter;
   draftOriginCounts?: DraftOriginCounts;
   onChangeDraftOrigin?: (filter: DraftOriginFilter) => void;
@@ -91,7 +97,7 @@ export interface DraftsWorkspaceProps {
   onChangeDraftSort: (value: string) => void;
   onChangeDraftGroup: (value: string) => void;
   onChangeDraftPage: (delta: number) => void;
-  onToggleDraftGroup: (key: string) => void;
+  onToggleDraftGroup: (key: string,collapsed?:boolean) => void;
   onOpenDraft: (draft: RecipeDraftTemplate, previewMatrix?: DraftPreviewMatrix) => void;
   onOpenDraftContextMenu: (draftId: string, x: number, y: number) => void;
   onExportDrafts: (selection: DraftCloudSelection) => void;
@@ -141,6 +147,7 @@ export function DraftsWorkspaceItemsPanel({
   draftSourceTemplates,
   draftItemSortMode,
   draftItemGroupMode,
+  organization,
   draftOriginFilter='all',
   draftOriginCounts,
   onChangeDraftOrigin,
@@ -189,12 +196,15 @@ export function DraftsWorkspaceItemsPanel({
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const searchRaws = new Set(draftItemEntries.map(entry=>entry.raw));
   const selectedOutsideSearch = selectedItemRaws.filter(raw=>!searchRaws.has(raw)).length;
-  const recipeCount = draftSourceTemplates ? resolveDraftBatch(draftSourceTemplates,batchSelection(cloudSelectionMode)).length : null;
-  const canExportSelection = selectedItemRaws.length>0 && (recipeCount === null ? cloudSelectionMode!=='selected'||Object.values(controller.selectedTemplateIds).some(Boolean) : recipeCount>0);
+  const archiveView=organization?.filters.view==='archive';
+  const organizationSelection = draftSourceTemplates ? pickDraftBatch(draftSourceTemplates,batchSelection(cloudSelectionMode)) : [];
+  const recipeCount = draftSourceTemplates ? organizationSelection.length : null;
+  const canExportSelection = !archiveView && selectedItemRaws.length>0 && (recipeCount === null ? cloudSelectionMode!=='selected'||Object.values(controller.selectedTemplateIds).some(Boolean) : recipeCount>0);
 
   return (
     <div className="workspace-panel-shell panel-draft-items">
       <Panel title={draftItemsTitle} subtitle="Только предметы с сохранёнными шаблонами" className="draft-items-panel">
+        {organization&&<DraftOrganizationFilters organization={organization} onViewChange={clearItemSelection}/>}
         <div className="draft-filter-grid" data-filters-open={mobileFiltersOpen}>
           <input aria-label="draft-item-search" type="search" value={draftItemSearchQuery} onChange={(event) => onChangeDraftSearch(event.target.value)} placeholder="Поиск, mod:item или ID" />
           <select aria-label="draft-item-sort" value={draftItemSortMode} onChange={(event) => onChangeDraftSort(event.target.value)}>
@@ -206,6 +216,8 @@ export function DraftsWorkspaceItemsPanel({
           </select>
           <select aria-label="draft-item-group" value={draftItemGroupMode} onChange={(event) => onChangeDraftGroup(event.target.value)}>
             <option value="none">Без группировки</option>
+            <option value="folder">По папкам</option>
+            <option value="recipe-type">По типу крафта</option>
             <option value="mod">По моду</option>
             <option value="author">По персоналу / источнику</option>
             <option value="origin">По источнику</option>
@@ -246,13 +258,13 @@ export function DraftsWorkspaceItemsPanel({
             {draftItemEntries.length === 0 ? (
               <div className="draft-empty-state">{draftOriginFilter==='all'?(draftSyncError?'Шаблоны не загрузились. Повторите запрос.':'Нет сохранённых шаблонов.'):'Нет черновиков с выбранным источником.'}</div>
             ) : groupedDraftItems.map((group) => {
-              const isCollapsed = Boolean(collapsedDraftGroups[group.key]);
+              const isCollapsed = collapsedDraftGroups[group.key] ?? Boolean(group.folder && organization?.filters.folder===null && groupedDraftItems.length>1);
               return (
                 <div key={group.key} className="draft-item-group" role="group" aria-label={group.name}>
                   {draftItemGroupMode !== 'none' ? (
-                    <button type="button" className={`draft-group-header${isCollapsed ? ' is-collapsed' : ''}`} onClick={() => onToggleDraftGroup(group.key)}>
+                    <button type="button" className={`draft-group-header${isCollapsed ? ' is-collapsed' : ''}`} onClick={() => onToggleDraftGroup(group.key,isCollapsed)} aria-expanded={!isCollapsed}>
                       <span className="draft-group-chevron" aria-hidden="true">▼</span>
-                      {group.name}
+                      {group.name}<span className="draft-group-count">{group.items.length}</span>
                     </button>
                   ) : null}
                   {!isCollapsed ? (
@@ -275,6 +287,9 @@ export function DraftsWorkspaceItemsPanel({
                             onBlur={() => onItemHover?.(null)}
                             title={multiSelectMode ? 'Отметить предмет в выбранном источнике' : group.origin && draftOriginFilter==='all' ? `Открыть только ${draftOriginLabel[group.origin]}. Фильтр источника будет переключён.` : undefined}
                             onClick={(event) => {
+                              if(group.folder!==undefined && organization?.filters.folder===null){organization.setFilter('folder',group.folder);clearItemSelection();}
+                              if(group.recipeType && organization && !organization.filters.type){organization.setFilter('type',group.recipeType);clearItemSelection();}
+                              if(group.author && organization && !organization.filters.author){organization.setFilter('author',group.author);clearItemSelection();}
                               if (multiSelectMode) {
                                 handleItemClick(entry.raw, true);
                                 return;
@@ -321,10 +336,11 @@ export function DraftsWorkspaceItemsPanel({
               <option value="primary-or-single">★ Главный{cloudSelectionMode==='primary-or-single' && recipeCount!==null ? ` (${recipeCount})` : ''}</option>
               <option value="selected">Отмеченные{cloudSelectionMode==='selected' && recipeCount!==null ? ` (${recipeCount})` : ''}</option>
             </select>
-            <div className="draft-batch-actions">
+            {organization&&<DraftOrganizationActions organization={organization} drafts={organizationSelection} label="Массовая организация"/>}
+            {!archiveView&&<div className="draft-batch-actions">
               {onDownloadDrafts && <button type="button" className="secondary-button" aria-label="draft-batch-download" disabled={!canExportSelection} onClick={() => onDownloadDrafts(batchSelection(cloudSelectionMode))}><span className="draft-bulk-desktop-label">⬇ Скачать .zs</span><span className="draft-bulk-mobile-label">⬇ .zs</span></button>}
               <button type="button" aria-label="Добавить рецепты в облако" disabled={!canManageCloudFiles || !canExportSelection} onClick={() => onExportDrafts(batchSelection(cloudSelectionMode))}><span className="draft-bulk-desktop-label">☁ Сохранить в облако</span><span className="draft-bulk-mobile-label">☁ Облако</span></button>
-            </div>
+            </div>}
             <button type="button" className="ghost-button icon-button" aria-label="clear-draft-selection" onClick={clearItemSelection}>×</button>
           </div>
         ) : null}
@@ -355,7 +371,7 @@ export function DraftsWorkspaceRecipesPanel({
   draftTemplatePageCount,
   onChangeDraftTemplatePage,
   draftTemplatesTitle,
-  alternativeScope, onDraftAlternativeUpdated, onDraftAlternativePending, onRetryDraftSync, draftPricing
+  alternativeScope, onDraftAlternativeUpdated, onDraftAlternativePending, onRetryDraftSync, draftPricing, organization
 }: DraftsWorkspaceRenderProps) {
   const {
     activeDraftPreview,
@@ -382,6 +398,7 @@ export function DraftsWorkspaceRecipesPanel({
   ).sort((a,b)=>DRAFT_ORIGINS.indexOf(draftOrigin(a))-DRAFT_ORIGINS.indexOf(draftOrigin(b)));
   const isCubePreview = activeDraftPreview?.recipe.recipe_type === 'hypercube';
   const previewSurface = !isCubePreview && activeGridMode === '9' ? 'draftPreview9' : 'draftPreview';
+  const archiveView=organization?.filters.view==='archive';
   const primaryDraft = selectedDraftTemplates.find(draft=>draft.outputRaw===selectedDraftItemRaw && isPrimaryTemplate(draft));
   function exactSelection(drafts: RecipeDraftTemplate[]): DraftCloudSelection {
     return {itemRaws: [...new Set(drafts.map(draft=>draft.outputRaw))], selectedTemplateIds: drafts.map(draft=>draft.id), primaryTemplateIds: controller.primaryTemplateIds, mode: 'selected'};
@@ -409,6 +426,7 @@ export function DraftsWorkspaceRecipesPanel({
   }
 
   function openDraftFromPreview(draft: RecipeDraftTemplate) {
+    if(draft.archivedAt)return;
     const matrix = draft.id === activeDraftPreview?.id
       ? cloneDraftPreviewMatrix(draft.recipe.recipe_type === 'hypercube' ? draft.recipe.matrix : previewMatrix ?? draft.recipe.matrix)
       : undefined;
@@ -417,7 +435,7 @@ export function DraftsWorkspaceRecipesPanel({
 
   function openDraftContextMenu(event: React.MouseEvent, draft: RecipeDraftTemplate) {
     event.preventDefault();
-    onOpenDraftContextMenu(draft.id, event.clientX, event.clientY);
+    if(!draft.archivedAt)onOpenDraftContextMenu(draft.id, event.clientX, event.clientY);
   }
 
   function changeTemplatePage(nextPage: number) {
@@ -452,6 +470,7 @@ export function DraftsWorkspaceRecipesPanel({
                   <div className="draft-preview-meta">
                     <strong>{draftTemplateDisplayName(activeDraftPreview, resolveCellTitle)}</strong>
                     <span>{activeDraftPreview.outputRaw}</span>
+                    {organization&&<small className="draft-folder-badge">📁 {activeDraftPreview.folder||'Без папки'}{activeDraftPreview.archivedAt?' · Архив':''}</small>}
                     <small>Создал: {activeDraftPreview.createdByEmail}</small>
                     <span className={`draft-origin-badge origin-${draftOrigin(activeDraftPreview)}`}>{draftOriginLabel[draftOrigin(activeDraftPreview)]}</span>
                     <small>Обновлён: {new Date(activeDraftPreview.updatedAt).toLocaleString()}</small>
@@ -460,29 +479,31 @@ export function DraftsWorkspaceRecipesPanel({
                     <div className="draft-grid-mode" aria-label="draft-grid-mode">
                       <span aria-label="draft-grid-mode-current">{isCubePreview ? 'Гиперкуб · 3D' : `${activeGridMode}×${activeGridMode}`}</span>
                     </div>
-                    <button type="button" className="secondary-button draft-apply-primary" aria-label="apply-primary-draft" disabled={!primaryDraft} title={primaryDraft ? primaryDraft.name : "Главный рецепт не выбран"} onClick={()=>primaryDraft && onOpenDraft(primaryDraft)}><span className="draft-bulk-desktop-label">★ Применить главный</span><span className="draft-bulk-mobile-label">★ Применить</span></button>
-                    <button type="button" className="secondary-button draft-template-edit" aria-label="edit-selected-draft-template" onClick={() => openDraftFromPreview(activeDraftPreview)}><span className="draft-bulk-desktop-label">Редактировать рецепт</span><span className="draft-bulk-mobile-label">Изменить</span></button>
+                    <button type="button" className="secondary-button draft-apply-primary" aria-label="apply-primary-draft" disabled={archiveView||!primaryDraft} title={primaryDraft ? primaryDraft.name : "Главный рецепт не выбран"} onClick={()=>primaryDraft && onOpenDraft(primaryDraft)}><span className="draft-bulk-desktop-label">★ Применить главный</span><span className="draft-bulk-mobile-label">★ Применить</span></button>
+                    <button type="button" className="secondary-button draft-template-edit" aria-label="edit-selected-draft-template" disabled={archiveView} onClick={() => openDraftFromPreview(activeDraftPreview)}><span className="draft-bulk-desktop-label">Редактировать рецепт</span><span className="draft-bulk-mobile-label">Изменить</span></button>
                     <IconSurfaceSettingsTrigger surfaceId={previewSurface} title="Настройки отображения превью" size="compact" />
                   </div>
                 </div>
-                <div className="draft-detail-export-actions" aria-label="draft-detail-export-actions">
+                {organization&&<DraftOrganizationActions organization={organization} drafts={[activeDraftPreview]} label="Организация выбранного рецепта"/>}
+                {organization&&explicitlyMarked.length>1&&<DraftOrganizationActions organization={organization} drafts={explicitlyMarked} label="Организация отмеченных рецептов"/>}
+                {!archiveView&&<div className="draft-detail-export-actions" aria-label="draft-detail-export-actions">
                   <span>★ Главный рецепт</span>
                   {onDownloadDrafts && <button type="button" className="secondary-button" aria-label="draft-detail-download" disabled={!detailExportDrafts.length} onClick={()=>onDownloadDrafts(exactSelection(detailExportDrafts))}>⬇ Скачать .zs</button>}
                   <button type="button" aria-label="draft-detail-cloud" disabled={!canManageCloudFiles || !detailExportDrafts.length} onClick={()=>onExportDrafts(exactSelection(detailExportDrafts))}>☁ В облако</button>
-                </div>
-                {(explicitlyMarked.length>1 || explicitlyMarked.some(draft=>draft.id!==primaryDraft?.id)) && <div className="draft-detail-export-actions" aria-label="draft-detail-marked-export-actions">
+                </div>}
+                {!archiveView&&(explicitlyMarked.length>1 || explicitlyMarked.some(draft=>draft.id!==primaryDraft?.id)) && <div className="draft-detail-export-actions" aria-label="draft-detail-marked-export-actions">
                   <span>Отмеченные: {explicitlyMarked.length}</span>
                   {onDownloadDrafts && <button type="button" className="secondary-button" onClick={()=>onDownloadDrafts(exactSelection(explicitlyMarked))}>⬇ Скачать отмеченные</button>}
                   <button type="button" disabled={!canManageCloudFiles} onClick={()=>onExportDrafts(exactSelection(explicitlyMarked))}>☁ Отмеченные в облако</button>
                 </div>}
-                {alternativeScope && onDraftAlternativeUpdated && <DraftAlternativesPanel
+                {!archiveView && alternativeScope && onDraftAlternativeUpdated && <DraftAlternativesPanel
                   key={`${alternativeScope}:${activeDraftPreview.id}`}
                   draft={activeDraftPreview} scope={alternativeScope}
                   renderIcon={raw=>renderCraftItemIcon(raw,undefined,false,1,resolveCellTitle(raw))} resolveTitle={resolveCellTitle}
                   onUpdated={onDraftAlternativeUpdated} onPending={onDraftAlternativePending} onReload={onRetryDraftSync}/>}
                 <IconSurfaceSettingsHost surfaceId={previewSurface} title="Настроить превью черновика" placement="bottom-right" trigger="none">
                   <div className={`draft-preview-grid${isCubePreview ? ' draft-preview-hypercube' : ''}`}>
-                    <WorkbenchGrid key={isCubePreview ? activeDraftPreview.id : undefined} cubePreview={isCubePreview} rotatable={activeDraftPreview.recipe.cube_rotatable} parameter={isCubePreview ? activeDraftPreview.recipe.cube_parameter ?? 0 : previewParameter} changeParameter={setPreviewParameter} matrix={isCubePreview ? activeDraftPreview.recipe.matrix : previewMatrix ?? activeDraftPreview.recipe.matrix} atlas={itemPanelAtlas} atlasImageUrl={draftPreviewAtlasUrl} displayMode={isCubePreview ? "icons" : displayMode} animationsEnabled={animationsEnabled} editorMode={isCubePreview ? "view" : "edit"} tooltipsDisabled={!isCubePreview} extremeGroupGap={3} heldItemRaw={isCubePreview ? null : heldItemRaw} resolveCellTitle={resolveCellTitle} resolveIconStyle={resolveRecipeGridIconStyle} onItemHover={onItemHover} onCellClick={(row, col) => { if (heldItemRaw) updatePreviewCell(row, col, heldItemRaw); }} onCellContextMenu={(row, col) => updatePreviewCell(row, col, '')} onCellChange={updatePreviewCell} onCellDrop={(row, col, value) => updatePreviewCell(row, col, value)} />
+                    <WorkbenchGrid key={isCubePreview ? activeDraftPreview.id : undefined} cubePreview={isCubePreview} rotatable={activeDraftPreview.recipe.cube_rotatable} parameter={isCubePreview ? activeDraftPreview.recipe.cube_parameter ?? 0 : previewParameter} changeParameter={setPreviewParameter} matrix={isCubePreview ? activeDraftPreview.recipe.matrix : previewMatrix ?? activeDraftPreview.recipe.matrix} atlas={itemPanelAtlas} atlasImageUrl={draftPreviewAtlasUrl} displayMode={isCubePreview ? "icons" : displayMode} animationsEnabled={animationsEnabled} editorMode={isCubePreview||archiveView ? "view" : "edit"} tooltipsDisabled={!isCubePreview} extremeGroupGap={3} heldItemRaw={isCubePreview||archiveView ? null : heldItemRaw} resolveCellTitle={resolveCellTitle} resolveIconStyle={resolveRecipeGridIconStyle} onItemHover={onItemHover} onCellClick={(row, col) => { if (!archiveView&&heldItemRaw) updatePreviewCell(row, col, heldItemRaw); }} onCellContextMenu={(row, col) => {if(!archiveView)updatePreviewCell(row, col, '')}} onCellChange={(r,c,v)=>{if(!archiveView)updatePreviewCell(r,c,v)}} onCellDrop={(row, col, value) => {if(!archiveView)updatePreviewCell(row, col, value)}} />
                   </div>
                 </IconSurfaceSettingsHost>
               </div>
@@ -545,7 +566,7 @@ export function DraftsWorkspaceRecipesPanel({
                             ) : (
                               <button type="button" className="draft-primary-button" aria-label={`draft-template-primary-${draft.id}`} title="Сделать главным" onClick={(event) => { event.stopPropagation(); setPrimaryTemplate(draft); }}>☆</button>
                             )}
-                            <button type="button" className="secondary-button draft-template-edit" aria-label={`edit-draft-template-${draft.id}`} onClick={(event) => { event.stopPropagation(); openDraftFromPreview(draft); }}>Редактировать</button>
+                            <button type="button" className="secondary-button draft-template-edit" aria-label={`edit-draft-template-${draft.id}`} disabled={archiveView} onClick={(event) => { event.stopPropagation(); openDraftFromPreview(draft); }}>Редактировать</button>
                             {draftPricing&&<DraftRecipeCost draft={draft} pricing={draftPricing}/>}
                           </div>
                         </div>

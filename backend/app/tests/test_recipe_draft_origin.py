@@ -95,6 +95,23 @@ class RecipeDraftOriginTests(unittest.TestCase):
             self.assertEqual(cleared.status_code,200,cleared.text)
             self.assertEqual(cleared.json()['template']['alternativeExclusions'],[])
 
+    def test_rest_archive_move_restore_and_export_boundaries(self):
+        created=self.post(self.payload).json()['template']
+        headers={'X-Server-Id':'hitech'};url='/api/recipe-drafts/templates/organization'
+        ref=lambda d:{'id':d['id'],'expected_updated_at':d['updatedAt']}
+        moved=self.client.patch(url,headers=headers,json={'drafts':[ref(created)],'operation':'move','folder':'Next wipe'})
+        self.assertEqual(moved.status_code,200,moved.text);draft=moved.json()['templates'][0]
+        archived=self.client.patch(url,headers=headers,json={'drafts':[ref(draft)],'operation':'archive'})
+        self.assertEqual(archived.status_code,200,archived.text);old=archived.json()['templates'][0]
+        self.assertEqual(self.client.get('/api/recipe-drafts/templates',headers=headers).json()['templates'],[])
+        self.assertEqual(self.client.get('/api/recipe-drafts/templates?include_archived=true',headers=headers).json()['templates'][0]['folder'],'Next wipe')
+        self.assertEqual(self.client.get('/api/recipe-drafts/templates?include_archived=true',headers={'X-Server-Id':'mobile'}).json()['templates'],[])
+        self.assertEqual(self.client.post('/api/recipe-drafts/templates/export',headers=headers,json={'drafts':[ref(old)]}).status_code,404)
+        restored=self.client.patch(url,headers=headers,json={'drafts':[ref(old)],'operation':'restore'})
+        self.assertEqual(restored.status_code,200,restored.text)
+        self.assertEqual(restored.json()['templates'][0]['sourceText'],created['sourceText'])
+        self.assertIsNone(self.client.get('/api/recipe-drafts/templates',headers=headers).json()['templates'][0]['archivedAt'])
+
     def test_old_update_preserves_unknown_and_cross_origin_dedup(self):
         store=RecipeDraftTemplateStore(self.store_path)
         manual=store.create_for_user(self.payload,'one@example.com',origin='manual')
