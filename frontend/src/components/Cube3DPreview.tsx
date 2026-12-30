@@ -1,4 +1,10 @@
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useRef } from 'react';
+import {useNei3DSource} from '../services/atlas/Nei3DSourceProvider';
+import {apiPath,request} from '../services/api/client';
+import {appEntryPath} from '../config/runtime';
+
+type MiniEntry={face:string;row:number;col:number;key:number};
+type MiniOverlay={update:(entries:MiniEntry[])=>void;refresh:()=>void;dispose:()=>void};
 
 export interface CubePreviewFace { id: string; label: string; color: string }
 interface Rotation { x: number; y: number }
@@ -42,10 +48,42 @@ export function Cube3DPreview({ faces, matrices, activeFace, onSelectFace, rende
   const removeGestureListeners = useRef<(() => void) | null>(null);
   const suppressClick = useRef(false);
   const skipSnap = useRef<number | null>(null);
+  const {lookup}=useNei3DSource();
+  const overlay=useRef<MiniOverlay|null>(null);
+  const entries:MiniEntry[]=lookup?faces.flatMap((face,index)=>(matrices[index]??[]).flatMap((row,r)=>row.flatMap((cell,c)=>{
+    const key=cell?.raw?lookup.modelKey(cell.raw):null;
+    return key==null?[]:[{face:face.id,row:r,col:c,key}];
+  }))):[];
+  const entrySignature=JSON.stringify(entries);
+  const latestEntries=useRef(entries);latestEntries.current=entries;
+  const hasModels=entries.length>0;
+  useEffect(()=>{overlay.current?.update(latestEntries.current)},[entrySignature]);
+  useEffect(()=>{
+    const container=scene.current,cube=object.current;
+    if(!container||!cube||!lookup||!hasModels||typeof IntersectionObserver==='undefined')return;
+    const {serverId,version}=lookup;let generation=0,stopped=false,visible=false;
+    const unmount=()=>{overlay.current?.dispose();overlay.current=null};
+    const start=async()=>{
+      const attempt=++generation;
+      try{
+        const path=appEntryPath()+'nei3d-viewer/cube-overlay.js';
+        const module=await import(/* @vite-ignore */ path);
+        if(stopped||!visible||attempt!==generation)return;
+        const instance:MiniOverlay=module.mountCubeOverlay(container,cube,{base:apiPath('/admin/nei3d/files/'),server:serverId,version},(key:number,signal:AbortSignal)=>request(apiPath('/admin/nei3d/items/'+key)+'?version='+encodeURIComponent(version),{headers:{'X-Server-Id':serverId},signal,cache:'no-store'}));
+        if(stopped||!visible||attempt!==generation){instance.dispose();return}
+        overlay.current=instance;instance.update(latestEntries.current);
+      }catch{if(attempt===generation)unmount() /* legacy sprites remain visible without WebGL */}
+    };
+    const observer=new IntersectionObserver(records=>{const next=records.some(record=>record.isIntersecting);if(next===visible)return;visible=next;if(next)void start();else{generation++;unmount()}},{threshold:0});
+    observer.observe(container);
+    return()=>{stopped=true;generation++;observer.disconnect();unmount()};
+  },[lookup?.serverId,lookup?.version,hasModels]);
+
 
   function paint() {
     object.current?.style.setProperty('--cube-rotation-x', `${rotation.current.x}deg`);
     object.current?.style.setProperty('--cube-rotation-y', `${rotation.current.y}deg`);
+    overlay.current?.refresh();
   }
   function flush() { if (frame.current !== null) cancelAnimationFrame(frame.current); frame.current = null; paint(); }
   function schedulePaint() {

@@ -495,10 +495,10 @@ def test_nei3d_viewer_proxy_allowlist(origins, monkeypatch):
         return httpx.Response(200,content=b'viewer',headers={'Content-Type':'text/html' if request.url.path.endswith('.html') else 'application/javascript'})
     mock_requests(monkeypatch,serve)
     with TestClient(proxy_app(),base_url=BACKEND) as client:
-        for path in ('index.html','viewer.js','vendor/build/three.module.min.js'):
+        for path in ('index.html','viewer.js','asset-loader.js','cube-overlay.js','vendor/build/three.module.min.js'):
             response=client.get('/app/nei3d-viewer/'+path,headers={'Cookie':'session=private'})
             assert response.status_code==200
             assert response.headers['cache-control']=='no-store'
         assert client.get('/app/nei3d-viewer/catalog.json').status_code==404
         assert client.get('/app/nei3d-viewer/models/private.json').status_code==404
-    assert len(fetched)==3
+    assert len(fetched)==5

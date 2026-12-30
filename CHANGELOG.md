@@ -1,3 +1,7 @@
+# 2026-12-30 - Hypercube 3D miniature items
+
+- In private 3D NEI mode, visible hypercube faces render their exact exported item meshes as depth-tested miniature models, synchronized with existing rotation and cell interactions. One shared WebGL context, lazy visible-card loading, bounded model budgets, and legacy sprite fallback.
+
 # 2026-12-30 - Site-wide 3D NEI preview source
 
 - The technical mode switch now applies the selected verified 3D NEI version to shared item icon resolution throughout the admin session, not just the import screen. Exact variant match and legacy fallback; protected model viewer on demand; no public publication or recipe identity mutation.

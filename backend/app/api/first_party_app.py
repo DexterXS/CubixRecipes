@@ -190,6 +190,8 @@ def make_first_party_app_router(public_origin) -> APIRouter:
         allowed = {
             'index.html': 'html',
             'viewer.js': 'js',
+            'asset-loader.js': 'js',
+            'cube-overlay.js': 'js',
             'vendor/build/three.module.min.js': 'js',
             'vendor/examples/jsm/controls/OrbitControls.js': 'js',
             'vendor/examples/jsm/loaders/OBJLoader.js': 'js',
