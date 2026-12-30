@@ -1,3 +1,8 @@
+# 2026-12-30 - Six-direction 3D resource appearance
+
+- Analyze the published NEI model textures, UV, tint, reconstructed geometry and six orthographic directions; independently label flat items, intersecting planes, panels, cube-like and other volumes. Report sampled hue/shade shares, coverage, translucent pixels and normalized model dimensions.
+- Per-version resumable SQLite observations; active-only source identity, exact registry/meta/NBT, no analysis of staged archives and no startup rebuild. Full profile direction palettes, clickable geometry/face colors, direction-aware visual comparison and HyperCube design review.
+
 # 2026-12-30 - Published 3D NEI, frontal sprites and fitted icons
 
 - Owner-only per-server atomic active release; normal authenticated users load only the active 3D snapshot by default, staged archives stay admin-only. Legacy remains available as fallback and explicit rollback.

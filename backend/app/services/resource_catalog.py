@@ -216,6 +216,7 @@ class ResourceCatalog:
         self.store=ResourceAnnotationStore(context.admin_data_dir)
         self.annotations=self.store.read()
         self.recipes=recipe_index(context,self.catalogue)
+        self._appearance_state=None
         self.appearances,self.enrichment=self._icon_snapshot()
         self.semantics=self._semantic_snapshot()
         self._progression=None
@@ -223,8 +224,17 @@ class ResourceCatalog:
     def _icon_snapshot(self):
         # Implemented separately by resource icon enrichment service. All
         # readers use a single published snapshot of color observations.
+        from app.services.nei3d_appearance_index import active_appearance
+        active=active_appearance(self.ctx)
+        if active is not None:
+            records,meta,self._appearance_state=active
+            return records,meta
         from app.services.resource_icon_enrichment import resource_icon_observations
         return resource_icon_observations(self.ctx)
+
+    def appearance_detail(self,raw):
+        from app.services.nei3d_appearance_index import get_detail
+        return get_detail(self._appearance_state,raw)
 
     def _semantic_snapshot(self):
         # Use the same merged semantic vector for list, profile, and similarity.
@@ -242,7 +252,7 @@ class ResourceCatalog:
                         # from a missing game recipe or a third-party mod description.
                         names=[self.recipes.summary[uid]['name'] for uid in usages[:8]]
                         value=recipe_purpose_evidence(value,output_names=names,produced=produced)
-                    values[token]=icon_evidence(value,self.appearances.get(info['raw']))
+                    values[token]=icon_evidence(value,self.appearances.get(token) if self._appearance_state else self.appearances.get(info['raw']))
                 # One projection per server; retain references for identity comparison.
                 _SEMANTIC_CACHE[key]=(self.catalogue,self.recipes,self.appearances,values,
                                       field_coverage(values.values()),Counter(tag for value in values.values() for tag in value['tags']))
@@ -364,6 +374,8 @@ class ResourceCatalog:
         # These are actual sparse-vector coordinates used by weighted cosine.
         # Numeric economic data is deliberately not part of this vector.
         semantic['vector']=coordinates(semantic['tags'],weight,semantic.get('appearance'))
+        detail=self.appearance_detail(token)
+        if detail is not None:semantic['appearance']=detail
         recipes=self.recipes
         produced=recipes.produced.get(token,[])
         used=recipes.usage(token,info)

@@ -40,7 +40,7 @@ export type ResourceCatalogList = {
   families?: CatalogFacet[];
   tags: CatalogFacet[];
   progression_counts?: Partial<Record<`${ResourceStage}`, number>>;
-  coverage: { catalog_items: number; tagged_items: number; source: string; recipe_scope: string; fields?: Record<string, number>; enrichment?: {status:'pending'|'running'|'complete'|'error';processed:number;total:number;observed?:number;fallback?:number;atlas_revision?:string|null;error?:string|null} };
+  coverage: { catalog_items: number; tagged_items: number; source: string; recipe_scope: string; fields?: Record<string, number>; enrichment?: {status:'pending'|'running'|'complete'|'error';processed:number;total:number;observed?:number;fallback?:number;atlas_revision?:string|null;error?:string|null;source?:'nei3d';six_faces?:number;unobserved?:number} };
 };
 export type ResourceAnnotation = {
   revision: number;
@@ -61,7 +61,8 @@ export type ResourcePrice = {
 };
 export type ResourceRecipe = { uid: string; raw: string; name: string; recipe_type: string; output_amount?: number; station?: string | null };
 export type ResourcePaletteEntry = { color: string; shade?: string; hex: string; share: number };
-export type ResourceAppearance = { palette?: ResourcePaletteEntry[]; silhouette?: string | null; source: string; scope?: string; sample_step?: number; other_share?: number };
+export type ResourceFaceAppearance = { palette: ResourcePaletteEntry[]; other_share: number; pixel_samples: number; coverage: number; translucent_share: number };
+export type ResourceAppearance = { palette?: ResourcePaletteEntry[]; silhouette?: string | null; source: string; scope?: string; sample_step?: number; other_share?: number; geometry_type?: string; model_kind?: string; dimensions?: [number,number,number] | null; faces?: Partial<Record<'front'|'back'|'left'|'right'|'top'|'bottom',ResourceFaceAppearance>>; sample_resolution?: number; triangles?: number; coverage?: number; translucent_share?: number; reason?: string };
 export type ResourceResearch = { purpose: string; sources: string[]; scope: 'upstream_1.7.10' | 'cubix' | 'upstream_reference'; evidence: string; tags: string[] };
 export type ResourceSimilarityMode = 'semantic' | 'visual';
 export type ResourceProfile = {

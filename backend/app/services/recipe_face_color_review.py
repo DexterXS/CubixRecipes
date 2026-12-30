@@ -32,6 +32,9 @@ def _bound_appearance(catalog, raw):
     if not isinstance(data,(tuple,list)) or len(data)<2 or not isinstance(data[1],dict):
         return None, None
     entry, info = data[:2]
+    detail=getattr(catalog,'appearance_detail',lambda raw:None)(token)
+    if detail and detail.get('source')=='nei3d_exact':
+        return detail,'exact_variant_model'
     if getattr(entry,'has_nbt',False) or getattr(entry,'nbt_raw',None):
         return None, None
     appearance = getattr(catalog,'appearances',{}).get(info.get('raw'))
@@ -59,6 +62,22 @@ def face_color_guidance(catalog, raw=None, semantic=None, kind=None):
     }
     if not raw:
         result['reason']='output_not_specified'
+        return result
+    appearance,binding=_bound_appearance(catalog,raw)
+    if binding=='exact_variant_model':
+        faces=(appearance or {}).get('faces',{})
+        if appearance.get('geometry_type') in {'flat','unknown'} or not faces:
+            result.update(reason='no_volumetric_model',binding=binding,unobserved=list(FACES))
+            return result
+        palettes={}
+        for face,observation in faces.items():
+            hues,_=palette_distribution(observation)
+            palettes[face]={**observation,'search_tags':[f'face_{face}:{h}' for h,share in sorted(hues.items(),key=lambda x:-x[1]) if share>=.10],
+                            'flat_search_tags':[f'display_color:{h}' for h,share in sorted(hues.items(),key=lambda x:-x[1]) if share>=.10]}
+        result.update(status='observed_model',usable_for_review=True,binding=binding,confidence='sampled_model',method='orthographic_model',
+                      visible_palettes=palettes,unobserved=[f for f in FACES if f not in faces],geometry_type=appearance.get('geometry_type'),
+                      orientation='Local model coordinates: +Z front, -Z back, +X right, -X left, +Y top, -Y bottom; not world placement.',
+                      scope=appearance.get('scope'),rules=result['rules'][:-1]+['Используй палитру одноимённого направления 3D модели; для плоского ингредиента используй общую палитру текстуры. Не установленные направления не оценивай.'])
         return result
     fit=station_fit(semantic,kind)['fit']
     if fit=='prefer_2d':
@@ -105,7 +124,7 @@ def face_color_guidance(catalog, raw=None, semantic=None, kind=None):
     return result
 
 
-def _cell_visual(catalog, cell, targets, cache):
+def _cell_visual(catalog, cell, targets, cache, face=None):
     alternatives=split_recipe_expression(cell)
     scores=[]; exact=0; fallback=0; known=0
     for raw in alternatives[:MAX_ALTERNATIVES]:
@@ -114,9 +133,14 @@ def _cell_visual(catalog, cell, targets, cache):
         appearance,binding=cache[raw]
         if not appearance or not palette_distribution(appearance)[0]:
             continue
-        scores.append(max(visual_similarity(appearance,target)[0] for target in targets))
+        # A cubic ingredient is compared using the corresponding local
+        # outward projection. Flat ingredients retain their texture palette.
+        projected=(appearance.get('faces') or {}).get(face) if face else None
+        if face and binding=='exact_variant_model' and appearance.get('geometry_type')!='flat' and not projected:
+            continue
+        scores.append(max(visual_similarity(projected or appearance,target)[0] for target in targets))
         known+=1
-        exact+=binding=='exact_variant_display'
+        exact+=binding in {'exact_variant_display','exact_variant_model'}
         fallback+=binding=='same_meta_display_fallback'
     unknown=len(alternatives)-known
     status='unknown'
@@ -165,13 +189,18 @@ def review_face_colors(catalog, spec, semantic=None, kind=None):
         item={'occupied':len(cells),'compared_cells':0,'low_overlap_cells':0,
               'unknown_cells':len(cells),'cells':[],'status':'unknown'}
         report['face_reviews'][face]=item
-        if face in ('back','bottom'):
+        model=report.get('method')=='orthographic_model'
+        if (model and face not in palettes) or (not model and face in ('back','bottom')):
             item['status']='unobserved'
             continue
         if not report['usable_for_review']:
             continue
         regional=report.get('method')==REGION_METHOD
-        if regional:
+        if model:
+            targets=[palettes[face]]
+            item['basis']='corresponding_model_direction'
+            item['status']='sampled_model_comparison'
+        elif regional:
             targets=[palettes['upper_region'] if face=='top' else palettes['lower_region']]
             item['basis']='upper_icon_region_approximation' if face=='top' else 'lower_icon_region_approximation'
             item['status']='approximate_upper_region_comparison' if face=='top' else 'orientation_unmapped_lower_region_comparison'
@@ -186,7 +215,7 @@ def review_face_colors(catalog, spec, semantic=None, kind=None):
             item['basis']='either_screen_visible_side'
             item['status']='orientation_unmapped_side_comparison'
         for row,column,cell in cells:
-            score=_cell_visual(catalog,cell,targets,cache)
+            score=_cell_visual(catalog,cell,targets,cache,face if model else None)
             item['cells'].append({'row':row,'column':column,**score})
             if score['status'] not in ('unknown','partial_evidence'):
                 item['compared_cells']+=1
@@ -194,7 +223,9 @@ def review_face_colors(catalog, spec, semantic=None, kind=None):
             if score['status']=='low_overlap':
                 item['low_overlap_cells']+=1
         if item['low_overlap_cells']:
-            if regional:
+            if model:
+                item['advice']='Сравнение с соответствующей стороной модели; учитывай назначение и цену. '
+            elif regional:
                 item['advice']='Низкое совпадение с измеренной областью иконки; это приближение, не проверенная поверхность блока. '
             else:
                 item['advice']=('Проверь цвета верхней грани: есть несовпадения с наблюдаемым оттенком. '

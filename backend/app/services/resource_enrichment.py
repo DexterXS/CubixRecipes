@@ -52,6 +52,16 @@ def icon_evidence(base:dict, appearance:dict|None) -> dict:
     result={**base,'appearance':appearance,'provenance':dict(base['provenance'])}
     if not appearance: return result
     result['provenance']['appearance']=appearance.get('source','icon_pixels')
+    model=appearance.get('source')=='nei3d_exact'
+    if model:
+        import sys
+        shape=appearance.get('geometry_type','unknown')
+        tags={sys.intern('geometry:'+shape)} if shape!='unknown' else set()
+        for face,hues in appearance.get('face_hues',{}).items():
+            tags.update(sys.intern(f'face_{face}:{hue}') for hue,share in hues.items() if share>0)
+        if appearance.get('translucent_share',0)>.05:tags.add('appearance:translucent')
+        result['tags']=sorted(set(base['tags'])|tags)
+        result['provenance']['geometry']='sampled verified NEI model; not world placement'
     # Measured dominant icon colors are more reliable than an arbitrary name.
     # Preserve the lexical descriptors as evidence, not as measured colors.
     hues,_=palette_distribution(appearance)
@@ -59,15 +69,15 @@ def icon_evidence(base:dict, appearance:dict|None) -> dict:
     # Search all observed display art by hue and shade, exact or approximate.
     # Those measured shares are visual facts, not claims about the material.
     features=visual_features(appearance)
-    result['tags']=sorted(set(base['tags'])|{tag for tag,share in features.items() if share>0})
+    result['tags']=sorted(set(result['tags'])|{tag for tag,share in features.items() if share>0})
     if colors:
-        result['provenance']['display_colors']='observed displayed 2D icon pixel shares; not physical item material'
-        if appearance.get('source')=='nei_icon_exact':
+        result['provenance']['display_colors']='sampled model texture colors' if model else 'observed displayed 2D icon pixel shares; not physical item material'
+        if appearance.get('source') in {'nei_icon_exact','nei3d_exact'}:
             result['colors']=colors
             tags={tag for tag in result['tags'] if not tag.startswith('color:')}
             tags.update(f'color:{c}' for c in colors)
             result['tags']=sorted(tags)
-            result['provenance']['colors']='exact 2D icon palette; not physical material'
+            result['provenance']['colors']='sampled exact model palette; not physical material' if model else 'exact 2D icon palette; not physical material'
     if appearance.get('source')=='nei_icon_exact' and appearance.get('silhouette') in {'wide','tall','balanced'}:
         result['tags']=sorted(set(result['tags'])|{f"silhouette:{appearance['silhouette']}"})
     return result
@@ -79,7 +89,7 @@ def field_coverage(values) -> dict[str,int]:
         for field in FIELDS:
             data=value.get(field)
             if field=='accessibility': data=(data or {}).get('tier') not in (None,'unknown')
-            elif field=='appearance': data=(data or {}).get('source')=='nei_icon_exact'
+            elif field=='appearance': data=(data or {}).get('source') in {'nei_icon_exact','nei3d_exact'} and bool((data or {}).get('palette'))
             elif field=='display_palette': data=bool((value.get('appearance') or {}).get('palette'))
             elif field=='research_reference': data=(value.get('research') or {}).get('scope')=='upstream_reference'
             elif field=='recipe_description': data=(value.get('provenance') or {}).get('purpose')=='indexed_recipe_graph'

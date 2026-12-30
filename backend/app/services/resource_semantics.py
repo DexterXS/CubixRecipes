@@ -426,6 +426,7 @@ def apply_annotation(base: dict, annotation: dict) -> dict:
 def weight(tag: str) -> float:
     if tag in {'role:recipe_ingredient','role:recipe_output'}: return 0.4
     if tag.startswith('species:'): return 1.2
+    if tag.startswith(('geometry:','face_','appearance:')): return .12
     return _WEIGHTS.get(tag.split(':',1)[0], _WEIGHTS['custom'])
 
 

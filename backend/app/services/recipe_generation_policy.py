@@ -36,6 +36,8 @@ def station_fit(semantic=None, kind=None):
     category = semantic.get('category')
     roles = set(semantic.get('roles') or ())
     legacy_id = semantic.get('recipe_shape_legacy_id')
+    appearance=semantic.get('appearance') or {}
+    model_shape=appearance.get('geometry_type') if appearance.get('source')=='nei3d_exact' else None
     id_hint = ('likely_item' if legacy_id > 4095 else 'likely_block_slot') if type(legacy_id) is int and legacy_id >= 0 else None
     # Prefer the exact catalogue ID hint over a generic machine name when the
     # output is an item, not a likely block slot. IDs in the legacy range are
@@ -46,7 +48,7 @@ def station_fit(semantic=None, kind=None):
     elif form in _CUBIC_FORMS or 'placeable_block' in roles or kind in {'solar', 'block', 'bee_machine'}:
         fit = 'prefer_hypercube'
         recommendation = ['hypercube', 'crafting', 'avaritia']
-    elif id_hint == 'likely_block_slot' or kind in {'machine', 'storage'}:
+    elif id_hint == 'likely_block_slot' or kind in {'machine', 'storage'} or model_shape=='cube_like':
         fit = 'candidate'
         recommendation = ['hypercube', 'crafting', 'avaritia']
     else:
@@ -54,8 +56,8 @@ def station_fit(semantic=None, kind=None):
         recommendation = ['crafting', 'avaritia']
     return {
         'fit': fit, 'form': form, 'category': category, 'output_kind': kind,
-        'shape_evidence': {'legacy_id': legacy_id, 'legacy_id_hint': id_hint,
-                           'scope': 'Minecraft 1.7.10 NEI numeric ID range is a heuristic, not proof of placeability or model geometry.'},
+        'shape_evidence': {'legacy_id': legacy_id, 'legacy_id_hint': id_hint, 'model_geometry':model_shape,
+                           'scope': 'NEI numeric ID is a heuristic; observed model geometry is visual evidence, not proof of actual placeability.'},
         'recommended_stations': recommendation,
         'guidance': {
             'prefer_2d': 'Плоский/переносимый предмет: по умолчанию используй обычный shaped или Avaritia, сохраняя силуэт.',
@@ -63,7 +65,7 @@ def station_fit(semantic=None, kind=None):
             'candidate': 'Возможный блок/механизм/хранилище: HyperCube уместен, если предмет действительно объёмный.',
             'unknown': 'Форма не подтверждена каталогом; не выбирай HyperCube автоматически, проверь модель предмета.',
         }[fit],
-        'scope': 'Recommendation from exact item semantics; no verified 3D model or runtime station requirement.',
+        'scope': 'Recommendation from exact item semantics and available visual shape evidence, not a runtime station requirement.',
     }
 
 

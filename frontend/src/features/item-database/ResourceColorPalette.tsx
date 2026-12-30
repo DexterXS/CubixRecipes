@@ -1,12 +1,15 @@
 import type { ResourceAppearance } from '../../services/api/resourceCatalog';
 import { semanticLabel, shadeLabel } from './resourceLabels';
 import './ResourceColorPalette.css';
+import { ResourceModelAppearance } from './ResourceModelAppearance';
 
 const silhouettes: Record<string,string> = {wide:'широкая',tall:'высокая',balanced:'сбалансированная'};
 const toPercent = (share: number) => share * 100;
 const formatPercent = (share: number) => `${toPercent(share).toLocaleString('ru-RU', {maximumFractionDigits: 1})}%`;
 
-export function ResourceColorPalette({appearance, onFilter}: { appearance?: ResourceAppearance; onFilter: (tag: string) => void }) {
+export function ResourceColorPalette({appearance, onFilter, modelStatus}: { appearance?: ResourceAppearance; onFilter: (tag: string) => void; modelStatus?: 'pending'|'running'|'complete'|'error' }) {
+  if (appearance?.source === 'nei3d_exact') return <ResourceModelAppearance appearance={appearance} onFilter={onFilter}/>;
+  if (modelStatus && !appearance) return <section className="resource-color-palette" aria-label="Внешний вид 3D"><header><strong>🎨 Внешний вид 3D</strong></header><small>{modelStatus==='complete'?'Нет подтверждённой модели для точного варианта':modelStatus==='error'?'Анализ пока недоступен':'Ожидает анализа текущего архива'}</small></section>;
   const palette = (appearance?.palette ?? []).filter(entry => /^#[0-9a-f]{6}$/i.test(entry.hex) && Number.isFinite(entry.share) && entry.share > 0 && entry.share <= 1);
   const exact = appearance?.source === 'nei_icon_exact';
   const total = palette.reduce((sum, entry) => sum + entry.share, 0);

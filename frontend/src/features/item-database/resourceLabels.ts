@@ -59,6 +59,9 @@ export function semanticTag(value: string) {
   const split = value.indexOf(':');
   if (split < 0) return value;
   const group=value.slice(0,split), id=value.slice(split+1);
+  if (group==='geometry') return ({flat:'Плоский предмет',cube_like:'Кубическая форма',volume:'Объёмная модель',panel:'Тонкая панель',cross:'Пересекающиеся плоскости'} as Record<string,string>)[id] ?? id;
+  if (group.startsWith('face_')) {const faces:Record<string,string>={front:'Передняя',back:'Задняя',left:'Левая',right:'Правая',top:'Верх',bottom:'Низ'};return `${faces[group.slice(5)]??group}: ${semanticLabel(id)}`;}
+  if (group==='appearance'&&id==='translucent') return 'Полупрозрачная модель';
   if (group==='domain') return modDomainLabel(id);
   if (group==='mod_family') return modFamilyLabel(id);
   if (['function','subtype','mechanic','mechanism','system','craft_grid','interaction','use','effect','energy','process','feature','geometry','fuel','compatibility','state','dimension','progression'].includes(group)) {
@@ -88,6 +91,7 @@ export function semanticSource(value?: string) {
   if (value === 'inferred + source-verified item documentation') return 'По классификации и документации';
   if (value === 'name/registry/OreDict lexical evidence') return 'По названию, ID или OreDict';
   if (value === 'inferred + manual annotation') return 'По названию и ручному описанию';
+  if (value === 'nei3d_exact') return 'По проверенной модели 3D NEI';
   if (value === 'icon_pixels' || value === 'nei_icon_exact') return 'По точной 2D-иконке NEI';
   if (value === 'indexed_recipe_graph') return 'По индексированным рецептам сайта';
   return value;

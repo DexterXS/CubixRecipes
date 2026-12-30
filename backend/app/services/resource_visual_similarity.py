@@ -7,7 +7,7 @@ no evidence instead of being assigned to a named color.
 from collections import defaultdict
 from math import isfinite,sqrt
 
-VISUAL_METHOD='Overlap of observed icon hue and shade pixel shares; displayed art can be approximate. No semantic/material equivalence implied.'
+VISUAL_METHOD='Observed hue/shade overlap; for exact model pairs also geometry and corresponding directional colors. No semantic/material equivalence implied.'
 
 
 def palette_distribution(appearance):
@@ -36,7 +36,10 @@ def visual_features(appearance):
 
 
 def palette_signature(appearance):
-    return tuple(sorted(visual_features(appearance).items()))
+    base=tuple(sorted(visual_features(appearance).items()))
+    if not base:return base
+    a=appearance or {}
+    return base+((('geometry',a.get('geometry_type')),tuple((k,tuple(sorted(v.items()))) for k,v in sorted(a.get('face_hues',{}).items()))) if a.get('source')=='nei3d_exact' else ())
 
 
 def visual_similarity(a,b):
@@ -47,6 +50,13 @@ def visual_similarity(a,b):
     # Both shade and hue matter; if only one image has old hue-only data,
     # fall back to hue so comparison is not artificially penalized.
     score=.65*hue+.35*shade if ash and bsh else hue
+    if a.get('source')==b.get('source')=='nei3d_exact':
+        af,bf=a.get('face_hues',{}),b.get('face_hues',{})
+        common=af.keys() & bf.keys()
+        if common:
+            overlap=sum(sum(min(af[f][h],bf[f][h]) for h in af[f].keys() & bf[f].keys()) for f in common)/len(common)
+            score=.75*score+.25*overlap
+        if a.get('geometry_type')!=b.get('geometry_type'):score*=.85
     shared=[f'display_color:{key}' for key in sorted(ah.keys() & bh.keys(),key=lambda k:(-min(ah[k],bh[k]),k))]
     shared += [f'display_shade:{key}' for key in sorted(ash.keys() & bsh.keys(),key=lambda k:(-min(ash[k],bsh[k]),k))]
     return round(min(1.0,score),6),shared

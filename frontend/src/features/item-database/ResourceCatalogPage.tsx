@@ -18,7 +18,7 @@ const textOrUnknown = (value: string | null | undefined) => value?.trim() || unk
 const arrayOrUnknown = (value: string[] | undefined) => value?.length ? value.map(semanticLabel).join(', ') : unknown;
 const stations: Record<string, string> = { hypercube: 'Гиперкуб', cubixcraft: 'CubixCraft', avaritia: 'Невероятный верстак', crafting: 'Верстак 3×3', inventory: 'Сетка 2×2', shaped: 'Форменный рецепт', shapeless: 'Бесформенный рецепт' };
 const number = (value: number) => value.toLocaleString('ru-RU', { maximumFractionDigits: 20 });
-const propertyNames: Record<string,string> = {category:'Категория',roles:'Роли',material:'Материал',form:'Форма',colors:'Цвет',rarity:'Редкость',purpose:'Назначение',research:'Есть источники',research_reference:'Версия источника не подтверждена',recipe_description:'Описание по крафтам сайта',appearance:'Точная иконка',display_palette:'Цвет отображаемой иконки',accessibility:'Доступность по рецептам',progression:'Этап развития'};
+const propertyNames: Record<string,string> = {category:'Категория',roles:'Роли',material:'Материал',form:'Форма',colors:'Цвет',rarity:'Редкость',purpose:'Назначение',research:'Есть источники',research_reference:'Версия источника не подтверждена',recipe_description:'Описание по крафтам сайта',appearance:'Точный визуальный источник',display_palette:'Измеренная палитра',accessibility:'Доступность по рецептам',progression:'Этап развития'};
 const accessibilityNames: Record<string,string> = {unknown:'Неизвестно',craftable:'Есть рецепт получения',ingredient:'Используется в рецептах',craftable_and_ingredient:'Есть получение и использование'};
 const priceText = (price: ResourcePrice) => {
   const valid = price.price !== null && Number.isFinite(price.price);
@@ -257,13 +257,15 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
       </div>
     </header>
     {result && <div className="resource-coverage"><span>📦 {number(result.coverage.catalog_items)} предметов</span><span>🏷️ {number(result.coverage.tagged_items)} с ярлыками (вкл. моды)</span><span>Цены сервера · по рецептам сайта</span>{result.coverage.fields?.research!==undefined&&<span>📚 С источниками: {number(result.coverage.fields.research)} / {number(result.coverage.catalog_items)}</span>}
-      {result.coverage.enrichment && <span className="resource-enrichment-progress" title="Анализ 2D-иконок выполняется в фоне, не определяет физический материал или редкость.">
-        🎨 {result.coverage.enrichment.status==='complete'?'Анализ иконок завершён':result.coverage.enrichment.status==='error'?'Анализ частично недоступен':'Анализ иконок'} · {number(result.coverage.enrichment.processed)} / {number(result.coverage.enrichment.total)}
+      {result.coverage.enrichment && <span className="resource-enrichment-progress" title="Анализ текущего визуального источника выполняется в фоне, не определяет физический материал или редкость.">
+        🎨 {result.coverage.enrichment.source==='nei3d'?'Анализ 3D NEI': 'Анализ иконок'}{result.coverage.enrichment.status==='complete'?' завершён':result.coverage.enrichment.status==='error'?' частично недоступен':''} · {number(result.coverage.enrichment.processed)} / {number(result.coverage.enrichment.total)}
       </span>}
       {(result.coverage.fields || result.coverage.enrichment) && <details className="resource-coverage-details">
         <summary>Покрытие свойств</summary>
         <div>{Object.entries(result.coverage.fields ?? {}).map(([field,count]) => <span key={field}>{propertyNames[field] || field}: <b>{number(count)} / {number(result.coverage.catalog_items)}</b></span>)}
-          {result.coverage.enrichment?.observed!==undefined&&<span>Точные иконки: <b>{number(result.coverage.enrichment.observed)}</b></span>}
+          {result.coverage.enrichment?.observed!==undefined&&<span>Измеренные варианты: <b>{number(result.coverage.enrichment.observed)}</b></span>}
+          {result.coverage.enrichment?.six_faces!==undefined&&<span>6 направлений: <b>{number(result.coverage.enrichment.six_faces)}</b></span>}
+          {result.coverage.enrichment?.unobserved!==undefined&&<span>Без палитры: <b>{number(result.coverage.enrichment.unobserved)}</b></span>}
           {result.coverage.enrichment?.fallback!==undefined&&<span>Приближённые иконки: <b>{number(result.coverage.enrichment.fallback)}</b></span>}
           <button type="button" className="resource-quiet" disabled={loading||editing||coverageRefreshing} onClick={()=>void refreshCoverage(true)}>↻ Обновить сведения</button></div>
       </details>}
@@ -354,7 +356,7 @@ function ResourceCatalogScope({ serverId, canEdit, canManagePrices, onArchive, o
               {readyProfile.global.accessibility && <div className="resource-accessibility" title="Оценка только по рецептам, индексированным на сайте. Это не редкость, цена или доступность на игровом сервере.">
                 <strong>🧭 Доступность по рецептам сайта</strong><span>{accessibilityNames[readyProfile.global.accessibility.tier] || 'Неизвестно'}</span><small>Не показатель редкости.</small>
               </div>}
-              <ResourceColorPalette appearance={readyProfile.global.appearance} onFilter={filterAllByColor}/>
+              <ResourceColorPalette appearance={readyProfile.global.appearance} onFilter={filterAllByColor} modelStatus={result?.coverage.enrichment?.source==='nei3d'?result.coverage.enrichment.status:undefined}/>
               {!!readyProfile.global.vector && Object.keys(readyProfile.global.vector).length > 0 && <details className="resource-vector">
                 <summary title="Координаты разреженного смыслового вектора; цена не входит в вектор; известная или ручная редкость имеет низкий вес.">🧬 Смысловой вектор · {Object.keys(readyProfile.global.vector).length}</summary>
                 <div>{Object.entries(readyProfile.global.vector).map(([label, coordinate]) => <span key={label} title={label}>{semanticTag(label)} <b>{coordinate.toFixed(2)}</b></span>)}</div>
