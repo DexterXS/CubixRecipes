@@ -1,3 +1,7 @@
+# 2026-12-30 - Hypercube miniature face alignment
+
+- Volumetric miniature models now stand with their native base on each face, without decorative tilt or a visible gap. Flat sprites retain their face-on orientation.
+
 # 2026-12-30 - Draft folders and reversible archive
 
 - Active/archive workspaces with counts, persistent one-level folder labels, filter by folder/mod/author/recipe type/origin, folder/recipe-type grouping, and atomic batch move/archive/restore.

@@ -12,16 +12,26 @@ function release(){if(--users<=0&&shared){shared.dispose();shared.forceContextLo
 function disposeAsset(o){const geometries=new Set(),materials=new Set();o?.traverse(x=>{if(x.geometry)geometries.add(x.geometry);for(const m of(Array.isArray(x.material)?x.material:[x.material]))if(m)materials.add(m)});for(const g of geometries)g.dispose();for(const m of materials)m.dispose()}
 const faceEuler={front:[0,0,0],back:[0,Math.PI,0],left:[0,-Math.PI/2,0],right:[0,Math.PI/2,0],top:[-Math.PI/2,0,0],bottom:[Math.PI/2,0,0]};
 const flipY=new T.Matrix4().makeScale(1,-1,1);
-function createTemplate(model,kind){
+export function createTemplate(model,kind){
  const centered=new T.Group();centered.add(model);const first=new T.Box3().setFromObject(model);if(first.isEmpty())throw Error('Empty model');
  model.position.sub(first.getCenter(new T.Vector3()));const originalSize=first.getSize(new T.Vector3());
  const flat=['sprite','inventory_sprite','cutout_panel'].includes(kind)||originalSize.z<.18*Math.max(originalSize.x,originalSize.y);
- if(!flat)centered.rotation.set(-.12,.28,0);
+ // Volumetric models are Y-up. Map their base to the face plane (local XY)
+ // and their vertical +Y axis to the outward normal +Z. Flat icons stay face-on.
+ if(!flat)centered.rotation.set(Math.PI/2,0,0);
  const bounds=new T.Box3().setFromObject(centered),size=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3());
  const scale=(flat?.245:.225)/Math.max(size.x,size.y,size.z);if(!Number.isFinite(scale)||scale<=0)throw Error('Empty model');
  const group=new T.Group();centered.position.sub(center);group.add(centered);group.scale.setScalar(scale);
  let triangles=0,draws=0;group.traverse(x=>{if(x.isMesh){triangles+=(x.geometry.index?.count??x.geometry.getAttribute('position')?.count??0)/3;draws+=Math.max(1,x.geometry.groups?.length??0)}else if(x.isLine)draws++});
  return {group,depth:size.z*scale,triangles,draws};
+}
+// Position only after measuring the oriented geometry, so its lowest point
+// rests on the face with a sub-pixel depth-test clearance.
+export function placeTemplate(template,entry){
+ const angles=faceEuler[entry.face];const q=new T.Quaternion().setFromEuler(new T.Euler(...angles));
+ const model=template.group.clone(true);model.quaternion.copy(q);
+ model.position.set((entry.col-1)/3,(1-entry.row)/3,.5+template.depth/2+.0015).applyQuaternion(q);
+ return model;
 }
 export function mountCubeOverlay(sceneElement,objectElement,scope,loadModel){
  const canvas=document.createElement('canvas');canvas.className='cube-mini-model-overlay';canvas.setAttribute('aria-hidden','true');canvas.style.pointerEvents='none';
@@ -39,8 +49,7 @@ export function mountCubeOverlay(sceneElement,objectElement,scope,loadModel){
  function rebuild(){
   clearMarkers();items.clear();placements=[];let triangles=0,draws=0;
   for(const entry of entries){const t=templates.get(entry.key),angles=faceEuler[entry.face];if(!t||!angles||t.triangles+triangles>250000||t.draws+draws>600)continue;
-   const q=new T.Quaternion().setFromEuler(new T.Euler(...angles));const model=t.group.clone(true);model.quaternion.copy(q);
-   model.position.set((entry.col-1)/3,(1-entry.row)/3,.5+t.depth/2+.006).applyQuaternion(q);
+   const model=placeTemplate(t,entry);
    items.add(model);placements.push(entry);triangles+=t.triangles;draws+=t.draws;
   }
   dirty=true;schedule();
