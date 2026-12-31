@@ -25,6 +25,8 @@ export const CUBE_FACES: readonly CubeFaceDefinition[] = [
 export interface CubeGridProps extends RecipeGridProps {
   mobile: boolean;
   compactPreview?: boolean;
+  /** Main editor controls the view through its existing settings menu. */
+  controlledViewMode?: CubeViewMode;
   cubeParameter: number;
   onParameter: (n: number) => void;
   cubeRotatable: boolean;
@@ -120,6 +122,7 @@ export function CubeGrid({
   matrix,
   mobile,
   compactPreview = false,
+  controlledViewMode,
   showQuantityEditors,
   cubeParameter,
   onParameter,
@@ -134,7 +137,7 @@ export function CubeGrid({
 }: CubeGridProps) {
   const [activeFace, setActiveFace] = useState(0);
   const [viewMode, setViewMode] = useState<CubeViewMode | null>(null);
-  const mode = viewMode ?? (mobile ? '3d' : 'line');
+  const mode = controlledViewMode ?? viewMode ?? (mobile ? '3d' : 'line');
   const [editing, setEditing] = useState<EditingCell | null>(null);
   const [advanced, setAdvanced] = useState<{ row: number; col: number } | null>(null);
   const faceMatrices = useMemo(() => CUBE_FACES.map((_, index) => makeFaceMatrix(matrix, index)), [matrix]);
@@ -303,11 +306,11 @@ export function CubeGrid({
     <div className={`cube-grid ${mobile ? 'is-mobile' : 'is-desktop'}`}
       data-mobile={mobile ? 'true' : 'false'} data-face-count={CUBE_FACES.length} data-view-mode={mode}>
       {!mobile && <div className="cube-toolbar" aria-label="Управление гиперкубом">{parameterControls}</div>}
-      <div className="cube-view-modes" role="group" aria-label="Вид гиперкуба">
+      {controlledViewMode === undefined && <div className="cube-view-modes" role="group" aria-label="Вид гиперкуба">
         {([['line','Линия'],['net','Развёртка'],['3d','3D-куб']] as const).map(([id,label]) => (
           <button key={id} type="button" aria-pressed={mode===id} onClick={() => changeView(id)}>{label}</button>
         ))}
-      </div>
+      </div>}
       {mode === '3d' && <>
         <div className="cube-mobile-navigation">
           <div className="cube-face-switcher" aria-label="Переключатель граней">

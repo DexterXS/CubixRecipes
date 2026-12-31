@@ -1630,3 +1630,6 @@ h1 { margin-bottom: 4px; font-size: 26px; }
   }
 }
 
+
+.craft-menu-grid-meta {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;font-size:12px;align-items:center;}
+.craft-menu-grid-meta strong {text-align:right;font-variant-numeric:tabular-nums;}

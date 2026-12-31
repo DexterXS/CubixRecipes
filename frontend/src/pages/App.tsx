@@ -8,7 +8,8 @@ import { setSpecialWorkspace } from '../app/specialWorkspace';
 import { ServerContextChip } from '../app/ServerContextChip';
 import { hasIntegratedDraftDuplicate,visibleWorkspaceNavigation,displayedWorkspaceTab,readLegacyDraftRoute,buildWorkspaceNavigation, type WorkspaceTab } from '../app/workspaceNavigation';
 import { Panel } from '../components/Panel';
-import { WorkbenchGrid } from '../components/WorkbenchGrid';
+import { WorkbenchGrid, useWorkbenchCompact } from '../components/WorkbenchGrid';
+import type { CubeViewMode } from '../components/CubeGrid';
 import { isValidCubeIngredient } from '../components/CubeIngredientEditor';
 import { StatusBar } from '../components/StatusBar';
 import { ItemSprite } from '../features/icons/ItemSprite';
@@ -1621,6 +1622,9 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
   const [backendAvailable, setBackendAvailable] = useState(true);
   const [uiPreferences, setUiPreferences] = useState<UiPreferences>(defaultUiPreferences);
   const [showCraftQuantityEditors, setShowCraftQuantityEditors] = useState(loadCraftQuantityEditorsPreference);
+  const [cubeViewPreference, setCubeViewPreference] = useState<CubeViewMode | null>(null);
+  const compactWorkbench = useWorkbenchCompact();
+  const cubeViewMode = cubeViewPreference ?? (compactWorkbench ? '3d' : 'line');
   const iconSurfaceStyle = useIconSurfaceCssVars(uiPreferences.icon_surfaces, uiPreferences.mobile_icon_surfaces);
   const [iconSettingsProfile, setIconSettingsProfile] = useState<IconSettingsProfile>(() => initialIconSettingsProfile());
   const [bestiaryRoute, setBestiaryRoute] = useState(()=>readBestiaryRoute(window.location.search));
@@ -6533,12 +6537,6 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
           className="recipe-builder-panel"
           actions={(
             <div className="recipe-panel-actions">
-              <select className="mobile-craft-grid-size" aria-label="Текущий вид крафта" value={selectedGridValue}
-                onChange={event => selectCraftGridSize(Number(event.target.value))}>
-                {craftGridOptions.map(option => <option key={option.value} value={option.value}>
-                  {option.value === 18 ? 'Куб' : option.value === 9 ? 'Avaritia 9×9' : option.label}
-                </option>)}
-              </select>
               <div className="history-nav" aria-label="recipe-history-navigation">
                 <button type="button" className="ghost-button history-button" aria-label="recipe-history-back" title="История назад" disabled={!recipeBackHistory.length} onClick={() => restoreRecipeFromHistory(-1)}>← История назад</button>
                 <span className="history-status">История: назад {recipeBackHistory.length}, вперед {recipeForwardHistory.length}</span>
@@ -6566,30 +6564,6 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
             </button>):<span>Состав пока недоступен. Подробнее в каталоге сервера.</span>}
             {serverAlternativeError&&<p role="alert">{serverAlternativeError}</p>}
           </details>}
-          <div className="recipe-builder-controls">
-            <label className="field-block">
-              <span>Вид крафта</span>
-              <select aria-label="recipe-grid-size" value={selectedGridValue} onChange={(event) => selectCraftGridSize(Number(event.target.value))}>
-                {craftGridOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-              </select>
-            </label>
-            <label className="field-block">
-              <span>Тип рецепта</span>
-              <select aria-label="recipe-craft-mode" disabled={matrix.length === 18} value={recipeCraftMode} onChange={(event) => setRecipeCraftMode(event.target.value as RecipeCraftMode)}>
-                <option value="shaped">Форменный</option>
-                <option value="shapeless" disabled={gridSize === 9}>Бесформенный</option>
-                <option value="cubixcraft" disabled={gridSize !== 9}>CubixCraft 9×9</option>
-              </select>
-            </label>
-            <label className="field-block">
-              <span>Позиция</span>
-              <select aria-label="recipe-binding-mode" value={recipeBindingMode} disabled={matrix.length === 18 || recipe.recipe_type === 'ct_shapeless' || isCubixCraftRecipeType(recipe.recipe_type)} onChange={(event) => setRecipeBindingMode(event.target.value as RecipeBindingMode)}>
-                <option value="soft">Свободная</option>
-                <option value="strict">Точная</option>
-              </select>
-            </label>
-          </div>
-
           {isCubixCraftRecipeType(recipe.recipe_type) ? (
             <div className="cubixcraft-parameters" aria-label="cubixcraft-parameters">
               <label className="field-block">
@@ -6630,7 +6604,6 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
             />
           ) : null}
 
-          <div className="grid-meta"><span>{t('status.size')}</span><strong>{summary}</strong><span>{t('fields.parsedCells')}</span><strong>{filledCells}</strong><span>{t('fields.nullCells')}</span><strong>{nullCells}</strong></div>
           {heldItemRaw ? (
             <IconSurfaceSettingsHost surfaceId="touchHeld" title="Настроить предмет под пальцем">
             <div className="touch-held-item-bar" aria-label="touch-held-item">
@@ -6674,6 +6647,16 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
                 </summary>
                 <div className="craft-board-menu-popover">
                   <div className="craft-board-settings" aria-label="craft-board-settings">
+                    {gridSize === 18 && <div className="craft-board-setting-group">
+                      <span className="craft-board-setting-title">Вид гиперкуба</span>
+                      <div className="craft-board-setting-options" role="group" aria-label="Вид гиперкуба">
+                        {([['line','Линия','▤'],['net','Развёртка','✚'],['3d','3D-куб','⬡']] as const).map(([id,label,symbol]) => (
+                          <button key={id} type="button" className={`craft-setting-option ${cubeViewMode===id ? 'is-active' : 'is-inactive'}`} aria-label={label} aria-pressed={cubeViewMode===id} onClick={() => setCubeViewPreference(id)}>
+                            <span className="craft-setting-symbol" aria-hidden="true">{symbol}</span><span>{label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>}
                     <div className="craft-board-setting-group">
                       <span className="craft-board-setting-title">Вид крафта</span>
                       <div className="craft-board-setting-options">
@@ -6685,6 +6668,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
                               type="button"
                               className={`craft-setting-option ${active ? 'is-active' : 'is-inactive'}`}
                               aria-label={`craft-grid-${option.value}`}
+                              aria-pressed={active}
                               data-keep-menu-open
                               onClick={() => selectCraftGridSize(option.value)}
                             >
@@ -6706,6 +6690,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
                               type="button"
                               className={`craft-setting-option ${active ? 'is-active' : 'is-inactive'}`}
                               aria-label={`craft-mode-${option.value}`}
+                              aria-pressed={active}
                               disabled={matrix.length === 18 || option.disabled}
                               data-keep-menu-open
                               onClick={() => setRecipeCraftMode(option.value)}
@@ -6728,6 +6713,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
                               type="button"
                               className={`craft-setting-option ${active ? 'is-active' : 'is-inactive'}`}
                               aria-label={`craft-binding-${option.value}`}
+                              aria-pressed={active}
                               disabled={matrix.length === 18 || option.disabled}
                               data-keep-menu-open
                               onClick={() => setRecipeBindingMode(option.value)}
@@ -6738,6 +6724,10 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
                           );
                         })}
                       </div>
+                    </div>
+                    <div className="craft-board-setting-group" aria-label="Состояние сетки">
+                      <span className="craft-board-setting-title">Состояние сетки</span>
+                      <div className="craft-menu-grid-meta"><span>{t('status.size')}</span><strong>{summary}</strong><span>{t('fields.parsedCells')}</span><strong>{filledCells}</strong><span>{t('fields.nullCells')}</span><strong>{nullCells}</strong></div>
                     </div>
                     <div className="craft-board-setting-group craft-quantity-setting-group">
                       <span className="craft-board-setting-title">Количество в ячейках</span>
@@ -6759,7 +6749,7 @@ export default function App({ authUser = fallbackAuthUser, onLogout = async () =
                   <button type="button" aria-label="paste-craft-body" disabled={!craftBodyTemplate || (!canCreateTemplates && !canEditRecipes)} onClick={pasteCraftBody}>Вставить тело крафта</button>
                 </div>
               </details>
-              <WorkbenchGrid parameter={recipe.cube_parameter} changeParameter={changeCubeParameter} rotatable={recipe.cube_rotatable} changeRotatable={changeCubeRotatable}
+              <WorkbenchGrid parameter={recipe.cube_parameter} changeParameter={changeCubeParameter} rotatable={recipe.cube_rotatable} changeRotatable={changeCubeRotatable} cubeViewMode={cubeViewMode}
                 matrix={displayMatrixWithResolution}
                 quantityEditor={isCubixCraftRecipeType(recipe.recipe_type)}
                 showQuantityEditors={showCraftQuantityEditors}

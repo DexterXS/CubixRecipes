@@ -1,3 +1,7 @@
+# 2026-12-31 - Compact craft settings menu
+
+- Move HyperCube view mode and grid statistics into the existing craft-board settings menu; remove duplicated craft type, recipe mode, binding and mobile selector from the working area.
+
 # 2026-12-31 - HyperCube editor view modes
 
 - HyperCube editor: line, cross net and interactive 3D modes share the same 54 cells; short left click edits, left-button drag rotates without taking an ingredient. Right-clicking an occupied cell opens quantity editing in all three modes.

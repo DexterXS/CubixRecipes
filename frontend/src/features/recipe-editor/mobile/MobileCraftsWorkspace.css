@@ -65,7 +65,7 @@
 
 .mobile-crafts-editor .panel-recipe-builder .recipe-panel-actions {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 6px;
 }

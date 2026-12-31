@@ -1840,7 +1840,7 @@ test('opening a missing task recipe starts a blank craft with the task item as o
   fireEvent.click(await screen.findByRole('button', { name: 'Открыть рецепт' }));
 
   await waitFor(() => expect(craftOutputRaw()?.toLowerCase()).toBe('<examplemod:item>'));
-  expect(screen.getByLabelText('recipe-grid-size')).toBeTruthy();
+  expect(screen.getByLabelText('craft-board-menu')).toBeTruthy();
   expect((screen.getByLabelText('craft-cell-0-0').closest('[data-craft-cell="true"]') as HTMLElement).dataset.itemRaw).toBeUndefined();
 });
 
@@ -2247,20 +2247,20 @@ test('a saved legacy CubixRPG workspace restores the new Entities tab with bosse
 test('recipe builder supports 2x2, shapeless, and strict placement controls', async () => {
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
 
-  fireEvent.change(screen.getByLabelText('recipe-grid-size'), { target: { value: '2' } });
+  fireEvent.click(screen.getByLabelText('craft-grid-2'));
   expect(screen.getByLabelText('craft-cell-1-1')).toBeTruthy();
   expect(screen.queryByLabelText('craft-cell-2-2')).toBeFalsy();
 
-  fireEvent.change(screen.getByLabelText('recipe-craft-mode'), { target: { value: 'shapeless' } });
-  expect((screen.getByLabelText('recipe-binding-mode') as HTMLSelectElement).disabled).toBe(true);
+  fireEvent.click(screen.getByLabelText('craft-mode-shapeless'));
+  expect((screen.getByLabelText('craft-binding-strict') as HTMLButtonElement).disabled).toBe(true);
 
   await waitFor(() => {
     const payload = findLocalDraftPayload();
     expect(payload?.state?.recipe.recipe_type).toBe('ct_shapeless');
   });
 
-  fireEvent.change(screen.getByLabelText('recipe-craft-mode'), { target: { value: 'shaped' } });
-  fireEvent.change(screen.getByLabelText('recipe-binding-mode'), { target: { value: 'strict' } });
+  fireEvent.click(screen.getByLabelText('craft-mode-shaped'));
+  fireEvent.click(screen.getByLabelText('craft-binding-strict'));
 
   await waitFor(() => {
     const payload = findLocalDraftPayload();
@@ -3006,22 +3006,35 @@ test('NEI mod filter limits groups, supports empty selection, and persists per s
 
 test('hypercube mode opens six 3×3 workbench faces and returns to a regular grid', async () => {
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
-  const size = await screen.findByLabelText('recipe-grid-size');
-  fireEvent.change(size, { target: { value: '18' } });
+  await screen.findByLabelText('craft-board-menu');
+  fireEvent.click(screen.getByLabelText('craft-grid-18'));
   const board = document.querySelector('.recipe-craft-board.cube-board')!;
   expect(board.querySelectorAll('.grid-cell')).toHaveLength(54);
-  expect((screen.getByLabelText('recipe-binding-mode') as HTMLSelectElement).disabled).toBe(true);
-  fireEvent.change(size, { target: { value: '3' } });
+  expect((screen.getByLabelText('craft-binding-strict') as HTMLButtonElement).disabled).toBe(true);
+  expect(document.querySelector('.recipe-builder-controls')).toBeNull();
+  expect(document.querySelector('.mobile-craft-grid-size')).toBeNull();
+  expect(board.querySelector('.cube-view-modes')).toBeNull();
+  expect(board.querySelector('.craft-menu-grid-meta')).toBeTruthy();
+  const menu=board.querySelector('.craft-board-menu') as HTMLDetailsElement;
+  if(!menu.open) fireEvent.click(screen.getByLabelText('craft-board-menu'));
+  fireEvent.click(screen.getByLabelText('Развёртка'));
+  expect(board.querySelector('.cube-face-grid-net')).toBeTruthy();
+  expect(board.querySelectorAll('.grid-cell')).toHaveLength(54);
+  if(!menu.open) fireEvent.click(screen.getByLabelText('craft-board-menu'));
+  fireEvent.click(screen.getByLabelText('3D-куб'));
+  expect(board.querySelector('.cube-3d-preview')).toBeTruthy();
+  expect(board.querySelectorAll('.grid-cell')).toHaveLength(54);
+  fireEvent.click(screen.getByLabelText('craft-grid-3'));
   expect(document.querySelector('.recipe-craft-board')?.querySelectorAll('.grid-cell')).toHaveLength(9);
 });
 
 test('CubixCraft is selected in the same editor and uses the ordinary NEI with large slot quantities', async () => {
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
-  const size = await screen.findByLabelText('recipe-grid-size');
-  fireEvent.change(size, { target: { value: '-9' } });
+  await screen.findByLabelText('craft-board-menu');
+  fireEvent.click(screen.getByLabelText('craft-grid--9'));
   const board = document.querySelector('.recipe-craft-board')!;
   expect(board.querySelectorAll('.grid-cell')).toHaveLength(81);
-  expect((screen.getByLabelText('recipe-craft-mode') as HTMLSelectElement).value).toBe('cubixcraft');
+  expect(screen.getByLabelText('craft-mode-cubixcraft').getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByLabelText('cubixcraft-output-amount')).toBeTruthy();
   expect(screen.getByText('Сохранённые варианты CubixCraft')).toBeTruthy();
   fireEvent.change(await screen.findByLabelText('nei-search'), { target: { value: 'examplemod' } });
@@ -3041,30 +3054,31 @@ test('CubixCraft is selected in the same editor and uses the ordinary NEI with l
   fireEvent.click(quantityVisibility);
   expect(window.localStorage.getItem('cubixrecipes:craft-quantity-editors:v1')).toBe('true');
   expect(screen.getByLabelText('Количество 1,1').textContent).toBe('×10000001');
-  fireEvent.change(size, { target: { value: '9' } });
-  expect((screen.getByLabelText('recipe-craft-mode') as HTMLSelectElement).value).toBe('shaped');
+  fireEvent.click(screen.getByLabelText('craft-grid-9'));
+  expect(screen.getByLabelText('craft-mode-shaped').getAttribute('aria-pressed')).toBe('true');
   expect(document.querySelector('.recipe-craft-board')?.querySelectorAll('.grid-cell')).toHaveLength(81);
 });
 
 test('repeated craft type switches never duplicate the CubixCraft variants panel or cost strip', async () => {
   render(<App authUser={adminUser} onLogout={vi.fn()} activeServerId="hitech" />);
-  const size=await screen.findByLabelText('recipe-grid-size');
+  await screen.findByLabelText('craft-board-menu');
   for(let i=0;i<8;i++){
-    fireEvent.change(size,{target:{value:'-9'}});
+    fireEvent.click(screen.getByLabelText('craft-grid--9'));
     expect(screen.queryAllByText('Сохранённые варианты CubixCraft')).toHaveLength(1);
     expect(document.querySelectorAll('.recipe-cost-strip')).toHaveLength(1);
-    fireEvent.change(size,{target:{value:'3'}});
+    fireEvent.click(screen.getByLabelText('craft-grid-3'));
     expect(screen.queryAllByText('Сохранённые варианты CubixCraft')).toHaveLength(0);
     expect(document.querySelectorAll('.recipe-cost-strip')).toHaveLength(1);
   }
 });
 
-test('CubixCraft direct mode and recipe parameters are available from the compact phone selector', async () => {
+test('CubixCraft direct mode and recipe parameters are available from the unified phone settings menu', async () => {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
   Object.defineProperty(window, 'innerHeight', { configurable: true, value: 780 });
   render(<App authUser={adminUser} onLogout={vi.fn()} />);
-  const select = await screen.findByLabelText('Текущий вид крафта');
-  fireEvent.change(select,{target:{value:'-9'}});
+  await screen.findByLabelText('craft-board-menu');
+  fireEvent.click(screen.getByLabelText('craft-board-menu'));
+  fireEvent.click(screen.getByLabelText('craft-grid--9'));
   expect(screen.getByLabelText('cubixcraft-output-amount')).toBeTruthy();
   expect(screen.getByLabelText('cubixcraft-recipe-group')).toBeTruthy();
   expect(document.querySelector('.recipe-craft-board')?.querySelectorAll('.grid-cell')).toHaveLength(81);
@@ -3275,7 +3289,7 @@ test('ordinary 1×2 cloud recipe displays square 2×2 while unmodified draft ret
   expect(board.querySelectorAll('.grid-cell')).toHaveLength(4);
   expect(board.querySelector('.grid-wrap')?.getAttribute('data-grid-size')).toBe('2');
   expect(board.firstElementChild?.classList.contains('craft-board-menu')).toBe(true);
-  expect((screen.getByLabelText('recipe-grid-size') as HTMLSelectElement).value).toBe('2');
+  expect(screen.getByLabelText('craft-grid-2').getAttribute('aria-pressed')).toBe('true');
   fireEvent.contextMenu(screen.getByLabelText('craft-cell-0-1'));
   openRecipeActions();fireEvent.click(screen.getByLabelText('save-draft-template'));
   await waitFor(()=>expect(mockRecipeDraftTemplates).toHaveLength(1));
