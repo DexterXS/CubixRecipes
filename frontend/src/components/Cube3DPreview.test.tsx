@@ -44,7 +44,7 @@ test('mobile cube edits the correct slots directly and has no duplicate lower gr
   const cell=right.querySelectorAll('.grid-cell')[4]; fireEvent.click(cell); expect(click).toHaveBeenCalledWith(10,1);
   fireEvent.drop(cell,{dataTransfer:{getData:()=>'<minecraft:sand>'}});expect(drop).toHaveBeenCalledWith(10,1,'<minecraft:sand>');
   expect(change).not.toHaveBeenCalled();
-  fireEvent.click(getByRole('button',{name:'Показать все грани'}));expect(container.querySelector('.cube-3d-preview')).toBeNull();expect(container.querySelectorAll('.cube-face-grid .grid-cell')).toHaveLength(54);
+  fireEvent.click(getByRole('button',{name:'Линия'}));expect(container.querySelector('.cube-3d-preview')).toBeNull();expect(container.querySelectorAll('.cube-face-grid .grid-cell')).toHaveLength(54);
   fireEvent.click(getByRole('button',{name:'3D-куб'}));expect(container.querySelector('.cube-face-grid')).toBeNull();
 });
 
@@ -75,7 +75,7 @@ test('mobile prioritizes the interactive cube before secondary recipe parameters
   expect(onParameter).toHaveBeenCalledWith(80);
   fireEvent.click(getByRole('checkbox',{name:'Любая ориентация'}));
   expect(onRotatable).toHaveBeenCalledWith(true);
-  fireEvent.click(getByRole('button',{name:'Показать все грани'}));
+  fireEvent.click(getByRole('button',{name:'Линия'}));
   expect(container.querySelector('.cube-face-grid')).toBeTruthy();
 });
 
@@ -116,4 +116,50 @@ test('controls nested inside the rotation surface do not start a drag or interce
   const popover=container.querySelector('.cube-3d-face-front [role="dialog"] span')!;
   pointer(popover,'pointerdown',10,10);pointer(window,'pointermove',160,10);pointer(window,'pointerup',160,10);
   expect(obj.style.getPropertyValue('--cube-rotation-y')).toBe('-24deg');
+});
+
+
+test('all three desktop modes address the same 54 cells without changing recipe data', () => {
+  const click=vi.fn(),drop=vi.fn(),change=vi.fn(),context=vi.fn();const matrix=matrices().flat();
+  const {container,getByRole}=render(<CubeGrid matrix={matrix} mobile={false} cubeParameter={0} onParameter={vi.fn()} cubeRotatable={false} onRotatable={vi.fn()} displayMode="icons" animationsEnabled={false} editorMode="edit" onCellClick={click} onCellDrop={drop} onCellChange={change} onCellContextMenu={context} resolveCellTitle={raw=>raw}/>);
+  expect(getByRole('button',{name:'Линия'}).getAttribute('aria-pressed')).toBe('true');
+  for(const name of ['Линия','Развёртка','3D-куб']) {
+    fireEvent.click(getByRole('button',{name}));
+    expect(container.querySelectorAll('.grid-cell')).toHaveLength(54);
+    expect(change).not.toHaveBeenCalled();
+    const right=container.querySelector('[data-face="right"]')!;
+    const cell=right.querySelectorAll('.grid-cell')[4];fireEvent.click(cell);expect(click).toHaveBeenLastCalledWith(10,1);
+    fireEvent.drop(cell,{dataTransfer:{getData:()=>'<minecraft:sand>'}});expect(drop).toHaveBeenLastCalledWith(10,1,'<minecraft:sand>');
+  }
+  fireEvent.click(getByRole('button',{name:'Развёртка'}));
+  expect([...container.querySelectorAll('.cube-face-grid-net [data-face]')].map(f=>f.getAttribute('data-face'))).toEqual(['top','back','left','front','right','bottom']);
+});
+
+test('edit-mode left-mouse drag on a real ingredient rotates, only a short click edits', () => {
+  const click=vi.fn(),change=vi.fn();const matrix=matrices().flat();
+  const {container}=render(<CubeGrid matrix={matrix} mobile={false} cubeParameter={0} onParameter={vi.fn()} cubeRotatable={false} onRotatable={vi.fn()} displayMode="icons" animationsEnabled={false} editorMode="edit" onCellClick={click} onCellChange={change} onCellContextMenu={vi.fn()} resolveCellTitle={raw=>raw}/>);
+  fireEvent.click(within(container).getByRole('button',{name:'3D-куб'}));
+  function left(target:EventTarget,kind:string,x:number) {
+    const e=new MouseEvent(kind,{bubbles:true,cancelable:true,button:0,clientX:x,clientY:10});Object.defineProperty(e,'pointerId',{value:2});Object.defineProperty(e,'pointerType',{value:'mouse'});fireEvent(target,e);
+  }
+  const object=container.querySelector<HTMLElement>('.cube-3d-object')!;const item=container.querySelector('.cube-3d-face-front .grid-cell.is-filled')!;
+  left(item,'pointerdown',10);left(window,'pointermove',110);left(window,'pointerup',110);fireEvent.click(item,{detail:1});
+  expect(Number.parseFloat(object.style.getPropertyValue('--cube-rotation-y'))).toBeCloseTo(91);
+  expect(click).not.toHaveBeenCalled();expect(change).not.toHaveBeenCalled();
+  left(item,'pointerdown',10);left(window,'pointermove',12);left(window,'pointerup',12);fireEvent.click(item,{detail:1});
+  expect(click).toHaveBeenCalledTimes(1);expect(click).toHaveBeenCalledWith(0,0);expect(change).not.toHaveBeenCalled();
+});
+
+
+test('right click on a filled cell opens quantity editing in every view, never clears the stack', () => {
+  const change=vi.fn(),context=vi.fn();const matrix=matrices().flat();matrix[0][0].raw='<minecraft:stone> * 64';
+  const {container,getByRole,getByLabelText}=render(<CubeGrid matrix={matrix} mobile={false} cubeParameter={0} onParameter={vi.fn()} cubeRotatable={false} onRotatable={vi.fn()} displayMode="icons" animationsEnabled={false} editorMode="edit" onCellClick={vi.fn()} onCellChange={change} onCellContextMenu={context} resolveCellTitle={raw=>raw}/>);
+  for(const name of ['Линия','Развёртка','3D-куб']) {
+    fireEvent.click(getByRole('button',{name}));const cell=container.querySelector('[data-face="front"] .grid-cell.is-filled')!;
+    fireEvent.contextMenu(cell);expect(getByRole('dialog',{name:'Варианты ингредиента'})).toBeTruthy();
+    const count=getByLabelText('Количество варианта 1') as HTMLInputElement;expect(count.value).toBe('64');
+    fireEvent.change(count,{target:{value:'17'}});fireEvent.keyDown(count,{key:'Enter'});
+    expect(change).toHaveBeenLastCalledWith(0,0,'<minecraft:stone> * 17');expect(context).not.toHaveBeenCalled();
+    fireEvent.contextMenu(cell,{ctrlKey:true});expect(context).toHaveBeenLastCalledWith(0,0,expect.anything());context.mockClear();
+  }
 });

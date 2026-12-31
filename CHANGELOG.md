@@ -1,3 +1,7 @@
+# 2026-12-31 - HyperCube editor view modes
+
+- HyperCube editor: line, cross net and interactive 3D modes share the same 54 cells; short left click edits, left-button drag rotates without taking an ingredient. Right-clicking an occupied cell opens quantity editing in all three modes.
+
 # 2026-12-31 - Safe archived 3D NEI deletion
 
 - Owner-only deletion of one selected closed ZIP version and its generated index, with explicit confirmation, active-release compare-and-swap protection, server scope, and atomic removal from the visible list. Publication and deletion serialize across processes. The active 3D NEI and legacy atlas never change.

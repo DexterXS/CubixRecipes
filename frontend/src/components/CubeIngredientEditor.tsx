@@ -87,6 +87,7 @@ export function CubeIngredientEditor({ raw, onApply, onClose }: { raw: string; o
     try { return splitCubeAlternatives(raw).map(splitBranch); } catch { return [{ item: raw, count: '1' }]; }
   });
   const [error, setError] = useState('');
+  const apply = () => { try { onApply(serializeCubeBranches(branches)); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } };
   const update = (index: number, patch: Partial<Branch>) => setBranches(old => old.map((b, i) => i === index ? { ...b, ...patch } : b));
   return createPortal(<div className="cube-advanced-backdrop" onClick={onClose} onMouseDown={e => e.stopPropagation()} onContextMenu={e => e.stopPropagation()}>
     <section className="cube-advanced-dialog" role="dialog" aria-modal="true" aria-label="Варианты ингредиента" onClick={e => e.stopPropagation()} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
@@ -94,7 +95,7 @@ export function CubeIngredientEditor({ raw, onApply, onClose }: { raw: string; o
       <p>Подойдёт любой из вариантов. Количество и модификаторы задаются для каждого отдельно.</p>
       {branches.map((branch, index) => <div className="cube-advanced-row" key={index}>
         <label><span>Предмет {index + 1}</span><textarea rows={2} aria-label={`Предмет ${index + 1}`} value={branch.item} onChange={e => update(index, { item: e.target.value })} placeholder="<minecraft:stone>" /></label>
-        <label><span>Кол-во</span><input aria-label={`Количество варианта ${index + 1}`} type="number" min="1" max="64" value={branch.count} onChange={e => update(index, { count: e.target.value })} /></label>
+        <label><span>Кол-во</span><input aria-label={`Количество варианта ${index + 1}`} type="number" min="1" max="64" autoFocus={index===0} value={branch.count} onFocus={e => e.currentTarget.select()} onKeyDown={e => { if(e.key==='Enter'){ e.preventDefault(); apply(); } }} onChange={e => update(index, { count: e.target.value })} /></label>
         <button type="button" aria-label={`Удалить вариант ${index + 1}`} disabled={branches.length < 2} onClick={() => setBranches(old => old.filter((_, i) => i !== index))}>×</button>
         <select aria-label={`Модификатор варианта ${index + 1}`} value="" onChange={e => { if (e.target.value) update(index, { item: branch.item + e.target.value }); }}>
           <option value="">+ Модификатор</option><option value=".withTag({})">NBT / withTag</option><option value=".reuse()">Не расходовать / reuse</option><option value=".giveBack()">Вернуть / giveBack</option><option value=".noReturn()">Без возврата / noReturn</option><option value=".transformDamage()">Износ / transformDamage</option><option value=".transformDamage(1)">Износ (N)</option>
@@ -102,7 +103,7 @@ export function CubeIngredientEditor({ raw, onApply, onClose }: { raw: string; o
       </div>)}
       <button type="button" className="secondary-button" onClick={() => setBranches(old => [...old, { item: '', count: '1' }])}>＋ Добавить вариант</button>
       {error && <p role="alert" className="cube-advanced-error">{error}</p>}
-      <footer><button type="button" className="ghost-button" onClick={onClose}>Отмена</button><button type="button" onClick={() => { try { onApply(serializeCubeBranches(branches)); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } }}>Применить</button></footer>
+      <footer><button type="button" className="ghost-button" onClick={onClose}>Отмена</button><button type="button" onClick={apply}>Применить</button></footer>
     </section>
   </div>, document.body);
 }

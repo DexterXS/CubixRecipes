@@ -79,6 +79,12 @@ export function withCellQuantity(raw: string | null | undefined, quantity: numbe
   return safeQuantity === 1 ? itemRaw : `${itemRaw} * ${safeQuantity}`;
 }
 
+export type CubeViewMode = 'line' | 'net' | '3d';
+
+// The four horizontal neighbours fold to back → left → front → right.
+// The top and bottom share the front's horizontal edges without rotating cells.
+const CUBE_NET_ORDER = [4, 1, 2, 0, 3, 5] as const;
+
 type EditingCell = { face: number; row: number; col: number; quantity: number };
 
 function isFilled(raw: string | null | undefined): boolean {
@@ -127,7 +133,8 @@ export function CubeGrid({
   ...gridProps
 }: CubeGridProps) {
   const [activeFace, setActiveFace] = useState(0);
-  const [showAllFaces, setShowAllFaces] = useState(false);
+  const [viewMode, setViewMode] = useState<CubeViewMode | null>(null);
+  const mode = viewMode ?? (mobile ? '3d' : 'line');
   const [editing, setEditing] = useState<EditingCell | null>(null);
   const [advanced, setAdvanced] = useState<{ row: number; col: number } | null>(null);
   const faceMatrices = useMemo(() => CUBE_FACES.map((_, index) => makeFaceMatrix(matrix, index)), [matrix]);
@@ -136,8 +143,12 @@ export function CubeGrid({
   const quantityControlsEnabled = showQuantityEditors ?? !mobile;
 
   function selectFace(faceIndex: number) {
-    setShowAllFaces(false);
     setActiveFace((faceIndex + CUBE_FACES.length) % CUBE_FACES.length);
+    setEditing(null);
+  }
+
+  function changeView(next: CubeViewMode) {
+    setViewMode(next);
     setEditing(null);
   }
 
@@ -227,7 +238,7 @@ export function CubeGrid({
       onCellContextMenu={(row, col, event) => {
         if (compactPreview) return;
         const globalRow = face.offset + row;
-        if (direct3D && gridProps.editorMode !== 'view' && isFilled(matrix[globalRow]?.[col]?.raw) && !event?.ctrlKey) {
+        if (gridProps.editorMode !== 'view' && isFilled(matrix[globalRow]?.[col]?.raw) && !event?.ctrlKey) {
           setAdvanced({ row: globalRow, col });
         } else onCellContextMenu(globalRow, col, event);
       }}
@@ -289,33 +300,32 @@ export function CubeGrid({
   );
 
   return (
-    <div className={`cube-grid ${mobile ? 'is-mobile' : 'is-desktop'} ${mobile && showAllFaces ? 'show-all' : ''}`.trim()}
-      data-mobile={mobile ? 'true' : 'false'} data-face-count={CUBE_FACES.length}>
+    <div className={`cube-grid ${mobile ? 'is-mobile' : 'is-desktop'}`}
+      data-mobile={mobile ? 'true' : 'false'} data-face-count={CUBE_FACES.length} data-view-mode={mode}>
       {!mobile && <div className="cube-toolbar" aria-label="Управление гиперкубом">{parameterControls}</div>}
-      {mobile && (
+      <div className="cube-view-modes" role="group" aria-label="Вид гиперкуба">
+        {([['line','Линия'],['net','Развёртка'],['3d','3D-куб']] as const).map(([id,label]) => (
+          <button key={id} type="button" aria-pressed={mode===id} onClick={() => changeView(id)}>{label}</button>
+        ))}
+      </div>
+      {mode === '3d' && <>
         <div className="cube-mobile-navigation">
           <div className="cube-face-switcher" aria-label="Переключатель граней">
             <button type="button" aria-label="Предыдущая грань" onClick={() => selectFace(selectedFace - 1)}>‹</button>
             <select aria-label="Грань куба" value={selectedFace} onChange={(event) => selectFace(Number(event.target.value))}>
               {CUBE_FACES.map((face, index) => <option key={face.id} value={index}>{face.label} ({filledCounts[index]}/9)</option>)}
             </select>
-            <span className="cube-face-position">{selectedFace + 1}/{CUBE_FACES.length}</span>
             <button type="button" aria-label="Следующая грань" onClick={() => selectFace(selectedFace + 1)}>›</button>
           </div>
-          {showAllFaces && <button type="button" className="cube-show-all" onClick={() => { setShowAllFaces(false); setEditing(null); }}>3D-куб</button>}
         </div>
-      )}
-      {mobile && !showAllFaces && <Cube3DPreview
-        faces={CUBE_FACES}
-        matrices={faceMatrices}
-        activeFace={selectedFace}
-        onSelectFace={selectFace}
-        renderFaceGrid={index => renderFaceGrid(index, true)}
-      />}
-      {mobile && !showAllFaces && <button type="button" className="cube-show-all cube-mobile-all" onClick={() => { setShowAllFaces(true); setEditing(null); }}>Показать все грани</button>}
+        <Cube3DPreview faces={CUBE_FACES} matrices={faceMatrices} activeFace={selectedFace} onSelectFace={selectFace}
+          renderFaceGrid={index => renderFaceGrid(index, true)} readOnly={gridProps.editorMode === 'view'} />
+      </>}
       {mobile && <div className="cube-toolbar" aria-label="Параметры гиперкуба">{parameterControls}</div>}
       <CubeResourceSummary matrix={matrix} />
-      {(!mobile || showAllFaces) && <div className="cube-face-grid">{CUBE_FACES.map(renderFace)}</div>}
+      {mode !== '3d' && <div className="cube-face-scroll"><div className={`cube-face-grid cube-face-grid-${mode}`}>
+        {mode === 'net' ? CUBE_NET_ORDER.map(index => renderFace(CUBE_FACES[index], index)) : CUBE_FACES.map(renderFace)}
+      </div></div>}
       {advanced && <CubeIngredientEditor raw={matrix[advanced.row]?.[advanced.col]?.raw ?? ''} onClose={() => setAdvanced(null)} onApply={value => { onCellChange(advanced.row, advanced.col, value); setAdvanced(null); }} />}
     </div>
   );

@@ -196,6 +196,6 @@ export function Cube3DPreview({ faces, matrices, activeFace, onSelectFace, rende
         </div>)}
       </div>
     </div>
-    <div className="cube-3d-hint">{readOnly ? 'Перетаскивание или стрелки — поворот' : 'Свайп — поворот · нажми ячейку для предмета · удержание — настройки'}</div>
+    <div className="cube-3d-hint">{readOnly ? 'Перетаскивание или стрелки — поворот' : 'Клик — предмет · зажми ЛКМ и потяни — поворот · удержание на телефоне — настройки'}</div>
   </section>;
 }
